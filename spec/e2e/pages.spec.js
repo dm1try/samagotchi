@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect } from "./support/fixtures.js";
-import { usePage } from "./support/env.js";
+import { chiCli, usePage } from "./support/env.js";
 
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../fixtures/pages");
 const USAGE_RB = fs.readFileSync(path.join(FIXTURES, "usage.rb"), "utf8");
@@ -94,6 +94,57 @@ test("a page's param: a tap runs the script with that choice, it is pressed, and
     await page.reload();
     await expect(view.locator("tbody td").first()).toHaveText("last 30 days");
     await expect(view.getByRole("group", { name: "Period" }).locator('.pg-choice[aria-pressed="true"]')).toHaveText("30 days");
+  } finally {
+    remove();
+  }
+});
+
+const WALKED_RB = `${PERIODS_RB.replace(/end\n$/, "")}  ui.walk title: "One turn", actors: %w[You Model],
+          steps: [{ "id" => "a", "actor" => "You", "does" => "Ask" }, { "id" => "b", "actor" => "Model", "does" => "Answer" }]
+end
+`;
+
+// A run's time is in whole seconds: a later run is newer only in a later one.
+const second = () => Math.floor(Date.now() / 1000);
+async function nextSecond() {
+  const from = second();
+  await expect.poll(second, { intervals: [100] }).toBeGreaterThan(from);
+}
+
+// The page stays open while its script runs elsewhere (chi page run): the
+// hub sees the output file change, the open page says so and keeps what it
+// shows (a walk's step too), and a tap draws the new result. Its own Refresh
+// says nothing.
+test("a run from a terminal while the page is open: the line, the old value kept, a tap for the new one; none after a Refresh", async ({ page, chi }) => {
+  let remove = () => {};
+  try {
+    remove = usePage(chi, "periods", WALKED_RB);
+    chiCli(chi, ["page", "run", "periods"]);
+    await page.goto(`${chi.baseURL}/#/p/periods`);
+    const view = page.locator("#pageView");
+    const cell = view.locator("tbody td").first();
+    const line = view.locator(".pg-newer");
+    await expect(cell).toHaveText("last 7 days");
+    const walk = view.locator(".pg-walk");
+    await walk.getByRole("button", { name: /Next/ }).click();
+    await expect(walk).toContainText("path 1 → 2");
+    await nextSecond();
+
+    chiCli(chi, ["page", "run", "periods", "days=30"]);
+    await expect(line).toHaveText("new result, tap to see", { timeout: 10_000 });
+    await expect(cell).toHaveText("last 7 days");
+    await expect(walk).toContainText("path 1 → 2");
+    await line.getByRole("button").click();
+    await expect(cell).toHaveText("last 30 days");
+    await expect(view.locator('.pg-choice[aria-pressed="true"]')).toHaveText("30 days");
+    await expect(line).toHaveCount(0);
+
+    await nextSecond();
+    const listed = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/pages");
+    await view.locator(".pg-refresh").click();
+    await listed; // the hub's event for my own run arrived, and the list was read
+    await expect(view.locator(".pg-refresh")).toHaveText("Refresh");
+    await expect(line).toHaveCount(0);
   } finally {
     remove();
   }

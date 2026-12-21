@@ -85,7 +85,8 @@ function wired({ can = true, answers = [] } = {}) {
     control: (el, name) => { if (can && name === "pages") return el; el.hidden = true; el.dataset.withheld = ""; return null; },
   };
   const viewsCalls = [];
-  const views = { openPagesList: () => viewsCalls.push("list"), closePagesList: () => {}, openPage: (n) => viewsCalls.push(n) };
+  const views = { openPagesList: () => viewsCalls.push("list"), closePagesList: () => {}, openPage: (n) => viewsCalls.push(n),
+                  pageBackLabel: () => "Pages" };
   const ui = wirePages({ viewer, $: (sel) => document.querySelector(sel), api, toast: () => {}, copyText: async () => true,
                          turnRoots: () => [], views: () => views, win: { matchMedia: () => ({ matches: false }) } });
   return { ui, calls, viewsCalls, pill: document.querySelector("#pagesBtn") };
@@ -139,6 +140,23 @@ test("the hub's snapshots: the first loads (sharing the boot read while it is ou
   await tick();
   assert.equal(late.calls.length, 2);
   assert.equal(late.pill.hidden, false);
+});
+
+test("the hub's `pages` event reaches the open page: a newer run in the list shows its line, and nothing is read again", async () => {
+  // Each answer serves both reads: the list and the page.
+  const stored = { ...PAGES[0], blocks: [], error: null };
+  const h = wired({ answers: [{ ...stored, pages: [PAGES[0]] }, { ...stored, pages: [PAGES[0]] }, { ...stored, pages: [PAGES[0]] },
+    { pages: [{ ...PAGES[0], ran_at: ago(1) }] }] });
+  await tick();
+  h.ui.pageView.open("release");
+  await tick();
+  const line = () => document.querySelector("#pageView .pg-newer");
+  assert.ok(line() === null);
+  const before = h.calls.length;
+  h.ui.changed();
+  await tick();
+  assert.equal(line().textContent.trim(), "new result, tap to see");
+  assert.deepEqual(h.calls.slice(before), ["/api/pages"]);
 });
 
 test("without the pages capability: no pill, nothing made, nothing read", async () => {

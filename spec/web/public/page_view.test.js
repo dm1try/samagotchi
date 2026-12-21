@@ -519,3 +519,208 @@ test("while a run goes after a failure, the line and Copy name no choice: they a
   await tick();
   assert.deepEqual(h.events, [["copy", "line 4: boom"]]);
 });
+
+// A run made elsewhere (a terminal, an agent, another tab): the list's row
+// is newer than the page on screen, and a line at the bottom says so.
+const row = (fields = {}) => ({ name: "usage", title: "Usage, last 7 days", state: "ok", ran_at: ago(2), failed_at: null, ...fields });
+const newer = (h) => h.text(".pg-newer");
+const TABLE = { type: "table", columns: [{ label: "Model" }, { label: "Cost", key_column: true }, { label: "Runs" }],
+                rows: [["b", 2, 1], ["a", 1, 5]] };
+
+test("a newer run in the list: the line alone, last in the view; sort and menu stay, and nothing is read", async () => {
+  const h = harness({ "GET /api/pages/usage": page({ blocks: [TABLE] }) });
+  h.view.listed([row()]); // the list as it was when the page opened
+  h.view.open("usage");
+  await tick();
+  assert.equal(newer(h), null);
+  h.$("th:nth-child(2) button").click();
+  h.$(".pg-menu-btn").click();
+  const table = h.$("table");
+
+  h.view.listed([row({ ran_at: ago(0) })]);
+  assert.equal(newer(h), "new result, tap to see");
+  assert.equal(h.root.lastElementChild, h.$(".pg-newer"));
+  assert.equal(h.text(".pg-meta"), "ran 2 min ago · 0.8 s");
+  assert.ok(h.$("th:nth-child(2)").getAttribute("aria-sort"));
+  assert.ok(h.$(".pg-menu"));
+  assert.ok(h.$("table") === table);
+
+  h.view.listed([row({ ran_at: ago(-1) })]); // one more run: still one line
+  assert.equal(h.root.querySelectorAll(".pg-newer").length, 1);
+  assert.deepEqual(h.calls, ["GET /api/pages/usage"]);
+});
+
+test("the line keeps a phone's opened rows; the tap closes them, as Refresh does", async () => {
+  let stored = page({ blocks: [TABLE] });
+  const h = harness({ "GET /api/pages/usage": () => stored }, { phone: true });
+  h.view.open("usage");
+  await tick();
+  h.$(".pg-row-main").click();
+  h.view.listed([row({ ran_at: ago(0) })]);
+  assert.equal(h.$(".pg-row-main").getAttribute("aria-expanded"), "true");
+  stored = page({ ran_at: ago(0), blocks: [TABLE] });
+  h.$(".pg-newer button").click();
+  await tick();
+  assert.equal(h.$(".pg-row-main").getAttribute("aria-expanded"), "false");
+});
+
+test("the tap reads the page once and runs nothing: Loading… while it does, then the new result, its choice pressed and the sort kept", async () => {
+  let answer = withParams({ blocks: [TABLE] });
+  const h = harness({ "GET /api/pages/usage": () => answer });
+  h.view.open("usage");
+  await tick();
+  h.$("th:nth-child(2) button").click();
+  h.view.listed([row({ ran_at: ago(0) })]);
+  let resolve;
+  answer = new Promise((done) => { resolve = done; });
+  h.$(".pg-newer button").click();
+  assert.equal(newer(h), "Loading…");
+  assert.equal(h.$(".pg-newer button").disabled, true);
+  h.$(".pg-newer button").click();
+  resolve(withParams({ ran_at: ago(0), title: "New", blocks: [TABLE], params: [{ ...PERIOD, value: "30" }, GROUP] }));
+  await tick();
+  assert.equal(newer(h), null);
+  assert.equal(h.text(".pg-title"), "New");
+  assert.deepEqual(pressed(h), ["30 days", "Model"]);
+  assert.ok(h.$("th:nth-child(2)").getAttribute("aria-sort"));
+  assert.deepEqual(h.calls, ["GET /api/pages/usage", "GET /api/pages/usage"]);
+});
+
+test("the last run failed: the line says so; the tap shows the failure over the kept result, naming no choice of mine", async () => {
+  let stored = withParams();
+  const mine = withParams({ state: "failed", error: { message: "mine", line: 1, at: ago(1) } });
+  const theirs = withParams({ state: "failed", error: { message: "theirs", line: 4, at: ago(0) } });
+  const h = harness({ "GET /api/pages/usage": () => stored, "POST /api/pages/usage/run": mine });
+  h.view.open("usage");
+  await tick();
+  choices(h, 0)[2].click();
+  await tick();
+  assert.match(h.text(".pg-failed"), /with Period: 30 days: mine/);
+  h.view.listed([row({ state: "failed", failed_at: ago(0) })]);
+  assert.equal(newer(h), "the last run failed, tap to see");
+  stored = theirs;
+  h.$(".pg-newer button").click();
+  await tick();
+  assert.equal(newer(h), null);
+  assert.match(h.text(".pg-failed"), /^The script failed at line 4: theirs\./);
+  assert.ok(h.$(".pg-kept"));
+});
+
+test("my own Refresh shows no line, whether the list comes before its answer or after", async () => {
+  for (const listFirst of [true, false]) {
+    const h = harness({ "GET /api/pages/usage": page(), "POST /api/pages/usage/run": "hold" });
+    h.view.open("usage");
+    await tick();
+    h.$(".pg-refresh").click();
+    const after = [row({ ran_at: ago(0) })];
+    if (listFirst) h.view.listed(after);
+    assert.equal(newer(h), null, "none while it runs");
+    h.pending.get("POST /api/pages/usage/run").resolve(page({ ran_at: ago(0) }));
+    await tick();
+    assert.equal(newer(h), null);
+    if (!listFirst) h.view.listed(after);
+    assert.equal(newer(h), null);
+    h.view.listed([row()]); // a list read before my Refresh, landing late
+    assert.equal(newer(h), null);
+  }
+});
+
+test("a Refresh refused as already running: the line shows when that other run ends", async () => {
+  const h = harness({ "GET /api/pages/usage": page(), "POST /api/pages/usage/run": apiError("page_busy", "page usage is already running", 409) });
+  h.view.open("usage");
+  await tick();
+  h.$(".pg-refresh").click();
+  await tick();
+  assert.equal(newer(h), null);
+  h.view.listed([row({ ran_at: ago(0) })]);
+  assert.equal(newer(h), "new result, tap to see");
+});
+
+test("a page that never ran shows its first run elsewhere; a page gone from the list shows none and stays", async () => {
+  const h = harness({ "GET /api/pages/usage": page({ state: "never_ran", ran_at: null, blocks: [], duration_ms: null }) });
+  h.view.open("usage");
+  await tick();
+  h.view.listed([row({ ran_at: ago(0) })]);
+  assert.equal(newer(h), "new result, tap to see");
+  h.view.listed([]);
+  assert.equal(newer(h), null);
+  assert.equal(h.text(".pg-meta"), "never ran");
+  assert.deepEqual(h.events, []);
+});
+
+test("the tap's refusals: a removed page says so and goes; a read that fails is a toast and the line stays", async () => {
+  let answer = page();
+  const h = harness({ "GET /api/pages/usage": () => answer });
+  h.view.open("usage");
+  await tick();
+  h.view.listed([row({ ran_at: ago(0) })]);
+  answer = Promise.reject(new Error("offline"));
+  h.$(".pg-newer button").click();
+  await tick();
+  assert.deepEqual(h.toasts, ["Can't read the page: offline"]);
+  assert.equal(newer(h), "new result, tap to see");
+  assert.equal(h.$(".pg-newer button").disabled, false);
+  assert.deepEqual(h.events, []);
+
+  answer = Promise.reject(apiError("page_missing", "no page usage", 404));
+  h.$(".pg-newer button").click();
+  await tick();
+  assert.deepEqual(h.toasts.slice(1), ["no page usage"]);
+  assert.deepEqual(h.events, [["gone"]]);
+});
+
+test("the tap's answer is dropped when the page was closed, another opened, or a run started meanwhile", async () => {
+  let answer = page();
+  const h = harness({ "GET /api/pages/usage": () => answer, "GET /api/pages/b": page({ name: "b", title: "B" }), "POST /api/pages/usage/run": "hold" });
+  const tapHeld = async () => {
+    answer = page();
+    h.view.close();
+    h.view.open("usage");
+    await tick();
+    h.view.listed([row({ ran_at: ago(0) })]);
+    let resolve;
+    answer = new Promise((done) => { resolve = done; });
+    h.$(".pg-newer button").click();
+    return resolve;
+  };
+  const late = page({ title: "Late", ran_at: ago(0) });
+
+  let resolve = await tapHeld();
+  h.view.close();
+  resolve(late);
+  await tick();
+  assert.equal(h.root.textContent.trim(), "");
+
+  resolve = await tapHeld();
+  h.view.open("b");
+  await tick();
+  assert.equal(newer(h), null);
+  resolve(late);
+  await tick();
+  assert.equal(h.text(".pg-title"), "B");
+
+  resolve = await tapHeld();
+  h.$(".pg-refresh").click();
+  assert.equal(newer(h), null);
+  resolve(late);
+  await tick();
+  assert.equal(h.text(".pg-refresh"), "Running…");
+  assert.equal(h.text(".pg-title"), "Usage, last 7 days");
+  h.pending.get("POST /api/pages/usage/run").resolve(page({ title: "Mine", ran_at: ago(-1) }));
+  await tick();
+  assert.equal(h.text(".pg-title"), "Mine");
+  assert.equal(newer(h), null);
+});
+
+test("the tap's answer older than the page on screen is dropped", async () => {
+  let answer = page();
+  const h = harness({ "GET /api/pages/usage": () => answer });
+  h.view.open("usage");
+  await tick();
+  h.view.listed([row({ ran_at: ago(0) })]);
+  answer = page({ title: "Older", ran_at: ago(30) });
+  h.$(".pg-newer button").click();
+  await tick();
+  assert.equal(h.text(".pg-title"), "Usage, last 7 days");
+  assert.equal(newer(h), "new result, tap to see");
+});

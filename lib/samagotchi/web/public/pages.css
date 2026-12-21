@@ -1,7 +1,12 @@
 /* A page, #/p/NAME (page_view.js): in place of the session area, the strip and All sessions while body.page-view.
    The view scrolls down inside itself; it never scrolls sideways: a wide table or a walk's lanes scroll in their own box.
-   Colours are the :root tokens only (tokens.css). */
-#pageView{display:none;flex:1;min-height:0;min-width:0;flex-direction:column;gap:12px;overflow-y:auto;overflow-x:hidden;padding:2px 2px 24px}
+   Colours are the :root tokens only (tokens.css).
+   --pg-end: the room always kept at the end for the newer run's line (.pg-newer), which floats over it: at the end of
+   the page it covers nothing, and nothing moves when it comes or goes. More on a phone whose home bar is under it. The
+   room is ::after, not padding: a sticky offset counts from inside the padding. */
+body.page-view{--pg-end:calc(28px + max(16px,var(--safe-b,0px)))}
+#pageView::after{content:"";flex:none;height:var(--pg-end)}
+#pageView{display:none;flex:1;min-height:0;min-width:0;flex-direction:column;gap:12px;overflow-y:auto;overflow-x:hidden;padding:2px 2px 0}
 body.page-view #pageView{display:flex}
 body.page-view :is(#center,#topStrip,#stripGrip,#allView,#sessionTitleRow){display:none}
 /* The Pages list, #/pages (pages_list.js): the same place, while body.pages-list; its cards in All sessions' grid. */
@@ -40,6 +45,16 @@ body.pages-list :is(#center,#topStrip,#stripGrip,#allView,#sessionTitleRow){disp
 .pg-line{border:1px solid var(--warn-border);background:var(--warn-bg);color:var(--warn-text);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
 .pg-line code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 .pg-line .pg-copy{margin-left:6px;padding:3px 9px;font-size:12px;border:1px solid var(--border-strong)}
+/* The newer run's line (page_view.js newerTemplate): a box of no height stuck at the top of the end room, its button
+   hanging into the room. margin-top:auto puts it there on a short page too; margin-bottom takes back the flex gap. */
+.pg-newer{position:sticky;bottom:var(--pg-end);z-index:5;flex:none;display:flex;justify-content:center;align-items:flex-start;height:0;margin:auto 0 -12px}
+.pg-newer button{min-height:34px;max-width:100%;padding:7px 16px;font-size:12.5px;font-weight:600;line-height:1.3;border-radius:999px;border:1px solid var(--accent);background:var(--bg-raised);color:var(--accent);box-shadow:var(--toast-shadow)}
+/* A toast stays above the line, not over it. The first part is main's own bottom padding (index.html). */
+body.page-view:has(.pg-newer) #toast{bottom:calc(max(16px,calc(var(--safe-b,0px) - 16px)) + var(--pg-end) + 8px)}
+.pg-newer.failed button{border-color:var(--warn-border);color:var(--warn-text)}
+.pg-newer button:disabled{opacity:1;color:var(--text-muted);cursor:default}
+.pg-newer button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(hover:hover){.pg-newer button:hover:not(:disabled){filter:none;background:var(--bg-hover)}}
 .pg-blocks{display:flex;flex-direction:column;gap:12px;min-width:0}
 .pg-kept{opacity:.62}
 .pg-text{color:var(--text-2);font-size:13.5px;line-height:1.5;min-width:0;overflow-wrap:anywhere}
