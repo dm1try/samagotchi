@@ -180,8 +180,9 @@ module Samagotchi
 
     # The model a new link runs on (#model_for): the name to spawn it with,
     # and why it isn't the previous link's (nil when it is, or was given).
-    ModelChoice = Data.define(:model, :warning, :notice, :clear_thinking, :effects) do
-      def initialize(model:, warning:, notice: nil, clear_thinking: false, effects: nil)
+    ModelChoice = Data.define(:model, :warning, :notice, :clear_thinking, :effects, :clearing_notice, :resolved_model, :typed) do
+      def initialize(model:, warning: nil, notice: nil, clear_thinking: false, effects: nil, clearing_notice: nil,
+                     resolved_model: nil, typed: nil)
         super
       end
     end
@@ -696,22 +697,21 @@ module Samagotchi
                                                      session_id:, archived: [], client_id: nil)
       require_relative "model_switch_effects"
       effects = choice.effects || ModelSwitchEffects::EffectSet.new
+      candidates = SessionManager.canonical_notice_lines(retarget: choice.notice, effects: effects,
+                                                         clearing: choice.clearing_notice)
       recap = RecapStore.read(Session.session_dir(previous.id, state_dir: state_dir))
       start = prompt.to_s.strip.empty? ? nil : prompt
       preview = previous.first_preview if preview.to_s.strip.empty? && start.nil?
+      notice_batch = lambda do |link|
+        SessionManager.write_spawn_notices(link, lines: candidates, state_dir: state_dir,
+                                                  degrade_event: "continue_model_notice_failed")
+      end
       before_spawn = lambda do |link|
         ContinuedFrom.write(link.id, previous_id: previous.id, archived_ids: archived, moved_ids: move, state_dir: state_dir)
-        notices = [choice.notice, *effects.lines].compact
-        if notices.any?
-          Degrade.call(:worker, "continue_model_notice_failed", sid: link.id) do
-            require_relative "bridge/card_store"
-            path = File.join(Session.session_dir(link.id, state_dir: state_dir), Bridge::CardStore::FILE)
-            store = Bridge::CardStore.new(path: path)
-            notices.each do |text|
-              store.call!(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: text, level: :info, between_turns: true)
-            end
-          end
-        end
+        # The dedicated notice seam stays after ContinuedFrom.write and before
+        # the slower CARRY steps; spawn_session will not write this batch again.
+        notice_batch.call(link)
+        link.instance_variable_set(:@spawn_notice_batch_done, true)
         ctx = CarryContext.new(previous: previous, to: link.id, state_dir: state_dir, move: move)
         CARRY.each { |step| carried[step.name] = send(step.carry, ctx) }
       end
@@ -720,9 +720,11 @@ module Samagotchi
       setup = ModelSwitchEffects.apply_to_setup(setup, effects)
       link = SessionManager.spawn_session(
         prompt: start, preview: preview, title: previous.title, working_directory: previous.working_directory,
-        model_name: choice.model, setup: setup, review: previous.review,
-        continues: previous.id, note: SessionChain.note_text(previous, recap: recap, state_dir: state_dir),
+        model_name: choice.model, model_typed: choice.typed || choice.model, resolved_model_name: choice.resolved_model,
+        setup: setup, review: previous.review, continues: previous.id,
+        note: SessionChain.note_text(previous, recap: recap, state_dir: state_dir),
         note_source: SessionChain::NOTE_SOURCE, state_dir: state_dir, before_spawn: before_spawn, client_id: client_id,
+        notice_batch: notice_batch,
         # The chain's driver, nil too: an agent continuing a session it
         # doesn't drive is a visitor in the new link (not SessionSetup,
         # which a fork copies).
@@ -760,33 +762,38 @@ module Samagotchi
       require_relative "model_switch_effects" if effects
       effect_set = nil
       unless given.to_s.strip.empty?
-        checked = ModelProfile.check_host!(ModelProfile.required_model_name(given.strip))
-        ref = HostConfig.model_ref(checked).ref
-        level = SessionModelName.alias_thinking(given)
+        checked, parsed = ModelProfile.check_host_with_ref!(ModelProfile.required_model_name(given.strip))
+        ref = parsed.ref
+        level = SessionModelName.alias_thinking_for_ref(given.strip, parsed)
         if effects
-          effect_set = ModelSwitchEffects.for_session(previous, checked, explicit: true, probe: ref != previous.model_name)
+          effect_set = ModelSwitchEffects.for_session(previous, checked, explicit: true, probe: ref != previous.model_name,
+                                                       resolved_ref: parsed, alias_level: level)
         end
-        return ModelChoice.new(model: checked,
-                               warning: (SessionModelName.thinking_cleared_note(old: previous.thinking, name: given.strip, level: level) if level && previous.thinking),
-                               clear_thinking: !level.nil?, effects: effect_set)
+        clearing = SessionModelName.thinking_cleared_note(old: previous.thinking, name: given.strip, level: level) if level && previous.thinking
+        return ModelChoice.new(model: checked, warning: nil, clearing_notice: clearing,
+                               clear_thinking: !level.nil?, effects: effect_set, resolved_model: ref, typed: given.strip)
       end
 
       inherited = ModelProfile.required_model_name(SessionModelName.carry(previous, follow_retarget: true))
       begin
-        checked = ModelProfile.check_host!(inherited)
-        ref = HostConfig.model_ref(checked).ref
+        checked, parsed = ModelProfile.check_host_with_ref!(inherited)
+        ref = parsed.ref
         notice = "#{inherited} now means #{ref}, was #{previous.model_name}" if inherited == previous.model_typed && ref != previous.model_name
         if effects
-          effect_set = ModelSwitchEffects.for_session(previous, checked, explicit: false, probe: ref != previous.model_name)
+          effect_set = ModelSwitchEffects.for_session(previous, checked, explicit: false, probe: ref != previous.model_name,
+                                                       resolved_ref: parsed)
         end
-        ModelChoice.new(model: checked, warning: nil, notice: notice, effects: effect_set)
+        ModelChoice.new(model: checked, warning: nil, notice: notice, effects: effect_set,
+                        resolved_model: ref, typed: checked)
       rescue ModelProfile::UnknownHost => e
-        default = ModelProfile.check_host!(ModelProfile.required_model_name(nil))
-        default_ref = HostConfig.model_ref(default).ref
+        default, default_parsed = ModelProfile.check_host_with_ref!(ModelProfile.required_model_name(nil))
+        default_ref = default_parsed.ref
         if effects
-          effect_set = ModelSwitchEffects.for_session(previous, default, explicit: false, probe: default_ref != previous.model_name)
+          effect_set = ModelSwitchEffects.for_session(previous, default, explicit: false, probe: default_ref != previous.model_name,
+                                                       resolved_ref: default_parsed)
         end
-        ModelChoice.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}", effects: effect_set)
+        ModelChoice.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}",
+                        effects: effect_set, resolved_model: default_ref, typed: default)
       end
     end
 

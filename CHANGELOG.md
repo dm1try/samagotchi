@@ -14,6 +14,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- Save create-time model-switch notices once in `cards.json` and return them separately as `notice_lines`, with `model_warning` reserved for genuine warnings and save-failure fallbacks; preserve the original result across AskCreate `request_id` retries.
 - Show model-switch image warnings on stderr when a one-shot resumes a session with `--model`.
 - After a provider refuses images, later turns for that model send earlier images as text lines instead of repeatedly failing; the refusal lasts until the worker restarts (`vision: false` makes it lasting).
 

@@ -1825,7 +1825,11 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
       link = with_env("SAMAGOTCHI_THINKING_LEVEL" => "medium") { continue(previous.id, model: "small") }
       expect(load(link.id)).to have_attributes(model_typed: "small", thinking: nil)
-      expect(link.model_warning).to eq("session thinking low cleared: small sets high")
+      expect(link.model_warning).to be_nil
+      expect(link.notice_lines.length).to eq(1)
+      expect(link.notice_lines.first).to include("session thinking low cleared: small sets high")
+      expect(link.notice_lines.first).to include("overrides the alias")
+      expect(link.notice_fallback_lines).to eq([])
     end
 
     it "applies switch effects to the new setup and posts each line as a notice" do
@@ -1922,6 +1926,9 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       notices = Samagotchi::Bridge::CardStore.saved(dir_of(link.id))
       expect(notices).to include(include(type: :hook_notice, hook: "model", level: "info",
                                          text: "small now means main:new-model, was main:gemma-small", in_turn: false))
+      expect(link.notice_lines).to eq(["small now means main:new-model, was main:gemma-small"])
+      expect(link.notice_fallback_lines).to eq([])
+      expect(link.model_warning).to be_nil
     end
 
     it "starts the link and logs a failed retarget notice write" do
@@ -1939,6 +1946,9 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
       link = continue(previous.id)
       expect(load(link.id)).to have_attributes(continues: previous.id, model_name: "main:new-model", model_typed: "small")
+      expect(link.notice_lines).to eq([])
+      expect(link.notice_fallback_lines).to eq(["small now means main:new-model, was main:gemma-small"])
+      expect(link.model_warning).to eq("small now means main:new-model, was main:gemma-small")
       expect(Process).to have_received(:spawn)
       expect(Samagotchi::Degrade).to have_received(:note)
         .with(:worker, "continue_model_notice_failed", an_instance_of(IOError), sid: link.id)

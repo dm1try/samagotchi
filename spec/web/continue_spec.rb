@@ -53,7 +53,7 @@ RSpec.describe Samagotchi::Web::App, "POST /api/sessions continues" do
                             "status" => "idle", "first_preview" => "you are coordinator again")
     expect(archived?(previous.id)).to be(true)
     expect(archived?(body["id"])).to be(false)
-    expect(body).to include("model_warning" => nil)
+    expect(body).to include("model_warning" => nil, "notice_lines" => [])
   end
 
   it "starts the next link on a model given beside continues (model or model_name)" do

@@ -35,7 +35,11 @@ module Samagotchi
   # Engine has always given (Unresolved); building one raises as
   # HostRegistry#resolve does (SessionModelSettings#model_setting gives the
   # fallback then).
-  EffectiveModel = Data.define(:registry, :name, :typed, :target, :names, :lookup) do
+  EffectiveModel = Data.define(:registry, :name, :typed, :target, :names, :lookup, :resolved_ref) do
+    def initialize(registry:, name:, typed:, target:, names:, lookup:, resolved_ref: nil)
+      super
+    end
+
     # @param registry [HostRegistry]
     # @param choice [ModelChoice]
     # @param models [Hash{String => ModelSettings}, nil] one models: map for
@@ -49,6 +53,16 @@ module Samagotchi
       names = registry.lookup_names(choice.typed, resolved: choice.name, target: target)
       new(registry: registry, name: choice.name, typed: choice.typed, target: target, names: names,
           lookup: ModelLookup.for(target, names: names, models: models, env: registry.env))
+    end
+
+    # Build from a ModelRef that has already applied its one alias pass. The
+    # typed name remains available for labels and settings lookup, while #ref
+    # stays pinned to this resolution instead of parsing the alias again.
+    def self.of_resolved(registry, choice, ref, models: nil)
+      target = registry.resolve(ref)
+      names = registry.lookup_names(choice.typed, resolved: ref.ref, target: target, resolved_ref: ref.ref)
+      new(registry: registry, name: choice.name, typed: choice.typed, target: target, names: names,
+          lookup: ModelLookup.for(target, names: names, models: models, env: registry.env), resolved_ref: ref.ref)
     end
 
     # A saved session's model (no worker): its model name, the default when
@@ -98,11 +112,11 @@ module Samagotchi
     def chat? = entry.chat?
 
     # The resolved ref a session stores (ModelRef#ref): no resolve.
-    def ref = registry.model_ref(name).ref
+    def ref = resolved_ref || registry.model_ref(name).ref
 
     # Whether the model is a served ref (main:served: whatever its host
     # serves now; ServedRef).
-    def served_ref? = ServedRef.served?(registry.model_ref(name))
+    def served_ref? = resolved_ref ? ServedRef.stored?(resolved_ref) : ServedRef.served?(registry.model_ref(name))
 
     # The ref this model's generations are counted under (SessionMetrics'
     # per-model segments, Engine#generation_model_ref): #ref, or for a

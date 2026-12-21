@@ -3,9 +3,13 @@
 require_relative "../worker_link"
 require_relative "../starting_marker"
 require_relative "../degrade"
+require_relative "../spawn_notice_result"
+require_relative "../create_notice_result"
 
 module Samagotchi
   class SessionManager
+    SpawnNoticeResult = Samagotchi::SpawnNoticeResult
+
     # How long a worker's starter waits for it to take the session
     # (WorkerBoot.detach_from_spawner): the starting marker naming the
     # starter holds that long at most.
@@ -69,26 +73,35 @@ module Samagotchi
                         parent_id: nil, messages: [], images_from: nil, preview: nil, title: nil, delegate: false,
                         setup: SessionSetup.new, continues: nil, note: nil, note_source: "chi", before_spawn: nil,
                         review: nil, verify_fresh: nil, scratch: false, session_id: nil, driver: :creator,
-                        switch_effects: false)
+                        switch_effects: false, notice_candidates: nil, notice_batch: nil, create_notice_result: false,
+                        resolved_model_name: nil, model_typed: nil)
         sd = state_dir || Session.default_state_dir
         raise ArgumentError, "invalid session id #{session_id.inspect}" if session_id && !Session.valid_id?(session_id)
         raise IdTaken, "existing session id #{session_id.inspect}" if session_id && Session.exist?(session_id, state_dir: sd)
 
         # The resolved ref is stored (a resumed session keeps its model when an
-        # alias is retargeted), with the name as typed beside it. A wrong host
-        # refuses here, before anything is saved or spawned; a model id the
-        # host's saved list doesn't have (ModelListStore) only warns
-        # (#model_warning on the session), as some hosts serve ids they don't
-        # list.
-        typed = Samagotchi::ModelProfile.check_host!(Samagotchi::ModelProfile.required_model_name(model_name))
+        # alias is retargeted), with the name as typed beside it. Continue can
+        # supply both after its one alias resolution; fresh spawns resolve here.
+        requested_model = model_name.to_s.strip
+        parsed = nil
+        if model_typed
+          typed = model_typed
+        else
+          typed, parsed = Samagotchi::ModelProfile.check_host_with_ref!(
+            Samagotchi::ModelProfile.required_model_name(model_name)
+          )
+        end
+        ref = resolved_model_name || (parsed ? parsed.ref : HostConfig.model_ref(typed).ref)
         model_warning = Samagotchi::ModelProfile.model_warning(typed)
-        ref = HostConfig.model_ref(typed).ref
         effects = nil
-        if switch_effects && !typed.to_s.empty?
+        own_values = setup && (!setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?))
+        if switch_effects && !requested_model.empty? && own_values
           require_relative "../model_switch_effects"
-          effects = ModelSwitchEffects.for_session(setup, typed, explicit: true)
+          level = parsed ? SessionModelName.alias_thinking_for_ref(typed, parsed) : SessionModelName.alias_thinking(typed)
+          effects = ModelSwitchEffects.for_session(setup, typed, explicit: true, resolved_ref: parsed, alias_level: level)
         end
         setup = ModelSwitchEffects.apply_to_setup(setup, effects) if effects&.any?
+        candidates = notice_candidates || (effects ? effects.lines : [])
         session = Session.new_session(
           mode: mode,
           model_name: ref,
@@ -137,23 +150,36 @@ module Samagotchi
         # unmarked (a sweep would take a scratch session from under its
         # worker). spawn_worker_for_session hands it to the starter.
         StartingMarker.mark(session.id, state_dir: sd)
+        writer = if notice_batch
+                   lambda do |target|
+                     next if target.instance_variable_get(:@spawn_notice_batch_done)
+
+                     notice_batch.call(target)
+                     target.instance_variable_set(:@spawn_notice_batch_done, true)
+                   end
+                 else
+                   lambda do |target|
+                     write_spawn_notices(target, lines: candidates, state_dir: sd,
+                                                degrade_event: "model_switch_effects_notice_failed")
+                   end
+                 end
         begin
           unless session.messages.empty?
             session.messages, dropped = ImageStore.copy_refs(session.messages, from: images_from, to: session_dir)
             session.seed_images_dropped = dropped
           end
           setup_session_directory(session_dir, session, state_dir: sd)
-          if effects&.any?
-            Degrade.call(:worker, "model_switch_effects_notice_failed", sid: session.id) do
-              require_relative "../bridge/card_store"
-              store = Bridge::CardStore.new(path: File.join(session_dir, Bridge::CardStore::FILE))
-              effects.lines.each do |text|
-                store.call!(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: text, level: :info, between_turns: true)
-              end
-            end
-          end
           SessionInbox.write_note(session.id, text: note, source: note_source, state_dir: sd) if note
           before_spawn&.call(session)
+          # Continue calls its writer between ContinuedFrom.write and CARRY;
+          # fresh spawns reach the same seam here. The wrapper makes that
+          # callback idempotent, so there is still one batch and one save.
+          writer.call(session)
+          if create_notice_result
+            Degrade.call(:worker, "create_notice_result_write_failed", sid: session.id) do
+              CreateNoticeResult.write(session, state_dir: sd)
+            end
+          end
           spawn_worker_for_session(session, state_dir: sd)
         rescue StandardError
           # Nothing is starting: a caller's cleanup (a continue's failed link) may delete it.
@@ -161,6 +187,60 @@ module Samagotchi
           raise
         end
         session
+      end
+
+      # Canonical candidate order is the retarget notice, then effect lines.
+      # An independent clearing line is added only when no effect describes
+      # the same clearing; an effect line wins because it can carry the
+      # override explanation. Exact duplicates are removed without reordering.
+      def canonical_notice_lines(retarget: nil, effects: nil, clearing: nil)
+        effect_lines = effects.respond_to?(:lines) ? effects.lines : Array(effects)
+        lines = [retarget, *effect_lines].compact.map(&:to_s).reject(&:empty?).uniq
+        if clearing
+          clearing_base = clearing.to_s.split("; ", 2).first
+          matching_effect = effect_lines.any? { |line| line.to_s.split("; ", 2).first == clearing_base }
+          lines << clearing.to_s if !matching_effect && !lines.include?(clearing.to_s)
+        end
+        lines
+      end
+
+      # Write one spawn-time notice batch and put its confirmed/fallback split
+      # on the transient session readers. A failed batch is logged once at the
+      # caller's existing degradation event; the worker still starts.
+      def write_spawn_notices(session, lines:, state_dir:, degrade_event: "model_switch_effects_notice_failed")
+        session.instance_variable_set(:@spawn_notice_batch_done, true)
+        lines = canonical_notice_lines(effects: lines)
+        if lines.empty?
+          result = SpawnNoticeResult.new(model_warning: session.model_warning)
+          session.notice_lines = result.saved_lines
+          session.notice_fallback_lines = result.fallback_lines
+          return result
+        end
+
+        require_relative "../bridge/card_store"
+        path = File.join(Session.session_dir(session.id, state_dir: state_dir), Bridge::CardStore::FILE)
+        store = nil
+        batch = nil
+        begin
+          store = Bridge::CardStore.new(path: path)
+          batch = Degrade.call(:worker, degrade_event, sid: session.id) { store.save_notice_batch(lines) }
+        rescue StandardError => e
+          Degrade.note(:worker, degrade_event, e, sid: session.id)
+        end
+        unless batch
+          persisted = Bridge::CardStore.persisted_notice_lines(path)
+          saved = lines.select { |text| persisted.include?(text) }
+          batch = Bridge::CardStore::NoticeBatchResult.new(
+            saved_lines: saved, fallback_lines: lines.reject { |text| saved.include?(text) }
+          )
+        end
+        warning = ([session.model_warning] + batch.fallback_lines).compact.join("; ")
+        result = SpawnNoticeResult.new(saved_lines: batch.saved_lines, fallback_lines: batch.fallback_lines,
+                                       model_warning: warning.empty? ? nil : warning)
+        session.notice_lines = result.saved_lines
+        session.notice_fallback_lines = result.fallback_lines
+        session.model_warning = result.model_warning
+        result
       end
 
       # Ensure an existing session has a live worker process.

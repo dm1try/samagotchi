@@ -15,6 +15,8 @@ module Samagotchi
   # Only values set on the session itself participate: a model's, host's or
   # global default follows the new model without a line.
   module ModelSwitchEffects
+    ALIAS_LEVEL_UNSET = Object.new.freeze
+
     # One setting change and the line that describes it.
     Change = Data.define(:line, :thinking, :budget_tokens, :alias_level) do
       def initialize(line:, thinking: nil, budget_tokens: nil, alias_level: nil)
@@ -52,8 +54,17 @@ module Samagotchi
     module_function
 
     # A session-based entry point for Continue and other spawn-time paths.
-    def for_session(session, target, registry: HostRegistry.current, explicit: true, label: nil, probe: true)
-      self.for(SessionContext.new(session, registry), target, explicit: explicit, label: label, probe: probe)
+    def for_session(session, target, registry: HostRegistry.current, explicit: true, label: nil, probe: true,
+                    resolved_ref: nil, alias_level: ALIAS_LEVEL_UNSET)
+      if resolved_ref && !target.is_a?(EffectiveModel)
+        choice = target.is_a?(ModelChoice) ? target : ModelChoice.new(name: target.to_s, typed: target.to_s)
+        target = EffectiveModel.of_resolved(registry, choice, resolved_ref)
+      end
+      self.for(SessionContext.new(session, registry), target, explicit: explicit, label: label, probe: probe,
+               alias_level: alias_level)
+    rescue StandardError => e
+      Log.warn(:model, "model_switch_effects_unresolved", error: e.class.name, message: e.message)
+      EffectSet.new
     end
 
     # The lines and setting changes for switching to +target+. +target+ may
@@ -61,7 +72,7 @@ module Samagotchi
     # +explicit+ is true for a person/flag choosing an alias; an inherited or
     # served ref does not clear a session choice merely because its alias has
     # a configured thinking level.
-    def for(engine, target, explicit: true, label: nil, probe: true, current: nil)
+    def for(engine, target, explicit: true, label: nil, probe: true, current: nil, alias_level: ALIAS_LEVEL_UNSET)
       own_thinking = Thinking.session_level(engine.thinking_override)
       own_budget = engine.llm_context_override&.budget_tokens
       image_count = engine.is_a?(SessionContext) ? 0 : conversation_image_count(engine)
@@ -80,7 +91,7 @@ module Samagotchi
         changes << image if image
       end
       if own_thinking
-        alias_change = explicit ? alias_change(model, engine, own_thinking, label) : nil
+        alias_change = explicit ? alias_change(model, engine, own_thinking, label, alias_level: alias_level) : nil
         changes << alias_change if alias_change
         changes << thinking_change(model, own_thinking, label) unless alias_change || unavailable
       end
@@ -247,12 +258,16 @@ module Samagotchi
     end
     private_class_method :registry_for
 
-    def alias_change(model, engine, own, label)
+    def alias_change(model, engine, own, label, alias_level: ALIAS_LEVEL_UNSET)
       registry = registry_for(engine, model)
       return nil unless registry
 
       alias_name = model.typed.to_s.empty? ? label_for(model, nil, label) : model.typed
-      level = SessionModelName.alias_thinking(alias_name, env: registry.env, hosts: registry.entries)
+      level = if alias_level.equal?(ALIAS_LEVEL_UNSET)
+                SessionModelName.alias_thinking(alias_name, env: registry.env, hosts: registry.entries)
+              else
+                alias_level
+              end
       return nil unless level
 
       explained = if model.respond_to?(:thinking_explained)

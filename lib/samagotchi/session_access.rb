@@ -186,9 +186,21 @@ module Samagotchi
     # +moved_context+: the attached context a continue took
     # (ContextSources::Moved; nil from an older chi web).
     Created = Data.define(:id, :model_warning, :continues, :moved_children, :parent_answers_warning, :first_turn_id,
-                          :moved_context) do
+                          :moved_context, :notice_lines) do
       def initialize(id:, model_warning: nil, continues: nil, moved_children: [], parent_answers_warning: nil,
-                     first_turn_id: nil, moved_context: nil) = super
+                     first_turn_id: nil, moved_context: nil, notice_lines: [])
+        super(id: id, model_warning: model_warning, continues: continues, moved_children: moved_children,
+              parent_answers_warning: parent_answers_warning, first_turn_id: first_turn_id, moved_context: moved_context,
+              notice_lines: self.class.parse_notice_lines(notice_lines))
+      end
+
+      # An older server has no field; null or a malformed value has the same
+      # compatibility behavior as a missing array.
+      def self.parse_notice_lines(value)
+        return [] unless value.is_a?(Array) && value.all?(String)
+
+        value.dup
+      end
     end
 
     # A session's worker as an attach finds it (Local#worker, chi web's GET

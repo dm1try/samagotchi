@@ -108,4 +108,15 @@ RSpec.describe Samagotchi::ModelSwitchEffects do
   it "maps off to the lowest effort at send time for a mandatory model" do
     expect(Samagotchi::Thinking.sent_level(:off, %i[low high], mandatory: true)).to eq(:low)
   end
+
+  it "degrades an empty effect set when resolved-target construction fails" do
+    session = double(thinking: :low, llm_context: nil)
+    failing_registry = double
+    allow(failing_registry).to receive(:resolve).and_raise("resolver boom")
+    ref = Samagotchi::ModelRef.new(typed: "a", host_name: "main", id: "b", alias_name: "a", alias_host: nil)
+
+    result = described_class.for_session(session, "a", registry: failing_registry, resolved_ref: ref)
+
+    expect(result).to eq([])
+  end
 end

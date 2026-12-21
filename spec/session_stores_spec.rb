@@ -95,4 +95,10 @@ RSpec.describe Samagotchi::SessionStores do
     expect(described_class.corpus_stores.find { |store| store.file == "peer_exchanges.jsonl" })
       .to have_attributes(corpus_exception: "older readers do not read peer exchange metadata")
   end
+
+  it "registers AskCreate's notice result as session-file state that a continue leaves behind" do
+    store = described_class::STORES.find { |row| row.file == "create_notice_result.json" }
+    expect(store).to have_attributes(owner: "Web::AskCreate", removal: :session_files, cross_version: false,
+                                     continue: "create-scoped retry metadata is not carried into a continue")
+  end
 end

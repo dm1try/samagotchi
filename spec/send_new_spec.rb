@@ -42,6 +42,17 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
     expect(err.string).to be_empty
   end
 
+  it "prints saved notices before model warnings on stderr" do
+    session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd)
+    session.notice_lines = ["saved"]
+    session.model_warning = "host; fallback"
+    allow(Samagotchi::SessionManager).to receive(:spawn_session).and_return(session)
+
+    expect(run("--new", "-m", "hi")).to eq(0)
+    expect(err.string).to eq("chi send: notice: saved\nchi send: warning: host; fallback\n")
+    expect(out.string).to eq("#{session.id}  started\n")
+  end
+
   it "refuses a private command core knows (/share, any case): no session is made" do
     allow(Samagotchi::ShareTerms).to receive(:installed?).and_return(false)
 
@@ -421,6 +432,8 @@ RSpec.describe Samagotchi::SendCommand, "--wait" do
   let(:threads) { [] }
   let(:owner) { [Samagotchi::OwnerLock::Owner.new(pid: 1, kind: "worker")] }
   let(:delivered) { [] }
+  let(:created_notice_lines) { [] }
+  let(:created_model_warning) { nil }
 
   before do
     stub_const("Samagotchi::SendCommand::POLL_INTERVAL", 0.02)
@@ -432,7 +445,11 @@ RSpec.describe Samagotchi::SendCommand, "--wait" do
     allow(Samagotchi::SessionManager).to receive(:spawn_session) do |prompt:, **|
       # As spawn_session does: the prompt a session starts with is given its
       # turn's id, so the wait is for that turn by name.
-      make(status: "running", prompt: prompt, turn: "first-1").tap { |s| @started = s }
+      make(status: "running", prompt: prompt, turn: "first-1").tap do |s|
+        @started = s
+        s.notice_lines = created_notice_lines
+        s.model_warning = created_model_warning
+      end
     end
     allow(Samagotchi::SessionManager).to receive(:deliver_turn) do |id, prompt:, **|
       delivered << [id, prompt]
@@ -1260,6 +1277,20 @@ RSpec.describe Samagotchi::SendCommand, "--wait" do
         expect(json_out).to eq("status" => "answered", "session_id" => @started.id, "text" => "done\nsecond line",
                                "turn_id" => "first-1")
         expect(err.string).to eq("#{@started.id}  started\n")
+      end
+
+      context "with canonical create notices" do
+        let(:created_notice_lines) { ["saved"] }
+        let(:created_model_warning) { "fallback" }
+
+        it "keeps notices and warnings on stderr and the answer as the only stdout JSON object" do
+          later { write_reply(@started, "done") }
+
+          expect(run("--new", "--wait", "--format", "json", "-m", "go")).to eq(0), err.string
+          expect(json_out).to eq("status" => "answered", "session_id" => @started.id, "text" => "done",
+                                 "turn_id" => "first-1")
+          expect(err.string).to eq("chi send: notice: saved\nchi send: warning: fallback\n#{@started.id}  started\n")
+        end
       end
 
       it "prints a question with its options and the command that answers it, exit 3" do

@@ -85,6 +85,7 @@ module Samagotchi
       created = @access.create(SessionAccess::NewSession.new(prompt: nil, idle: true, working_directory: @options[:dir],
                                                              model_name: @options[:model], setup: words,
                                                              client_id: @connector.client_id))
+      Array(created.notice_lines).each { |line| @stderr.puts("chi send: notice: #{line}") } if created.respond_to?(:notice_lines)
       @stderr.puts("chi: warning: #{created.model_warning}") if created.model_warning
       @stderr.puts("chi: warning: --parent-answers #{created.parent_answers_warning}") if created.parent_answers_warning
       created.id

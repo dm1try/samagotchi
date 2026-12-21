@@ -71,10 +71,14 @@ module Samagotchi
         # until that turn is saved.
         preview = idle ? body["preview"].to_s.strip : ""
         folder[:preview] = preview unless preview.empty?
+        setup = folder[:setup]
+        own_values = setup && (!setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?))
+        switch_effects = !folder[:model_name].to_s.strip.empty? && own_values
+        effect_options = switch_effects ? { switch_effects: true } : {}
         begin
           session = @manager.spawn_session(prompt: idle ? nil : prompt.to_s,
                                            client_id: body["client_id"] || ClientId::WEB_CREATE,
-                                           state_dir: @state_dir, **folder)
+                                           state_dir: @state_dir, **effect_options, **folder)
         rescue ModelProfile::MissingModel => e
           # No model configured, or one qualified with an unknown host.
           return error_response(400, "invalid_model", e.message)
@@ -86,6 +90,7 @@ module Samagotchi
         @hub&.touch(session.id)
         record_history(body, prompt) if !idle && PromptHistory.shell_line?(prompt.to_s.strip)
         json_response(201, session_to_json(session).merge(bridge_port: port, model_warning: session.model_warning,
+                                                          notice_lines: session.notice_lines || [],
                                                           parent_answers_warning: Guardrails::ParentPolicy.capped_note(parent_answers),
                                                           first_turn_id: session.first_turn_id, **create_token(session)))
       end
@@ -191,6 +196,7 @@ module Samagotchi
         record_history(body, prompt) if !idle && PromptHistory.shell_line?(prompt.to_s.strip)
         json_response(201, session_to_json(session).merge(bridge_port: port, moved: moved,
                                                           model_warning: session.model_warning,
+                                                          notice_lines: session.notice_lines || [],
                                                           opener: session.opener,
                                                           moved_context: session.moved_context&.to_h,
                                                           first_turn_id: session.first_turn_id, **create_token(session)))

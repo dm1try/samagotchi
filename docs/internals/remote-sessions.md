@@ -278,7 +278,7 @@ with a "Machine-local" comment; the rest branch on `@access.remote?` (`SendComma
 | A context URL's provider (`ContextProviders.resolve`) | client's bundles | server's bundles (`Remote#context_add_url`) |
 | UI-only slash commands (`SessionCommandCatalog.ui_only_entry`), `--image` ingest, note text (`SessionInbox.checked_text`), push text (`ContextSources.parse_output`) | client | client too (the server checks note and push text again) |
 | A remote attach's `--attach`/`--resume` id (`Session.resolve_id`), the leftover scratch check, the one-turn run's refusal (`OwnerLock::TUI_BUSY`) | client (bin/chi, `AttachLauncher.connect`) | server: `Remote#resolve`, then `POST …/wake`'s 409s |
-| A new attached session's `--toolkit`, `--set`, `--thinking`, `--llm-context*`, `--parent-answers`, `--model` | client (bin/chi) | server: `POST /api/sessions` with `idle: true` and `SetupWords`; its warnings printed as `send --new` prints them |
+| A new attached session's `--toolkit`, `--set`, `--thinking`, `--llm-context*`, `--parent-answers`, `--model` | client (bin/chi) | server: `POST /api/sessions` with `idle: true` and `SetupWords`; saved `notice_lines` print as `chi send: notice: …`, and `model_warning` keeps the existing `chi: warning: …` path |
 | The status row's default model, the newest chi for the version line, what a parent may pick (exit 3) | client | server: the wake's `default_model`, `installed`, `parent_strategy` (the last read again from `GET …/worker` at report time) |
 | `@path` images (ingest, convert, downscale) | client, into the session's `images/` | client, into a scratch dir, then uploaded (`POST …/images`) |
 | Prompt history (↑), the `no_interrupt` / `no_default_input` baselines, Tab's `@path` | client | client (this terminal's; `history: false` on every POST); no memory-name completion remotely (P4-D11) |
@@ -457,8 +457,10 @@ the closing line reads `stopped` as `unreachable`, the words it always had.
 - **`RemoteAttachCommand`** (`remote_attach_command.rb`) takes RunOptions' parsed options: `LaunchMode.attached_conflict`
   (exit 1, the same words); `--attach`/`--resume` resolved there (`Remote#resolve`); without them a new session,
   which needs `--dir`, that machine's absolute path (exit 2, before anything is asked): `Remote#create` with
-  `NewSession(idle: true)` and the setup flags as typed (`SetupWords`), its warnings printed as `send --new` prints
-  them, its `-p` sent once attached. An existing session prints the ignored-flags line (`--dir` among them) and gets
+  `NewSession(idle: true)` and the setup flags as typed (`SetupWords`), its saved `notice_lines` printed as
+  `chi send: notice: …` and its `model_warning` as `chi: warning: …`, its `-p` sent once attached. A missing, null or
+  malformed remote `notice_lines` field reads as `[]`; an older server's legacy `model_warning` output is unchanged.
+  An existing session prints the ignored-flags line (`--dir` among them) and gets
   `--model`/`--llm-context*`/`--thinking` as first commands, as here. `Remote#require_feature!("remote_attach")` comes
   first (without it, `Remote.too_old_message`). Then `AttachLauncher.run(connector: RemoteConnector)` and
   `AttachLauncher.exit_status`.

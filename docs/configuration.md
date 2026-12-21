@@ -1213,6 +1213,13 @@ new-session model, `chi send --new --model`, a delegate's or fork's model, the
   retargeted, and `models: {small: …}` still applies to it.
 - A running session keeps the model its alias named when you switched; Continue
   or a new session follows a changed alias.
+
+Fresh-create switch effects use one parsed alias/ref for the session, effects and
+notice. They run only when the request explicitly names a nonblank model and the
+new setup has its own thinking or LLM-context values. An omitted or blank model
+uses the default without probing or clearing a requested level; delegate, plugin
+fork, VerifyFresh, scratch, resume and one-shot paths do not opt into this create
+behavior.
 - The session bar, `/model` reply, terminal status row and `chi sessions stats`
   show the active alias first and keep its resolved ref alongside it. Without
   an alias they show the ref; a served-model display keeps its `served · id`

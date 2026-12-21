@@ -215,7 +215,11 @@ convention for an honest agent, not a barrier, so tell your agent to send it.
 
 `POST /api/sessions {"prompt": "…", "dir": "/Users/me/projects/app"}` starts a
 session. Its 201 carries a `token`: `POST /api/sessions/<id>/wait {"token": …}`
-answers the first turn.
+answers the first turn. It also carries `notice_lines`, always an array: the
+canonical model-switch notices confirmed in `cards.json`. `model_warning` remains
+for unrelated model/host warnings and for notice lines whose save could not be
+confirmed; a saved notice is never repeated there. The field is additive, so an
+older server simply omits it and clients read it as `[]`.
 
 ## A new session in one call
 
@@ -237,13 +241,19 @@ curl -s -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
   folder chi web starts in. A `web.ask_dir` that isn't a folder is 400
   `invalid_dir`, nothing started.
 - The answer is the ask's (`status`, `text`, a `token` while it runs, …) with
-  `session_id`, `created` (`true`: this call started it), `model_warning` and
-  `parent_answers_warning`. A refusal after the session started (504
-  `worker_timeout`, 503 `server_stopping`) keeps its code and also carries
-  `session_id` and `created`.
+  `session_id`, `created` (`true`: this call started it), `notice_lines`
+  (always an array), `model_warning` and `parent_answers_warning`. A refusal
+  after the session started (504 `worker_timeout`, 503 `server_stopping`) keeps
+  its code and also carries `session_id`, `created` and `notice_lines`.
 - With a `request_id` a retry lands on the same session: the session's id
   comes from the key, so the same create again starts nothing (`created:
-  false`) and answers the first one's turn. Use a new key for each message.
+  false`) and answers the first one's turn. Before the worker starts, chi web
+  atomically saves the original `saved_lines`, `fallback_lines` and final
+  `model_warning` in `create_notice_result.json`; sequential and concurrent
+  retries return that result without spawning, recomputing effects or reading
+  later cards. A missing/older metadata file uses the legacy empty result and
+  is logged. The retry lock is process-local (the single-chi-web guarantee);
+  cross-process create locking is out of scope. Use a new key for each message.
 - A create without those fields answers as it always did (the session's
   summary, `first_turn_id` and a `token`).
 - An older chi web ignores the fields: its 201 is the summary, with no `text`

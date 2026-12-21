@@ -13,6 +13,7 @@ require "samagotchi/session_manager"
 require "samagotchi/owner_lock"
 require "samagotchi/bridge_client"
 require "samagotchi/archive_store"
+require "samagotchi/model_switch_effects"
 
 # The thin-client routes (Web::AskRoutes): POST …/ask's answers (its values
 # are SessionAccess::Ask's, ask_spec), the wait token on POST …/wait, wait on
@@ -1050,6 +1051,23 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
       allow(Samagotchi::Config).to receive(:get).with("web.ask_dir").and_return(value)
     end
 
+    def stub_create_notice
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      allow(Samagotchi::ModelProfile).to receive(:model_warning).and_return(nil)
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return(
+        "small" => Samagotchi::ModelSettings.new(thinking: :high)
+      )
+      change = Samagotchi::ModelSwitchEffects::Change.new(line: "notice", thinking: :clear, alias_level: :high)
+      allow(Samagotchi::ModelSwitchEffects).to receive(:for_session).and_return(
+        Samagotchi::ModelSwitchEffects::EffectSet.new(["notice"], [change])
+      )
+    end
+
+    def create_notice(**extra)
+      create({ prompt: "hi", dir: folder, request_id: "r1", timeout: 0.2, model: "small", thinking: "low" }.merge(extra))
+    end
+
     it "answers the first message as an ask does, 201 with created: true; the session starts idle with its preview" do
       worker(accepted("t1"), reply: "hi there")
 
@@ -1076,6 +1094,60 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
       id = body.fetch("session_id")
       Samagotchi::SessionInbox.write_output(dir_of(saved(id)), "later", enqueued_id: "t1")
       expect(wait(id, { token: body["token"], timeout: 1 })).to match([200, include("status" => "done", "text" => "later")])
+    end
+
+    it "preserves the original notice result on a sequential retry without reading later cards" do
+      stub_create_notice
+      worker(accepted(key))
+
+      first = create_notice
+      expect(first).to match([201, include("created" => true, "notice_lines" => ["notice"], "model_warning" => nil)])
+      id = first.last.fetch("session_id")
+      expect(File).to exist(Samagotchi::CreateNoticeResult.path(id, state_dir: state_dir))
+
+      later = JSON.generate(version: 2, turn_log: [], entries: [
+        { type: "hook_notice", hook: "model", text: "later", level: "info", in_turn: false }
+      ])
+      File.write(File.join(dir_of(saved(id)), "cards.json"), later)
+      Samagotchi::SessionInbox.write_output(dir_of(saved(id)), "the answer", enqueued_id: key)
+
+      second = create_notice
+      expect(second).to match([201, include("created" => false, "notice_lines" => ["notice"], "model_warning" => nil)])
+      expect(deliveries.size).to eq(1)
+    end
+
+    it "uses memory for the initial response when metadata writing fails and legacy empty metadata on retry" do
+      stub_create_notice
+      allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |original, path, *args, **opts|
+        raise IOError, "metadata unavailable" if File.basename(path) == Samagotchi::CreateNoticeResult::FILE
+
+        original.call(path, *args, **opts)
+      end
+      allow(Samagotchi::Log).to receive(:warn).and_call_original
+      worker(accepted(key))
+
+      first = create_notice
+      expect(first).to match([201, include("created" => true, "notice_lines" => ["notice"], "model_warning" => nil)])
+      id = first.last.fetch("session_id")
+      Samagotchi::SessionInbox.write_output(dir_of(saved(id)), "the answer", enqueued_id: key)
+
+      second = create_notice
+      expect(second).to match([201, include("created" => false, "notice_lines" => [], "model_warning" => nil)])
+      expect(Samagotchi::Log).to have_received(:warn).with(:web, "create_notice_result_missing", sid: id)
+      expect(deliveries.size).to eq(1)
+    end
+
+    it "preserves the same notice result for concurrent request_id retries" do
+      stub_create_notice
+      worker(accepted(key), reply: "once")
+
+      answers = Array.new(2) { Thread.new { create_notice(timeout: 1) } }.map(&:value)
+
+      expect(answers.map(&:first)).to eq([201, 201])
+      expect(answers.map { |_, body| body["notice_lines"] }).to eq([["notice"], ["notice"]])
+      expect(answers.map { |_, body| body["model_warning"] }).to eq([nil, nil])
+      expect(answers.map { |_, body| body["created"] }).to contain_exactly(true, false)
+      expect(deliveries.size).to eq(1)
     end
 
     it "lands a retry with the same request_id on the same session: one session, one delivery, created: false" do
@@ -1159,7 +1231,7 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
 
       status, body = create({ prompt: "hi", dir: folder, reply_for: "voice" })
       expect(status).to eq(504)
-      expect(body).to include("error" => "worker_timeout", "created" => true, "session_id" => be_a(String))
+      expect(body).to include("error" => "worker_timeout", "created" => true, "session_id" => be_a(String), "notice_lines" => [])
       expect(session_files.size).to eq(1)
     end
 

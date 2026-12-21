@@ -47,7 +47,12 @@ module Samagotchi
 
       require_relative "host_config"
       parsed = HostConfig.model_ref(name, env: env, hosts: hosts)
-      return nil unless parsed.alias_name
+      alias_thinking_for_ref(name, parsed, env: env, hosts: hosts)
+    end
+
+    # The thinking level from an already parsed ref (one alias pass).
+    def self.alias_thinking_for_ref(name, parsed, env: ENV, hosts: nil)
+      return nil unless parsed&.alias_name
 
       require_relative "model_settings"
       models = env.equal?(ENV) ? ModelSettings.all : ModelSettings.all(env: env)
