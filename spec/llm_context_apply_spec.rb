@@ -130,11 +130,11 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
     end
 
-    it "applies it anyway in the top bucket when it frees enough of the tail" do
+    it "applies it anyway in the top bucket" do
       conversation = session(tail: (5..8).flat_map { |id| read(id, "lib/other#{id}.rb", big) })
 
       # The batch frees 2*big, tail is 4*big reads, so freed/tail = 2/4 = 0.5 >= 0.1
-      expect(run(conversation, rule: :payoff, top_bucket: true).why).to eq(:payoff)
+      expect(run(conversation, rule: :payoff, top_bucket: true).why).to eq(:top_bucket)
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
     end
 
@@ -157,7 +157,7 @@ RSpec.describe Samagotchi::LLMContextApply do
       outcome = run(conversation, rule: :payoff, top_bucket: true)
 
       # The batch frees 2*big, tail is 4*big reads, so freed/tail = 2/4 = 0.5 >= 0.1
-      expect(outcome.why).to eq(:payoff)
+      expect(outcome.why).to eq(:top_bucket)
       expect(outcome.freed_chars).to be >= outcome.tail_chars / 10
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
     end
@@ -173,21 +173,36 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
     end
 
-    it "in the top bucket, never holds a model forget (by: model)" do
+    it "in the top bucket, never holds a model forget (kind: :forget, by: model)" do
       huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
       conversation = session(tail: huge_tail)
-      # Add a model edit saved unapplied on an entry (the stale t1 entry).
-      # The kind is :stale so it stages under the stale layer, but by: model
-      # means the model chose to pay now, so it is never held.
+      # A realistic model forget: kind :forget, by LLMContextForget::BY, layers include :forget
       Samagotchi::LLMContextEdit.store(conversation[3], Samagotchi::LLMContextEdit.new(
-        id: "t1", kind: :stale, note: "model chose", by: "model",
+        id: "t1", kind: :forget, note: "model chose", by: Samagotchi::LLMContextForget::BY,
         staged_at: now, applied_at: nil
       ))
 
-      outcome = run(conversation, rule: :payoff, top_bucket: true)
+      described_class.run!(conversation, layers: %i[stale forget], rule: :payoff, moment: :request,
+                                         protect_steps: 0, top_bucket: true, root: root, now: now, changes: true)
 
-      # Model edits always apply in top bucket
-      expect(outcome.applied.map(&:id)).to include("t1")
+      # Model forgets always apply in top bucket
+      expect(applied_ids(conversation)).to include("t1")
+    end
+
+    it "in the top bucket, never holds a user forget (kind: :forget, by: user actor)" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
+      # A user forget from /edits: kind :forget, by a user actor
+      Samagotchi::LLMContextEdit.store(conversation[3], Samagotchi::LLMContextEdit.new(
+        id: "t1", kind: :forget, note: "user chose", by: "user",
+        staged_at: now, applied_at: nil
+      ))
+
+      described_class.run!(conversation, layers: %i[stale forget], rule: :payoff, moment: :request,
+                                         protect_steps: 0, top_bucket: true, root: root, now: now, changes: true)
+
+      # User forgets always apply in top bucket
+      expect(applied_ids(conversation)).to include("t1")
     end
 
     it "below the top bucket, payoff is unchanged" do
@@ -274,8 +289,8 @@ RSpec.describe Samagotchi::LLMContextApply do
   # Both loops' call (KernelLoop#apply_llm_context!, ChatLoop#apply_llm_context!):
   # the run, its log line and its ✂ row.
   describe ".apply!" do
-    def resolved(rule = :next_request)
-      Samagotchi::LLMContextStrategy::Resolved.new(layers: [:stale], strategy: [:stale], source: :config, apply: rule,
+    def resolved(rule = :next_request, layers: [:stale])
+      Samagotchi::LLMContextStrategy::Resolved.new(layers: layers, strategy: layers, source: :config, apply: rule,
                                                    protect_steps: 0, stale_edits: true)
     end
 
@@ -283,6 +298,7 @@ RSpec.describe Samagotchi::LLMContextApply do
       allow(Dir).to receive(:pwd).and_return(root)
       allow(Samagotchi::Log).to receive(:info)
       allow(Samagotchi::Log).to receive(:warn)
+      described_class.instance_variable_set(:@held_logged, false)
     end
 
     it "changes nothing without a strategy, or under none" do
@@ -321,6 +337,63 @@ RSpec.describe Samagotchi::LLMContextApply do
 
       described_class.apply!(session, resolved, emit: ->(_row) { raise IOError, "gone" })
       expect(Samagotchi::Log).to have_received(:warn).with(:model, "llm_context_notice_failed", error: "IOError", message: "gone")
+    end
+
+    it "hard_edge through apply!: a batch that would be held under 1/10 applies at est_pct >= 95, held at 90" do
+      # A stale batch with tiny freed and big tail (would be held under 1/10)
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
+
+      # est_pct 95 (hard edge): applies
+      context95 = instance_double(Samagotchi::ContextStatus,
+                                  top_bucket?: true, edited!: nil, display: { est_pct: 95.0, bucket: "80plus" })
+      outcome95 = described_class.apply!(conversation, resolved(:payoff), context: context95)
+      expect(outcome95.why).to eq(:top_bucket)
+      expect(outcome95.applied.map(&:id)).to eq(%w[t1 t3])
+
+      # est_pct 90 (not hard edge): held
+      conversation2 = session(tail: huge_tail)
+      context90 = instance_double(Samagotchi::ContextStatus,
+                                  top_bucket?: true, edited!: nil, display: { est_pct: 90.0, bucket: "80plus" })
+      outcome90 = described_class.apply!(conversation2, resolved(:payoff), context: context90)
+      expect(outcome90).to have_attributes(applied: [], staged: 2, why: :held)
+      expect(applied_ids(conversation2)).to be_empty
+    end
+
+    it "logs a held batch once when the hold starts, not on every request" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
+      context = instance_double(Samagotchi::ContextStatus,
+                                top_bucket?: true, edited!: nil, display: { est_pct: 80.0, bucket: "80plus" })
+
+      # First request: hold starts, logs once
+      outcome1 = described_class.apply!(conversation, resolved(:payoff), context: context, model: "m1")
+      expect(outcome1).to have_attributes(applied: [], staged: 2, why: :held)
+      expect(Samagotchi::Log).to have_received(:info).with(
+        :model, "llm_context_apply",
+        rule: :payoff, at: :request, why: :held, applied: 0, ids: "", staged: 2,
+        freed: (outcome1.freed_chars / Samagotchi::TokenUsage::CHARS_PER_TOKEN).ceil,
+        tail: (outcome1.tail_chars / Samagotchi::TokenUsage::CHARS_PER_TOKEN).ceil,
+        model: "m1", entry: anything
+      ).once
+
+      # Second request in the same hold: no second log
+      described_class.apply!(conversation, resolved(:payoff), context: context, model: "m1")
+      expect(Samagotchi::Log).to have_received(:info).with(
+        :model, "llm_context_apply",
+        rule: :payoff, at: :request, why: :held, applied: 0, ids: "", staged: 2,
+        freed: anything, tail: anything, model: "m1", entry: anything
+      ).once
+
+      # After an apply (turn end), a new conversation's hold logs again
+      described_class.apply!(conversation, resolved(:payoff), context: context, moment: :turn_end, model: "m1")
+      conversation2 = session(tail: huge_tail)
+      described_class.apply!(conversation2, resolved(:payoff), context: context, model: "m1")
+      expect(Samagotchi::Log).to have_received(:info).with(
+        :model, "llm_context_apply",
+        rule: :payoff, at: :request, why: :held, applied: 0, ids: "", staged: 2,
+        freed: anything, tail: anything, model: "m1", entry: anything
+      ).twice
     end
   end
 

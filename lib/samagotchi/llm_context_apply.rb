@@ -98,7 +98,10 @@ module Samagotchi
     # changes nothing. Logged as llm_context_apply when a batch is applied
     # (+model+: the run's model name, in the line), and shown to the user as
     # a ✂ row (+emit+ takes the :llm_context_edited event, LLMContextNotice;
-    # the warm-up's own copy, +warmup+, has neither).
+    # the warm-up's own copy, +warmup+, has neither). A batch the payoff
+    # rule holds back is logged once when the hold starts (why: :held, with
+    # freed and tail), not on every request; a new hold after an apply logs
+    # again.
     # @return [Outcome]
     def apply!(conversation, llm_context, moment: :request, context: nil, warmup: false, emit: nil, model: nil)
       view = LLMContextView.for(llm_context)
@@ -112,10 +115,16 @@ module Samagotchi
       if outcome.applied?
         # The prompt just shrank: the context estimate counts from it.
         context&.edited!
+        # An apply ends any hold: the next hold logs again.
+        @held_logged = false
         unless warmup
           log_applied(outcome, llm_context, moment, model)
           emit_applied(emit, conversation, outcome, moment) if emit
         end
+      elsif outcome.why == :held && !warmup && !@held_logged
+        # The hold just started: log it once.
+        @held_logged = true
+        log_held(outcome, llm_context, moment, model)
       end
       outcome
     end
@@ -124,6 +133,14 @@ module Samagotchi
       Log.info(:model, "llm_context_apply", rule: llm_context.apply, at: moment, why: outcome.why,
                                             applied: outcome.applied.size, ids: outcome.applied.map(&:id).join(","),
                                             staged: outcome.staged, freed: (outcome.freed_chars / TokenUsage::CHARS_PER_TOKEN).ceil,
+                                            tail: (outcome.tail_chars / TokenUsage::CHARS_PER_TOKEN).ceil,
+                                            model: model, entry: outcome.at)
+    end
+
+    def log_held(outcome, llm_context, moment, model)
+      Log.info(:model, "llm_context_apply", rule: llm_context.apply, at: moment, why: :held,
+                                            applied: 0, ids: "", staged: outcome.staged,
+                                            freed: (outcome.freed_chars / TokenUsage::CHARS_PER_TOKEN).ceil,
                                             tail: (outcome.tail_chars / TokenUsage::CHARS_PER_TOKEN).ceil,
                                             model: model, entry: outcome.at)
     end
@@ -151,8 +168,7 @@ module Samagotchi
       return Outcome.none if staged.empty?
 
       batch, why, measured = choose(conversation, layers, staged, rule, moment, top_bucket, hard_edge)
-      freed, tail = measured || measure(conversation, layers, batch, now)
-      at = batch.map(&:index).min
+      freed, tail, at = measured || measure(conversation, layers, batch, now)
       places = batch.map do |item|
         edit = item.edit.with(applied_at: now)
         LLMContextEdit.store(conversation[item.index], edit)
@@ -181,7 +197,7 @@ module Samagotchi
             .reject { |item| item.edit.kind == :stale && kept.include?(item.edit.id) }
     end
 
-    # [the batch to apply, why, its [freed, tail] when payoff measured it]
+    # [the batch to apply, why, its [freed, tail, at] when payoff measured it]
     # at +moment+ under +rule+.
     def choose(conversation, layers, staged, rule, moment, top_bucket, hard_edge)
       return [staged, :turn_end] if moment == :turn_end
@@ -192,23 +208,23 @@ module Samagotchi
         [batch, batch.empty? ? nil : :next_request]
       when :payoff
         if top_bucket
-          # In the top bucket: apply anyway at hard edge (>= 95%), a model
-          # forget (by: model) always, otherwise only when the batch frees
-          # at least tail/10. A tiny stale batch is held (staged, grows,
-          # turn end applies everything as today).
+          # In the top bucket: apply anyway at hard edge (>= 95%), any forget
+          # (kind: :forget, model or user) always, otherwise only a stale
+          # batch that frees at least tail/10. A tiny stale batch is held
+          # (staged, grows, turn end applies everything as today).
           return [staged, :top_bucket] if hard_edge
 
           measured = measure(conversation, layers, staged)
-          freed, tail = measured
-          model_batch = staged.any? { |item| item.edit.by == "model" }
-          return [staged, :top_bucket, measured] if model_batch
-          return [staged, :payoff, measured] if freed >= tail * TOP_BUCKET_MIN_FREED_RATIO
+          freed, tail, = measured
+          forget_batch = staged.any? { |item| item.edit.kind == :forget }
+          return [staged, :top_bucket, measured] if forget_batch
+          return [staged, :top_bucket, measured] if freed >= tail * TOP_BUCKET_MIN_FREED_RATIO
 
           return [[], :held, measured]
         end
 
         measured = measure(conversation, layers, staged)
-        freed, tail = measured
+        freed, tail, = measured
         freed >= tail ? [staged, :payoff, measured] : [[], :held, measured]
       else
         [[], nil]
@@ -219,9 +235,10 @@ module Samagotchi
     # chars sent after it from the first entry it changes on (the tail the
     # server reads again): its earliest edited entry, or before it the
     # result a dropped step's note line rides on.
-    # @return [Array(Integer, Integer)]
+    # @return [Array(Integer, Integer, Integer)] [freed, tail, at] where +at+
+    #   is the first changed request entry index (measure's +first+ value)
     def measure(conversation, layers, batch, now = "now")
-      return [0, 0] if batch.empty?
+      return [0, 0, nil] if batch.empty?
 
       view = LLMContextView.new(strategy: layers)
       trial = conversation.dup
@@ -233,7 +250,7 @@ module Samagotchi
       after = view.messages(trial)
       first = batch.map(&:index).min
       first = (0...first).find { |at| before[at] != after[at] } || first
-      [sent_chars(before) - sent_chars(after), sent_chars(after[first..])]
+      [sent_chars(before) - sent_chars(after), sent_chars(after[first..]), first]
     end
 
     def sent_chars(entries) = LLMContextView.chars(entries)
@@ -257,6 +274,6 @@ module Samagotchi
       end
     end
 
-    private_class_method :stage, :choose, :measure, :saved_staged, :log_applied, :emit_applied
+    private_class_method :stage, :choose, :measure, :saved_staged, :log_applied, :log_held, :emit_applied
   end
 end
