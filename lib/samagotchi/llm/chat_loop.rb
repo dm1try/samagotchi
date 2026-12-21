@@ -210,9 +210,13 @@ module Samagotchi
 
       # The strategy's own edits before a request and at turn end
       # (LLMContextApply.apply!), under the turn's strategy and model name.
-      def apply_llm_context!(conversation, **kwargs)
-        kwargs[:overflow] = @llm_context_overflow.for_apply(moment: kwargs[:moment], warmup: kwargs[:warmup])
-        LLMContextApply.apply!(conversation, llm_context, model: settings&.model_name, **kwargs)
+      def apply_llm_context!(conversation, **)
+        LLMContextApply.apply!(conversation, llm_context, model: settings&.model_name, overflow: @llm_context_overflow.for_apply(**), **)
+      end
+
+      # The pending overflow flag after a +response+ (LLMContextOverflow#succeeded!).
+      def request_succeeded!(response, window)
+        @llm_context_overflow.succeeded!(response.finish_reason, { total_tokens: response.usage&.total_tokens }, window, exceeded: response.window_exceeded)
       end
 
       # The running turn, for forget_outputs (KernelLoop#llm_context_turn).
@@ -920,6 +924,7 @@ module Samagotchi
 
             return cut_response(iteration, thought, generation_controller.detail || Cut.new)
           end
+          @loop.request_succeeded!(response, window)
           @loop.emit_mapped_thinking(@model_name, retry_generation: retry_generation) { |event| emit(event) }
           dropped = settle_thinking_drop(iteration, response.thinking_drop)
           record_context_status(response.usage, window)

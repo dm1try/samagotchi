@@ -1,11 +1,18 @@
 # frozen_string_literal: true
 
+require_relative "empty_answer_retry"
+
 module Samagotchi
-  # One loop's pending context-overflow flag: the last turn failed on a
-  # context overflow (the error's #context_overflow?, as
-  # LLM::FailedTurn#keeps_work? reads it), so the next request applies
-  # everything staged, under every rule (LLMContextApply). Each loop keeps
-  # its own; a request spends the flag, staged or not.
+  # One loop's pending context-overflow flag: the last request didn't fit
+  # the window, so the next ones apply everything staged, under every rule
+  # (LLMContextApply), until one succeeds. Two things set it: a turn that
+  # failed on a context overflow (#note!, the error's #context_overflow?,
+  # as LLM::FailedTurn#keeps_work? reads it), and a reply a full window cut
+  # short (#succeeded!). Each loop keeps its own.
+  #
+  # While the window is truly full every reply sets it again, so each small
+  # stub may go in on its own request, a near-full re-read each. That is
+  # right there: the alternative is a session stuck on cut replies.
   class LLMContextOverflow
     def initialize = @pending = false
 
@@ -13,15 +20,28 @@ module Samagotchi
       @pending = true if error.respond_to?(:context_overflow?) && error.context_overflow?
     end
 
-    # The flag for an apply call, spending it on a request only (a turn end
-    # or the warm-up's copy don't spend it); nil for those, so the apply
-    # keeps its own default.
-    def for_apply(moment:, warmup: false)
+    # The flag for an apply call at a request; it stays set, as that
+    # request may still fail, be stopped or be cut (#succeeded! clears it).
+    # nil at a turn end and for the warm-up's copy, so the apply keeps its
+    # own default.
+    def for_apply(moment: nil, warmup: false, **)
       return if warmup || !(moment.nil? || moment == :request)
 
-      pending = @pending
-      @pending = false
-      pending
+      @pending
+    end
+
+    # A request came back with a reply (a malformed or empty one too: the
+    # server took the prompt): the flag goes, unless the reply says the
+    # window is full: a length stop with the context full
+    # (EmptyAnswerRetry.context_full?, so not one an output cap cut), or
+    # +exceeded+, the provider's own word for it.
+    # @param usage [Hash, nil] the reply's own counts ({total_tokens:,
+    #   context_window_tokens:}; the server's window wins over +window+)
+    # @param window [ContextWindow::Resolved, nil] the request's
+    def succeeded!(finish_reason, usage, window, exceeded: false)
+      window_tokens = usage&.dig(:context_window_tokens) || window&.tokens
+      @pending = exceeded ||
+                 (finish_reason.to_s == "length" && EmptyAnswerRetry.context_full?(usage&.dig(:total_tokens), window_tokens))
     end
   end
 end

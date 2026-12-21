@@ -916,6 +916,7 @@ RSpec.describe Samagotchi::LLM::AnthropicMessages do
       exceeded, refusal, redacted = Array.new(3) { chat([{ role: "user", content: "hi" }]) }
 
       expect([exceeded.finish_reason, refusal.finish_reason, redacted.finish_reason]).to eq(%w[length refusal stop])
+      expect([exceeded, refusal, redacted].map(&:window_exceeded)).to eq([true, false, false])
       expect(refusal).to have_attributes(text: "", provider_content: [])
       expect(redacted.provider_content.map { |b| b["type"] }).to eq(%w[redacted_thinking thinking text])
       expect(redacted).to have_attributes(text: "Here is the answer.", reasoning: "")

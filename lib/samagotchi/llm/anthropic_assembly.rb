@@ -19,11 +19,14 @@ module Samagotchi
     # cache_write_tokens). Every field is optional (Splash sends no cache
     # writes), and a later value wins per field.
     class AnthropicAssembly
+      # The stop reason of a reply the context window cut
+      # (ChatResponse#window_exceeded).
+      WINDOW_EXCEEDED = "model_context_window_exceeded"
       # stop_reason → ChatResponse#finish_reason (the chat loop's words);
       # pause_turn and anything else pass as they are.
       FINISH_REASONS = {
         "end_turn" => "stop", "stop_sequence" => "stop", "max_tokens" => "length",
-        "model_context_window_exceeded" => "length", "tool_use" => "tool_calls", "refusal" => "refusal"
+        WINDOW_EXCEEDED => "length", "tool_use" => "tool_calls", "refusal" => "refusal"
       }.freeze
       USAGE_KEYS = %w[input_tokens output_tokens cache_read_input_tokens cache_creation_input_tokens].freeze
       # Blocks whose text is the answer or the reasoning.
@@ -131,7 +134,8 @@ module Samagotchi
         blocks = content
         ChatResponse.new(text: joined(blocks, TEXT, "text"), reasoning: joined(blocks, THINKING, "thinking"),
                          tool_calls: tool_calls, usage: usage, finish_reason: self.class.finish_reason(@stop_reason),
-                         model: @model, provider_content: blocks, stop_details: @stop_details)
+                         model: @model, provider_content: blocks, stop_details: @stop_details,
+                         window_exceeded: @stop_reason.to_s == WINDOW_EXCEEDED)
       end
 
       private

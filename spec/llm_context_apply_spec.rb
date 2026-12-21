@@ -877,6 +877,163 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(exhausted.conversation.count { |entry| entry.key?(:edits) }).to eq(0)
     end
 
+    # The pending overflow flag (LLMContextOverflow) as each loop keeps it:
+    # +attempt+ runs one turn on the example's loop, its steps :read, a
+    # text, :stop, :cut, an error, or [:read or a text, how it ended]
+    # ({used:, window_exceeded:}, a length stop). [the first request had the stub,
+    # the ✂ rows' whys, the conversation as it ended].
+    shared_examples "the overflow flag" do
+      let(:start) { [head, { role: "user", content: "go" }] }
+      let(:overflow) do
+        Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400, context_overflow: true)
+      end
+      let(:unavailable) { Samagotchi::LLM::ServerError.new("main: HTTP 503", host: "main", status: 503) }
+      let(:held) { attempt(start, [:read, :read, overflow]).last }
+
+      around do |example|
+        saved = ENV.fetch("SAMAGOTCHI_RETRY_EMPTY_ANSWER", nil)
+        ENV["SAMAGOTCHI_RETRY_EMPTY_ANSWER"] = "0"
+        example.run
+      ensure
+        ENV["SAMAGOTCHI_RETRY_EMPTY_ANSWER"] = saved
+      end
+
+      it "stays through a request that fails, and goes once one succeeds" do
+        expect(attempt(held, [unavailable]).first).to be(true)
+        expect(attempt(held, ["Done."]).first).to be(true)
+        expect(attempt(held, ["Done."]).first).to be(false)
+      end
+
+      it "stays through a user's Stop and a plugin's cut" do
+        expect(attempt(held, [:stop]).first).to be(true)
+        expect(attempt(held, [:cut]).first).to be(true)
+        expect(attempt(held, ["Done."]).first).to be(true)
+        expect(attempt(held, ["Done."]).first).to be(false)
+      end
+
+      it "goes after an empty reply (the server took the prompt)" do
+        expect(attempt(held, [""]).first).to be(true)
+        expect(attempt(held, ["Done."]).first).to be(false)
+      end
+
+      it "is set by a tool-call reply a full window cut, not by one the output cap cut" do
+        expect(attempt(start, [:read, [:read, { used: 99_000 }], "Done."])[1]).to eq(%w[overflow])
+        expect(attempt(start, [:read, [:read, { used: 50_000 }], "Done."])[1]).to eq(%w[turn_end])
+      end
+
+      { "a text" => "The cart", "an empty" => "" }.each do |kind, text|
+        it "is set by #{kind} reply a full window cut, for the next turn" do
+          _, rows, conversation = attempt(start, [:read, :read, [text, { used: 99_000 }]], rule: :hard_edge)
+          expect(rows).to be_empty
+          expect(attempt([*conversation, { role: "user", content: "go on" }], ["Done."], rule: :hard_edge)[1]).to eq(%w[overflow])
+        end
+      end
+
+      it "is not set by a text the output cap cut" do
+        _, _, conversation = attempt(start, [:read, :read, ["The cart", { used: 50_000 }]], rule: :hard_edge)
+        expect(attempt([*conversation, { role: "user", content: "go on" }], ["Done."], rule: :hard_edge)[1]).to be_empty
+      end
+    end
+
+    # One turn of +run+ (messages, controller, on_event → the result), as "the overflow flag" reads it.
+    def attempted(sent)
+      events = []
+      first = sent.size
+      conversation = begin
+        yield(Samagotchi::CancellationController.new, ->(event) { events << event }).conversation
+      rescue Samagotchi::LLM::ProviderError => e
+        e.partial_conversation
+      end
+      [sent[first], rows(events).map { |row| row[:why] }, conversation]
+    end
+
+    # What :stop and :cut do to the running generation.
+    def interrupt(step, controller)
+      step == :stop ? controller.cancel!(:manual) : controller.cancel_generation!(:hook, Samagotchi::Cut.hook(by: "guard", reason: "loop"))
+      raise Samagotchi::LLM::RequestCancelled, controller.reason
+    end
+
+    describe "the native loop's overflow flag" do
+      let(:steps) { [] }
+      let(:sent) { [] }
+      let(:controllers) { [] }
+      let(:kernel) do
+        client = test_client
+        allow(client).to receive(:complete) do |prompt, on_chunk: nil, **|
+          sent << prompt.include?(stub_line)
+          step, ended = steps.shift
+          raise step if step.is_a?(Exception)
+
+          interrupt(step, controllers.last) if %i[stop cut].include?(step)
+          text = step == :read ? qwen_call("read", "path" => file) : step
+          payload = { "content" => text }
+          payload.merge!("n_ctx" => 100_000, "usage" => { "prompt_tokens" => ended[:used] - 10, "completion_tokens" => 10 }) if ended
+          on_chunk&.call(content: text, payload: payload, finish_reason: ended ? "length" : "stop")
+          text
+        end
+        test_kernel(client: client, profile: Samagotchi::ModelProfile.qwen36)
+      end
+
+      def attempt(messages, queue, rule: :turn_end)
+        steps.replace(queue)
+        attempted(sent) do |controller, on_event|
+          controllers << controller
+          kernel.run(messages, max_iterations: 10, context: under(strategy(rule)), cancel_controller: controller,
+                               on_stream_event: on_event)
+        end
+      end
+
+      it_behaves_like "the overflow flag"
+    end
+
+    describe "the chat loop's overflow flag" do
+      let(:steps) { [] }
+      let(:sent) { [] }
+      let(:controllers) { [] }
+      let(:window) { 100_000 }
+      let(:chat_loop) do
+        adapter = FakeChatAdapter.new(lambda { |**|
+          step, ended = steps.shift
+          interrupt(step, controllers.last) if %i[stop cut].include?(step)
+          next step if step.is_a?(Exception)
+
+          reply = step == :read ? FakeChatAdapter.tools(["c#{sent.size}", "read", { "path" => file }]) : FakeChatAdapter.text(step)
+          next reply unless ended
+
+          reply.with(finish_reason: "length", **ended.slice(:window_exceeded),
+                     usage: Samagotchi::LLM::Usage.new(prompt_tokens: ended[:used] - 10, completion_tokens: 10, source: :server))
+        })
+        allow(adapter).to receive(:chat).and_wrap_original do |original, **request|
+          sent << request[:messages].any? { |message| message[:content] == stub_line }
+          original.call(**request)
+        end
+        Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter).tap do |loop_|
+          loop_.client = double("client", context_window: window)
+        end
+      end
+
+      def attempt(messages, queue, rule: :turn_end)
+        steps.replace(queue)
+        attempted(sent) do |controller, on_event|
+          controllers << controller
+          chat_loop.complete(messages: messages, model_name: "m", max_iterations: 10, context: under(strategy(rule)),
+                             cancel_controller: controller, on_stream_event: on_event)
+        end
+      end
+
+      it_behaves_like "the overflow flag"
+
+      context "with a configured window far above what the provider takes" do
+        let(:window) { 1_000_000 }
+
+        it "is set by the provider's own word that the window was full" do
+          start = [head, { role: "user", content: "go" }]
+          expect(attempt(start, [:read, [:read, { used: 9_000 }], "Done."])[1]).to eq(%w[turn_end])
+          expect(attempt(start, [:read, [:read, { used: 9_000, window_exceeded: true }], "Done."])[1]).to eq(%w[overflow])
+        end
+      end
+    end
+
     describe "the chat loop" do
       def chat(llm_context, events: [])
         adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "read", { "path" => file }]),
