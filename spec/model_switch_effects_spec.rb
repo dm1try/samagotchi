@@ -64,6 +64,15 @@ RSpec.describe Samagotchi::ModelSwitchEffects do
     expect(effects.changes.first.budget_tokens).to eq(128_000)
   end
 
+  it "caps the budget when the session's own thinking already fits" do
+    allow(engine).to receive_messages(
+      thinking_override: :low, llm_context_override: Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+    )
+
+    expect(effects).to eq(["your budget 200K becomes 128K, target's window"])
+    expect(effects.changes.map(&:thinking)).to eq([nil])
+  end
+
   it "leaves a budget below the target window alone" do
     allow(engine).to receive(:llm_context_override).and_return(
       Samagotchi::LLMContextOverride.new(budget_tokens: 64_000)

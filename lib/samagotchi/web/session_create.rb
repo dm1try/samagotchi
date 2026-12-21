@@ -71,14 +71,10 @@ module Samagotchi
         # until that turn is saved.
         preview = idle ? body["preview"].to_s.strip : ""
         folder[:preview] = preview unless preview.empty?
-        setup = folder[:setup]
-        own_values = setup && (!setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?))
-        switch_effects = !folder[:model_name].to_s.strip.empty? && own_values
-        effect_options = switch_effects ? { switch_effects: true } : {}
         begin
           session = @manager.spawn_session(prompt: idle ? nil : prompt.to_s,
                                            client_id: body["client_id"] || ClientId::WEB_CREATE,
-                                           state_dir: @state_dir, **effect_options, **folder)
+                                           state_dir: @state_dir, **folder)
         rescue ModelProfile::MissingModel => e
           # No model configured, or one qualified with an unknown host.
           return error_response(400, "invalid_model", e.message)
@@ -161,8 +157,9 @@ module Samagotchi
       # and reasoning_history levels, settings), so dir, llm_context, thinking and settings are
       # refused beside it (a create takes no reasoning_history). It runs on
       # model (or model_name) when given, else on the previous link's: one
-      # whose host is gone falls back to the default, and the 201's
-      # model_warning (null when none) says so. Its opener is the text the
+      # whose host is gone falls back to the default, and a
+      # notice_lines line of the 201 (model_warning when it couldn't be
+      # saved in the new conversation) says so. Its opener is the text the
       # page prefills (SessionChain.opener_for; null: the page's constant).
       # A model it can't start on is 400 invalid_model, nothing archived.
       # 409 continued (with next_id, the link that continues it already: the

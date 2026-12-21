@@ -123,15 +123,9 @@ module Samagotchi
       def ask_create_spawn(body, prompt, folder, session_id)
         return [nil, nil] if session_id && Session.exist?(session_id, state_dir: default_state_dir)
 
-        ids = session_id ? { session_id: session_id } : {}
-        setup = folder[:setup]
-        own_values = setup && (!setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?))
-        switch_effects = !folder[:model_name].to_s.strip.empty? && own_values
-        spawn_options = {}
-        spawn_options[:switch_effects] = true if switch_effects
-        spawn_options[:create_notice_result] = true if session_id
+        ids = session_id ? { session_id: session_id, create_notice_result: true } : {}
         session = @manager.spawn_session(prompt: nil, preview: prompt.strip, client_id: body["client_id"] || ClientId::WEB_CREATE,
-                                         state_dir: @state_dir, **spawn_options, **folder, **ids)
+                                         state_dir: @state_dir, **folder, **ids)
         [session, nil]
       rescue ModelProfile::MissingModel => e
         [nil, error_response(400, "invalid_model", e.message)]

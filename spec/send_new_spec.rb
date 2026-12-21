@@ -37,7 +37,7 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
 
     expect(spawned).to eq([{ prompt: "> diff --git a b\n\nreview this", client_id: Samagotchi::ClientId::CLI_SEND,
                              working_directory: nil, model_name: nil, setup: Samagotchi::SessionSetup.new,
-                             state_dir: tmpdir, switch_effects: false }])
+                             state_dir: tmpdir }])
     expect(out.string).to match(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}  started\n\z/)
     expect(err.string).to be_empty
   end
@@ -304,7 +304,7 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
       previous.save(state_dir: tmpdir)
 
       expect(run("--new", "--continues", previous.id, "-m", "start the day")).to eq(0), err.string
-      expect(err.string).to match(%r{\Achi send: warning: gone:org/model can't run \(unknown host 'gone'.*\); started on spec-model\n\z})
+      expect(err.string).to match(%r{\Achi send: notice: gone:org/model can't run \(unknown host 'gone'.*\); started on spec-model\n\z})
       expect(links.first.model_name).to eq(Samagotchi::HostConfig.model_ref("spec-model").ref)
     end
 
@@ -377,7 +377,7 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
       Samagotchi::ModelListStore.save("default", %w[gemma-small qwen3])
 
       expect(run("--new", "--model", "default:gemma-smal", "-m", "hi")).to eq(0)
-      expect(err.string).to eq("chi send: warning: host 'default' doesn't list model 'gemma-smal' " \
+      expect(err.string).to eq("chi send: notice: host 'default' doesn't list model 'gemma-smal' " \
                                "(did you mean: gemma-small?); started it anyway; `chi models` lists what the hosts serve\n")
       expect(out.string).to match(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}  started\n\z/)
       expect(Process).to have_received(:spawn)
@@ -535,7 +535,7 @@ RSpec.describe Samagotchi::SendCommand, "--wait" do
       spawned = if backend == :local
                   { prompt: nil, preview: "what is it?", working_directory: nil, model_name: nil,
                     setup: Samagotchi::SessionSetup.new, state_dir: tmpdir,
-                    client_id: Samagotchi::ClientId::CLI_SEND, switch_effects: false }
+                    client_id: Samagotchi::ClientId::CLI_SEND }
                 else
                   hash_including(prompt: nil, preview: "what is it?", working_directory: Dir.pwd)
                 end

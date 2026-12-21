@@ -1951,7 +1951,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(link.model_warning).to eq("small now means main:new-model, was main:gemma-small")
       expect(Process).to have_received(:spawn)
       expect(Samagotchi::Degrade).to have_received(:note)
-        .with(:worker, "continue_model_notice_failed", an_instance_of(IOError), sid: link.id)
+        .with(:worker, "model_switch_effects_notice_failed", an_instance_of(IOError), sid: link.id)
     end
 
     it "runs on a model given for it, with the previous link's setup and the same note" do
@@ -1972,7 +1972,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(archived?(previous.id)).to be(true)
     end
 
-    it "falls back to the default model with a warning when the previous link's host is gone" do
+    it "falls back to the default model with a warning in the new link's conversation when the previous link's host is gone" do
       stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
       previous = make
       previous.model_name = "gone:org/model"
@@ -1981,11 +1981,14 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       link = continue(previous.id)
 
       expect(load(link.id).model_name).to eq(Samagotchi::HostConfig.model_ref("spec-model").ref)
-      expect(link.model_warning).to match(%r{\Agone:org/model can't run \(unknown host 'gone' in model 'gone:org/model'.*\); started on spec-model\z})
+      expect(link.notice_lines).to match([%r{\Agone:org/model can't run \(unknown host 'gone' in model 'gone:org/model'.*\); started on spec-model\z}])
+      expect(link.model_warning).to be_nil
+      expect(Samagotchi::Bridge::CardStore.saved(dir_of(link.id)))
+        .to match([include(hook: "model", level: "warn", text: link.notice_lines.first)])
       expect(archived?(previous.id)).to be(true)
     end
 
-    it "falls back for a disabled host too, and keeps spawn's own warning after its own" do
+    it "falls back for a disabled host too, and saves spawn's own warning after its own" do
       stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 },
                         "box" => { "host" => "box.local", "port" => 8080, "enabled" => false })
       previous = make
@@ -1995,8 +1998,34 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
       link = continue(previous.id)
 
-      expect(link.model_warning).to eq("box:gemma can't run (host 'box' is disabled (enabled: false in config.yml)); " \
-                                       "started on spec-model; spec-model isn't in main's list")
+      expect(link.notice_lines).to eq(["box:gemma can't run (host 'box' is disabled (enabled: false in config.yml)); " \
+                                       "started on spec-model", "spec-model isn't in main's list"])
+      expect(link.model_warning).to be_nil
+    end
+
+    it "keeps the fallback in model_warning when the conversation can't be written" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      previous = make
+      previous.model_name = "gone:org/model"
+      previous.save(state_dir: tmpdir)
+      allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |original, path, *args, **opts|
+        raise IOError, "cards unavailable" if File.basename(path) == Samagotchi::Bridge::CardStore::FILE
+
+        original.call(path, *args, **opts)
+      end
+
+      expect(continue(previous.id)).to have_attributes(notice_lines: [], model_warning: start_with("gone:org/model can't run"))
+    end
+
+    it "keeps an unlisted model's warning in the new link's conversation, and says nothing on an unchanged model" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      allow(Samagotchi::ModelProfile).to receive(:model_warning).and_return("main doesn't list x")
+
+      link = continue(make.id, model: "main:x")
+
+      expect(link).to have_attributes(notice_lines: ["main doesn't list x"], model_warning: nil)
+      expect(Samagotchi::Bridge::CardStore.saved(dir_of(link.id))).to match([include(hook: "model", level: "warn", text: "main doesn't list x")])
+      expect(continue(link.id)).to have_attributes(notice_lines: [], model_warning: nil)
     end
 
     it "picks a given model, else the inherited one, else the default with a warning (model_for)" do

@@ -61,8 +61,8 @@ RSpec.describe Samagotchi::RemoteAttachCommand do
     expect(launcher).to have_received(:run)
       .with(hash_including(attach: nil, resume: nil, prompt: "hi", model: nil, thinking: nil, llm_context: {},
                            connector: [:connector, "new1"]))
-    expect(err.string).to eq("chi send: notice: saved one\nchi send: notice: saved two\n" \
-                             "chi: warning: no such model there\nchi: warning: --parent-answers capped to standard\n")
+    # The saved lines show in the conversation it attaches to.
+    expect(err.string).to eq("chi: warning: no such model there\nchi: warning: --parent-answers capped to standard\n")
   end
 
   it "needs --dir, an absolute path there, for a new session (exit 2, nothing asked)" do

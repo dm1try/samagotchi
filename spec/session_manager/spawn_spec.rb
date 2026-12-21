@@ -361,7 +361,7 @@ RSpec.describe Samagotchi::SessionManager do
       allow(Samagotchi::ModelSwitchEffects).to receive(:for_session).and_return(effects)
 
       session = spawn_session_for_spec(described_class, prompt: nil, model_name: "main:x", state_dir: tmpdir,
-                                                            setup: setup, switch_effects: true)
+                                                            setup: setup)
 
       expect(session).to have_attributes(thinking: :low)
       expect(session.llm_context.budget_tokens).to eq(128_000)
@@ -387,7 +387,7 @@ RSpec.describe Samagotchi::SessionManager do
       )
 
       session = spawn_session_for_spec(described_class, prompt: nil, model_name: "openrouter:mistral-5-flash",
-                                                            state_dir: tmpdir, setup: setup, switch_effects: true)
+                                                            state_dir: tmpdir, setup: setup)
 
       expect(session).to have_attributes(thinking: :low)
       expect(session.llm_context.budget_tokens).to eq(128_000)
@@ -404,7 +404,7 @@ RSpec.describe Samagotchi::SessionManager do
       setup = Samagotchi::SessionSetup.new(thinking: :high)
 
       session = spawn_session_for_spec(described_class, prompt: nil, model_name: "small", state_dir: tmpdir,
-                                                            setup: setup, switch_effects: true)
+                                                            setup: setup)
 
       expect(session).to have_attributes(thinking: :high)
       expect(session.notice_lines).to eq([])
@@ -428,7 +428,7 @@ RSpec.describe Samagotchi::SessionManager do
       )
 
       session = spawn_session_for_spec(described_class, prompt: nil, model_name: "small", state_dir: tmpdir,
-                                                            setup: setup, switch_effects: true)
+                                                            setup: setup)
 
       expect(session).to have_attributes(thinking: :low)
       expect(session.notice_lines.length).to eq(1)
@@ -501,11 +501,12 @@ RSpec.describe Samagotchi::SessionManager do
         allow_any_instance_of(Samagotchi::HostRegistry).to receive(:list_models).and_return(nil)
       end
 
-      it "starts it with a warning on the session, with a did-you-mean" do
+      it "starts it with a warning in its conversation, with a did-you-mean" do
         session = spawn_session_for_spec(described_class, prompt: "hi", model_name: "main:gemma-smal", state_dir: tmpdir)
 
-        expect(session.model_warning).to eq("host 'main' doesn't list model 'gemma-smal' (did you mean: gemma-small?); " \
-                                            "started it anyway; `chi models` lists what the hosts serve")
+        expect(session.notice_lines).to eq(["host 'main' doesn't list model 'gemma-smal' (did you mean: gemma-small?); " \
+                                            "started it anyway; `chi models` lists what the hosts serve"])
+        expect(session.model_warning).to be_nil
         expect(Process).to have_received(:spawn)
       end
 
@@ -513,13 +514,13 @@ RSpec.describe Samagotchi::SessionManager do
         session = spawn_session_for_spec(described_class, prompt: nil, model_name: "main:gemma-small", state_dir: tmpdir)
 
         expect(Process).to have_received(:spawn)
-        expect(session.model_warning).to be_nil
+        expect(session).to have_attributes(notice_lines: [], model_warning: nil)
         expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).model_name).to eq("main:gemma-small")
       end
 
       it "checks the host the ref names, whatever the configured default is" do
         session = spawn_session_for_spec(described_class, prompt: nil, model_name: "main:nosuch", state_dir: tmpdir)
-        expect(session.model_warning).to start_with("host 'main' doesn't list model 'nosuch'")
+        expect(session.notice_lines).to match([start_with("host 'main' doesn't list model 'nosuch'")])
       end
 
       it "checks nothing for an id with no host in front of it (routing picks the host)" do

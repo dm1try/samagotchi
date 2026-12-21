@@ -263,7 +263,8 @@ module Samagotchi
     #   the caller resolved +id_or_ref+ over one a moment before with no
     #   lock, wait or write since (chi send's model check): no second
     #   listing. Later tries, and the stretch under the lock, list afresh.
-    # @return [Session] the new link (#model_warning as spawn_session's,
+    # @return [Session] the new link (#notice_lines and #model_warning as
+    #   spawn_session's, the default-model fallback's warning first;
     #   #moved_children: the delegates it took over, #moved_context: the
     #   attached context it took (ContextMove), #opener:
     #   SessionChain.opener_for the previous link)
@@ -697,21 +698,20 @@ module Samagotchi
                                                      session_id:, archived: [], client_id: nil)
       require_relative "model_switch_effects"
       effects = choice.effects || ModelSwitchEffects::EffectSet.new
-      candidates = SessionManager.canonical_notice_lines(retarget: choice.notice, effects: effects,
-                                                         clearing: choice.clearing_notice)
+      # Always given, also with no line: the setup below is fitted already.
+      # The fallback's warning goes first, then spawn_session's own.
+      notices = SessionManager::SpawnNotices.new(
+        warnings: [choice.warning].compact,
+        lines: SessionManager.canonical_notice_lines(retarget: choice.notice, effects: effects, clearing: choice.clearing_notice)
+      )
       recap = RecapStore.read(Session.session_dir(previous.id, state_dir: state_dir))
       start = prompt.to_s.strip.empty? ? nil : prompt
       preview = previous.first_preview if preview.to_s.strip.empty? && start.nil?
-      notice_batch = lambda do |link|
-        SessionManager.write_spawn_notices(link, lines: candidates, state_dir: state_dir,
-                                                  degrade_event: "continue_model_notice_failed")
-      end
-      before_spawn = lambda do |link|
+      before_spawn = lambda do |link, &save_notices|
         ContinuedFrom.write(link.id, previous_id: previous.id, archived_ids: archived, moved_ids: move, state_dir: state_dir)
-        # The dedicated notice seam stays after ContinuedFrom.write and before
-        # the slower CARRY steps; spawn_session will not write this batch again.
-        notice_batch.call(link)
-        link.instance_variable_set(:@spawn_notice_batch_done, true)
+        # After ContinuedFrom.write and before the slower CARRY steps, so a
+        # crash in one of them doesn't lose the lines.
+        save_notices.call
         ctx = CarryContext.new(previous: previous, to: link.id, state_dir: state_dir, move: move)
         CARRY.each { |step| carried[step.name] = send(step.carry, ctx) }
       end
@@ -724,7 +724,7 @@ module Samagotchi
         setup: setup, review: previous.review, continues: previous.id,
         note: SessionChain.note_text(previous, recap: recap, state_dir: state_dir),
         note_source: SessionChain::NOTE_SOURCE, state_dir: state_dir, before_spawn: before_spawn, client_id: client_id,
-        notice_batch: notice_batch,
+        notices: notices,
         # The chain's driver, nil too: an agent continuing a session it
         # doesn't drive is a visitor in the new link (not SessionSetup,
         # which a fork copies).
@@ -733,9 +733,6 @@ module Samagotchi
       link.moved_children = move
       link.moved_context = carried[:context]
       link.opener = SessionChain.opener_for(previous)
-      # The fallback's warning first: spawn_session set its own.
-      warnings = [choice.warning, link.model_warning].compact
-      link.model_warning = warnings.join("; ") unless warnings.empty?
       link
     end
 

@@ -3,7 +3,6 @@
 require_relative "../session"
 require_relative "../empty_answer_error"
 require_relative "../config"
-require_relative "../model_profile"
 require_relative "../session_manager"
 require_relative "../thinking_command"
 require_relative "../bridge_client"
@@ -302,11 +301,10 @@ module Samagotchi
                       thinking: thinking, appended_prompt_files: appended_prompt_files,
                       toolkit: toolkit, settings: settings, parent_answers: parent_answers
                     )
-                    own_values = !setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?)
-                    switch_effects = !scratch && !model.to_s.strip.empty? && own_values
-                    SessionManager.spawn_session(prompt: nil, model_name: model && model_ref(model), state_dir: sd,
-                                                 client_id: nil, setup: setup, scratch: scratch,
-                                                 switch_effects: !!switch_effects)
+                    # --model as typed (a blank one is none named).
+                    SessionManager.spawn_session(prompt: nil, model_name: model, state_dir: sd,
+                                                 client_id: nil, setup: setup, scratch: scratch)
+                                  .tap { |made| warn_unsaved_notices(made, err) }
                   end
         link = WorkerLink.await(session.id, session_dir: Session.session_dir(session.id, state_dir: sd), timeout: wait)
         raise(Error, format(LaunchMode::BRIDGE_LATE, session.id)) unless link.live?
@@ -322,6 +320,12 @@ module Samagotchi
         end_scratch(session.id, state_dir: sd, quiet: true, err: err) if scratch && session && !connected
       end
 
+      # What the create says about its model shows in the conversation this
+      # TUI is about to draw; here only the lines it couldn't take.
+      def warn_unsaved_notices(session, err)
+        err.puts("chi: warning: #{session.model_warning}") if session.model_warning
+      end
+
       # The session's previous worker may still be leaving: its Bridge
       # closed, the lock held while it writes its recap on leave (a resume
       # now would start nothing, the lock taken). Wait for it to let go
@@ -330,11 +334,6 @@ module Samagotchi
       def await_leaving_worker(session_id, state_dir, err)
         OwnerLock.await_release(Session.session_dir(session_id, state_dir: state_dir),
                                 on_wait: ->(_owner) { err.puts(LaunchMode::RECAP_WAIT) })
-      end
-
-      # --model as typed: spawn_session stores the resolved ref and this name.
-      def model_ref(model)
-        ModelProfile.required_model_name(model)
       end
 
       # An existing session's prompt is built from its own session fields:
