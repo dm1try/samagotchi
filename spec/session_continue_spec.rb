@@ -1985,7 +1985,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(archived?(previous.id)).to be(true)
     end
 
-    it "falls back for a disabled host too, and keeps spawn's own warning after its own" do
+    it "falls back for a disabled host too, and saves spawn's own warning" do
       stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 },
                         "box" => { "host" => "box.local", "port" => 8080, "enabled" => false })
       previous = make
@@ -1996,7 +1996,19 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       link = continue(previous.id)
 
       expect(link.model_warning).to eq("box:gemma can't run (host 'box' is disabled (enabled: false in config.yml)); " \
-                                       "started on spec-model; spec-model isn't in main's list")
+                                       "started on spec-model")
+      expect(link.notice_lines).to eq(["spec-model isn't in main's list"])
+    end
+
+    it "keeps an unlisted model's warning in the new link's conversation, and says nothing on an unchanged model" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      allow(Samagotchi::ModelProfile).to receive(:model_warning).and_return("main doesn't list x")
+
+      link = continue(make.id, model: "main:x")
+
+      expect(link).to have_attributes(notice_lines: ["main doesn't list x"], model_warning: nil)
+      expect(Samagotchi::Bridge::CardStore.saved(dir_of(link.id))).to match([include(hook: "model", level: "warn", text: "main doesn't list x")])
+      expect(continue(link.id)).to have_attributes(notice_lines: [], model_warning: nil)
     end
 
     it "picks a given model, else the inherited one, else the default with a warning (model_for)" do

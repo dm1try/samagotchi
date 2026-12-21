@@ -68,7 +68,10 @@ module Samagotchi
       #   :creator (the default) is +client_id+ when it is an agent's; a
       #   continue passes the previous link's, nil included
       # @return [Session] with #seed_images_dropped: refs whose file was gone,
-      #   and #model_warning: an id its host's saved list doesn't have
+      #   #notice_lines: what the create says in the new conversation (a named
+      #   model its host's saved list doesn't have, then the settings the
+      #   model changed), and #model_warning: the lines that could not be
+      #   saved there, for the caller to print
       def spawn_session(prompt:, client_id:, mode: "assist", working_directory: nil, model_name: nil, state_dir: nil,
                         parent_id: nil, messages: [], images_from: nil, preview: nil, title: nil, delegate: false,
                         setup: SessionSetup.new, continues: nil, note: nil, note_source: "chi", before_spawn: nil,
@@ -92,10 +95,11 @@ module Samagotchi
           )
         end
         ref = resolved_model_name || (parsed ? parsed.ref : HostConfig.model_ref(typed).ref)
-        model_warning = Samagotchi::ModelProfile.model_warning(typed)
+        new_model = names_new_model?(requested_model, ref, source_id: parent_id || continues, state_dir: sd)
+        model_warning = Samagotchi::ModelProfile.model_warning(typed) if new_model
         effects = nil
         own_values = setup && (!setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?))
-        if switch_effects && !requested_model.empty? && own_values
+        if switch_effects && new_model && own_values
           require_relative "../model_switch_effects"
           # A fresh create keeps the requested level; alias clearing belongs to
           # /model and Continue, which compute their own switch effects.
@@ -190,6 +194,20 @@ module Samagotchi
         session
       end
 
+      # Whether the caller chose a model for this session: one it named that
+      # isn't what the session it comes from (a parent, a continue's previous
+      # link) runs on already. Only then is there something to say about it:
+      # the default, a same-model fork or child and an unchanged link make no
+      # line and no request.
+      private def names_new_model?(named, ref, source_id:, state_dir:)
+        return false if named.empty?
+        return true unless source_id
+
+        Session.load(source_id, state_dir: state_dir, messages: false).model_name != ref
+      rescue Session::NotFound, Session::Corrupted, KeyError # no source to compare with: the named model counts as new
+        true
+      end
+
       # Canonical candidate order is the retarget notice, then effect lines.
       # An independent clearing line is added only when no effect describes
       # the same clearing; an effect line wins because it can carry the
@@ -205,14 +223,18 @@ module Samagotchi
         lines
       end
 
-      # Write one spawn-time notice batch and put its confirmed/fallback split
-      # on the transient session readers. A failed batch is logged once at the
-      # caller's existing degradation event; the worker still starts.
+      # Write one spawn-time notice batch, the session's own #model_warning
+      # first (at level warn), and put its confirmed/fallback split on the
+      # transient session readers: #model_warning is then only what could not
+      # be saved. A failed batch is logged once at the caller's existing
+      # degradation event; the worker still starts.
       def write_spawn_notices(session, lines:, state_dir:, degrade_event: "model_switch_effects_notice_failed")
         session.instance_variable_set(:@spawn_notice_batch_done, true)
-        lines = canonical_notice_lines(effects: lines)
+        warnings = [session.model_warning].compact
+        infos = canonical_notice_lines(effects: lines) - warnings
+        lines = warnings + infos
         if lines.empty?
-          result = SpawnNoticeResult.new(model_warning: session.model_warning)
+          result = SpawnNoticeResult.empty
           session.notice_lines = result.saved_lines
           session.notice_fallback_lines = result.fallback_lines
           return result
@@ -224,7 +246,7 @@ module Samagotchi
         batch = nil
         begin
           store = Bridge::CardStore.new(path: path)
-          batch = Degrade.call(:worker, degrade_event, sid: session.id) { store.save_notice_batch(lines) }
+          batch = Degrade.call(:worker, degrade_event, sid: session.id) { store.save_notice_batch(infos, warnings: warnings) }
         rescue StandardError => e
           Degrade.note(:worker, degrade_event, e, sid: session.id)
         end
@@ -235,7 +257,7 @@ module Samagotchi
             saved_lines: saved, fallback_lines: lines.reject { |text| saved.include?(text) }
           )
         end
-        warning = ([session.model_warning] + batch.fallback_lines).compact.join("; ")
+        warning = batch.fallback_lines.join("; ")
         result = SpawnNoticeResult.new(saved_lines: batch.saved_lines, fallback_lines: batch.fallback_lines,
                                        model_warning: warning.empty? ? nil : warning)
         session.notice_lines = result.saved_lines

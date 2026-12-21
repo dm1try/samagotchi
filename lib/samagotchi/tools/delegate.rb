@@ -188,10 +188,13 @@ module Samagotchi
                                              parent_id: parent.id, delegate: true, setup: setup, state_dir: state_dir,
                                              client_id: ClientId.delegate(parent.id))
         DelegateWait.mark_started(parent.id, child, state_dir: state_dir)
+        # An unlisted model's line: notice_lines when the child's conversation
+        # holds it, else model_warning (the setup above has no thinking or
+        # budget a model could change, so they hold no other line).
+        unlisted = [*child.notice_lines, child.model_warning]
         # The line for a task that names a worktree while the child runs in
         # the parent's folder (no cwd: given): the child still starts.
-        [child.id, [child.model_warning, other_checkout(task, folder, parent: parent, child_id: child.id,
-                                                        no_cwd: cwd.empty?)].compact]
+        [child.id, [*unlisted, other_checkout(task, folder, parent: parent, child_id: child.id, no_cwd: cwd.empty?)].compact]
       end
       private_class_method :start_child
 
@@ -410,7 +413,7 @@ module Samagotchi
       # parent's. No existence check here: spawn_session checks the host
       # (check_host!, its UnknownHost comes back as this tool's Error: line)
       # and warns about an id the host's saved model list doesn't have
-      # (ModelProfile.model_warning, added to this tool's result).
+      # (ModelProfile.model_warning, saved in the child's conversation and added to this tool's result).
       def self.child_model(model, parent)
         if model.to_s.strip.empty?
           require_relative "../session_model_name"

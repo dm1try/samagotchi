@@ -55,6 +55,54 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
     expect(texts).to include("thinking changed", "budget changed")
   end
 
+  def saved_notices(id)
+    Samagotchi::Bridge::CardStore.saved(Samagotchi::Session.session_dir(id, state_dir: tmpdir)).map { |entry| entry.values_at(:level, :text) }
+  end
+
+  def make_session(model_name)
+    Samagotchi::Session.new_session(mode: "assist", model_name: model_name, working_directory: tmpdir)
+                       .tap { |made| made.save(state_dir: tmpdir) }
+  end
+
+  describe "a named model its host doesn't list" do
+    before { allow(Samagotchi::ModelProfile).to receive(:model_warning).and_return("main doesn't list x") }
+
+    it "saves it as a warning, before the setting lines" do
+      use_effects("budget changed")
+      session = spawn(setup: Samagotchi::SessionSetup.new(thinking: :low), switch_effects: true)
+
+      expect(saved_notices(session.id)).to eq([["warn", "main doesn't list x"], ["info", "budget changed"]])
+      expect(session.notice_lines).to eq(["main doesn't list x", "budget changed"])
+      expect(session.model_warning).to be_nil
+    end
+
+    it "leaves it in model_warning, first, when the conversation can't be written" do
+      use_effects("budget changed")
+      id = SecureRandom.uuid
+      write_cards(id, "{not json")
+      session = spawn(session_id: id, setup: Samagotchi::SessionSetup.new(thinking: :low), switch_effects: true)
+
+      expect(session.notice_lines).to eq([])
+      expect(session.model_warning).to eq("main doesn't list x; budget changed")
+    end
+
+    it "saves it for a child whose model isn't its parent's" do
+      child = spawn(parent_id: make_session("main:other").id, model_name: "main:x")
+
+      expect(child.notice_lines).to eq(["main doesn't list x"])
+    end
+
+    it "checks nothing for the default model, a child on its parent's model or a link on the same one" do
+      allow(Samagotchi::ModelProfile).to receive(:default_model_name).and_return("main:x")
+      source = make_session("main:x")
+      sessions = [spawn(model_name: nil), spawn(model_name: " "), spawn(parent_id: source.id), spawn(continues: source.id)]
+
+      expect(sessions.map(&:notice_lines)).to all(eq([]))
+      expect(sessions.map(&:model_warning)).to all(be_nil)
+      expect(Samagotchi::ModelProfile).not_to have_received(:model_warning)
+    end
+  end
+
   it "does not compute or probe effects for an omitted model or without session-owned values" do
     allow(Samagotchi::ModelProfile).to receive(:default_model_name).and_return("main:x")
     allow(Samagotchi::ModelSwitchEffects).to receive(:for_session)

@@ -216,9 +216,11 @@ convention for an honest agent, not a barrier, so tell your agent to send it.
 `POST /api/sessions {"prompt": "…", "dir": "/Users/me/projects/app"}` starts a
 session. Its 201 carries a `token`: `POST /api/sessions/<id>/wait {"token": …}`
 answers the first turn. It also carries `notice_lines`, always an array: the
-canonical model-switch notices confirmed in `cards.json`. `model_warning` remains
-for unrelated model/host warnings and for notice lines whose save could not be
-confirmed; a saved notice is never repeated there. The field is additive, so an
+lines about the model that the new conversation (`cards.json`) already holds: a
+named model its host doesn't list, then the settings the model changed.
+`model_warning` has only the lines that could not be saved there (`null` for
+none); a line is never in both. Up to chi 0.218 an unlisted model came in
+`model_warning`: a client that looks for it must read `notice_lines` too. The field is additive, so an
 older server simply omits it and clients read it as `[]`.
 
 ## A new session in one call

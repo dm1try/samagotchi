@@ -171,8 +171,13 @@ module Samagotchi
       # returned lines come from the file read back after the write: an
       # evicted line, an old file left by a failed write, or a read-only/newer
       # file therefore becomes a fallback instead of a false success.
-      def save_notice_batch(lines)
-        lines = Array(lines).map(&:to_s).uniq
+      # @param lines [Array<String>] saved at level info
+      # @param warnings [Array<String>] saved before them, at level warn (as a
+      #   failed /model's mark: ModelSwitchMark)
+      def save_notice_batch(lines, warnings: [])
+        levels = [*Array(warnings).map { |text| [text.to_s, :warn] }, *Array(lines).map { |text| [text.to_s, :info] }]
+                 .uniq(&:first).to_h
+        lines = levels.keys
         return NoticeBatchResult.new(saved_lines: [], fallback_lines: []) if lines.empty?
 
         @mutex.synchronize do
@@ -180,8 +185,8 @@ module Samagotchi
             raise StateFormat::InvalidDocument, "cards.json is read-only or uses a newer format; update chi before writing it"
           end
 
-          lines.each do |text|
-            fold(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: text, level: :info, between_turns: true)
+          levels.each do |text, level|
+            fold(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: text, level: level, between_turns: true)
           end
           save
           persisted = self.class.persisted_notice_lines(@path)

@@ -377,7 +377,7 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
       Samagotchi::ModelListStore.save("default", %w[gemma-small qwen3])
 
       expect(run("--new", "--model", "default:gemma-smal", "-m", "hi")).to eq(0)
-      expect(err.string).to eq("chi send: warning: host 'default' doesn't list model 'gemma-smal' " \
+      expect(err.string).to eq("chi send: notice: host 'default' doesn't list model 'gemma-smal' " \
                                "(did you mean: gemma-small?); started it anyway; `chi models` lists what the hosts serve\n")
       expect(out.string).to match(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}  started\n\z/)
       expect(Process).to have_received(:spawn)
