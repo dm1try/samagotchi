@@ -225,6 +225,18 @@ test("the start page: an idle session with the picked model and choices, then th
   assert.deepEqual(h.log.slice(0, 3), ["clearChoices", "created new1", "select new1"]);
 });
 
+test("the start page: a warning the new conversation couldn't save is a toast that stays; without one, none", async () => {
+  const warning = "host 'main' doesn't list model 'x'";
+  const h = harness({ open: null, createIdleSession: async () => ({ id: "new1", model_warning: warning, notice_lines: [] }) });
+  await h.send();
+  assert.deepEqual(h.toasts, [{ text: warning, options: { sticky: true } }]);
+  assert.equal(h.calls[1][0], "turn");
+
+  const saved = harness({ open: null, createIdleSession: async () => ({ id: "new1", model_warning: null, notice_lines: [warning] }) });
+  await saved.send();
+  assert.deepEqual(saved.toasts, []);
+});
+
 test("the start page: a failed create is an alert; the line and the choices stay", async () => {
   const h = harness({ open: null, createIdleSession: async () => { throw new Error("no room"); } });
   await h.send();

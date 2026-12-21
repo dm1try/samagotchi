@@ -67,7 +67,8 @@ module Samagotchi
     end
 
     # A new session there, idle (its -p goes in once attached), as chi send
-    # --new makes one: the create's warnings printed as it prints them.
+    # --new makes one. Its saved notice_lines aren't printed: the attached
+    # TUI draws them with the conversation.
     # @return [String, Integer] its id, or the exit status of a refusal
     def create
       settings = Array(@options[:sets]).to_h do |pair|
@@ -85,7 +86,6 @@ module Samagotchi
       created = @access.create(SessionAccess::NewSession.new(prompt: nil, idle: true, working_directory: @options[:dir],
                                                              model_name: @options[:model], setup: words,
                                                              client_id: @connector.client_id))
-      Array(created.notice_lines).each { |line| @stderr.puts("chi send: notice: #{line}") } if created.respond_to?(:notice_lines)
       @stderr.puts("chi: warning: #{created.model_warning}") if created.model_warning
       @stderr.puts("chi: warning: --parent-answers #{created.parent_answers_warning}") if created.parent_answers_warning
       created.id

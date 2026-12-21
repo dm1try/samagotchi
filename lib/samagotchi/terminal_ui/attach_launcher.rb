@@ -304,6 +304,7 @@ module Samagotchi
                     # --model as typed (a blank one is none named).
                     SessionManager.spawn_session(prompt: nil, model_name: model, state_dir: sd,
                                                  client_id: nil, setup: setup, scratch: scratch)
+                                  .tap { |made| warn_unsaved_notices(made, err) }
                   end
         link = WorkerLink.await(session.id, session_dir: Session.session_dir(session.id, state_dir: sd), timeout: wait)
         raise(Error, format(LaunchMode::BRIDGE_LATE, session.id)) unless link.live?
@@ -317,6 +318,12 @@ module Samagotchi
       ensure
         # A scratch session whose Bridge never came (or Ctrl-C meanwhile).
         end_scratch(session.id, state_dir: sd, quiet: true, err: err) if scratch && session && !connected
+      end
+
+      # What the create says about its model shows in the conversation this
+      # TUI is about to draw; here only the lines it couldn't take.
+      def warn_unsaved_notices(session, err)
+        err.puts("chi: warning: #{session.model_warning}") if session.model_warning
       end
 
       # The session's previous worker may still be leaving: its Bridge

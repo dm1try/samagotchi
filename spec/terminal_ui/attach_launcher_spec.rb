@@ -136,6 +136,35 @@ RSpec.describe Samagotchi::TerminalUI::AttachLauncher do
               setup: Samagotchi::SessionSetup.new, scratch: false, client_id: nil)
     end
 
+    it "prints the lines a new session's conversation couldn't take, not the saved ones it shows" do
+      allow(Samagotchi::SessionManager).to receive(:spawn_session).and_return(session)
+      allow(Samagotchi::WorkerLink).to receive(:await).and_return(live_link(client: client))
+      err = StringIO.new
+      session.notice_lines = ["saved"]
+
+      connect(model: "x", err: err)
+      expect(err.string).to eq("")
+
+      session.model_warning = "main doesn't list x"
+      connect(model: "x", err: err)
+      expect(err.string).to eq("chi: warning: main doesn't list x\n")
+    end
+
+    it "leaves an unlisted model's warning in the new session's conversation" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      allow(Process).to receive(:spawn).and_return(12_345)
+      allow(Samagotchi::ModelProfile).to receive(:model_warning).and_return("main doesn't list x")
+      allow(Samagotchi::WorkerLink).to receive(:await).and_return(live_link(client: client))
+      err = StringIO.new
+
+      connect(model: "main:x", err: err)
+
+      made = Samagotchi::Session.list(state_dir: state_dir).find { |row| row.model_name == "main:x" }
+      expect(Samagotchi::Bridge::CardStore.saved(Samagotchi::Session.session_dir(made.id, state_dir: state_dir)))
+        .to match([include(hook: "model", level: "warn", text: "main doesn't list x")])
+      expect(err.string).to eq("")
+    end
+
     it "leaves the model to spawn_session for a blank --model: none named, so no setting is fitted to it" do
       allow(Process).to receive(:spawn).and_return(12_345)
       allow(Samagotchi::WorkerLink).to receive(:await).and_return(live_link(client: client))
