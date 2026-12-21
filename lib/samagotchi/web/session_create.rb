@@ -157,8 +157,9 @@ module Samagotchi
       # and reasoning_history levels, settings), so dir, llm_context, thinking and settings are
       # refused beside it (a create takes no reasoning_history). It runs on
       # model (or model_name) when given, else on the previous link's: one
-      # whose host is gone falls back to the default, and the 201's
-      # model_warning (null when none) says so. Its opener is the text the
+      # whose host is gone falls back to the default, and a
+      # notice_lines line of the 201 (model_warning when it couldn't be
+      # saved in the new conversation) says so. Its opener is the text the
       # page prefills (SessionChain.opener_for; null: the page's constant).
       # A model it can't start on is 400 invalid_model, nothing archived.
       # 409 continued (with next_id, the link that continues it already: the

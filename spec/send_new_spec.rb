@@ -304,7 +304,7 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
       previous.save(state_dir: tmpdir)
 
       expect(run("--new", "--continues", previous.id, "-m", "start the day")).to eq(0), err.string
-      expect(err.string).to match(%r{\Achi send: warning: gone:org/model can't run \(unknown host 'gone'.*\); started on spec-model\n\z})
+      expect(err.string).to match(%r{\Achi send: notice: gone:org/model can't run \(unknown host 'gone'.*\); started on spec-model\n\z})
       expect(links.first.model_name).to eq(Samagotchi::HostConfig.model_ref("spec-model").ref)
     end
 

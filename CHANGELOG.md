@@ -22,6 +22,7 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - A mistyped model given to a terminal's `chi --model` or on the web's start page no longer starts a session without a word.
+- When a continue falls back to the default model because the previous model's host is gone, the new conversation says so. A schedule's chain fell back without a word before, and elsewhere only the program that made the continue said it.
 - A model switch in a session whose own thinking level already fits the new model no longer loses the other lines: the context budget is lowered to the new window, and images the model can't see are named.
 
 ## [0.218.0] - 2026-12-21

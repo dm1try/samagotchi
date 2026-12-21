@@ -594,6 +594,22 @@ RSpec.describe Samagotchi::Schedules do
     end
   end
 
+  it "leaves a chain link's fallback to the default model as a line in its conversation" do
+    Dir.mktmpdir("schedules-chain-fallback") do |root|
+      dir = File.join(root, "sessions")
+      allow(Process).to receive(:spawn).and_return(12_345)
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      schedules = store(dir)
+      schedules.add(target: session(dir, model: "gone:org/model").id, prompt: "Audit the queue", recurrence: every("1m"))
+
+      fired = schedules.tick(now: Time.now + 60).outcomes.first
+
+      expect(fired.status).to eq("pending")
+      expect(Samagotchi::Bridge::CardStore.saved(Samagotchi::Session.session_dir(fired.entry.head, state_dir: dir)))
+        .to match([include(hook: "model", level: "warn", text: match(%r{\Agone:org/model can't run .*; started on spec-model\z}))])
+    end
+  end
+
   # An entry stored before the add refused a ! prompt: its firing would be
   # refused at the link's intake, so it fails here instead, starting no link
   # and archiving nothing, and counts toward max_failures.

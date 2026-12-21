@@ -263,7 +263,8 @@ module Samagotchi
     #   the caller resolved +id_or_ref+ over one a moment before with no
     #   lock, wait or write since (chi send's model check): no second
     #   listing. Later tries, and the stretch under the lock, list afresh.
-    # @return [Session] the new link (#model_warning as spawn_session's,
+    # @return [Session] the new link (#notice_lines and #model_warning as
+    #   spawn_session's, the default-model fallback's warning first;
     #   #moved_children: the delegates it took over, #moved_context: the
     #   attached context it took (ContextMove), #opener:
     #   SessionChain.opener_for the previous link)
@@ -698,7 +699,9 @@ module Samagotchi
       require_relative "model_switch_effects"
       effects = choice.effects || ModelSwitchEffects::EffectSet.new
       # Always given, also with no line: the setup below is fitted already.
+      # The fallback's warning goes first, then spawn_session's own.
       notices = SessionManager::SpawnNotices.new(
+        warnings: [choice.warning].compact,
         lines: SessionManager.canonical_notice_lines(retarget: choice.notice, effects: effects, clearing: choice.clearing_notice)
       )
       recap = RecapStore.read(Session.session_dir(previous.id, state_dir: state_dir))
@@ -730,9 +733,6 @@ module Samagotchi
       link.moved_children = move
       link.moved_context = carried[:context]
       link.opener = SessionChain.opener_for(previous)
-      # The fallback's warning first: spawn_session set its own.
-      warnings = [choice.warning, link.model_warning].compact
-      link.model_warning = warnings.join("; ") unless warnings.empty?
       link
     end
 

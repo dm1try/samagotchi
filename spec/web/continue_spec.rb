@@ -86,7 +86,7 @@ RSpec.describe Samagotchi::Web::App, "POST /api/sessions continues" do
       expect(Process).not_to have_received(:spawn)
     end
 
-    it "falls back to the default model when the previous link's host is gone, with model_warning saying so" do
+    it "falls back to the default model when the previous link's host is gone, with a saved notice line saying so" do
       previous = previous_link
       previous.model_name = "gone:org/model"
       previous.save(state_dir: state_dir)
@@ -95,7 +95,8 @@ RSpec.describe Samagotchi::Web::App, "POST /api/sessions continues" do
 
       expect(status).to eq(201), body.inspect
       expect(body["model_name"]).to eq(Samagotchi::HostConfig.model_ref("spec-model").ref)
-      expect(body["model_warning"]).to match(%r{\Agone:org/model can't run \(unknown host 'gone'.*\); started on spec-model\z})
+      expect(body).to include("model_warning" => nil,
+                              "notice_lines" => [match(%r{\Agone:org/model can't run \(unknown host 'gone'.*\); started on spec-model\z})])
       expect(archived?(previous.id)).to be(true)
     end
   end
