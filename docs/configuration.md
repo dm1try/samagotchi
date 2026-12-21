@@ -1483,6 +1483,13 @@ Whether a model can see images is found out before a turn with images is sent:
   (OpenRouter's `architecture.input_modalities`); when it doesn't say, the image
   is sent and a refusal is reported.
 
+After a provider refuses images for a model, chi remembers that refusal for the
+life of the worker's Engine: later turns for that model send earlier images as
+text lines instead of image parts, and a newly supplied image is refused up
+front. The note is per model (a served alias follows its current served id) and
+is forgotten when the worker restarts. `vision: false` is the lasting way to
+declare a text-only model.
+
 `vision: true|false` overrides that per model or per host:
 
 ```yaml

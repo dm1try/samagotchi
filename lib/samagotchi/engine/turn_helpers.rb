@@ -23,9 +23,11 @@ module Samagotchi
       # the model.
       # One resolve for all of them: nothing runs between them that could
       # change what a resolve gives.
-      def turn_settings(session)
+      def turn_settings(session, turn = nil)
         model = effective_model
-        vision = turn_vision(session, model)
+        key = generation_model_ref(model)
+        turn.vision_key = key if turn
+        vision = turn_vision(session, model, key: key)
         sampling = model.sampling
         level = @model_settings.thinking_level(model)
         @thinking_notices.turn_started(level, model.target)
@@ -129,10 +131,32 @@ module Samagotchi
 
       # The turn's VisionContext: the session's images folder, and whether the
       # effective model can see images, asked only when a request carries one.
-      def turn_vision(session, model = effective_model)
-        VisionContext.new(session_dir: Session.session_dir(session.id, state_dir: session_state_dir),
-                          capability: -> { model.vision_support(profile) })
+      # A provider refusal note wins even over an explicit vision: true; the
+      # normal capability probe stays stateless in VisionSupport.
+      def turn_vision(session, model = effective_model, key: nil)
+        key = generation_model_ref(model) if key.nil?
+        capability = lambda do
+          note = key && @vision_refusals[key]
+          if note
+            VisionSupport::Answer.new(value: false, reason: "#{note.reason} (#{note.at.strftime("%H:%M")})")
+          else
+            model.vision_support(profile)
+          end
+        end
+        VisionContext.new(session_dir: Session.session_dir(session.id, state_dir: session_state_dir), capability: capability)
       end
+
+      # Remember only a refusal the provider made. Chi's own up-front and
+      # media-marker refusals deliberately leave no note and no extra hint.
+      def remember_provider_vision_refusal(turn, error)
+        return unless error.is_a?(LLM::VisionUnsupported) && error.provider_refused?
+
+        key = turn&.vision_key
+        return if key.nil? || key.empty?
+
+        @vision_refusals.remember(key)
+      end
+      private :remember_provider_vision_refusal
 
       # A model known not to see images fails a turn with images up front.
       def refuse_images!(vision)

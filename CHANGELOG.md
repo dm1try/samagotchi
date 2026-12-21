@@ -15,6 +15,7 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - Show model-switch image warnings on stderr when a one-shot resumes a session with `--model`.
+- After a provider refuses images, later turns for that model send earlier images as text lines instead of repeatedly failing; the refusal lasts until the worker restarts (`vision: false` makes it lasting).
 
 ## [0.217.0] - 2026-12-20
 

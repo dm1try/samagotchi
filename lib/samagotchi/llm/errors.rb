@@ -235,10 +235,23 @@ module Samagotchi
     # llama.cpp 500 "image input is not supported … mmproj"). Never retried.
     class VisionUnsupported < BadRequest
       HINT = "send text only, or pick a model that can see images (/model)"
+      PROVIDER_HINT = "earlier images go as text lines from your next message"
+
+      def initialize(message = nil, provider_refused: false, **)
+        @provider_refused = provider_refused
+        super(message, **)
+      end
 
       def kind = :vision_unsupported
 
-      def summary = "host #{host} can't take images: #{detail}; #{HINT}"
+      # Whether the provider, rather than chi's own capability check, refused
+      # the image part. Only that fact remembers the refusal for later turns.
+      def provider_refused? = @provider_refused
+
+      def summary
+        provider_hint = provider_refused? ? "; #{PROVIDER_HINT}" : ""
+        "host #{host} can't take images: #{detail}; #{HINT}#{provider_hint}"
+      end
 
       private
 
@@ -499,7 +512,7 @@ module Samagotchi
           return BadRequest.new(text, context_overflow: true, **options)
         end
         # Before the status: llama.cpp answers 500, which would be retried.
-        return VisionUnsupported.new(text, **options) if VISION_UNSUPPORTED_RE.match?(message)
+        return VisionUnsupported.new(text, provider_refused: true, **options) if VISION_UNSUPPORTED_RE.match?(message)
 
         case status
         when 401, 403 then AuthError.new(text, **options)
