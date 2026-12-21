@@ -153,6 +153,11 @@ module Samagotchi
     #   aside), for the next turn's tracker; nil before a count
     attr_reader :last_count
 
+    # @return [Hash, nil] the last counts the server streamed (#capture). A
+    #   loop whose generation starts over puts back what it was before the
+    #   request, so the next estimate doesn't start from a void one's.
+    attr_accessor :server_usage
+
     def enabled? = @enabled
 
     # The estimated percentage of what the buckets count against (the
@@ -195,7 +200,9 @@ module Samagotchi
     #   context.status off). The estimate is returned every request, so the
     #   web and the attached TUI get a fresh number on each; the model's own
     #   line is still only left on a rise into a guidance bucket (below).
-    def observe(prompt_chars, iteration_index:, window:, image_tokens: 0)
+    # +line+: false for a request asked again after an overflow: its line
+    #   is on the tail already, so none is left (nor counted as offered).
+    def observe(prompt_chars, iteration_index:, window:, image_tokens: 0, line: true)
       return nil unless @enabled
 
       usage = estimate(prompt_chars, server_usage: @server_usage, window: window, image_tokens: image_tokens, counted: @counted)
@@ -207,12 +214,11 @@ module Samagotchi
       @window_pct = window_share(prompt_chars, window: window, image_tokens: image_tokens)
       previous_bucket = @last_bucket
       @last_bucket = bucket
-      line = if @forget
-               forget_line(usage, bucket, previous_bucket, iteration_index)
-             elsif guidance_due?(previous_bucket, bucket)
-               guidance_message(usage: usage, bucket: bucket)
-             end
-      @guidance = line if line
+      guidance = if !line then nil
+                 elsif @forget then forget_line(usage, bucket, previous_bucket, iteration_index)
+                 elsif guidance_due?(previous_bucket, bucket) then guidance_message(usage: usage, bucket: bucket)
+                 end
+      @guidance = guidance if guidance
 
       { status: status_message(usage: usage, bucket: bucket), usage: usage, bucket: bucket, source: usage[:source] }
     end

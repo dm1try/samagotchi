@@ -11,6 +11,10 @@ module Samagotchi
   # window is (ContextStatus). One per run. It knows no model and no HTTP:
   # the loop measures its own request (the block), and gives its own
   # #apply_llm_context!.
+  #
+  # And after a request the host refused as too long (#after_overflow): the
+  # waiting edits all go in, so the loop can ask the same step once more
+  # instead of failing the turn and its work.
   class LLMContextPass
     # One measure of the request about to be sent: its text's chars, its
     # images' estimated tokens, and the native loop's prompt, images and
@@ -36,23 +40,42 @@ module Samagotchi
     # estimates the prompt about to be sent; the status counts what the
     # view sends after it. A rise that asks the model for a change puts its
     # line on the tail (the prompt cache keeps its prefix). A +window+ that
-    # isn't known (nil) leaves out the status and the line.
+    # isn't known (nil) leaves out the status and the line. +line+: false
+    # for a request asked again, whose line is on the tail already.
     # @yieldreturn [Measure] the request as the conversation is now
     # @return [Measure] the request to send
-    def prepare(iteration:, window:)
+    def prepare(iteration:, window:, line: true)
       measured = yield
       outcome = @apply.call(@conversation, context: @context, emit: @emit, prompt_chars: measured.chars, window: window,
                                            image_tokens: measured.image_tokens)
       measured = yield if outcome.applied?
       return measured unless window
 
-      event = @context.observe(measured.chars, iteration_index: iteration - 1, window: window, image_tokens: measured.image_tokens)
+      event = @context.observe(measured.chars, iteration_index: iteration - 1, window: window, image_tokens: measured.image_tokens,
+                                              line: line)
       @emit.call({ type: :context_status, iteration: iteration, **event }) if event
       guidance = @context.take_guidance
       return measured unless guidance
 
       @conversation << guidance
       yield
+    end
+
+    # The step's request failed with +error+. A context overflow applies
+    # every waiting edit, under every rule (the flag it sets), and says the
+    # step starts over: what it streamed so far is void. How much it frees
+    # doesn't matter: a refused request makes no answer, so asking is cheap,
+    # and the window to check it against is the one just found wrong.
+    # @return [Boolean] whether something was applied, so asking again may help
+    def after_overflow(error, iteration:)
+      return false unless error.context_overflow?
+
+      @overflow.note!(error)
+      return false unless @apply.call(@conversation, context: @context, emit: @emit).applied?
+
+      @emit.call({ type: :generation_retrying, iteration: iteration, restarted: true, reason: LLMContextOverflow::REASON,
+                   status: error.status, error_class: error.class.name, error_message: error.message })
+      true
     end
   end
 end

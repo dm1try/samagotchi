@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "hooks"
+require_relative "llm_context_overflow"
 require_relative "llm_context_view"
 require_relative "log"
 require_relative "steer_cut"
@@ -125,7 +126,11 @@ module Samagotchi
           thinking_notices.generation_started
           watch&.started(event[:iteration])
         when :generation_retrying
-          # A dropped stream's step asked again: it streams from the start.
+          # A step asked again (a dropped stream's, a too long request's):
+          # it streams from the start. The latter sends another conversation,
+          # trimmed, with no generation_started of its own.
+          retrimmed = event[:reason] == LLMContextOverflow::REASON
+          keep_turn_view if retrimmed
           if event[:restarted]
             thinking_notices.generation_started
             watch&.started(event[:iteration], restarted: true)
@@ -142,9 +147,9 @@ module Samagotchi
 
         event = with_generation_report(event) if event[:type] == :generation_completed
         emit_event(on_event, event)
-        # What this request sends: both loops start a generation after
-        # their apply_llm_context!.
-        emit_working_set(on_event, session, live_conversation) if event[:type] == :generation_started
+        # What this request sends: both loops start a generation, and ask a
+        # too long one again, after their apply_llm_context!.
+        emit_working_set(on_event, session, live_conversation) if event[:type] == :generation_started || retrimmed
         watch.feed(**progress) if watch && progress
         thinking_notices.generation_completed(event) if event[:type] == :generation_completed
       end
@@ -153,8 +158,8 @@ module Samagotchi
     # The working set (WorkingSet) as the model has it, as a
     # :working_set_updated event ({items:, at:}, adds: while the user's
     # adds are pending): at each request (the
-    # stream handler's :generation_started, from the running turn's
-    # conversation) and at turn end (#end_turn, from the session's kept
+    # stream handler's :generation_started, and a too long request's
+    # :generation_retrying, from the running turn's conversation) and at turn end (#end_turn, from the session's kept
     # messages). Only when it differs from the last one emitted for this
     # session, and never while it is empty — except one empty event,
     # remembered, when the last one for this session had items (a
@@ -184,8 +189,8 @@ module Samagotchi
       Log.warn(:turn, "working_set_failed", error: e.class.name, msg: e.message.to_s[0, 200])
     end
 
-    # A TurnView of what this request sends (the loops start a generation
-    # after their apply_llm_context!), on the turn's thread, at every
+    # A TurnView of what this request sends (the loops start a generation,
+    # and ask a too long one again, after their apply_llm_context!), on the turn's thread, at every
     # request: an edit or a forget can change what the model has without
     # changing the set's rows, so it never waits for #emit_working_set's
     # dedupe. Before the event goes out, so a client that reads the item

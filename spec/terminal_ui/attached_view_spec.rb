@@ -167,6 +167,18 @@ RSpec.describe Samagotchi::TerminalUI::AttachedView do
       expect(screen.statuses.last).to eq("| writing · The whole answer.")
     end
 
+    it "shows an overflow's retry after its ✂ row, which ended the slot, until the first chunk" do
+      feed({ type: :generation_started, iteration: 1 },
+           { type: :llm_context_edited, text: "✂ stubbed 1 stale read · frees ~640 tokens (after a context overflow)" },
+           { type: :generation_retrying, iteration: 1, restarted: true, reason: "context_overflow", status: 400 })
+      expect(screen.statuses.last).to eq("| ↻ retrying (conversation too long, trimmed)")
+
+      view.generation_feedback_chunk(text: "The answer.", thinking: "")
+      now[0] = 4.0
+      view.tick
+      expect(screen.statuses.last).to eq("| writing · The answer.")
+    end
+
     it "does nothing once the slot is gone" do
       view.generation_feedback_started
       view.finish_thinking_spinner

@@ -84,8 +84,13 @@ module Samagotchi
       def generation_feedback_retrying(event)
         @lock.synchronize do
           @retry = format_generation_retry_line(event)
-          # A dropped stream's step asked again: its sentence so far is void.
-          @line.reset if event[:restarted]
+          # A step asked again (a dropped stream's, a too long request's):
+          # its sentence so far is void. The slot is on again: the overflow's
+          # ✂ row ended it, and no generation_started follows.
+          if event[:restarted]
+            @line.reset
+            @thinking = true
+          end
           # The retry streams from the start: wait for its first token again.
           @waiting_since = @clock.call if @thinking
           redraw_status

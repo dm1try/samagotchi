@@ -72,6 +72,16 @@ RSpec.describe Samagotchi::Web::ParticipantView do
     end
   end
 
+  describe "a generation asked again" do
+    it "passes the reason only when it is the overflow's, and never the host's words" do
+      event = { type: :generation_retrying, iteration: 2, restarted: true, status: 400, error_message: "host SECRET: too long" }
+
+      expect(shown(event.merge(reason: "context_overflow")))
+        .to eq("type" => "generation_retrying", "iteration" => 2, "restarted" => true, "reason" => "context_overflow")
+      expect(shown(event.merge(reason: "host SECRET"))).to eq("type" => "generation_retrying", "iteration" => 2, "restarted" => true)
+    end
+  end
+
   # A stored image ref as the worker has it, and what the viewer's own gets of it.
   STORED = { file: "images/0123456789abcdef.png", name: "shot.png", width: 3, height: 2, mime: "image/png", bytes: 99,
              source: "user" }.freeze

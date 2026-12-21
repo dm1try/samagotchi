@@ -162,6 +162,15 @@ RSpec.describe Samagotchi::ContextStatus do
     end
   end
 
+  it "leaves no line for a request asked again (line: false), whose rise still counts" do
+    tracker = described_class.new
+    expect(tracker.observe(1_700, iteration_index: 0, window: window, line: false)[:bucket]).to eq("40plus")
+    expect(tracker.take_guidance).to be_nil
+
+    tracker.observe(1_700, iteration_index: 1, window: window)
+    expect(tracker.take_guidance).to be_nil
+  end
+
   it "says whether the status line's value is in the top bucket" do
     tracker = described_class.new
     expect(tracker).not_to be_top_bucket

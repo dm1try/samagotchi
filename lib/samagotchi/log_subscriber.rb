@@ -121,7 +121,7 @@ module Samagotchi
     end
 
     def on_generation_retrying(event)
-      log(:warn, :generation_retrying, iteration: event[:iteration], attempt: event[:attempt],
+      log(:warn, :generation_retrying, iteration: event[:iteration], reason: event[:reason], attempt: event[:attempt],
                                        max_retries: event[:max_retries], delay_s: event[:next_delay],
                                        error: event[:error_class], msg: event[:error_message].to_s[0, 300])
     end

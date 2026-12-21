@@ -3,6 +3,7 @@
 require_relative "../client_id"
 require_relative "../served_model"
 require_relative "../image_store"
+require_relative "../llm_context_overflow"
 require_relative "../turn_note"
 require_relative "../steer"
 require_relative "../participant_name"
@@ -147,11 +148,15 @@ module Samagotchi
       # "↻ retrying (503) in 4.0s, 2/5": the live status while the provider
       # is asked again (generation_retrying), worded as the web words it
       # (turn_events.js retryStatusLine; spec/shared/labels_matrix.json):
-      # why (the HTTP status, the error's short class name, or "stream
-      # dropped" for a dropped stream's step asked again), the wait before
+      # why (the HTTP status, the error's short class name, "stream
+      # dropped" for a dropped stream's step asked again, or that the
+      # conversation was too long and is trimmed now), the wait before
       # it, and the retry of all the retries there will be.
       def format_generation_retry_line(event)
-        why = event[:restarted] ? "stream dropped" : retry_cause(event)
+        why = if event[:reason] == LLMContextOverflow::REASON then "conversation too long, trimmed"
+              elsif event[:restarted] then "stream dropped"
+              else retry_cause(event)
+              end
         delay = Float(event[:next_delay], exception: false)
         text = +"\u21bb retrying"
         text << " (#{why})" unless why.empty?

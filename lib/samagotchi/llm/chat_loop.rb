@@ -677,18 +677,21 @@ module Samagotchi
             # One count for the step: an ask-again without reasoning or
             # thinking fields doesn't get drops of its own.
             drops = LLM::StreamDrops::DropCount.new(0, 0)
-            ask = -> { request_with_drops(iteration, retry_generation, streamed, thought, drops, controller) }
+            trimmed = false
             begin
-              ask.call
+              ask_step(iteration, retry_generation) { request_with_drops(iteration, retry_generation, streamed, thought, drops, controller) }
             rescue BadRequest => e
-              # A wire that replays its blocks sends them under the turn
-              # floor anyway: asking again without reasoning would resend
-              # the same body.
-              if e.sampling_refused? && sampling_sent?(retry_generation) then without_sampling(iteration, e, ask)
-              elsif refused?(e) && reasoning_sent? && !@loop.replays_content? then without_reasoning(iteration, e, ask)
-              elsif thinking_refused?(e) then without_thinking(iteration, e, ask)
-              else raise
-              end
+              # Too long: once per step, with the waiting trims applied. It
+              # is around the whole ask, so an overflow of an ask-again
+              # without a refused field is retried too, and the retry may
+              # have a field refused.
+              raise if trimmed || !trim_after_overflow(iteration, e, controller)
+
+              trimmed = true
+              streamed.clear
+              thought.clear
+              prepare_request(iteration, window, line: false)
+              retry
             end
           rescue RequestCancelled
             raise unless generation_controller&.cancelled? && !@cancel_controller.cancelled?
@@ -710,6 +713,29 @@ module Samagotchi
           [response, nil]
         rescue RequestCancelled => e
           [e.reason, streamed, thought]
+        end
+
+        # The step's request (+ask+), asked again without a field its host
+        # refused.
+        def ask_step(iteration, retry_generation, &ask)
+          yield
+        rescue BadRequest => e
+          # A wire that replays its blocks sends them under the turn floor
+          # anyway: asking again without reasoning would resend the same body.
+          if e.sampling_refused? && sampling_sent?(retry_generation) then without_sampling(iteration, e, ask)
+          elsif refused?(e) && reasoning_sent? && !@loop.replays_content? then without_reasoning(iteration, e, ask)
+          elsif thinking_refused?(e) then without_thinking(iteration, e, ask)
+          else raise
+          end
+        end
+
+        # A request refused as too long: the waiting trims go in
+        # (LLMContextPass#after_overflow), unless a cancel came with it.
+        def trim_after_overflow(iteration, error, generation_controller)
+          return false unless error.context_overflow?
+
+          @loop.raise_if_cancelled(@cancel_controller, generation_controller)
+          @pass.after_overflow(error, iteration: iteration)
         end
 
         # A response the adapter got by dropping replayed thinking blocks
@@ -796,8 +822,7 @@ module Samagotchi
         rescue RetryExhausted => e
           # A cancel that landed as the stream dropped ends the turn canceled,
           # not failed, whatever the drop's count.
-          cancelled = [@cancel_controller, generation_controller].compact.find(&:cancelled?)
-          raise RequestCancelled, cancelled.reason if cancelled
+          @loop.raise_if_cancelled(@cancel_controller, generation_controller)
 
           count.requests += e.attempts.to_i
           limit = @loop.stream_drop_limit(LLM::StreamDrops::MAX_STREAM_DROPS)
@@ -894,8 +919,8 @@ module Samagotchi
         # strategy's edits the apply rule lets through, the :context_status,
         # the model's own line. The estimate counts the conversation's text
         # and tool calls, not the tool schemas (the server's count does).
-        def prepare_request(iteration, window)
-          measured = @pass.prepare(iteration: iteration, window: window) { measure_request }
+        def prepare_request(iteration, window, line: true)
+          measured = @pass.prepare(iteration: iteration, window: window, line: line) { measure_request }
           @request_chars = measured.chars
           @request_image_tokens = measured.image_tokens
         end

@@ -8,6 +8,7 @@ require "securerandom"
 require_relative "analytics_file"
 require_relative "client_id"
 require_relative "atomic_file"
+require_relative "llm_context_overflow"
 require_relative "log"
 require_relative "token_usage"
 require_relative "model_price"
@@ -519,7 +520,8 @@ module Samagotchi
         # The retry streams from the start: its counts replace the ones so far.
         @mutex.synchronize do
           if @turn
-            @turn.retries += 1
+            # A too long request asked again, trimmed, is no network retry.
+            @turn.retries += 1 unless event[:reason] == LLMContextOverflow::REASON
             reset_generation_tokens
           end
         end

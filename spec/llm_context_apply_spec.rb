@@ -704,6 +704,16 @@ RSpec.describe Samagotchi::LLMContextApply do
 
     def stub_line = "[read] #{file}: superseded by a later read"
 
+    # +conversation+, which ended on a read, with the same read once more:
+    # what waits for a trim after a turn that failed with nothing waiting
+    # (with trims waiting it asks again: llm_context_overflow_retry_spec).
+    def read_again(conversation)
+      call, output = conversation.last(2).map(&:dup)
+      call[:tool_calls] = call[:tool_calls].map { |made| made.merge(id: "again") } if call[:tool_calls]
+      output[:tool_call_id] = "again" if output[:tool_call_id]
+      [*conversation, call, output.merge(tool_ids: ["t2"])]
+    end
+
     it "next_request: the stub reaches the request after the second read" do
       sent, = native(strategy(:next_request), read_twice)
 
@@ -777,7 +787,7 @@ RSpec.describe Samagotchi::LLMContextApply do
       allow(client).to receive(:complete) do |prompt, on_chunk: nil, **|
         calls += 1
         sent << prompt
-        if calls == 3
+        if calls == 2
           raise Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400,
                                                 context_overflow: true)
         end
@@ -795,14 +805,14 @@ RSpec.describe Samagotchi::LLMContextApply do
       end
       expect(partial).not_to be_nil
 
-      # The overflowed turn's reads are staged (turn_end holds them); the
-      # next turn's first request sends the stub, though its rule is turn_end.
+      # A read staged since (turn_end holds it): the next turn's first
+      # request sends the stub, though its rule is turn_end.
       allow(client).to receive(:complete) do |prompt, on_chunk: nil, **|
         sent << prompt
         on_chunk&.call(content: "Done.", payload: { "content" => "Done." })
         "Done."
       end
-      kernel.run(partial, max_iterations: 10, context: under(strategy(:turn_end)))
+      kernel.run(read_again(partial), max_iterations: 10, context: under(strategy(:turn_end)))
 
       expect(sent.last).to include(stub_line)
     end
@@ -888,7 +898,7 @@ RSpec.describe Samagotchi::LLMContextApply do
         Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400, context_overflow: true)
       end
       let(:unavailable) { Samagotchi::LLM::ServerError.new("main: HTTP 503", host: "main", status: 503) }
-      let(:held) { attempt(start, [:read, :read, overflow]).last }
+      let(:held) { read_again(attempt(start, [:read, overflow]).last) }
 
       around do |example|
         saved = ENV.fetch("SAMAGOTCHI_RETRY_EMPTY_ANSWER", nil)
@@ -1153,7 +1163,6 @@ RSpec.describe Samagotchi::LLMContextApply do
       it "after a context overflow, the next turn's first request applies the held batch under turn_end" do
         adapter = FakeChatAdapter.new(
           FakeChatAdapter.tools(["c1", "read", { "path" => file }]),
-          FakeChatAdapter.tools(["c2", "read", { "path" => file }]),
           Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400, context_overflow: true)
         )
         partial = nil
@@ -1170,7 +1179,7 @@ RSpec.describe Samagotchi::LLMContextApply do
         # the overflow flag carries to the next turn's first request.
         next_adapter = FakeChatAdapter.new(FakeChatAdapter.text("Done."))
         loop_.instance_variable_set(:@adapter, next_adapter)
-        loop_.complete(messages: partial, model_name: "m", max_iterations: 5,
+        loop_.complete(messages: read_again(partial), model_name: "m", max_iterations: 5,
                        context: under(strategy(:turn_end)))
 
         sent = next_adapter.requests.first[:messages].find { |message| message[:tool_call_id] == "c1" }
