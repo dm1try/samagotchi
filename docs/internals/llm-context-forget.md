@@ -32,9 +32,8 @@ on frontier models" (both layers with a budget). The pieces:
   outside the output's lines, of a preview, or holding all of it; an output of `SMALL` (80) chars or less; an output
   with an edit already; an unknown id. What passes is saved as a staged `LLMContextEdit` of kind `:forget` (`by:
   "model"`, the note, `keep`), and the apply rule runs at once as at a request (`LLMContextApply.apply!`, through `KernelLoop#apply_llm_context!`), so
-  the result can say whether the batch goes with the next request or waits (for the turn's end, or, under
-  `hard_edge`, for the context to reach 95%: a model forget applies at once there, taking the whole staged
-  queue with it). `LLMContextApply`'s
+  the result can say whether the batch goes with the next request or waits for the turn's end (never under
+  `hard_edge`: a model forget applies at once there, taking the whole staged queue with it). `LLMContextApply`'s
   protect_steps hold covers stale's stubs only: a forget was checked when it was made.
 - **Restore** takes the forget off the entry (`LLMContextEdit.remove`, a new edits Hash); the next request sends the
   output again, outside the apply rule (the result says the tail the server reads again, and `ContextStatus#edited!`
@@ -45,10 +44,11 @@ on frontier models" (both layers with a budget). The pieces:
   caller passes as the strategy, an edit kind no strategy names never becomes a layer that `LLMContextApply.apply!` would
   hand to `LLMContextApply.run!`. Both loops build their view with `LLMContextView.for(llm_context)` (the turn's
   strategy, none without one) and apply with `LLMContextApply.apply!(conversation, llm_context, moment:, context:,
-  warmup:, emit:, model:)`, module functions that hold no loop state: the run, its `llm_context_apply` log line (with
+  warmup:, emit:, model:, prompt_chars:, window:, image_tokens:, overflow:)` (the last four: the prompt about to be
+  sent, for `hard_edge`, and the loop's overflow flag; [context-telemetry.md](context-telemetry.md)), module functions that hold no loop state: the run, its `llm_context_apply` log line (with
   the run's model) and its ✂ row (`LLMContextNotice`; none for the warm-up's copy). `KernelLoop#llm_context_view` and
-  `#apply_llm_context!` are one-line defaults over them (the native run's settings), `ChatLoop`'s the same over its
-  turn's. Under none the view has no layers and, unless an entry holds a drop
+  `#apply_llm_context!` are thin defaults over them (the native run's settings, and the loop's pending
+  `LLMContextOverflow` flag, which an apply only reads), `ChatLoop`'s the same over its turn's. Under none the view has no layers and, unless an entry holds a drop
   (`LLMContextEdit.drop_on?`, one scan), `#messages` returns the Array it was given.
 - **The user's layer, always on**: an edit of kind `:drop` (`by: "user"`, the working set's drop:
   [working-set.md](working-set.md#steering-drop-and-undrop)) is sent under every strategy, none included, as
@@ -144,8 +144,7 @@ on frontier models" (both layers with a budget). The pieces:
   what it held: "restored b3f9a (3 steps)". An answer's ref or a batch id in `steps` is refused ("not a step: …"). The
   answer for outputs alone is today's line; with steps or
   answers it is "forgot 3 steps and 1 output (b3f9a) · frees ~14k tokens", then "applied: the next request sends it;
-  it reads 70k again" or "staged until the turn ends: now it would read 70k again" (under `hard_edge`, "staged
-  until the context reaches 95%"); a dry run says "dry run, nothing
+  it reads 70k again" or "staged until the turn ends: now it would read 70k again"; a dry run says "dry run, nothing
   saved: would forget …" (and "would restore b3f9a (2 steps)" when it restores too). `list` answers
   `LLMContextListing`: a head line (tokens sent, steps, turns), the biggest turns, then at most 30 rows, the biggest first: `t41 · output · turn 4 · 12 steps ago · 8.2k tokens · tail 70k ·
   sent`; a step's row counts its call only (its outputs have rows), the newest answer is not listed, a row's state names
