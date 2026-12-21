@@ -238,9 +238,9 @@ module Samagotchi
     #   call (Services#gate)
     def guardrail_gate = @services.gate
 
-    # @return [Float, nil] the last counted request's chars per token
-    #   (ContextStatus#counted_chars_per_token), for the next turn's first
-    #   estimate (no dip at a turn's start)
+    # @return [LLMContextOverflow] the pending overflow flag, ChatLoop's too
+    attr_reader :llm_context_overflow
+    # @return [Float, nil] ContextStatus#counted_chars_per_token, for the next turn's first estimate
     attr_accessor :counted_chars_per_token
 
     # @return [ModelProfile] the active prompt profile

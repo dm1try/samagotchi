@@ -877,7 +877,7 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(exhausted.conversation.count { |entry| entry.key?(:edits) }).to eq(0)
     end
 
-    # The pending overflow flag (LLMContextOverflow) as each loop keeps it:
+    # The pending overflow flag (LLMContextOverflow), through each loop:
     # +attempt+ runs one turn on the example's loop, its steps :read, a
     # text, :stop, :cut, an error, or [:read or a text, how it ended]
     # ({used:, window_exceeded:}, a length stop). [the first request had the stub,
@@ -1031,6 +1031,50 @@ RSpec.describe Samagotchi::LLMContextApply do
           expect(attempt(start, [:read, [:read, { used: 9_000 }], "Done."])[1]).to eq(%w[turn_end])
           expect(attempt(start, [:read, [:read, { used: 9_000, window_exceeded: true }], "Done."])[1]).to eq(%w[overflow])
         end
+      end
+    end
+
+    # forget_outputs runs through the kernel in a chat turn too, so both
+    # loops must read one flag.
+    describe "a forget_outputs call in a chat turn" do
+      def forgetful(rule) = strategy(rule, protect_steps: 0).with(layers: %i[stale forget], strategy: %i[stale forget])
+
+      let(:reads) do
+        (1..6).map do |n|
+          path = File.join(dir, "f#{n}").tap { |name| File.write(name, n.to_s * 2_000) }
+          FakeChatAdapter.tools(["r#{n}", "read", { "path" => path }])
+        end
+      end
+
+      def forget_call(n) = FakeChatAdapter.tools(["g#{n}", "forget_outputs", { "ids" => ["t#{n}"], "note" => "seen" }])
+
+      # The chat turn's forget results and its ✂ rows' whys, on +kernel+.
+      def forgets(kernel, rule, *steps)
+        events = []
+        loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(*reads, *steps, FakeChatAdapter.text("Done.")))
+        loop_.client = double("client", context_window: 100_000)
+        result = loop_.complete(messages: [head, { role: "user", content: "go" }], model_name: "m", max_iterations: 20,
+                                context: under(forgetful(rule)), on_stream_event: ->(event) { events << event })
+        lines = result.conversation.filter_map { |entry| entry[:content][/^forgot t\d+: (applied|staged until the turn ends)/] }
+        [lines, rows(events).map { |row| row[:why] }]
+      end
+
+      it "waits for the turn's end once a chat request succeeded after the native loop's overflow" do
+        client = test_client
+        allow(client).to receive(:complete)
+          .and_raise(Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400, context_overflow: true))
+        kernel = test_kernel(client: client)
+        expect { kernel.run([head, { role: "user", content: "hi" }], max_iterations: 1) }.to raise_error(Samagotchi::LLM::BadRequest)
+
+        expect(forgets(kernel, :payoff, forget_call(1), forget_call(2)))
+          .to eq([["forgot t1: staged until the turn ends", "forgot t2: staged until the turn ends"], %w[turn_end]])
+      end
+
+      it "says applied when the reply that made it was cut by a full window" do
+        full = forget_call(1).with(finish_reason: "length", usage: Samagotchi::LLM::Usage.new(prompt_tokens: 98_990, completion_tokens: 10,
+                                                                                              source: :server))
+
+        expect(forgets(test_kernel, :turn_end, full)).to eq([["forgot t1: applied"], %w[overflow]])
       end
     end
 

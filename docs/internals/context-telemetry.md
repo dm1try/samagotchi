@@ -102,7 +102,8 @@ both loops):
   Else a hold logs once, as payoff's does (`why: :held`; an apply logs `why: :hard_edge`). With `context.status` off
   there is no estimate, so `hard_edge` acts as `payoff` and warns once (`LLMContextApply.effective_rule`).
 - After a request that didn't fit the window, each request applies everything staged, under every rule, until one
-  succeeds (`LLMContextOverflow`, one flag per loop). A turn's error whose `context_overflow?` is true sets it
+  succeeds (`LLMContextOverflow`, one flag, the kernel's, which `ChatLoop` shares: a chat turn's
+  `forget_outputs` applies through the kernel, and a success on either loop clears it). A turn's error whose `context_overflow?` is true sets it
   (`#note!`), and so does a reply a full window cut, in both loops and whatever the reply holds (`#succeeded!`: finish
   `length` with `EmptyAnswerRetry.context_full?`, so not an output cap far from a full window, or
   `ChatResponse#window_exceeded`, Anthropic's `model_context_window_exceeded`). Any other reply clears it, a malformed

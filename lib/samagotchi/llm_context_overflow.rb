@@ -3,12 +3,14 @@
 require_relative "empty_answer_retry"
 
 module Samagotchi
-  # One loop's pending context-overflow flag: the last request didn't fit
+  # A session's pending context-overflow flag: the last request didn't fit
   # the window, so the next ones apply everything staged, under every rule
   # (LLMContextApply), until one succeeds. Two things set it: a turn that
   # failed on a context overflow (#note!, the error's #context_overflow?,
   # as LLM::FailedTurn#keeps_work? reads it), and a reply a full window cut
-  # short (#succeeded!). Each loop keeps its own.
+  # short (#succeeded!). The kernel owns it and ChatLoop uses the same one:
+  # a chat turn's forget_outputs applies through the kernel, and a success
+  # on either loop clears it (a /model switch moves a session between them).
   #
   # While the window is truly full every reply sets it again, so each small
   # stub may go in on its own request, a near-full re-read each. That is

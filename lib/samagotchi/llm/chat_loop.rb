@@ -32,7 +32,6 @@ require_relative "../tools/tool_surface"
 require_relative "../tool_loads"
 require_relative "../vision_context"
 require_relative "../llm_context_apply"
-require_relative "../llm_context_overflow"
 require_relative "../llm_context_view"
 require_relative "../llm_context_side"
 require_relative "../log"
@@ -110,7 +109,6 @@ module Samagotchi
         # What a host refused per model, for this loop's (the worker's)
         # life: :reasoning_history, :thinking, :sampling.
         @refusals = RefusalMemo.new
-        @llm_context_overflow = LLMContextOverflow.new
       end
 
       def provider = :chat
@@ -136,7 +134,7 @@ module Samagotchi
         # A failure, or a Ctrl-C (its calls answered: ToolResponse.run_batch),
         # carries the conversation so far for the Engine to keep.
         FailedTurn.attach(e, conversation && plain(conversation))
-        @llm_context_overflow.note!(e)
+        @kernel.llm_context_overflow.note!(e)
         raise
       end
 
@@ -211,12 +209,12 @@ module Samagotchi
       # The strategy's own edits before a request and at turn end
       # (LLMContextApply.apply!), under the turn's strategy and model name.
       def apply_llm_context!(conversation, **)
-        LLMContextApply.apply!(conversation, llm_context, model: settings&.model_name, overflow: @llm_context_overflow.for_apply(**), **)
+        LLMContextApply.apply!(conversation, llm_context, model: settings&.model_name, overflow: @kernel.llm_context_overflow.for_apply(**), **)
       end
 
       # The pending overflow flag after a +response+ (LLMContextOverflow#succeeded!).
       def request_succeeded!(response, window)
-        @llm_context_overflow.succeeded!(response.finish_reason, { total_tokens: response.usage&.total_tokens }, window, exceeded: response.window_exceeded)
+        @kernel.llm_context_overflow.succeeded!(response.finish_reason, { total_tokens: response.usage&.total_tokens }, window, exceeded: response.window_exceeded)
       end
 
       # The running turn, for forget_outputs (KernelLoop#llm_context_turn).
