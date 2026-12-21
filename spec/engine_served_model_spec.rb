@@ -417,29 +417,47 @@ RSpec.describe "Engine on a served model (main:served)" do
     expect(given.profile.name).to eq("gemma4")
   end
 
-  it "applies and announces session effects when a served model changes" do
-    given = Samagotchi::Engine.new(host_registry: registry, model_name: "main:served")
-    given.send(:follow_served!)
-    loaded = Samagotchi::Session.new_session(mode: "assist", model_name: "main:served", working_directory: project)
-    given.session = loaded
-    loaded.thinking = :minimal
-    loaded.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
-    serve_models("inkling-q8")
-    changes = [
-      Samagotchi::ModelSwitchEffects::Change.new(line: "thinking changed", thinking: :low),
-      Samagotchi::ModelSwitchEffects::Change.new(line: "budget changed", budget_tokens: 128_000)
-    ]
-    effects = Samagotchi::ModelSwitchEffects::EffectSet.new(changes.map(&:line), changes)
-    allow(Samagotchi::ModelSwitchEffects).to receive(:for).and_return(effects)
-    allow(given).to receive(:announce_model_switch_effects)
-    allow(loaded).to receive(:save)
+  describe "a served change in a session with its own thinking and budget" do
+    let(:given) { Samagotchi::Engine.new(host_registry: registry, model_name: "main:served") }
+    let(:own_session) do
+      Samagotchi::Session.new_session(mode: "assist", model_name: "main:served", working_directory: project).tap do |made|
+        made.thinking = :minimal
+        made.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+      end
+    end
+    let(:said) { [] }
 
-    given.send(:follow_served!)
+    def serve_small(id, **fields)
+      server.default("/v1/models", json: { "data" => [{ "id" => id, "reasoning" => { "supported_efforts" => %w[low high] } }
+        .merge(fields.transform_keys(&:to_s))] })
+    end
 
-    expect(loaded.thinking).to eq(:low)
-    expect(loaded.llm_context.budget_tokens).to eq(128_000)
-    expect(given).to have_received(:announce_model_switch_effects).with(changes.map(&:line))
-    expect(loaded).to have_received(:save)
+    def follow(*served)
+      given.session = own_session
+      given.subscribe(observer: ->(event) { said << event[:text] if event[:type] == :hook_notice })
+      served.each do |serve|
+        serve.call
+        given.send(:follow_served!)
+      end
+    end
+
+    it "says the smaller window once a change, and leaves the settings and the file alone" do
+      allow(own_session).to receive(:save)
+      q4 = -> { serve_models("inkling-q4") }
+      q8 = -> { serve_small("inkling-q8", context_length: 128_000) }
+      follow(q4, q8, q8, q4, q8)
+
+      line = "inkling-q8's window is 128K: your budget 200K stays, but the window is the limit"
+      expect(said).to eq([line, line])
+      expect([own_session.thinking, own_session.llm_context.budget_tokens]).to eq([:minimal, 200_000])
+      expect(own_session).not_to have_received(:save)
+    end
+
+    it "says nothing of a window it doesn't know, or on the first id a worker learns" do
+      follow(-> { serve_small("inkling-q4", context_length: 128_000) }, -> { serve_small("inkling-q8") })
+
+      expect(said).to be_empty
+    end
   end
 
   it "announces when the newly served model is listed as text-only" do

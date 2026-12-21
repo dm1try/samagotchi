@@ -893,7 +893,11 @@ from `all` once an earlier reply has thinking ("Reasoning history"), and any cha
 every request ("Toolkits"). They ask only when what the next turn runs under really changes (`/model` naming the model
 it already runs, by its resolved ref, doesn't ask). Cache-cost questions require a model reply; a model switch's
 session-setting effects can ask even in a fresh session. A `/model` name is checked first: an unknown host or a bad
-alias is an error at once, not a question.
+alias is an error at once, not a question. The question lists each setting the switch would change; once it is
+applied, each is a line in the conversation (`model> …` in a terminal), not in the command's reply. The budget is
+fitted to the window chi knows without asking the model server: the host's model list, else `window_tokens` in
+config.yml (so also on a native host, or when the list can't be read). A thinking level is only changed when the
+list says what the model offers.
 
 When a conversation has images and the target model is known not to see them, `/model` also warns that its images
 will be sent as text lines saying "not sent", with the reason chi knows. It asks even without a cache cost, and posts
@@ -1104,7 +1108,9 @@ model_aliases:
 - **Checked at each turn's start:** one short `GET /v1/models` before the turn's prompt is built (a few ms on a
   local host; never on a page or Bridge read, which show the id last listed). A change works like a `/model` nobody
   typed: the prompt is rebuilt, the overlays, notes and profile follow, and the turn shows `host main now serves Y
-  (was X)`. A `--profile` given at start stays.
+  (was X)`. A `--profile` given at start stays. The session's own settings stay too, since you picked nothing: a
+  context budget over the new model's window leaves a line (`Y's window is 128K: your budget 200K stays, but the
+  window is the limit`), and a thinking level it doesn't offer is mapped per request with its usual notice.
 - **A swap mid-turn:** the host refuses the next request, and the turn fails with `host main no longer serves X (it
   serves Y now): send again to continue on Y`. The next turn follows.
 - **A host that is down** keeps the id last known (the turn then fails as before, `can't reach host main …`).
@@ -1226,7 +1232,9 @@ always-thinking model, and a budget capped to the window). An omitted or blank m
 uses the default without probing or changing a requested level. A delegate and a
 Verify fresh child have no thinking or LLM-context values of their own, so there is
 nothing to fit. Continue fits the previous link's values by its own rule (an alias
-with its own `thinking:` clears them). Each change is a line in the new
+with its own `thinking:` clears them). A one-shot `--resume ID --model X` is no create
+and no switch: its fitted values are for that run, said on stderr with `(this run only)`,
+and the session keeps its own. Each change is a line in the new
 conversation, after a warning for a model its host doesn't list.
 - The session bar, `/model` reply, terminal status row and `chi sessions stats`
   show the active alias first and keep its resolved ref alongside it. Without

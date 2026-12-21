@@ -42,12 +42,24 @@ RSpec.describe Samagotchi::TerminalUI, "one-shot create thinking with a model al
     expect(created.thinking).to eq(:high)
   end
 
-  it "clears a resumed session's thinking when --model picks an alias with its own level" do
+  def resumed(**options)
+    session.thinking = :low
     session.save
-    ui = described_class.new(host_registry: registry, session_id: session.id,
-                             model_name: "slow", thinking: "high", prompt: "next")
+    described_class.new(host_registry: registry, session_id: session.id, model_name: "slow", prompt: "next", **options)
+  end
 
-    expect { run_one_shot(ui) }.to output(include("session thinking high cleared: slow sets high")).to_stderr
-    expect(ui.engine.session.thinking).to be_nil
+  it "clears a resumed session's thinking for this run when --model picks an alias with its own level" do
+    ui = resumed
+
+    expect { run_one_shot(ui) }.to output(include("session thinking low cleared: slow sets high (this run only)")).to_stderr
+    expect([ui.engine.thinking_override, ui.engine.turn_thinking]).to eq([nil, :high])
+    expect(ui.engine.session.thinking).to eq(:low)
+  end
+
+  it "keeps the level typed now over the alias's own on a resume" do
+    ui = resumed(thinking: "medium")
+
+    expect { run_one_shot(ui) }.not_to output(/cleared/).to_stderr
+    expect([ui.engine.turn_thinking, ui.engine.session.thinking]).to eq(%i[medium medium])
   end
 end

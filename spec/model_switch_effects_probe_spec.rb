@@ -42,6 +42,13 @@ RSpec.describe "Model switch effects target listing" do
     stub_request(:get, models_url).to_return(status: status, body: body)
   end
 
+  # The change lines the conversation gets (hook "model" notices).
+  def said
+    @said ||= [].tap do |lines|
+      engine.subscribe(observer: ->(event) { lines << event[:text] if event[:type] == :hook_notice && event[:hook] == "model" })
+    end
+  end
+
   def add_images
     session.thinking = nil
     session.messages = [
@@ -54,8 +61,7 @@ RSpec.describe "Model switch effects target listing" do
   it "asks about historical images from a cold text-only list and posts the line on Apply" do
     add_images
     stub_models(body: JSON.dump("data" => [{ "id" => "text-only", "input_modalities" => ["text"] }]))
-    events = []
-    engine.subscribe(observer: ->(event) { events << event })
+    said
     line = "openrouter:text-only can't see images (host openrouter lists text-only as text-only): " \
            "the 2 images in this conversation will be sent as text lines saying 'not sent'."
 
@@ -65,7 +71,7 @@ RSpec.describe "Model switch effects target listing" do
     expect(a_request(:get, models_url)).to have_been_made.once
 
     commands.run("/model openrouter:text-only --yes")
-    expect(events.select { |event| event[:type] == :hook_notice }.map { |event| event[:text] }).to include(line)
+    expect(said).to include(line)
     expect([session.thinking, session.llm_context]).to eq([nil, nil])
     expect(a_request(:get, models_url)).to have_been_made.once
   end
@@ -74,11 +80,12 @@ RSpec.describe "Model switch effects target listing" do
     add_images
     stub_models(status: 500, body: "down")
 
+    said
     first = commands.run("/model openrouter:text-only")
-    second = commands.run("/model openrouter:text-only --yes")
+    commands.run("/model openrouter:text-only --yes")
 
     expect(first.output).not_to include("can't see images")
-    expect(second.output).not_to include("can't see images")
+    expect(said.grep(/can't see images/)).to be_empty
     expect(a_request(:get, models_url)).to have_been_made.once
   end
 
@@ -145,8 +152,12 @@ RSpec.describe "Model switch effects target listing" do
     expect(asked.output).to include("your budget 200K becomes 128K, openrouter:mistral-5-flash's window")
     expect(a_request(:get, models_url)).to have_been_made.once
 
+    said
     applied = commands.run("/model openrouter:mistral-5-flash --yes")
 
+    expect(said.last(2)).to eq(["openrouter:mistral-5-flash always thinks; your thinking off becomes low (its lowest)",
+                                "your budget 200K becomes 128K, openrouter:mistral-5-flash's window"])
+    expect(applied.output).to eq("runtime model set to openrouter:mistral-5-flash; thinking: low (session)")
     expect(applied.changed).to eq([:model])
     expect(session.thinking).to eq(:low)
     expect(session.llm_context.budget_tokens).to eq(128_000)
@@ -188,7 +199,7 @@ RSpec.describe "Model switch effects target listing" do
       ui.engine.session = flag_session
       allow(flag_session).to receive(:save)
 
-      ui.send(:apply_flag_model_switch_effects, flag_session)
+      ui.send(:fit_new_session_to_flag_model, flag_session)
 
       expect(flag_session.thinking).to eq(:low)
       expect(a_request(:get, models_url)).to have_been_made.once
@@ -207,38 +218,71 @@ RSpec.describe "Model switch effects target listing" do
     expect(a_request(:get, models_url)).not_to have_been_made
   end
 
-  it "keeps the fallback and backs off after a failed list" do
-    stub_models(status: 500, body: "down")
-    session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+  describe "a window only the config gives" do
+    let(:native) do
+      Samagotchi::HostRegistry.new(hosts_config: {
+        "openrouter" => { host: "openrouter.test", port: 443, api: :openai, remote: true, window_tokens: 128_000 },
+        "native" => { host: "native.test", port: 8080, window_tokens: 32_000 }
+      })
+    end
+    let(:engine) { Samagotchi::Engine.new(host_registry: native, model_name: "openrouter:current") }
 
-    first = commands.run("/model openrouter:mistral-5-flash", confirm: false)
-    second = commands.run("/model openrouter:other", confirm: false)
+    before { session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000) }
 
-    expect([first.status, second.status]).to eq(%i[ok ok])
-    expect(first.output).not_to include("always thinks")
-    expect(first.output).not_to include("budget")
-    expect(second.output).not_to include("always thinks")
-    expect(second.output).not_to include("budget")
-    expect(session.thinking).to eq(:off)
-    expect(session.llm_context.budget_tokens).to eq(200_000)
-    expect(a_request(:get, models_url)).to have_been_made.once
+    it "fits the budget to a native host's window, with no request and the thinking level kept" do
+      expect(commands.run("/model native:small").output).to include("your budget 200K becomes 32K, native:small's window")
+      commands.run("/model native:small --yes")
+
+      expect([session.thinking, session.llm_context.budget_tokens]).to eq([:off, 32_000])
+      expect(a_request(:get, %r{native.test:8080/(v1/)?models})).not_to have_been_made
+    end
+
+    it "fits the budget when the host's list can't be read, and leaves the thinking level" do
+      stub_models(status: 500, body: "down")
+
+      expect(commands.run("/model openrouter:other").output).to include("your budget 200K becomes 128K, openrouter:other's window")
+      commands.run("/model openrouter:other --yes")
+
+      expect([session.thinking, session.llm_context.budget_tokens]).to eq([:off, 128_000])
+    end
   end
 
-  it "computes nothing for an empty list and backs off too" do
-    stub_models(body: JSON.dump("object" => "list", "has_more" => false, "data" => []))
-    session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+  describe "a host with no window configured whose list gives nothing" do
+    let(:registry) do
+      Samagotchi::HostRegistry.new(hosts_config: {
+        "openrouter" => { host: "openrouter.test", port: 443, api: :openai, remote: true }
+      })
+    end
 
-    first = commands.run("/model openrouter:mistral-5-flash", confirm: false)
-    second = commands.run("/model openrouter:other", confirm: false)
+    it "keeps the fallback and backs off after a failed list" do
+      stub_models(status: 500, body: "down")
+      session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
 
-    expect([first.status, second.status]).to eq(%i[ok ok])
-    expect(first.output).not_to include("always thinks")
-    expect(first.output).not_to include("budget")
-    expect(second.output).not_to include("always thinks")
-    expect(second.output).not_to include("budget")
-    expect(session.thinking).to eq(:off)
-    expect(session.llm_context.budget_tokens).to eq(200_000)
-    expect(a_request(:get, models_url)).to have_been_made.once
+      said
+      first = commands.run("/model openrouter:mistral-5-flash", confirm: false)
+      second = commands.run("/model openrouter:other", confirm: false)
+
+      expect([first.status, second.status]).to eq(%i[ok ok])
+      expect(said.grep(/always thinks|budget/)).to be_empty
+      expect(session.thinking).to eq(:off)
+      expect(session.llm_context.budget_tokens).to eq(200_000)
+      expect(a_request(:get, models_url)).to have_been_made.once
+    end
+
+    it "computes nothing for an empty list and backs off too" do
+      stub_models(body: JSON.dump("object" => "list", "has_more" => false, "data" => []))
+      session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+
+      said
+      first = commands.run("/model openrouter:mistral-5-flash", confirm: false)
+      second = commands.run("/model openrouter:other", confirm: false)
+
+      expect([first.status, second.status]).to eq(%i[ok ok])
+      expect(said.grep(/always thinks|budget/)).to be_empty
+      expect(session.thinking).to eq(:off)
+      expect(session.llm_context.budget_tokens).to eq(200_000)
+      expect(a_request(:get, models_url)).to have_been_made.once
+    end
   end
 
   context "with a hanging target host" do
@@ -255,6 +299,7 @@ RSpec.describe "Model switch effects target listing" do
       FakeProviderServer.without_webmock do
         server.default("/v1/models", sse: [], hold: true)
         first = second = nil
+        said
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         Timeout.timeout(5) do # timeout-ok: the fake host never answers; bound the probe
           first = commands.run("/model openrouter:mistral-5-flash", confirm: false)
@@ -264,8 +309,7 @@ RSpec.describe "Model switch effects target listing" do
 
         expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 5
         expect([first.status, second.status]).to eq(%i[ok ok])
-        expect(first.output).not_to include("always thinks")
-        expect(second.output).not_to include("always thinks")
+        expect(said.grep(/always thinks/)).to be_empty
         expect(session.thinking).to eq(:off)
         expect(server.requests.count { |request| request.path == "/v1/models" }).to eq(1)
       end

@@ -23,6 +23,8 @@ RSpec.describe "Switching model aliases" do
                                     default_model: nil, save: ->(_session) {})
   end
   let(:events) { [] }
+  # The lines the switch left in the conversation.
+  let(:said) { events.filter_map { |event| event[:text] if event[:type] == :hook_notice } }
 
   before do
     allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("fast" => "remote:example", "slow" => "remote:example")
@@ -109,8 +111,8 @@ RSpec.describe "Switching model aliases" do
     expect(session.thinking).to eq(:low)
     result = commands.run("/model slow --yes")
     expect(session.thinking).to be_nil
-    expect(result.output).to include("session thinking low cleared: slow sets high")
-    expect(result.output).not_to include("can still override", "SAMAGOTCHI_THINKING_LEVEL", "--thinking")
+    expect(said.last).to eq("session thinking low cleared: slow sets high")
+    expect(result.output).not_to include("cleared")
     expect(engine.turn_thinking).to eq(:high)
   end
 
@@ -139,11 +141,11 @@ RSpec.describe "Switching model aliases" do
     models({ thinking: :low }, { thinking: :high })
 
     with_env("SAMAGOTCHI_THINKING_LEVEL" => "medium") do
-      result = commands.run("/model slow --yes")
+      commands.run("/model slow --yes")
       expect(engine.turn_thinking).to eq(:medium)
       expect(session.thinking).to be_nil
-      expect(result.output).to include("session thinking low cleared: slow sets high",
-                                       "medium (SAMAGOTCHI_THINKING_LEVEL) overrides the alias")
+      expect(said.last).to include("session thinking low cleared: slow sets high",
+                                   "medium (SAMAGOTCHI_THINKING_LEVEL) overrides the alias")
     end
   end
 
@@ -152,11 +154,11 @@ RSpec.describe "Switching model aliases" do
     models({ thinking: :low }, { thinking: :high })
     Samagotchi::Config.reload!(cli_overrides: { "thinking.level" => "off" })
 
-    result = commands.run("/model slow --yes")
+    commands.run("/model slow --yes")
     expect(engine.turn_thinking).to eq(:off)
     expect(session.thinking).to be_nil
-    expect(result.output).to include("session thinking low cleared: slow sets high",
-                                     "off (--thinking) overrides the alias")
+    expect(said.last).to include("session thinking low cleared: slow sets high",
+                                 "off (--thinking) overrides the alias")
   ensure
     Samagotchi::Config.reload!(cli_overrides: {})
   end

@@ -3,7 +3,6 @@
 require_relative "effective_model"
 require_relative "llm_context_override"
 require_relative "log"
-require_relative "model_switch_mark"
 require_relative "session_model_name"
 require_relative "send_command/vision"
 require_relative "thinking"
@@ -96,7 +95,8 @@ module Samagotchi
         change = alias_change || (thinking_change(model, own_thinking, label) unless unavailable)
         changes << change if change
       end
-      budget_change = budget_change(model, own_budget, label) unless unavailable
+      # Its window may be the config's: known whatever the listing said.
+      budget_change = budget_change(model, own_budget, label)
       changes << budget_change if budget_change
       EffectSet.new(changes.map(&:line), changes)
     rescue StandardError => e
@@ -106,62 +106,74 @@ module Samagotchi
       EffectSet.new
     end
 
+    # What to say when a served model's host loaded another one by itself:
+    # nobody picked it, so the session's settings stay as they are and there
+    # is nothing to apply. An own budget over the new window (the turns count
+    # against the smaller of the two, ContextStatus), and images it can't
+    # see. An own thinking level it doesn't offer is said by the first
+    # request (ThinkingNotices#thinking_mapped). Reads what is known, no request.
+    # @param model [EffectiveModel] the model the host serves now
+    # @param label [String] its id
+    # @param current [EffectiveModel] the one before
+    # @return [Array<String>]
+    def served_lines(engine, model, label:, current:)
+      images = conversation_image_count(engine)
+      image = image_change(engine, model, images, label, listing: nil, probe: false, current: current) if images.positive?
+      own_budget = engine.llm_context_override&.budget_tokens
+      window = window_under(model, own_budget)
+      budget = "#{label}'s window is #{tokens_text(window)}: your budget #{tokens_text(own_budget)} stays, but the window is the limit" if window
+      [image&.line, budget].compact
+    rescue StandardError => e
+      Log.warn(:model, "served_lines_unresolved", error: e.class.name, message: e.message)
+      []
+    end
+
     # Write the computed changes through the Engine's normal setting setters.
     def apply(engine, effects)
-      effects.changes.each do |change|
-        case change.thinking
-        when :clear then engine.thinking_override = nil
-        when nil then nil
-        else engine.thinking_override = change.thinking
-        end
-        next unless change.budget_tokens
+      values = changed_values(effects, engine.llm_context_override)
+      engine.thinking_override = values[:thinking] if values.key?(:thinking)
+      engine.llm_context_override = values[:llm_context] if values.key?(:llm_context)
+      effects
+    end
 
-        override = (engine.llm_context_override || LLMContextOverride.new).with(budget_tokens: change.budget_tokens)
-        engine.llm_context_override = override
-      end
+    # Use the computed changes for this run only (a one-shot resume's
+    # --model): the session keeps its own values.
+    def apply_for_run(engine, effects)
+      engine.use_for_run(**changed_values(effects, engine.llm_context_override))
       effects
     end
 
     # Apply the same changes to a SessionSetup before a continued/new link is
     # spawned. The setup is immutable, so return the updated value.
     def apply_to_setup(setup, effects)
-      thinking = setup.thinking
-      context = setup.llm_context
-      effects.changes.each do |change|
-        case change.thinking
-        when :clear then thinking = nil
-        when nil then nil
-        else thinking = change.thinking
-        end
-        next unless change.budget_tokens
-
-        context = (context || LLMContextOverride.new).with(budget_tokens: change.budget_tokens)
-      end
-      setup.with(thinking: thinking, llm_context: context)
+      setup.with(**changed_values(effects, setup.llm_context))
     end
 
-    # Post each line as a model hook notice. Engine exposes the small public
-    # forwarding method; the fallback also makes the module usable with an
-    # engine-shaped test double.
-    def announce(engine, effects)
-      return if effects.empty?
-
-      if engine.respond_to?(:announce_model_switch_effects)
-        engine.announce_model_switch_effects(effects.lines)
-      elsif engine.respond_to?(:hook_notify, true)
-        effects.lines.each { |line| engine.send(:hook_notify, line, :info, ModelSwitchMark::HOOK) }
+    # The settings +effects+ change with their new values (thinking: nil when
+    # it is cleared), the budget laid over +llm_context+; the others are left out.
+    def changed_values(effects, llm_context)
+      effects.changes.each_with_object({}) do |change, values|
+        values[:thinking] = change.thinking == :clear ? nil : change.thinking if change.thinking
+        values[:llm_context] = (llm_context || LLMContextOverride.new).with(budget_tokens: change.budget_tokens) if change.budget_tokens
       end
     end
+    private_class_method :changed_values
+
+    # Post each line as a model hook notice.
+    def announce(engine, effects) = engine.announce_model_switch_effects(effects.lines)
 
     # Fill the target adapter's fresh-list cache with the registry's bounded
-    # probe. :ready allows list-derived effects; :unavailable suppresses them
-    # after a failed, empty, or recent-failure read. Alias clearing is known
-    # independently and remains available. The read never raises into the
+    # probe. :ready allows list-derived effects; :unavailable suppresses the
+    # thinking ones after a failed, empty, or recent-failure read; :unprimed is
+    # a host with no such list (a native one). Alias clearing and a window from
+    # config.yml are known independently. The read never raises into the
     # command.
     def prime_target_list(engine, model)
       registry = registry_for(engine, model)
       return :unprimed unless registry.respond_to?(:adapter_for) && registry.respond_to?(:probe_models)
       return :unprimed unless model.respond_to?(:entry) && model.respond_to?(:bare)
+      # A native host has no adapter: nothing to list its models' levels with.
+      return :unprimed if model.respond_to?(:chat?) && !model.chat?
 
       adapter = registry.adapter_for(model.entry)
       return :unprimed unless adapter.respond_to?(:models_if_fresh) && adapter.respond_to?(:model_list_probe_needed?) &&
@@ -314,12 +326,8 @@ module Samagotchi
     private_class_method :thinking_change
 
     def budget_change(model, own_budget, label)
-      return unless positive_budget?(own_budget)
-      return unless model.respond_to?(:switch_context_window) || model.respond_to?(:context_window)
-
-      window = model.respond_to?(:switch_context_window) ? model.switch_context_window : model.context_window
-      tokens = window.respond_to?(:tokens) ? window.tokens : window
-      return unless positive_budget?(tokens) && own_budget > tokens
+      tokens = window_under(model, own_budget)
+      return unless tokens
 
       LLMContextStrategy.check_budget(tokens)
       text = "your budget #{tokens_text(own_budget)} becomes #{tokens_text(tokens)}, #{label_for(model, nil, label)}'s window"
@@ -330,6 +338,17 @@ module Samagotchi
       nil
     end
     private_class_method :budget_change
+
+    # +model+'s window when it is known and smaller than +own_budget+, else nil.
+    def window_under(model, own_budget)
+      return unless positive_budget?(own_budget)
+      return unless model.respond_to?(:switch_context_window) || model.respond_to?(:context_window)
+
+      window = model.respond_to?(:switch_context_window) ? model.switch_context_window : model.context_window
+      tokens = window.respond_to?(:tokens) ? window.tokens : window
+      tokens if positive_budget?(tokens) && own_budget > tokens
+    end
+    private_class_method :window_under
 
     def positive_budget?(value)
       value.is_a?(Integer) && value.positive?
