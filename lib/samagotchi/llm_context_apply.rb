@@ -100,8 +100,10 @@ module Samagotchi
     # a ✂ row (+emit+ takes the :llm_context_edited event, LLMContextNotice;
     # the warm-up's own copy, +warmup+, has neither). A batch the payoff
     # rule holds back is logged once when the hold starts (why: :held, with
-    # freed and tail), not on every request; a new hold after an apply logs
-    # again.
+    # freed and tail), not on every request; the flag lives on the
+    # ContextStatus (held_logged? / mark_held_logged!), cleared by an apply
+    # (edited!), so each session's context tracks its own hold. With no
+    # context, a held batch is not logged.
     # @return [Outcome]
     def apply!(conversation, llm_context, moment: :request, context: nil, warmup: false, emit: nil, model: nil)
       view = LLMContextView.for(llm_context)
@@ -114,16 +116,16 @@ module Samagotchi
                                    hard_edge: hard_edge, changes: llm_context.stale_edits)
       if outcome.applied?
         # The prompt just shrank: the context estimate counts from it.
+        # ContextStatus#edited! also clears the held-log flag: an apply
+        # ends any hold, so the next hold logs again.
         context&.edited!
-        # An apply ends any hold: the next hold logs again.
-        @held_logged = false
         unless warmup
           log_applied(outcome, llm_context, moment, model)
           emit_applied(emit, conversation, outcome, moment) if emit
         end
-      elsif outcome.why == :held && !warmup && !@held_logged
-        # The hold just started: log it once.
-        @held_logged = true
+      elsif outcome.why == :held && !warmup && context && !context.held_logged?
+        # The hold just started: log it once, on this context.
+        context.mark_held_logged!
         log_held(outcome, llm_context, moment, model)
       end
       outcome

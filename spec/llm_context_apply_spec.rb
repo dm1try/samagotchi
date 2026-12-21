@@ -298,7 +298,6 @@ RSpec.describe Samagotchi::LLMContextApply do
       allow(Dir).to receive(:pwd).and_return(root)
       allow(Samagotchi::Log).to receive(:info)
       allow(Samagotchi::Log).to receive(:warn)
-      described_class.instance_variable_set(:@held_logged, false)
     end
 
     it "changes nothing without a strategy, or under none" do
@@ -342,19 +341,20 @@ RSpec.describe Samagotchi::LLMContextApply do
     it "hard_edge through apply!: a batch that would be held under 1/10 applies at est_pct >= 95, held at 90" do
       # A stale batch with tiny freed and big tail (would be held under 1/10)
       huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      window = Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :config)
       conversation = session(tail: huge_tail)
 
-      # est_pct 95 (hard edge): applies
-      context95 = instance_double(Samagotchi::ContextStatus,
-                                  top_bucket?: true, edited!: nil, display: { est_pct: 95.0, bucket: "80plus" })
+      # est_pct 95 (hard edge): applies. 3800 chars / 4 = 950 tokens / 1000 = 95%
+      context95 = Samagotchi::ContextStatus.new
+      context95.observe(3_800, iteration_index: 0, window: window)
       outcome95 = described_class.apply!(conversation, resolved(:payoff), context: context95)
       expect(outcome95.why).to eq(:top_bucket)
       expect(outcome95.applied.map(&:id)).to eq(%w[t1 t3])
 
-      # est_pct 90 (not hard edge): held
+      # est_pct 90 (not hard edge): held. 3600 chars / 4 = 900 tokens / 1000 = 90%
       conversation2 = session(tail: huge_tail)
-      context90 = instance_double(Samagotchi::ContextStatus,
-                                  top_bucket?: true, edited!: nil, display: { est_pct: 90.0, bucket: "80plus" })
+      context90 = Samagotchi::ContextStatus.new
+      context90.observe(3_600, iteration_index: 0, window: window)
       outcome90 = described_class.apply!(conversation2, resolved(:payoff), context: context90)
       expect(outcome90).to have_attributes(applied: [], staged: 2, why: :held)
       expect(applied_ids(conversation2)).to be_empty
@@ -363,8 +363,10 @@ RSpec.describe Samagotchi::LLMContextApply do
     it "logs a held batch once when the hold starts, not on every request" do
       huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
       conversation = session(tail: huge_tail)
-      context = instance_double(Samagotchi::ContextStatus,
-                                top_bucket?: true, edited!: nil, display: { est_pct: 80.0, bucket: "80plus" })
+      window = Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :config)
+      # 3500 chars / 4 = 875 tokens / 1000 = 87.5% — top bucket (80plus), below hard edge (95%)
+      context = Samagotchi::ContextStatus.new
+      context.observe(3_500, iteration_index: 0, window: window)
 
       # First request: hold starts, logs once
       outcome1 = described_class.apply!(conversation, resolved(:payoff), context: context, model: "m1")
@@ -385,7 +387,7 @@ RSpec.describe Samagotchi::LLMContextApply do
         freed: anything, tail: anything, model: "m1", entry: anything
       ).once
 
-      # After an apply (turn end), a new conversation's hold logs again
+      # After an apply (turn end clears the hold), a new conversation's hold logs again
       described_class.apply!(conversation, resolved(:payoff), context: context, moment: :turn_end, model: "m1")
       conversation2 = session(tail: huge_tail)
       described_class.apply!(conversation2, resolved(:payoff), context: context, model: "m1")
@@ -394,6 +396,40 @@ RSpec.describe Samagotchi::LLMContextApply do
         rule: :payoff, at: :request, why: :held, applied: 0, ids: "", staged: 2,
         freed: anything, tail: anything, model: "m1", entry: anything
       ).twice
+    end
+
+    it "tracks the held log per ContextStatus: a hold in one session does not silence another's" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      window = Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :config)
+      # 3500 chars / 4 = 875 tokens / 1000 = 87.5% — top bucket, below hard edge
+      context_a = Samagotchi::ContextStatus.new
+      context_a.observe(3_500, iteration_index: 0, window: window)
+      context_b = Samagotchi::ContextStatus.new
+      context_b.observe(3_500, iteration_index: 0, window: window)
+
+      # A hold in session A logs once
+      described_class.apply!(session(tail: huge_tail), resolved(:payoff), context: context_a, model: "m1")
+      expect(Samagotchi::Log).to have_received(:info).with(
+        :model, "llm_context_apply", rule: :payoff, at: :request, why: :held,
+        applied: 0, ids: "", staged: 2, freed: anything, tail: anything, model: "m1", entry: anything
+      ).once
+
+      # A hold in session B also logs (its own context, not silenced by A)
+      described_class.apply!(session(tail: huge_tail), resolved(:payoff), context: context_b, model: "m1")
+      expect(Samagotchi::Log).to have_received(:info).with(
+        :model, "llm_context_apply", rule: :payoff, at: :request, why: :held,
+        applied: 0, ids: "", staged: 2, freed: anything, tail: anything, model: "m1", entry: anything
+      ).twice
+    end
+
+    it "does not log a held batch with no context" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
+
+      outcome = described_class.apply!(conversation, resolved(:payoff), context: nil, model: "m1")
+
+      expect(outcome.why).to eq(:held)
+      expect(Samagotchi::Log).not_to have_received(:info)
     end
   end
 
