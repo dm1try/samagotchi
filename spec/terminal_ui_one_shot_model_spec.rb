@@ -108,6 +108,35 @@ RSpec.describe Samagotchi::TerminalUI, "one-shot --model" do
     expect(cards(session).filter_map { |entry| entry[:text] if entry[:hook] == "model" }.size).to eq(2)
   end
 
+  describe "a /model command" do
+    let(:session) { saved_session(messages: [{ role: "user", content: "hi" }, { role: "model", content: "hello" }]) }
+
+    def command(line)
+      out = StringIO.new
+      surface = instance_double(Samagotchi::TerminalUI::PlainSurface)
+      allow(surface).to receive(:commit) { |text| out.puts(text) }
+      said = stderr_of { one_shot(line, session_id: session.id, surface: surface).run }
+      [out.string, said.lines.map(&:chomp).grep(/\Amodel>/)]
+    end
+
+    it "says what the switch changed on stderr and in the conversation, not in the reply" do
+      reply, said = command("/model main:small")
+
+      changes = ["xhigh isn't offered by main:small; your thinking xhigh becomes high", "your budget 200K becomes 128K, main:small's window"]
+      expect(reply).to eq("runtime model set to main:small; thinking: high (session)\n")
+      expect(said).to match([start_with("model> main:big → main:small"), *changes.map { |line| "model> #{line}" }])
+      expect(cards(session).filter_map { |entry| entry[:text] if entry[:hook] == "model" }).to include(*changes)
+      expect([reload(session).model_name, *own(reload(session))]).to eq(["main:small", :high, 128_000])
+    end
+
+    it "gives a failed one's reason once, in the reply" do
+      reply, said = command("/model nosuch:org/model")
+
+      expect(reply).to include("unknown host 'nosuch'")
+      expect(said).to be_empty
+    end
+  end
+
   it "warns once that a new session's named model isn't on its host's list" do
     Samagotchi::ModelListStore.save("main", %w[big small])
 

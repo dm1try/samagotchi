@@ -716,20 +716,20 @@ module Samagotchi
         ask = confirm && model_ask(arg, input, explicit: true)
         return ask if ask
 
-        cleared = switch_model(arg, persist_default: persist_default, explicit: true)
+        switch_model(arg, persist_default: persist_default, explicit: true)
 
         begin
           previous = ConfigFile.write_model_alias!(alias_name, model_name)
         rescue ArgumentError => e
-          return ["invalid alias: #{e.message} (runtime model set to #{model_shown}#{model_note})#{cleared}", true]
+          return ["invalid alias: #{e.message} (runtime model set to #{model_shown}#{model_note})", true]
         rescue StandardError => e
-          return ["runtime model set to #{model_shown}#{model_note}#{cleared} but failed to persist alias: #{e.message}", true]
+          return ["runtime model set to #{model_shown}#{model_note} but failed to persist alias: #{e.message}", true]
         end
 
         key = alias_name.strip.downcase
         warn_prefix = previous ? "warning: overwriting alias '#{key}' (#{previous} -> #{model_name}); " : ""
         base = persist_default ? "runtime model set to #{model_shown}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}" : "runtime model set to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}"
-        ["#{warn_prefix}#{base}#{cleared}; alias '#{key}' -> '#{model_name}' persisted", true]
+        ["#{warn_prefix}#{base}; alias '#{key}' -> '#{model_name}' persisted", true]
       else
         return ["--default requires a model name: usage /model --default <name> or /model <name> [--default]", false] if arg.empty?
 
@@ -741,18 +741,18 @@ module Samagotchi
           ask = confirm && model_ask(@default_model, input)
           return ask if ask
 
-          cleared = switch_model(@default_model)
-          return ["runtime model reset to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
+          switch_model(@default_model)
+          return ["runtime model reset to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
         end
 
         ask = confirm && model_ask(arg, input, explicit: true)
         return ask if ask
 
-        cleared = switch_model(arg, persist_default: persist_default, explicit: true)
+        switch_model(arg, persist_default: persist_default, explicit: true)
         if persist_default
-          ["runtime model set to #{model_shown}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
+          ["runtime model set to #{model_shown}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
         else
-          ["runtime model set to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
+          ["runtime model set to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
         end
       end
     end
@@ -773,7 +773,9 @@ module Samagotchi
     end
 
     # Engine owns the switch; the session keeps the new model and its effects.
-    def switch_model(name, persist_default: false, explicit: false, notify: true)
+    # What the effects changed is said in the conversation (a notice a line),
+    # not in the reply: every UI shows both, and would say it twice.
+    def switch_model(name, persist_default: false, explicit: false)
       require_relative "model_switch_effects"
       require_relative "model_alias_switch"
       effects = ModelSwitchEffects.for(@engine, name, explicit: explicit)
@@ -783,14 +785,11 @@ module Samagotchi
       @engine.marking_model_failure(name) { @engine.switch_model!(name, persist_default: persist_default) }
       ModelSwitchEffects.apply(@engine, effects)
       ModelAliasSwitch.announce(@engine, from_ref: was_ref, from_name: was_name, from_typed: was_typed) if @engine.history?
-      ModelSwitchEffects.announce(@engine, effects) if notify
+      ModelSwitchEffects.announce(@engine, effects)
       @default_model = @engine.default_model_name if persist_default
       persist_session_model
       @engine.announce_switched_context!
       @engine.metrics.persist(state_dir: @engine.session_state_dir)
-      return if effects.empty?
-
-      "; #{effects.lines.join("; ")}"
     end
 
     def persist_session_model

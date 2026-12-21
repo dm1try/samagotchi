@@ -349,7 +349,7 @@ module Samagotchi
     def run_one_shot_command(session)
       line = @prompt.strip
       result = begin
-        @commands.run(line, confirm: false)
+        saying_model_notices { @commands.run(line, confirm: false) }
       rescue StandardError => e # degrade-ok: the command's error is its output, and the run fails
         SessionCommands::Result.new(status: :error, output: "#{line.split.first}: #{e.message}", changed: [])
       end
@@ -361,6 +361,19 @@ module Samagotchi
       end
       session.save unless Array(result.changed).empty?
       :turn_failed if result.status == :error
+    end
+
+    # A /model's lines (the switch, the settings it changed) go to the
+    # conversation, which nobody has open here: on stderr too. A failed one's
+    # warn notice is left out, as its reason is the command's reply.
+    def saying_model_notices
+      sink = OneShotSink.new
+      handle = @engine.subscribe(observer: lambda { |event|
+        sink.call(event) if event[:type] == :hook_notice && event[:hook] == ModelSwitchMark::HOOK && event[:level] == :info
+      })
+      yield
+    ensure
+      @engine.unsubscribe(handle: handle)
     end
 
     # `chi -p /stats --non-interactive`: why it doesn't run, on stderr.

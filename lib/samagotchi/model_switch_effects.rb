@@ -3,7 +3,6 @@
 require_relative "effective_model"
 require_relative "llm_context_override"
 require_relative "log"
-require_relative "model_switch_mark"
 require_relative "session_model_name"
 require_relative "send_command/vision"
 require_relative "thinking"
@@ -160,18 +159,8 @@ module Samagotchi
     end
     private_class_method :changed_values
 
-    # Post each line as a model hook notice. Engine exposes the small public
-    # forwarding method; the fallback also makes the module usable with an
-    # engine-shaped test double.
-    def announce(engine, effects)
-      return if effects.empty?
-
-      if engine.respond_to?(:announce_model_switch_effects)
-        engine.announce_model_switch_effects(effects.lines)
-      elsif engine.respond_to?(:hook_notify, true)
-        effects.lines.each { |line| engine.send(:hook_notify, line, :info, ModelSwitchMark::HOOK) }
-      end
-    end
+    # Post each line as a model hook notice.
+    def announce(engine, effects) = engine.announce_model_switch_effects(effects.lines)
 
     # Fill the target adapter's fresh-list cache with the registry's bounded
     # probe. :ready allows list-derived effects; :unavailable suppresses the
