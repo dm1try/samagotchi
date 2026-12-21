@@ -1159,7 +1159,8 @@ replies wouldn't come back by themselves there.
   the branch (`git log`, `git diff --stat`, the tests the child names) before
   telling you. Before merging (**Merges** below) it checks that its
   own folder is on the default branch and that branch's log first (another
-  agent may have merged the branch already), merges `--ff-only` and never
+  agent may have merged the branch already), merges the way the repo does
+  (its AGENTS.md/CONTRIBUTING or recent merges, or asks once) and never
   pushes unless you ask. After a merge it stops the
   child and removes only the worktrees and branches it made.
 - **A handoff memory.** The conversation is lost when the session ends, so
@@ -1230,15 +1231,21 @@ replies wouldn't come back by themselves there.
   guardrails mode and without the guardrails bundle ([a delegate child's
   boundary](guardrails.md#a-delegate-childs-boundary)); you answer on its
   card, or on the parent's while it waits.
-- **Merges.** Your approval is chi's own card, not a question from the model. When its verdict on a branch is "done and
-  verified" (no doubts) and the branch can fast-forward, and `chi guardrails rule git-merge` prints `asks`, and it read the branch's whole diff in this session, not only the stat, the skill says `Merging <branch>: <verdict>` and runs
-  `git merge --ff-only <branch>` alone. You then get the approval card, or, if you allowed the rule in this repo, it
-  passes: home projects you trust merge on green, an unknown one still asks. Anything else (tests not run in this
-  session, a child that named none, a resumed session's old verdict, the rule off, doubts) goes back to a question
-  (`ask_user_question`). With no grant, a yes there is followed by chi's card on the merge, and declining the card is a
-  no. A Deny is saved and not retried: the model reports it and leaves the branch until you say otherwise. Under `--non-interactive` no one can answer, so a merge is
-  denied and it tells you. A parent agent may give Allow once under `guardrails.parent_answers: soft`, as it may answer
-  a question today.
+- **Merges.** Your approval is chi's own card, not a question from the model. The skill reads the
+  repo's own rules (AGENTS.md/CONTRIBUTING or recent merges) and asks once if it cannot tell how the
+  repo merges. When its verdict on a branch is "done and verified" (no doubts), it has read the
+  branch's whole diff in this session, not only the stat, and `chi guardrails rule git-merge` prints
+  `asks`, path A also needs `git merge-base --is-ancestor <default> <branch>`: the branch has the
+  default branch in it. Then the skill says `Merging <branch>: <verdict>` and runs the repo's merge
+  command alone. You then get the approval card, or, if you allowed the rule in this repo, it
+  passes: home projects you trust merge on green, an unknown one still asks. Anything else (tests not
+  run in this session, a child that named none, a resumed session's old verdict, the rule off, doubts)
+  goes back to a question (`ask_user_question`). A repo that merges only through pull requests always
+  gets a question. With no grant, a yes there is followed by chi's card on the merge, and declining the
+  card is a no. A Deny is saved and not retried: the model reports it and leaves the branch until you
+  say otherwise. Under `--non-interactive` no one can answer, so a merge is denied and it tells you. A
+  parent agent may give Allow once under `guardrails.parent_answers: soft`, as it may answer a question
+  today.
 
   The bundle's rule `git-merge` (`guardrails/merge.yml`) asks before every `git merge`, whatever the
   branch, including `git -C`, `--git-dir=`, a `cd` before it and `sh -c`. It offers Allow once and **Allow rule git-merge
