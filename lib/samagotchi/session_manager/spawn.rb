@@ -92,7 +92,7 @@ module Samagotchi
           )
         end
         ref = resolved_model_name || (parsed ? parsed.ref : HostConfig.model_ref(typed).ref)
-        model_warning = Samagotchi::ModelProfile.model_warning(ref)
+        model_warning = Samagotchi::ModelProfile.model_warning(typed)
         effects = nil
         own_values = setup && (!setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?))
         if switch_effects && !requested_model.empty? && own_values
@@ -196,16 +196,10 @@ module Samagotchi
       def canonical_notice_lines(retarget: nil, effects: nil, clearing: nil)
         effect_lines = effects.respond_to?(:lines) ? effects.lines : Array(effects)
         lines = [retarget, *effect_lines].compact.map(&:to_s).reject(&:empty?).uniq
-        changes = effects.respond_to?(:changes) ? Array(effects.changes) : []
-        clearing_effect = changes.any? do |change|
-          (change.respond_to?(:alias_level) && change.alias_level) || (change.respond_to?(:thinking) && change.thinking == :clear)
-        end
-        if clearing && !clearing_effect
+        if clearing
           clearing_base = clearing.to_s.split("; ", 2).first
-          clearing_effect = effect_lines.any? { |line| line.to_s.split("; ", 2).first == clearing_base }
-        end
-        if clearing && !clearing_effect && !lines.include?(clearing.to_s)
-          lines << clearing.to_s
+          matching_effect = effect_lines.any? { |line| line.to_s.split("; ", 2).first == clearing_base }
+          lines << clearing.to_s if !matching_effect && !lines.include?(clearing.to_s)
         end
         lines
       end

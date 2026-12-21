@@ -62,6 +62,9 @@ module Samagotchi
       end
       self.for(SessionContext.new(session, registry), target, explicit: explicit, label: label, probe: probe,
                alias_level: alias_level)
+    rescue StandardError => e
+      Log.warn(:model, "model_switch_effects_unresolved", error: e.class.name, message: e.message)
+      EffectSet.new
     end
 
     # The lines and setting changes for switching to +target+. +target+ may

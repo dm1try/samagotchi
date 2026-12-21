@@ -136,4 +136,68 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
     expect(session.notice_fallback_lines).to eq(["notice 1"])
     expect(session.model_warning).to eq("notice 1")
   end
+
+  it "retains an independent clearing notice beside an unrelated clear effect" do
+    clearing = "session thinking low cleared: small sets high"
+    change = Samagotchi::ModelSwitchEffects::Change.new(line: "unrelated clear", thinking: :clear, alias_level: :high)
+    set = Samagotchi::ModelSwitchEffects::EffectSet.new(["unrelated clear"], [change])
+
+    expect(described_class.canonical_notice_lines(effects: set, clearing: clearing)).to eq(["unrelated clear", clearing])
+  end
+
+  it "prefers a matching clearing effect with or without its override explanation" do
+    clearing = "session thinking low cleared: small sets high"
+    explained = "#{clearing}; SAMAGOTCHI_THINKING_LEVEL overrides the alias"
+    [clearing, explained].each do |line|
+      change = Samagotchi::ModelSwitchEffects::Change.new(line: line, thinking: :clear, alias_level: :high)
+      set = Samagotchi::ModelSwitchEffects::EffectSet.new([line], [change])
+
+      expect(described_class.canonical_notice_lines(effects: set, clearing: clearing)).to eq([line])
+    end
+  end
+
+  it "keeps retarget, effect, and independent clearing lines in canonical order" do
+    retarget = "small now means main:new-model, was main:old-model"
+    clearing = "session thinking low cleared: small sets high"
+    budget = Samagotchi::ModelSwitchEffects::Change.new(line: "budget changed", budget_tokens: 128_000)
+    set = Samagotchi::ModelSwitchEffects::EffectSet.new([budget.line], [budget])
+
+    expect(described_class.canonical_notice_lines(retarget: retarget, effects: set, clearing: clearing))
+      .to eq([retarget, "budget changed", clearing])
+  end
+
+  it "removes exact duplicate notices without reordering them" do
+    set = Samagotchi::ModelSwitchEffects::EffectSet.new(%w[effect effect], [])
+
+    expect(described_class.canonical_notice_lines(retarget: "retarget", effects: set))
+      .to eq(%w[retarget effect])
+  end
+
+  it "passes the originally typed alias to the warning check and stores one alias pass" do
+    warning_args = []
+    allow(Samagotchi::ModelProfile).to receive(:model_warning) do |name, **|
+      warning_args << name
+      nil
+    end
+    allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("a" => "b", "b" => "main:x")
+
+    session = spawn(model_name: "a")
+
+    expect(warning_args).to eq(["a"])
+    expect(session).to have_attributes(model_name: "b", model_typed: "a")
+  end
+
+  it "keeps simple alias retargeting on the same one-pass target" do
+    warning_args = []
+    allow(Samagotchi::ModelProfile).to receive(:model_warning) do |name, **|
+      warning_args << name
+      nil
+    end
+    allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:new-model")
+
+    session = spawn(model_name: "small")
+
+    expect(warning_args).to eq(["small"])
+    expect(session).to have_attributes(model_name: "main:new-model", model_typed: "small")
+  end
 end
