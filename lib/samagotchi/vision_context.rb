@@ -121,12 +121,22 @@ module Samagotchi
       end
     end
 
-    # Estimated tokens of the images a request sends (ImageRef.estimated_tokens).
+    # Estimated tokens of the images a request sends: those of +sent+, the
+    # entries the model's view sends (LLMContextView: a left-out step's or a
+    # stub's images are gone from them), and none when +vision+ (nil: no
+    # session's images) can't send any.
+    def self.sent_tokens(sent, vision)
+      tokens = estimated_tokens(sent)
+      tokens.positive? && vision&.sendable? ? tokens : 0
+    end
+
+    # The images' estimate (ImageRef.estimated_tokens), sent or not.
     def self.estimated_tokens(conversation)
       conversation.sum do |entry|
         ROLES.include?(entry[:role].to_s) ? Array(entry[:images]).sum { |ref| ImageRef.estimated_tokens(ImageStore.symbolize(ref)) } : 0
       end
     end
+    private_class_method :estimated_tokens
 
     private
 

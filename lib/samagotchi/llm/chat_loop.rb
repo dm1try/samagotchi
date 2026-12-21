@@ -32,6 +32,7 @@ require_relative "../tools/tool_surface"
 require_relative "../tool_loads"
 require_relative "../vision_context"
 require_relative "../llm_context_apply"
+require_relative "../llm_context_pass"
 require_relative "../llm_context_view"
 require_relative "../llm_context_side"
 require_relative "../log"
@@ -216,6 +217,9 @@ module Samagotchi
       def request_succeeded!(response, window)
         @kernel.llm_context_overflow.succeeded!(response.finish_reason, { total_tokens: response.usage&.total_tokens }, window, exceeded: response.window_exceeded)
       end
+
+      # The session's pending overflow flag, the kernel's (LLMContextOverflow).
+      def llm_context_overflow = @kernel.llm_context_overflow
 
       # The running turn, for forget_outputs (KernelLoop#llm_context_turn).
       def llm_context_turn=(turn)
@@ -461,6 +465,8 @@ module Samagotchi
           loop.llm_context_turn = LLMContextForget::Turn.new(conversation: conversation, context: @context,
                                                              emit: method(:emit), turn_id: @turn_context.id,
                                                              tally: wipe_tally)
+          @pass = LLMContextPass.new(conversation, @context, overflow: loop.llm_context_overflow, emit: method(:emit),
+                                                             apply: loop.method(:apply_llm_context!))
         end
 
         def call(max_iterations:, cap:)
@@ -651,15 +657,7 @@ module Samagotchi
         # text] when it was cancelled.
         def generate(iteration)
           window = @window = @loop.effort_window(@model_name, iteration)
-          # The strategy's edits the apply rule lets through first (stale):
-          # this request sends them. The prompt's size is taken before the
-          # apply, so hard_edge estimates the prompt about to be sent (the
-          # observe below counts what the view sends after it).
-          @request_image_tokens = ImagePlan.estimated_tokens(@conversation)
-          @loop.apply_llm_context!(@conversation, context: @context, emit: method(:emit),
-                                               prompt_chars: prompt_chars, window: window,
-                                               image_tokens: @request_image_tokens)
-          observe_context(iteration, window)
+          prepare_request(iteration, window)
           # Before the generation starts: a hook that waits (a question)
           # isn't the generation's time, and a Stop there leaves none started.
           @loop.guard_generation
@@ -892,35 +890,27 @@ module Samagotchi
           ask.call
         end
 
-        # Before a request, as the native loop: estimate how full the window
-        # is (the server's last count plus what the turn appended since),
-        # emit :context_status on every request (observe returns the estimate
-        # each time it is enabled), and put the model's own line on the tail
-        # on a rise that asks it for a change. The estimate counts the
-        # conversation's text and tool calls, not the tool schemas (the
-        # server's count does).
-        def observe_context(iteration, window)
-          return unless window
-
-          @request_image_tokens = ImagePlan.estimated_tokens(@conversation)
-          event = @context.observe(prompt_chars, iteration_index: iteration - 1, window: window,
-                                                 image_tokens: @request_image_tokens)
-          emit(type: :context_status, iteration: iteration, **event) if event
-          if (line = @context.take_guidance)
-            @conversation << line
-          end
-          @request_chars = prompt_chars
+        # Before a request, as the native loop (LLMContextPass): the
+        # strategy's edits the apply rule lets through, the :context_status,
+        # the model's own line. The estimate counts the conversation's text
+        # and tool calls, not the tool schemas (the server's count does).
+        def prepare_request(iteration, window)
+          measured = @pass.prepare(iteration: iteration, window: window) { measure_request }
+          @request_chars = measured.chars
+          @request_image_tokens = measured.image_tokens
         end
 
         # The conversation's text as the request carries it, through the
         # kernel's LLMContextView (a stub counts, not the output it stands
         # for): contents (a parts list's text parts), the tool calls'
-        # names and arguments, and the reasoning sent back.
-        def prompt_chars
+        # names and arguments, and the reasoning sent back; and its images.
+        # @return [LLMContextPass::Measure]
+        def measure_request
           sent = @loop.llm_context_view.messages(@conversation)
           # The reasoning of the entries sent: none of a left-out step, none
           # of a stubbed answer (the view's copies carry no thinking).
-          LLMContextView.chars(sent) + @loop.reasoning_chars(sent, since: @reasoning_start, reasoning: reasoning_level)
+          chars = LLMContextView.chars(sent) + @loop.reasoning_chars(sent, since: @reasoning_start, reasoning: reasoning_level)
+          LLMContextPass::Measure.new(chars: chars, image_tokens: ImagePlan.sent_tokens(sent, @loop.vision))
         end
 
         # The server's counts for this request (prompt + answer): the status

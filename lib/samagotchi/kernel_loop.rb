@@ -35,6 +35,7 @@ require_relative "tool_ids"
 require_relative "llm_context_view"
 require_relative "llm_context_side"
 require_relative "llm_context_apply"
+require_relative "llm_context_pass"
 require_relative "llm_context_forget"
 require_relative "working_set"
 require_relative "llm_context_notice"
@@ -289,13 +290,13 @@ module Samagotchi
     # ── One turn (#run) ────────────────────────────────────────────────────────
 
     # One run's state, threaded through its steps: the conversation, the
-    # context tracker and the retry budget, the tool activity, the visible
+    # context tracker, its LLMContextPass and the retry budget, the tool activity, the visible
     # text streamed so far (salvaged on a cancel), the Qwen recovery state,
     # the prefill, and what the caller gave.
     Turn = Struct.new(:conversation, :context, :empty_retry, :tool_activity, :buffer, :streamed_thinking, :qwen_attempts,
                       :qwen_partial, :prefill, :pending_tool_calls, :model_name, :pending_input, :on_stream_event,
                       :cancel_controller, :cap, :emit, :iteration, :empty_steps, :ended_empty, :malformed_retried,
-                      :uncached_next, :answered, keyword_init: true)
+                      :uncached_next, :answered, :pass, keyword_init: true)
     # One request: the prompt and its images as sent, the images' token
     # estimate, and the window it was measured against.
     Request = Struct.new(:prompt, :images, :image_tokens, :window, :prefill, keyword_init: true)
@@ -328,8 +329,18 @@ module Samagotchi
         prefill: native_prefill(turn_settings.thinking || Thinking::DEFAULT),
         pending_tool_calls: false, model_name: turn_settings.model_name, pending_input: pending_input,
         on_stream_event: on_stream_event, cancel_controller: cancel_controller, cap: cap,
-        emit: emit
+        emit: emit,
+        pass: LLMContextPass.new(conversation, context, overflow: @llm_context_overflow, emit: dumping_status(emit),
+                                                        apply: method(:apply_llm_context!))
       )
+    end
+
+    # +emit+, with a :context_status in the debug log too.
+    def dumping_status(emit)
+      lambda { |event|
+        emit.call(event)
+        dump_log("context_status", event[:status], iteration: event[:iteration], bucket: event[:bucket]) if event[:type] == :context_status
+      }
     end
 
     # The text after the cue for +level+ (Thinking.native), set once per
@@ -389,41 +400,26 @@ module Samagotchi
       strip_thought_blocks(full)
     end
 
-    # The prompt for this iteration, after the context check: a rise into a
-    # bucket that asks the model for a change puts its line on the tail
-    # (the prompt cache keeps its prefix), and the prompt is formatted again
-    # with it.
+    # The prompt for this iteration, after the context check (LLMContextPass).
     def prepare_request(turn)
-      # Format first, so the apply rule sees the prompt about to be sent (hard_edge estimates it before the observe below).
-      count_images = ->(imgs, entries) { imgs.empty? ? 0 : ImagePlan.estimated_tokens(entries) }
-      prompt, images, sent = format_prompt(turn)
-      # Of what the view sends: a left-out step's or a stub's images go with it.
-      image_tokens = count_images.call(images, sent)
       window = ContextWindow.resolve(client: @client, model: turn.model_name, setting: turn_settings.window_setting)
-      outcome = apply_llm_context!(turn.conversation, context: turn.context, emit: turn.emit, prompt_chars: prompt.length, window: window, image_tokens: image_tokens)
-      # The batch went in: format again, recounting images (a stub can drop one).
-      if outcome.applied?
-        prompt, images, sent = format_prompt(turn)
-        image_tokens = count_images.call(images, sent)
-      end
-      emit_context_status_event(turn.on_stream_event, turn.context, prompt, iteration_index: turn.iteration - 1,
-                                                                             window: window, image_tokens: image_tokens)
-      if (line = turn.context.take_guidance)
-        turn.conversation << line
-        prompt, images, sent = format_prompt(turn)
-      end
+      measured = turn.pass.prepare(iteration: turn.iteration, window: window) { measure_prompt(turn) }
       # The prefill the prompt ended with (none where Gemma's turn goes on
       # after a tool response), worked out on what the view sends (a
       # left-out step may end the turn's steps): the model message keeps it.
-      prefill = Prompt.prefill_for(sent, @profile, turn.prefill)
-      Request.new(prompt: prompt, images: images, image_tokens: image_tokens, window: window, prefill: prefill)
+      prefill = Prompt.prefill_for(measured.sent, @profile, turn.prefill)
+      Request.new(prompt: measured.prompt, images: measured.images, image_tokens: measured.image_tokens, window: window, prefill: prefill)
     end
 
-    # [prompt, images, the entries the view sends].
-    def format_prompt(turn)
+    # The conversation as the prompt sends it now.
+    # @return [LLMContextPass::Measure]
+    def measure_prompt(turn)
+      vision = turn_settings.vision
       sent = llm_context_view.messages(turn.conversation)
-      prompt, images = Prompt.format_with_images(sent, profile: @profile, vision: turn_settings.vision, prefill: turn.prefill)
-      [prompt, images, sent]
+      prompt, images = Prompt.format_with_images(sent, profile: @profile, vision: vision, prefill: turn.prefill)
+      # No image went in (a profile with no image template sends lines): none counted.
+      image_tokens = images.empty? ? 0 : ImagePlan.sent_tokens(sent, vision)
+      LLMContextPass::Measure.new(chars: prompt.length, image_tokens: image_tokens, prompt: prompt, images: images, sent: sent)
     end
 
     # One streamed request, under the generation's own controller: a
@@ -920,20 +916,6 @@ module Samagotchi
       return unless Log.level?(:debug)
 
       Log.debug(:model, event, payload: payload, model: model, **fields)
-    end
-
-    # Estimate context usage for this iteration's prompt (ContextStatus#observe)
-    # and surface it to stream consumers as a :context_status event, on every
-    # request (observe returns the estimate each time it is enabled), so the
-    # web and the attached TUI get a fresh number per request. The telemetry
-    # is not for the model (it used to be injected as a synthetic system
-    # message); the model's own line is still left only on a rise.
-    def emit_context_status_event(on_stream_event, context, prompt, iteration_index:, window:, image_tokens: 0)
-      event = context.observe(prompt.length, iteration_index: iteration_index, window: window, image_tokens: image_tokens)
-      return unless event
-
-      emit_stream_event(on_stream_event, type: :context_status, iteration: iteration_index + 1, **event)
-      dump_log("context_status", event[:status], iteration: iteration_index + 1, bucket: event[:bucket])
     end
 
     public

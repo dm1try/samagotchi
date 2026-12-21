@@ -139,4 +139,39 @@ RSpec.describe "ChatLoop images" do
       end
     end
   end
+
+  describe "the context estimate" do
+    # The images' tokens each #observe of a turn on +history+ got.
+    def counted(history)
+      seen = []
+      allow_any_instance_of(Samagotchi::ContextStatus).to receive(:observe).and_wrap_original do |original, chars, **options|
+        seen << options[:image_tokens]
+        original.call(chars, **options)
+      end
+      loop.client = double("client", context_window: 100_000)
+      loop.complete(messages: history, model_name: "m")
+      seen
+    end
+
+    let(:tokens) { Samagotchi::ImageRef.estimated_tokens(gif) }
+
+    it "counts the images the view sends, not a trimmed output's" do
+      call, result = tool_turn([gif])
+      result = result.merge(tool_ids: ["t1"])
+      expect(counted([{ role: "user", content: "check" }, call, result])).to eq([tokens])
+
+      forgotten = Samagotchi::LLMContextEdit.new(id: "t1", kind: :forget, note: "seen", by: "model", staged_at: "now", applied_at: "now")
+      Samagotchi::LLMContextEdit.store(result, forgotten)
+      @settings = settings.with(llm_context: Samagotchi::LLMContextStrategy::Resolved.new(layers: [:forget], strategy: [:forget], source: :config))
+      expect(counted([{ role: "user", content: "check" }, call, result])).to eq([0])
+    end
+
+    context "with a model that can't see images" do
+      let(:capability) { Samagotchi::VisionSupport::Answer.new(value: false, reason: "no mmproj") }
+
+      it "counts none" do
+        expect(counted([{ role: "user", content: "check" }, *tool_turn([gif])])).to eq([0])
+      end
+    end
+  end
 end
