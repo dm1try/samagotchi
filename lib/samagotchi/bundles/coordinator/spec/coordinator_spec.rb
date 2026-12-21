@@ -320,43 +320,47 @@ RSpec.describe "The coordinator plugin", :bundle do
       expect(manifest.plugin[:file]).to eq("plugin.rb")
     end
 
-    it "keeps the skill's merge step: ask, check main first, ff-only, never push" do
-      skill = File.read(File.join(dir, "skill_coordinator.md"))
-      expect(skill).to start_with("# Skill: coordinator\n")
-      expect(skill).to include("ask_user_question", "git merge-base --is-ancestor <branch> <default>", "git branch --show-current", "git merge --ff-only",
-                               "Never push unless asked", "Children\n   never merge", "never `-D`",
+    it "keeps the skill's merge step: repo merge rule, outward steps, never push" do
+      raw_skill = File.read(File.join(dir, "skill_coordinator.md"))
+      expect(raw_skill).to start_with("# Skill: coordinator\n")
+      skill = raw_skill.gsub(/\s+/, " ")
+      expect(skill).to include("ask_user_question", "git merge-base --is-ancestor <branch> <default>", "git branch --show-current",
+                               "## The repo's own rules", "the repo's merge command", "## Outward steps",
+                               "Never push unless asked", "Children never merge", "never `-D`",
                                "Work only in <absolute worktree path>", "Don't call delegate_result")
+      expect(skill).not_to include("--ff-only")
+      expect(skill).not_to include("daily-review")
     end
 
     it "keeps the skill's two merge paths: A only when every check holds, B for anything else, a decline never retried" do
-      skill = File.read(File.join(dir, "skill_coordinator.md"))
+      skill = File.read(File.join(dir, "skill_coordinator.md")).gsub(/\s+/, " ")
       expect(skill).to include("`chi guardrails rule git-merge` printed exactly `asks`", "THIS session verified the branch",
                                "you read the branch's whole diff in this session (`git diff <default>...<branch>`), not only --stat",
                                "a diff too long to read in one go is a doubt, take B",
                                "a verdict read from the handoff doesn't count", "the user said nothing to hold this branch",
-                               "as a command of its\n   own, nothing chained", "B, anything else",
+                               "as a command of its own, nothing chained", "B, anything else",
                                "a child naming none: say so, its branch goes through 6B",
                                "your step 4 verdict is exactly \"done and verified\" (not \"done with doubts\", not \"failed\")",
                                "If a merge comes back \"The user declined\": save that, don't retry, don't ask again",
                                "means here: report it and leave the branch; the user can say otherwise",
-                               "chi's card comes up on the merge too: declining\n   there is a no",
+                               "chi's card comes up on the merge too: declining there is a no",
                                "\"No one to approve\", cancelled, stopped) is no answer", "or go to step 6.")
-      expect(skill).not_to include("ready to merge.", "asked as\n  always")
+      expect(skill).not_to include("ready to merge.", "asked as always")
       # A linear reader meets the checked-out branch check before either path.
       expect(skill.index("`git branch --show-current` must print <default>")).to be < skill.index("A (no question from you)")
     end
 
     it "keeps the handoff memory: status in a descriptive description, resume reads the body, saves first, removes when done" do
-      skill = File.read(File.join(dir, "skill_coordinator.md"))
+      skill = File.read(File.join(dir, "skill_coordinator.md")).gsub(/\s+/, " ")
       expect(skill).to include("handoff_<epic-slug>", "never what to do", "description only (no content)",
                                "memory_read the handoff", "list_sessions", "not listed is not proof a child is gone",
                                "save the answer in the handoff before you act on it",
-                               "git merge-base --is-ancestor <default> <branch>", "status --short --ignored", "never\n   `rm -rf`",
+                               "git merge-base --is-ancestor <default> <branch>", "status --short --ignored", "never `rm -rf`",
                                "\"DONE: …\"", "remove: true", "don't write or edit any handoff_* memory")
     end
 
     it "keeps the end of day: the handoff up to date and still OPEN, a short report, nothing started or merged" do
-      skill = File.read(File.join(dir, "skill_coordinator.md"))
+      skill = File.read(File.join(dir, "skill_coordinator.md")).gsub(/\s+/, " ")
       expect(skill).to include("## End of day", "`/coordinate end`", "still \"OPEN …\" unless every task is done",
                                "step 8", "next time: `/coordinate resume <epic-slug>`",
                                "each child still open", "session id, branch and worktree path",
