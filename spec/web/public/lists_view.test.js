@@ -2,7 +2,7 @@ import { canon, htmlOf } from "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CARD_FADE_MS, allCountText, allViewFamilies, cardAnimStyle, cardTemplate, enteringCards, matchesFilter, stripCountText, stripOrder, stripPillTemplate, stripTileTemplate,
+  CARD_FADE_MS, allCountText, allViewFamilies, cardAnimStyle, cardTemplate, createListsView, enteringCards, matchesFilter, stripCountText, stripOrder, stripPillTemplate, stripTileTemplate,
 } from "../../../lib/samagotchi/web/public/lists_view.js";
 import { families } from "../../../lib/samagotchi/web/public/sessions_list.js";
 import { previewForCard } from "../../../lib/samagotchi/web/public/format.js";
@@ -306,4 +306,39 @@ test("cardTemplate: a ⏸ schedule badge on a card a schedule waits on, none wit
   assert.ok(div.querySelector(".sched-badge") === null);
   render(cardTemplate(sess("s3")), div);
   assert.ok(div.querySelector(".sched-badge") === null);
+});
+
+// The whole view on the shim's document: a strip, the all view's elements and
+// a window that hands over its 1 s interval.
+function setupView(t, list) {
+  const root = document.createElement("div");
+  root.innerHTML = `<main><div id="topStrip"></div></main><div id="allView"><div id="allHead"></div><div id="allList"></div></div><button id="stripStatus"></button>
+    <button id="includeArchived" aria-pressed="false"></button><input id="filter"><span id="count"></span>
+    <button id="selectBtn"></button><button id="selectDoneBtn"></button><button id="selectAllBtn"></button><button id="batchArchiveBtn"></button><button id="batchUnarchiveBtn"></button>
+    <div id="selectBar"></div><span id="selectCount"></span>`;
+  document.body.append(root);
+  t.after(() => { root.remove(); document.querySelector("#familyPop")?.remove(); });
+  const ticks = [];
+  const win = { innerWidth: 1280, addEventListener() {}, setInterval: (fn, ms) => ticks.push({ fn, ms }) };
+  const view = createListsView({
+    doc: document, win, topStripEl: root.querySelector("#topStrip"), allListEl: root.querySelector("#allList"),
+    sessions: () => list, selected: () => null, scope: {}, scopeError: () => null, eventsLive: () => true, refresh() {}, select() {},
+    updateSessionTitle() {}, showToast() {}, allViewOpen: () => true, openAllView() {}, leaveAllView() {},
+  });
+  return { root, view, tick: () => ticks.filter((x) => x.ms === 1000).forEach((x) => x.fn()) };
+}
+
+test("createListsView: the 1 s tick moves the ages of the strip, the open card's rows and the strip's popover", (t) => {
+  const start = Date.parse("2026-10-06T12:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const now = { phase: "running", text: "npm test", tool: "execute", at: new Date(start).toISOString() };
+  const { root, view, tick } = setupView(t, [sess("p", { now }), del("c1", "p", { now })]);
+  view.render();
+  root.querySelector("#allList .family-chip").click();
+  root.querySelector("#topStrip .family-chip").click();
+  const places = ["#topStrip .recap", "#allList .recap", "#allList .fr-now", "#familyPop .fr-now"].map((q) => document.querySelector(q));
+  assert.deepEqual(places.map((el) => el?.textContent), Array(4).fill("▸ npm test · 0s"));
+  t.mock.timers.tick(7000);
+  tick();
+  assert.deepEqual(places.map((el) => el.textContent), Array(4).fill("▸ npm test · 7s"));
 });

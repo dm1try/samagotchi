@@ -2118,6 +2118,12 @@ body.no-glass :is(#familyPop,#chainPop){background:var(--bg-panel);-webkit-backd
 .family-row .fr-open:hover:not(:disabled){filter:none}
 .family-row .fr-preview{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .family-row .fr-model{flex:0 1 auto;min-width:0;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-faint);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+/* A member's live line (now_row.js), under its title and badges: only then does the row wrap. The card's now line's colours. */
+.family-row .fr-open:has(.fr-now){flex-wrap:wrap;row-gap:1px}
+.family-row .fr-now{flex:1 0 100%;min-width:0;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.family-row .fr-now.now-waiting{color:var(--warn-text)}
+.family-row .fr-now.now-failed{color:var(--danger-text)}
+.family-row .fr-now .now-age{color:var(--text-muted)}
 .family-row .time{font-size:11px;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .family-row.active{background:var(--accent-bg)}
 .family-row.active .fr-preview{color:var(--text-bright)}

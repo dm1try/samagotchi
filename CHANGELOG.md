@@ -14,6 +14,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- In the web, each delegate in a card's "N delegates" list shows its live line under its title, as the card does: the running step or the command that waits for approval with its age, the answer's first sentence, or how the turn failed or was canceled.
 - The coordinator skill (coordinator 0.14.0) merges the way the repo does instead of always `--ff-only`, asks before outward steps (push, PR, tag, release), and drops a leftover daily-review line. An installed copy edited by hand in step 6 may need a 3-way upgrade fix (`chi bundle upgrade --agent`).
 
 ## [0.218.0] - 2026-12-21
