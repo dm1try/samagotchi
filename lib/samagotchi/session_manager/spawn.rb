@@ -10,6 +10,13 @@ module Samagotchi
   class SessionManager
     SpawnNoticeResult = Samagotchi::SpawnNoticeResult
 
+    # What a create says in the new conversation: +warnings+ (a model that
+    # can't run, one its host doesn't list) are saved first, at level warn,
+    # then +lines+ (the settings the model changed).
+    SpawnNotices = Data.define(:warnings, :lines) do
+      def initialize(warnings: [], lines: []) = super
+    end
+
     # How long a worker's starter waits for it to take the session
     # (WorkerBoot.detach_from_spawner): the starting marker naming the
     # starter holds that long at most.
@@ -57,7 +64,13 @@ module Samagotchi
       # @param verify_fresh [VerifyFreshOrigin, nil] a Verify fresh child's
       #   requester, rules and claim (VerifyFresh.start)
       # @param before_spawn [#call, nil] (session) runs once the session and
-      #   its note are saved, before its worker spawns
+      #   its note are saved, before its worker spawns. Its block saves the
+      #   create's notices: a caller with slow steps of its own calls it
+      #   ahead of them, else they are saved after before_spawn (once)
+      # @param notices [SpawnNotices, nil] the caller fitted +setup+ to the
+      #   model already and these are its lines (a continue, always): nothing
+      #   more is computed than whether the host lists the model. nil: a named
+      #   model's effects on +setup+ (ModelSwitchEffects) are worked out here
       # @param scratch [Boolean] a `chi scratch` session (its terminal's
       #   AttachLauncher): its worker runs a scratch Engine and deletes it
       #   once its last client is gone
@@ -76,7 +89,7 @@ module Samagotchi
                         parent_id: nil, messages: [], images_from: nil, preview: nil, title: nil, delegate: false,
                         setup: SessionSetup.new, continues: nil, note: nil, note_source: "chi", before_spawn: nil,
                         review: nil, verify_fresh: nil, scratch: false, session_id: nil, driver: :creator,
-                        switch_effects: false, notice_candidates: nil, notice_batch: nil, create_notice_result: false,
+                        notices: nil, create_notice_result: false,
                         resolved_model_name: nil, model_typed: nil)
         sd = state_dir || Session.default_state_dir
         raise ArgumentError, "invalid session id #{session_id.inspect}" if session_id && !Session.valid_id?(session_id)
@@ -97,16 +110,7 @@ module Samagotchi
         ref = resolved_model_name || (parsed ? parsed.ref : HostConfig.model_ref(typed).ref)
         new_model = names_new_model?(requested_model, ref, source_id: parent_id || continues, state_dir: sd)
         model_warning = Samagotchi::ModelProfile.model_warning(typed) if new_model
-        effects = nil
-        own_values = setup && (!setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?))
-        if switch_effects && new_model && own_values
-          require_relative "../model_switch_effects"
-          # A fresh create keeps the requested level; alias clearing belongs to
-          # /model and Continue, which compute their own switch effects.
-          effects = ModelSwitchEffects.for_session(setup, typed, explicit: true, resolved_ref: parsed, alias_level: nil)
-        end
-        setup = ModelSwitchEffects.apply_to_setup(setup, effects) if effects&.any?
-        candidates = notice_candidates || (effects ? effects.lines : [])
+        setup, notices = fit_setup(setup, typed, parsed, new_model: new_model) unless notices
         session = Session.new_session(
           mode: mode,
           model_name: ref,
@@ -155,19 +159,13 @@ module Samagotchi
         # unmarked (a sweep would take a scratch session from under its
         # worker). spawn_worker_for_session hands it to the starter.
         StartingMarker.mark(session.id, state_dir: sd)
-        writer = if notice_batch
-                   lambda do |target|
-                     next if target.instance_variable_get(:@spawn_notice_batch_done)
+        saved = false
+        save_notices = lambda do
+          next if saved
 
-                     notice_batch.call(target)
-                     target.instance_variable_set(:@spawn_notice_batch_done, true)
-                   end
-                 else
-                   lambda do |target|
-                     write_spawn_notices(target, lines: candidates, state_dir: sd,
-                                                degrade_event: "model_switch_effects_notice_failed")
-                   end
-                 end
+          saved = true
+          write_spawn_notices(session, notices, state_dir: sd)
+        end
         begin
           unless session.messages.empty?
             session.messages, dropped = ImageStore.copy_refs(session.messages, from: images_from, to: session_dir)
@@ -175,11 +173,8 @@ module Samagotchi
           end
           setup_session_directory(session_dir, session, state_dir: sd)
           SessionInbox.write_note(session.id, text: note, source: note_source, state_dir: sd) if note
-          before_spawn&.call(session)
-          # Continue calls its writer between ContinuedFrom.write and CARRY;
-          # fresh spawns reach the same seam here. The wrapper makes that
-          # callback idempotent, so there is still one batch and one save.
-          writer.call(session)
+          before_spawn&.call(session, &save_notices)
+          save_notices.call
           if create_notice_result
             Degrade.call(:worker, "create_notice_result_write_failed", sid: session.id) do
               CreateNoticeResult.write(session, state_dir: sd)
@@ -208,6 +203,20 @@ module Samagotchi
         true
       end
 
+      # +setup+ with its own thinking and context budget fitted to the model
+      # the caller chose, and the lines saying so. A create keeps the level
+      # given with an alias that has its own (alias_level: nil): clearing it
+      # is /model's and a continue's.
+      # @return [Array(SessionSetup, SpawnNotices)]
+      private def fit_setup(setup, typed, parsed, new_model:)
+        own_values = !setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?)
+        return [setup, SpawnNotices.new] unless new_model && own_values
+
+        require_relative "../model_switch_effects"
+        effects = ModelSwitchEffects.for_session(setup, typed, explicit: true, resolved_ref: parsed, alias_level: nil)
+        [ModelSwitchEffects.apply_to_setup(setup, effects), SpawnNotices.new(lines: effects.lines)]
+      end
+
       # Canonical candidate order is the retarget notice, then effect lines.
       # An independent clearing line is added only when no effect describes
       # the same clearing; an effect line wins because it can carry the
@@ -223,15 +232,14 @@ module Samagotchi
         lines
       end
 
-      # Write one spawn-time notice batch, the session's own #model_warning
-      # first (at level warn), and put its confirmed/fallback split on the
-      # transient session readers: #model_warning is then only what could not
-      # be saved. A failed batch is logged once at the caller's existing
-      # degradation event; the worker still starts.
-      def write_spawn_notices(session, lines:, state_dir:, degrade_event: "model_switch_effects_notice_failed")
-        session.instance_variable_set(:@spawn_notice_batch_done, true)
-        warnings = [session.model_warning].compact
-        infos = canonical_notice_lines(effects: lines) - warnings
+      # Write one spawn-time notice batch (the given warnings, the session's
+      # own #model_warning, the lines) and put its confirmed/fallback split on
+      # the transient session readers: #model_warning is then only what could
+      # not be saved. A failed batch is logged once; the worker still starts.
+      private def write_spawn_notices(session, notices, state_dir:)
+        degrade_event = "model_switch_effects_notice_failed"
+        warnings = [*notices.warnings, session.model_warning].compact.uniq
+        infos = canonical_notice_lines(effects: notices.lines) - warnings
         lines = warnings + infos
         if lines.empty?
           result = SpawnNoticeResult.empty

@@ -120,7 +120,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachLauncher do
       expect(connect).to be(client)
       expect(Samagotchi::SessionManager).to have_received(:spawn_session)
         .with(prompt: nil, model_name: nil, state_dir: state_dir, setup: Samagotchi::SessionSetup.new,
-              scratch: false, client_id: nil, switch_effects: false)
+              scratch: false, client_id: nil)
       expect(Samagotchi::WorkerLink).to have_received(:await)
         .with(session.id, session_dir: Samagotchi::Session.session_dir(session.id, state_dir: state_dir), timeout: 0.2)
     end
@@ -133,7 +133,18 @@ RSpec.describe Samagotchi::TerminalUI::AttachLauncher do
 
       expect(Samagotchi::SessionManager).to have_received(:spawn_session)
         .with(prompt: nil, model_name: "fast", state_dir: state_dir,
-              setup: Samagotchi::SessionSetup.new, scratch: false, client_id: nil, switch_effects: false)
+              setup: Samagotchi::SessionSetup.new, scratch: false, client_id: nil)
+    end
+
+    it "leaves the model to spawn_session for a blank --model: none named, so no setting is fitted to it" do
+      allow(Process).to receive(:spawn).and_return(12_345)
+      allow(Samagotchi::WorkerLink).to receive(:await).and_return(live_link(client: client))
+      allow(Samagotchi::ModelSwitchEffects).to receive(:for_session).and_call_original
+
+      connect(model: " ", thinking: "high")
+
+      expect(Samagotchi::ModelSwitchEffects).not_to have_received(:for_session)
+      expect(Samagotchi::Session.list(state_dir: state_dir).map(&:model_name)).to include(Samagotchi::HostConfig.model_ref("spec-model").ref)
     end
 
     it "starts a new session with its own --llm-context values" do
@@ -155,7 +166,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachLauncher do
         .with(prompt: nil, model_name: nil, state_dir: state_dir,
               setup: Samagotchi::SessionSetup.new(preloaded_memory_names: ["cli_usage"],
                                                   muted_memory_names: ["gh-helper"]),
-              scratch: false, client_id: nil, switch_effects: false)
+              scratch: false, client_id: nil)
     end
 
     it "starts a new session with --append-system-prompt's files in its setup" do
@@ -269,7 +280,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachLauncher do
 
       expect(connect(scratch: true, model: "m", thinking: "high", llm_context: { strategy: "none" })).to be(client)
       expect(Samagotchi::SessionManager).to have_received(:spawn_session)
-        .with(hash_including(scratch: true, switch_effects: false))
+        .with(hash_including(scratch: true, model_name: "m"))
     end
 
     it "deletes a scratch session whose worker's Bridge never came" do

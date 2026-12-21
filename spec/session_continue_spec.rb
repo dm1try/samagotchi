@@ -1951,7 +1951,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(link.model_warning).to eq("small now means main:new-model, was main:gemma-small")
       expect(Process).to have_received(:spawn)
       expect(Samagotchi::Degrade).to have_received(:note)
-        .with(:worker, "continue_model_notice_failed", an_instance_of(IOError), sid: link.id)
+        .with(:worker, "model_switch_effects_notice_failed", an_instance_of(IOError), sid: link.id)
     end
 
     it "runs on a model given for it, with the previous link's setup and the same note" do

@@ -71,14 +71,10 @@ module Samagotchi
         # until that turn is saved.
         preview = idle ? body["preview"].to_s.strip : ""
         folder[:preview] = preview unless preview.empty?
-        setup = folder[:setup]
-        own_values = setup && (!setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?))
-        switch_effects = !folder[:model_name].to_s.strip.empty? && own_values
-        effect_options = switch_effects ? { switch_effects: true } : {}
         begin
           session = @manager.spawn_session(prompt: idle ? nil : prompt.to_s,
                                            client_id: body["client_id"] || ClientId::WEB_CREATE,
-                                           state_dir: @state_dir, **effect_options, **folder)
+                                           state_dir: @state_dir, **folder)
         rescue ModelProfile::MissingModel => e
           # No model configured, or one qualified with an unknown host.
           return error_response(400, "invalid_model", e.message)

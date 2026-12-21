@@ -45,7 +45,7 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
 
   it "keeps confirmed notices out of model_warning and does not save the transient readers" do
     use_effects("thinking changed", "budget changed")
-    session = spawn(setup: Samagotchi::SessionSetup.new(thinking: :low), switch_effects: true)
+    session = spawn(setup: Samagotchi::SessionSetup.new(thinking: :low))
 
     expect(session.notice_lines).to eq(["thinking changed", "budget changed"])
     expect(session.notice_fallback_lines).to eq([])
@@ -69,7 +69,7 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
 
     it "saves it as a warning, before the setting lines" do
       use_effects("budget changed")
-      session = spawn(setup: Samagotchi::SessionSetup.new(thinking: :low), switch_effects: true)
+      session = spawn(setup: Samagotchi::SessionSetup.new(thinking: :low))
 
       expect(saved_notices(session.id)).to eq([["warn", "main doesn't list x"], ["info", "budget changed"]])
       expect(session.notice_lines).to eq(["main doesn't list x", "budget changed"])
@@ -80,7 +80,7 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
       use_effects("budget changed")
       id = SecureRandom.uuid
       write_cards(id, "{not json")
-      session = spawn(session_id: id, setup: Samagotchi::SessionSetup.new(thinking: :low), switch_effects: true)
+      session = spawn(session_id: id, setup: Samagotchi::SessionSetup.new(thinking: :low))
 
       expect(session.notice_lines).to eq([])
       expect(session.model_warning).to eq("main doesn't list x; budget changed")
@@ -107,13 +107,58 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
     allow(Samagotchi::ModelProfile).to receive(:default_model_name).and_return("main:x")
     allow(Samagotchi::ModelSwitchEffects).to receive(:for_session)
 
-    omitted = spawn(model_name: nil, setup: Samagotchi::SessionSetup.new(thinking: :low), switch_effects: true)
-    plain = spawn(setup: Samagotchi::SessionSetup.new, switch_effects: true)
+    omitted = spawn(model_name: nil, setup: Samagotchi::SessionSetup.new(thinking: :low))
+    plain = spawn(setup: Samagotchi::SessionSetup.new)
 
     expect(Samagotchi::ModelSwitchEffects).not_to have_received(:for_session)
     expect(omitted.thinking).to eq(:low)
     expect(omitted.notice_lines).to eq([])
     expect(plain.notice_lines).to eq([])
+  end
+
+  it "fits a scratch session's and a child's settings to a model of its own, not to its parent's" do
+    use_effects("budget changed")
+    setup = Samagotchi::SessionSetup.new(thinking: :low)
+    parent = make_session("main:other")
+
+    expect(spawn(scratch: true, setup: setup).notice_lines).to eq(["budget changed"])
+    expect(spawn(parent_id: parent.id, setup: setup).notice_lines).to eq(["budget changed"])
+    expect(Samagotchi::ModelSwitchEffects).to have_received(:for_session).twice
+    expect(spawn(parent_id: parent.id, model_name: "main:other", setup: setup)).to have_attributes(notice_lines: [], thinking: :low)
+    expect(Samagotchi::ModelSwitchEffects).to have_received(:for_session).twice
+  end
+
+  describe "with notices given (a setup its caller fitted)" do
+    let(:notices) { described_class::SpawnNotices }
+
+    it "computes nothing, even with none to save, and still checks the model" do
+      use_effects("computed again")
+      allow(Samagotchi::ModelProfile).to receive(:model_warning).and_return("main doesn't list x")
+      session = spawn(setup: Samagotchi::SessionSetup.new(thinking: :low), notices: notices.new)
+
+      expect(session.notice_lines).to eq(["main doesn't list x"])
+      expect(Samagotchi::ModelSwitchEffects).not_to have_received(:for_session)
+    end
+
+    it "saves the given warnings, the unlisted model, then the lines" do
+      allow(Samagotchi::ModelProfile).to receive(:model_warning).and_return("main doesn't list x")
+      session = spawn(notices: notices.new(warnings: ["fell back"], lines: ["budget changed"]))
+
+      expect(saved_notices(session.id))
+        .to eq([["warn", "fell back"], ["warn", "main doesn't list x"], ["info", "budget changed"]])
+    end
+
+    it "lets before_spawn save them ahead of its own steps, once" do
+      seen = nil
+      before = lambda do |session, &save|
+        save.call
+        seen = saved_notices(session.id)
+      end
+      session = spawn(notices: notices.new(lines: ["one"]), before_spawn: before)
+
+      expect(seen).to eq([%w[info one]])
+      expect(saved_notices(session.id)).to eq([%w[info one]])
+    end
   end
 
   it "uses model_warning only for lines that could not be saved and still starts the worker" do
@@ -124,7 +169,7 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
       original.call(path, *args, **kwargs)
     end
 
-    session = spawn(setup: Samagotchi::SessionSetup.new(thinking: :low), switch_effects: true)
+    session = spawn(setup: Samagotchi::SessionSetup.new(thinking: :low))
 
     expect(session.notice_lines).to eq([])
     expect(session.notice_fallback_lines).to eq(%w[one two])
@@ -142,7 +187,7 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
       original.call(path, *args, **kwargs)
     end
 
-    session = spawn(session_id: id, setup: Samagotchi::SessionSetup.new(thinking: :low), switch_effects: true)
+    session = spawn(session_id: id, setup: Samagotchi::SessionSetup.new(thinking: :low))
 
     expect(session.notice_lines).to eq(["old"])
     expect(session.notice_fallback_lines).to eq(["new"])
@@ -156,7 +201,7 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
     write_cards(id, original)
     use_effects("notice")
 
-    session = spawn(session_id: id, setup: Samagotchi::SessionSetup.new(thinking: :low), switch_effects: true)
+    session = spawn(session_id: id, setup: Samagotchi::SessionSetup.new(thinking: :low))
 
     expect(session.notice_lines).to eq([])
     expect(session.notice_fallback_lines).to eq(["notice"])
@@ -170,7 +215,7 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
     write_cards(id, "{not json")
     use_effects("notice")
 
-    session = spawn(session_id: id, setup: Samagotchi::SessionSetup.new(thinking: :low), switch_effects: true)
+    session = spawn(session_id: id, setup: Samagotchi::SessionSetup.new(thinking: :low))
 
     expect(session.notice_fallback_lines).to eq(["notice"])
     expect(File.read(cards_path(id))).to eq("{not json")
@@ -178,7 +223,7 @@ RSpec.describe Samagotchi::SessionManager, "spawn-time canonical notices" do
 
   it "reports capacity-evicted lines as fallbacks in canonical order" do
     lines = (1..21).map { |n| "notice #{n}" }
-    session = spawn(notice_candidates: lines)
+    session = spawn(notices: described_class::SpawnNotices.new(lines: lines))
 
     expect(session.notice_lines).to eq(lines.drop(1))
     expect(session.notice_fallback_lines).to eq(["notice 1"])

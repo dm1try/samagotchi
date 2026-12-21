@@ -1215,14 +1215,19 @@ new-session model, `chi send --new --model`, a delegate's or fork's model, the
   or a new session follows a changed alias.
 
 Fresh-create switch effects use one parsed alias/ref for the session, effects and
-notice. They run only when the request explicitly names a nonblank model and the
-new setup has its own thinking or LLM-context values. A create keeps the level you
+notice. They run in every way a session is created (a terminal, `chi scratch`,
+`chi send --new`, the web, an ask, a plugin's fork), when the request names a
+nonblank model, the new setup has its own thinking or LLM-context values, and the
+model isn't the one its parent session runs on (a same-model fork keeps its copied
+values and asks no host). A create keeps the level you
 give rather than clearing it just because the alias has its own `thinking:`; the
 model-fit effects still apply (the nearest offered level, the lowest effort for an
 always-thinking model, and a budget capped to the window). An omitted or blank model
-uses the default without probing or changing a requested level; delegate, plugin
-fork, VerifyFresh, scratch, resume and one-shot paths do not opt into this create
-behavior.
+uses the default without probing or changing a requested level. A delegate and a
+Verify fresh child have no thinking or LLM-context values of their own, so there is
+nothing to fit. Continue fits the previous link's values by its own rule (an alias
+with its own `thinking:` clears them). Each change is a line in the new
+conversation, after a warning for a model its host doesn't list.
 - The session bar, `/model` reply, terminal status row and `chi sessions stats`
   show the active alias first and keep its resolved ref alongside it. Without
   an alias they show the ref; a served-model display keeps its `served · id`

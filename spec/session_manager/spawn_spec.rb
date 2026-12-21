@@ -361,7 +361,7 @@ RSpec.describe Samagotchi::SessionManager do
       allow(Samagotchi::ModelSwitchEffects).to receive(:for_session).and_return(effects)
 
       session = spawn_session_for_spec(described_class, prompt: nil, model_name: "main:x", state_dir: tmpdir,
-                                                            setup: setup, switch_effects: true)
+                                                            setup: setup)
 
       expect(session).to have_attributes(thinking: :low)
       expect(session.llm_context.budget_tokens).to eq(128_000)
@@ -387,7 +387,7 @@ RSpec.describe Samagotchi::SessionManager do
       )
 
       session = spawn_session_for_spec(described_class, prompt: nil, model_name: "openrouter:mistral-5-flash",
-                                                            state_dir: tmpdir, setup: setup, switch_effects: true)
+                                                            state_dir: tmpdir, setup: setup)
 
       expect(session).to have_attributes(thinking: :low)
       expect(session.llm_context.budget_tokens).to eq(128_000)
@@ -404,7 +404,7 @@ RSpec.describe Samagotchi::SessionManager do
       setup = Samagotchi::SessionSetup.new(thinking: :high)
 
       session = spawn_session_for_spec(described_class, prompt: nil, model_name: "small", state_dir: tmpdir,
-                                                            setup: setup, switch_effects: true)
+                                                            setup: setup)
 
       expect(session).to have_attributes(thinking: :high)
       expect(session.notice_lines).to eq([])
@@ -428,7 +428,7 @@ RSpec.describe Samagotchi::SessionManager do
       )
 
       session = spawn_session_for_spec(described_class, prompt: nil, model_name: "small", state_dir: tmpdir,
-                                                            setup: setup, switch_effects: true)
+                                                            setup: setup)
 
       expect(session).to have_attributes(thinking: :low)
       expect(session.notice_lines.length).to eq(1)

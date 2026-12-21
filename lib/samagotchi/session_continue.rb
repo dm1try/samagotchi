@@ -697,21 +697,18 @@ module Samagotchi
                                                      session_id:, archived: [], client_id: nil)
       require_relative "model_switch_effects"
       effects = choice.effects || ModelSwitchEffects::EffectSet.new
-      candidates = SessionManager.canonical_notice_lines(retarget: choice.notice, effects: effects,
-                                                         clearing: choice.clearing_notice)
+      # Always given, also with no line: the setup below is fitted already.
+      notices = SessionManager::SpawnNotices.new(
+        lines: SessionManager.canonical_notice_lines(retarget: choice.notice, effects: effects, clearing: choice.clearing_notice)
+      )
       recap = RecapStore.read(Session.session_dir(previous.id, state_dir: state_dir))
       start = prompt.to_s.strip.empty? ? nil : prompt
       preview = previous.first_preview if preview.to_s.strip.empty? && start.nil?
-      notice_batch = lambda do |link|
-        SessionManager.write_spawn_notices(link, lines: candidates, state_dir: state_dir,
-                                                  degrade_event: "continue_model_notice_failed")
-      end
-      before_spawn = lambda do |link|
+      before_spawn = lambda do |link, &save_notices|
         ContinuedFrom.write(link.id, previous_id: previous.id, archived_ids: archived, moved_ids: move, state_dir: state_dir)
-        # The dedicated notice seam stays after ContinuedFrom.write and before
-        # the slower CARRY steps; spawn_session will not write this batch again.
-        notice_batch.call(link)
-        link.instance_variable_set(:@spawn_notice_batch_done, true)
+        # After ContinuedFrom.write and before the slower CARRY steps, so a
+        # crash in one of them doesn't lose the lines.
+        save_notices.call
         ctx = CarryContext.new(previous: previous, to: link.id, state_dir: state_dir, move: move)
         CARRY.each { |step| carried[step.name] = send(step.carry, ctx) }
       end
@@ -724,7 +721,7 @@ module Samagotchi
         setup: setup, review: previous.review, continues: previous.id,
         note: SessionChain.note_text(previous, recap: recap, state_dir: state_dir),
         note_source: SessionChain::NOTE_SOURCE, state_dir: state_dir, before_spawn: before_spawn, client_id: client_id,
-        notice_batch: notice_batch,
+        notices: notices,
         # The chain's driver, nil too: an agent continuing a session it
         # doesn't drive is a visitor in the new link (not SessionSetup,
         # which a fork copies).
