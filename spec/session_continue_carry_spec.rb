@@ -48,4 +48,8 @@ RSpec.describe Samagotchi::SessionContinue, "CARRY" do
     end
     expect(described_class::NOT_CARRIED.values).to all(satisfy { |reason| reason.is_a?(String) && !reason.empty? })
   end
+
+  it "does not carry AskCreate's create-scoped notice result into the next link" do
+    expect(described_class::NOT_CARRIED.fetch("create_notice_result.json")).to include("not carried")
+  end
 end

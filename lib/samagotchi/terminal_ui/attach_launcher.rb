@@ -296,16 +296,17 @@ module Samagotchi
         session = if resume
                     SessionManager.resume_session(resume, state_dir: sd)
                   else
+                    setup = SessionSetup.from_request(
+                      memories: memories, muted: muted_memories,
+                      llm_context: (LLMContextOverride.update(nil, llm_context) unless llm_context.empty?),
+                      thinking: thinking, appended_prompt_files: appended_prompt_files,
+                      toolkit: toolkit, settings: settings, parent_answers: parent_answers
+                    )
+                    own_values = !setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?)
+                    switch_effects = !scratch && !model.to_s.strip.empty? && own_values
                     SessionManager.spawn_session(prompt: nil, model_name: model && model_ref(model), state_dir: sd,
-                                                 client_id: nil,
-                                                 setup: SessionSetup.from_request(
-                                                   memories: memories, muted: muted_memories,
-                                                   llm_context: (LLMContextOverride.update(nil, llm_context) unless llm_context.empty?),
-                                                   thinking: thinking, appended_prompt_files: appended_prompt_files,
-                                                   toolkit: toolkit, settings: settings, parent_answers: parent_answers
-                                                 ),
-                                                 scratch: scratch,
-                                                 switch_effects: !!(model && (thinking || !llm_context.empty?)))
+                                                 client_id: nil, setup: setup, scratch: scratch,
+                                                 switch_effects: !!switch_effects)
                   end
         link = WorkerLink.await(session.id, session_dir: Session.session_dir(session.id, state_dir: sd), timeout: wait)
         raise(Error, format(LaunchMode::BRIDGE_LATE, session.id)) unless link.live?

@@ -2,6 +2,8 @@
 
 require_relative "../client_id"
 require_relative "../config"
+require_relative "../create_notice_result"
+require_relative "../spawn_notice_result"
 require_relative "../guardrails/parent_policy"
 require_relative "../model_profile"
 require_relative "../session"
@@ -28,7 +30,9 @@ module Samagotchi
 
       # One lock per derived session id, held over the check, the spawn and
       # the Ask: two same-request_id creates at once make one session and
-      # one turn. chi web is the only creator of these ids.
+      # one turn. chi web is the only creator of these ids. The lock is
+      # process-local; the single-chi-web guarantee is supported, and a
+      # cross-process create lock is out of scope.
       LOCKS = {}
       LOCKS_GUARD = Mutex.new
 
@@ -81,7 +85,15 @@ module Samagotchi
 
           sid = session&.id || session_id
           @hub&.touch(sid)
-          extra = { session_id: sid, created: !session.nil?, model_warning: session&.model_warning,
+          notice_result = if session
+                            Samagotchi::SpawnNoticeResult.from_session(session)
+                          elsif session_id
+                            CreateNoticeResult.read(session_id, state_dir: default_state_dir)
+                          else
+                            Samagotchi::SpawnNoticeResult.empty
+                          end
+          extra = { session_id: sid, created: !session.nil?, model_warning: notice_result.model_warning,
+                    notice_lines: notice_result.saved_lines,
                     parent_answers_warning: Guardrails::ParentPolicy.capped_note(parent_answers) }
           response = ask_create_run(sid, prompt, client_id, options, reply_for, deadline, body, extra)
           LastAsk.record(sid, state_dir: default_state_dir) unless ClientId.parent_line?(client_id)
@@ -112,8 +124,14 @@ module Samagotchi
         return [nil, nil] if session_id && Session.exist?(session_id, state_dir: default_state_dir)
 
         ids = session_id ? { session_id: session_id } : {}
+        setup = folder[:setup]
+        own_values = setup && (!setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?))
+        switch_effects = !folder[:model_name].to_s.strip.empty? && own_values
+        spawn_options = {}
+        spawn_options[:switch_effects] = true if switch_effects
+        spawn_options[:create_notice_result] = true if session_id
         session = @manager.spawn_session(prompt: nil, preview: prompt.strip, client_id: body["client_id"] || ClientId::WEB_CREATE,
-                                         state_dir: @state_dir, **folder, **ids)
+                                         state_dir: @state_dir, **spawn_options, **folder, **ids)
         [session, nil]
       rescue ModelProfile::MissingModel => e
         [nil, error_response(400, "invalid_model", e.message)]

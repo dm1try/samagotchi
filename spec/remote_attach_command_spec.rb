@@ -45,7 +45,8 @@ RSpec.describe Samagotchi::RemoteAttachCommand do
 
   it "starts a new session there, idle, in --dir with the setup flags as typed, and its -p once attached" do
     created = Samagotchi::SessionAccess::Created.new(id: "new1", model_warning: "no such model there", continues: nil,
-                                                     moved_children: [], parent_answers_warning: "capped to standard")
+                                                     moved_children: [], parent_answers_warning: "capped to standard",
+                                                     notice_lines: ["saved one", "saved two"])
     allow(remote).to receive(:create).and_return(created)
 
     expect(run(dir: "/Users/me/app", prompt: "hi", model: "m", thinking: "high", toolkit: "lean", tools: ["x"],
@@ -60,7 +61,8 @@ RSpec.describe Samagotchi::RemoteAttachCommand do
     expect(launcher).to have_received(:run)
       .with(hash_including(attach: nil, resume: nil, prompt: "hi", model: nil, thinking: nil, llm_context: {},
                            connector: [:connector, "new1"]))
-    expect(err.string).to eq("chi: warning: no such model there\nchi: warning: --parent-answers capped to standard\n")
+    expect(err.string).to eq("chi send: notice: saved one\nchi send: notice: saved two\n" \
+                             "chi: warning: no such model there\nchi: warning: --parent-answers capped to standard\n")
   end
 
   it "needs --dir, an absolute path there, for a new session (exit 2, nothing asked)" do

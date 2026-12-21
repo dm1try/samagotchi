@@ -180,6 +180,12 @@ module Samagotchi
     #   entries); config.yml's by default
     # @return [String] +model_name+
     def self.check_host!(model_name, env: ENV, hosts: nil)
+      check_host_with_ref!(model_name, env: env, hosts: hosts).first
+    end
+
+    # The host check with the parsed ref it used, so a spawn/effects/notice
+    # path can share one alias resolution instead of parsing it again.
+    def self.check_host_with_ref!(model_name, env: ENV, hosts: nil)
       require_relative "config"
       hosts ||= Samagotchi::HostConfig.all(env: env)
       parsed = Samagotchi::HostConfig.model_ref(model_name, env: env, hosts: hosts)
@@ -194,7 +200,7 @@ module Samagotchi
 
       warn_host_slash(ref, hosts) unless parsed.host_name
       host = Samagotchi::ConfigFile.unknown_host_prefix(ref, hosts: hosts)
-      return model_name unless host
+      return [model_name, parsed] unless host
 
       names = hosts.keys.map { |k| k.to_s.downcase }.sort
       near = Samagotchi::Config.near_names(host, names).first(3)

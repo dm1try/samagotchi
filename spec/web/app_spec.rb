@@ -3125,7 +3125,7 @@ RSpec.describe Samagotchi::Web::App do
 
       expect(status).to eq(201)
       expect(manager.spawn_calls.last[:prompt]).to eq("hi")
-      expect(JSON.parse(body.first)).to have_key("id")
+      expect(JSON.parse(body.first)).to include("id", "notice_lines" => [])
     end
 
     it "marks an explicit toolkit as chosen" do

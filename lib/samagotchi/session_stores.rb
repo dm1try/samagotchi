@@ -61,6 +61,8 @@ module Samagotchi
                 continue: "the bridge endpoint belongs to the old worker", corpus_dir: SIDE_CAR),
       Store.new(file: "cards.json", owner: "Bridge::CardStore", removal: :session_files, cross_version: true,
                 continue: "cards describe turns in the previous link", corpus_dir: SIDE_CAR),
+      Store.new(file: "create_notice_result.json", owner: "Web::AskCreate", removal: :session_files, cross_version: false,
+                continue: "create-scoped retry metadata is not carried into a continue", corpus_dir: SIDE_CAR),
       # The bundles' own chips (ctx.chips): read by chi web with no worker running.
       Store.new(file: "chips.json", owner: "SessionChips", removal: :session_files, cross_version: true,
                 continue: "a continue copies nothing; the bundle sets its chips again", corpus_dir: SIDE_CAR),

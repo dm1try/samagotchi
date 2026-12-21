@@ -273,9 +273,10 @@ module Samagotchi
     # A served ref's own names (`served`, `main:served`) are left out: the
     # resolved id (the target's bare model) is what its models: entry is
     # under. An alias of main:served stays (its entry applies to any model).
-    def lookup_names(typed, resolved: nil, target: nil)
+    def lookup_names(typed, resolved: nil, target: nil, resolved_ref: nil)
       target ||= resolve(resolved || typed)
-      [typed, model_ref(typed).ref, resolved, parse_qualified_model(typed).last, target.bare_model]
+      ref = resolved_ref || model_ref(typed).ref
+      [typed, ref, resolved, parse_qualified_model(typed).last, target.bare_model]
         .map { |name| name.to_s.strip }.reject(&:empty?)
         .reject { |name| ServedRef.literal?(name, hosts: @entries) }.uniq
     end
@@ -295,7 +296,7 @@ module Samagotchi
     # else the id ServedLookup#cached knows, else the word itself: never a
     # request, never a raise.
     def host_for_model(raw_model, served_id: nil)
-      ref = model_ref(raw_model)
+      ref = raw_model.is_a?(ModelRef) ? raw_model : model_ref(raw_model)
       return served_target(ref, served_id) if ServedRef.served?(ref)
       # ModelRef names a host only when it is one of ours
       return [find_entry(ref.host_name), ref.id] if ref.host_name
@@ -370,7 +371,8 @@ module Samagotchi
     #   (ignored for any other ref)
     def resolve(raw_model, served_id: nil)
       entry, bare = host_for_model(raw_model, served_id: served_id)
-      ModelTarget.new(model: raw_model, entry: entry, bare_model: bare, client: client_for(entry))
+      model = raw_model.is_a?(ModelRef) ? raw_model.typed : raw_model
+      ModelTarget.new(model: model, entry: entry, bare_model: bare, client: client_for(entry))
     end
 
     # The host entry a served ref goes to: its own host, else the default

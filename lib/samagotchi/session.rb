@@ -469,10 +469,9 @@ module Samagotchi
     # sets it); not saved.
     attr_accessor :seed_images_dropped
 
-    # The warning for a model id its host's saved list doesn't have
-    # (ModelProfile.model_warning; SessionManager.spawn_session sets it);
-    # not saved.
-    attr_accessor :model_warning
+    # The model warning and transient spawn-notice readers; none is saved in
+    # session.json (ModelProfile.model_warning and the CardStore batch set them).
+    attr_accessor :model_warning, :notice_lines, :notice_fallback_lines
 
     # The status the session file held when loaded, before the stop marker's
     # overlay (Session.load and .summary_from_file set it; nil for a session

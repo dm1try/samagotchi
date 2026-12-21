@@ -80,6 +80,8 @@ module Samagotchi
       # with) other than questions and ✂ rows, plus the load warnings.
       NOTICE_TYPES = (TurnNotice::FIELDS.keys - QUESTION_EVENTS - LLM_CONTEXT_TYPES + %i[guardrail_warning]).freeze
       FILE = "cards.json"
+      # The confirmed and unconfirmed lines of one spawn-time notice batch.
+      NoticeBatchResult = Data.define(:saved_lines, :fallback_lines)
       # The events after which the file is written again: the ones that
       # change an entry or the turn log.
       SAVED_ON = (%i[turn_started card question_relay] + TurnNotice::FIELDS.keys + Events::TURN_END).uniq.freeze
@@ -107,6 +109,23 @@ module Samagotchi
       # @return [Array<Hash>] [] without a readable file
       def self.saved(session_dir, messages: nil)
         new(path: File.join(session_dir, FILE)).list(messages: messages)
+      end
+
+      # Model-hook notice texts confirmed in a persisted file. This reads the
+      # file itself, rather than a store's in-memory entries, so a failed or
+      # partially applied batch cannot be mistaken for a successful save.
+      def self.persisted_notice_lines(path)
+        return [] unless path && File.file?(path)
+
+        data = JSON.parse(File.read(path))
+        entries = data.is_a?(Hash) ? data["entries"] : nil
+        return [] unless entries.is_a?(Array)
+
+        entries.filter_map do |entry|
+          entry["text"] if ModelSwitchMark.mark?(entry) && entry["text"].is_a?(String)
+        end
+      rescue JSON::ParserError, SystemCallError, TypeError
+        []
       end
 
       # @param path [String, nil] the file the entries are saved in and
@@ -145,6 +164,29 @@ module Samagotchi
         @mutex.synchronize do
           fold(event)
           save if SAVED_ON.include?(event[:type])
+        end
+      end
+
+      # Fold all canonical spawn notices under one mutex and save once. The
+      # returned lines come from the file read back after the write: an
+      # evicted line, an old file left by a failed write, or a read-only/newer
+      # file therefore becomes a fallback instead of a false success.
+      def save_notice_batch(lines)
+        lines = Array(lines).map(&:to_s).uniq
+        return NoticeBatchResult.new(saved_lines: [], fallback_lines: []) if lines.empty?
+
+        @mutex.synchronize do
+          if @format_read_only
+            raise StateFormat::InvalidDocument, "cards.json is read-only or uses a newer format; update chi before writing it"
+          end
+
+          lines.each do |text|
+            fold(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: text, level: :info, between_turns: true)
+          end
+          save
+          persisted = self.class.persisted_notice_lines(@path)
+          saved = lines.select { |text| persisted.include?(text) }
+          NoticeBatchResult.new(saved_lines: saved, fallback_lines: lines.reject { |text| saved.include?(text) })
         end
       end
 
@@ -253,7 +295,10 @@ module Samagotchi
         return unless @path && File.file?(@path)
 
         data = JSON.parse(File.read(@path), symbolize_names: true)
-        return unless data.is_a?(Hash)
+        unless data.is_a?(Hash)
+          @format_read_only = true
+          return
+        end
 
         format_data = data.transform_keys(&:to_s)
         format_data["entries"] = if data[:entries].is_a?(Array)
@@ -267,7 +312,10 @@ module Samagotchi
                 "cards.json has format version #{document.version}, newer than supported #{FORMAT_VERSION}; update chi before writing it"
         end
         @file_extra = document.extra.except("version", "entries", "turns", "turn_log", "failed_turn")
-        return unless data[:entries].is_a?(Array)
+        unless data[:entries].is_a?(Array)
+          @format_read_only = true
+          return
+        end
 
         if data[:turn_log].is_a?(Array)
           @turn_log = data[:turn_log].grep(String)
@@ -280,6 +328,9 @@ module Samagotchi
         @entries = []
         Log.warn(:bridge, "card_store_unreadable", error: e.message)
       rescue StandardError
+        # A file this version cannot safely merge is left byte-for-byte alone;
+        # the spawn batch will report its lines as fallbacks.
+        @format_read_only = true
         @turn_log = []
         @entries = []
       end

@@ -267,8 +267,9 @@ RSpec.describe Samagotchi::TerminalUI::AttachLauncher do
       allow(Samagotchi::SessionManager).to receive(:spawn_session).and_return(session)
       allow(Samagotchi::WorkerLink).to receive(:await).and_return(live_link(client: client))
 
-      expect(connect(scratch: true)).to be(client)
-      expect(Samagotchi::SessionManager).to have_received(:spawn_session).with(hash_including(scratch: true))
+      expect(connect(scratch: true, model: "m", thinking: "high", llm_context: { strategy: "none" })).to be(client)
+      expect(Samagotchi::SessionManager).to have_received(:spawn_session)
+        .with(hash_including(scratch: true, switch_effects: false))
     end
 
     it "deletes a scratch session whose worker's Bridge never came" do
