@@ -205,9 +205,10 @@ profile (Gemma 4, Qwen 3.6) and parses tool calls out of the generated text. `Ke
 `keep_thought_from: ReasoningHistory.run_start(messages, reasoning_since)`), then per iteration (`#iterate`):
 
 1. Queued input (user lines, plugin steers) goes in at the boundary (`Steer.inject!`).
-2. The conversation is formatted (`Prompt.format_with_images`); a context guidance line goes on the tail past a
-   fill threshold.
-3. `:before_generation`, then one streamed generation.
+2. The conversation is formatted (`Prompt.format_with_images`), the waiting trims that are due go in, and a context
+   guidance line goes on the tail past a fill threshold (`LLMContextPass#prepare`, both loops).
+3. `:before_generation`, then one streamed generation (asked once more when the host refuses it as too long and
+   trims wait: "Shared loop behaviors").
 4. Tool calls parsed (`ToolCallParser` for the profile):
    - Gemma 4: `<|tool_call>call:NAME{params}<tool_call|>`
    - Qwen 3.6: `<tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>`
@@ -595,7 +596,7 @@ Turn events (the main ones; `events.rb` keeps the shared sets):
 | `:context_status` | every request (unless `context.status` is off); outside a turn after `/model`, observers only | [context-telemetry.md](context-telemetry.md) |
 | `:generation_started` | a request begins | `{iteration, context_window_tokens, context_window_source, price, model_ref}` (`model_ref` from the model `generate` resolved after the hooks; native adds `profile`, `profile_source`) |
 | `:generation_chunk` | each streamed chunk | `{iteration, content, text, thinking, payload, tool_call?}` (SSE clients get the Bridge's projection) |
-| `:generation_retrying` | a transport retry, or a chat step asked again after its stream dropped (`restarted: true`: what the step streamed is void, and every live view starts it over) | `{iteration, attempt, max_retries, next_delay, error_class, error_message, status, restarted?}` |
+| `:generation_retrying` | a transport retry, a step asked again after its stream dropped, or a too long request asked again, trimmed (`restarted: true` for these two: what the step streamed is void, and every live view starts it over) | `{iteration, attempt, max_retries, next_delay, error_class, error_message, status, restarted?, reason?}`; `reason: "context_overflow"` (`LLMContextOverflow::REASON`) for the too long one, which has no attempt, max_retries or next_delay |
 | `:generation_completed` | a generation ended, or was cut | `{iteration, content_length, thinking_chars, served_model, requested_model, finish_reason, ...}`; a cut adds `stopped_by`, `stop_reason`; the Engine adds `speed`, `tokens`, `model_segments` |
 | `:generation_cancelled` | cancelled mid-loop | `{iteration, reason, stopped_by}` |
 | `:thinking_dropped` | the chat loop dropped replayed thinking blocks (`ChatLoop#settle_dropped_thinking!`; anthropic.md) | `{iteration, count, how}` |
@@ -841,6 +842,17 @@ Both loops, unless marked:
   marker and `turn_summary.empty_answer`, so every UI words the notice the same.
 - **A cut generation** (`after_cut`): a plugin's cut (`stop_generation`) spends the same retry budget with its own
   nudge; used up, the turn ends cancelled (`:hook`). A steer's cut asks again with the steer and spends nothing.
+- <a id="a-too-long-request"></a>**A too long request** (`LLMContextPass#after_overflow`): a `BadRequest` whose
+  `context_overflow?` is true sets the pending flag and applies every waiting trim (`why: :overflow`). When something
+  was applied, the step is asked once more: the ✂ row, `:generation_retrying` (`restarted`, `reason:
+  "context_overflow"`), a fresh `:context_status`, the answer. Once per step; it counts as no iteration, and a later
+  step may do it again only when new trims were staged since. Nothing waiting, or a second refusal: the error is
+  raised and the turn fails as before (its work is rolled back, the trims applied to it with it). The guard, `:before_generation` and
+  `:generation_started` don't run again, no second `[CONTEXT: …]` line is left, and the empty-answer temperature and
+  the request count carry over. A Stop or a cut that came with the refusal wins: nothing is applied. It is not a
+  network retry (`retry.max: 0` doesn't turn it off, `SessionMetrics` doesn't count it). chi has to know the
+  host's words (`ProviderErrors::CONTEXT_OVERFLOW_RE`). `chi -p … --non-interactive` keeps a failed turn's messages,
+  so there the trims stay saved after a second refusal.
 - **Steering**: queued input goes in at iteration boundaries (`Steer.inject!`, `:pending_input_merged`). A worker's
   drain takes every input file in name order except those `SessionInbox.waits_for_turn_end?` leaves for a turn of
   their own (`delivery: queue`, images): skipped, **not a barrier**, so a line sent after them still merges. Only
@@ -907,9 +919,10 @@ are in [architecture.md](../architecture.md)'s file table.
 | `model_lookup.rb`, `host_registry.rb`, `host_address.rb` | `ModelLookup`, every setting layer's input; `HostRegistry` (`.current`, the shared one); `HostAddress`, whether an address is remote |
 | `thinking_notices.rb`, `level_setting_command.rb`, `thinking_command.rb`, `reasoning_history_command.rb`, `reasoning_history.rb` | Thinking notices; `/thinking`, `/reasoning-history`; `ReasoningHistory` (`.resolve`, `.run_start`) |
 | `steer.rb`, `steer_cut.rb`, `generation_phase.rb`, `waiting_steer.rb`, `steer_cut_after.rb`, `cut_policy.rb` | Steers at boundaries; the cut seam and its parts; the cut wait; the loops' cut path |
-| `kernel_loop.rb` | The native loop |
+| `kernel_loop.rb`, `kernel_loop/tool_context.rb` | The native loop; what a tool handler gets (`KernelLoop::ToolContext`) |
+| `llm_context_pass.rb` | `LLMContextPass`: measure, apply, measure again before each request of both loops; the trims after a too long one |
 | `reprefill_meter.rb` | `ReprefillMeter`: the Engine's one re-prefill baseline, given to both loops (prompt-caching.md, "Reading the numbers") |
-| `llm/chat_loop.rb`, `llm/adapters.rb`, `llm/openai_chat.rb`, `llm/adapter_common.rb`, `llm/refusal_memo.rb` | The chat loop; `BY_API`; the OpenAI adapter; what both adapters share; refusals remembered |
+| `llm/chat_loop.rb`, `llm/chat_wire.rb`, `llm/adapters.rb`, `llm/openai_chat.rb`, `llm/adapter_common.rb`, `llm/refusal_memo.rb` | The chat loop; its wire messages (`LLM::ChatWire`); `BY_API`; the OpenAI adapter; what both adapters share; refusals remembered |
 | `llm/anthropic_messages.rb`, `llm/anthropic_wire.rb`, `llm/anthropic_assembly.rb`, `llm/dialect.rb`, `llm/prompt_cache.rb` | The Messages adapter ([anthropic.md](anthropic.md)); cache breakpoints |
 | `llm/backend.rb`, `llm/native_backend.rb`, `llm/model_result.rb`, `llm/turn_settings.rb` | `ModelBackend`; `NativeBackend`; `ModelResult`; `TurnSettings` |
 | `llm/native_tool_normalizer.rb`, `llm/stream_drops.rb`, `llm/stray_tool_call.rb` | Adapter tool calls as chi's; a dropped stream asked again; a reply that is only a tool call |

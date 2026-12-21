@@ -529,7 +529,7 @@ verdict card, the working set, a model message's visible raw text, a project pat
   `ClientId.human?`, else `automatic`; `continue`), the turn's end (`turn_completed`, `turn_canceled`, `turn_failed`:
   type and turn id; `turn_completed` may also carry an allowlisted verdict card), `generation_chunk` (its visible
   `text` only; a thinking-only chunk is dropped),
-  `generation_retrying` (`restarted`), `tool_call_started` (the tool's name, and for a file tool the path relative to
+  `generation_retrying` (`restarted`; `reason` only when it is `context_overflow`, never the host's words), `tool_call_started` (the tool's name, and for a file tool the path relative to
   the session's folder when it is inside it, as the owner's `ref`
   `{kind: "file", path, line, end_line}`; never when that folder is home or `/`),
   `tool_call_completed` (its status word); the viewer's **own** queue events in the owner's shape (`turn_enqueued`:

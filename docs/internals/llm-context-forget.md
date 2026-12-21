@@ -48,7 +48,9 @@ on frontier models" (both layers with a budget). The pieces:
   sent, for `hard_edge`, and the session's overflow flag; [context-telemetry.md](context-telemetry.md)), module functions that hold no loop state: the run, its `llm_context_apply` log line (with
   the run's model) and its ✂ row (`LLMContextNotice`; none for the warm-up's copy). `KernelLoop#llm_context_view` and
   `#apply_llm_context!` are thin defaults over them (the native run's settings, and the pending
-  `LLMContextOverflow` flag, which an apply only reads and both loops share), `ChatLoop`'s the same over its turn's. Under none the view has no layers and, unless an entry holds a drop
+  `LLMContextOverflow` flag, which an apply only reads and both loops share), `ChatLoop`'s the same over its turn's.
+  Their callers: `LLMContextPass` (before each request, and after one refused as too long), the turn's end, the
+  warm-up and a `forget_outputs` call. Under none the view has no layers and, unless an entry holds a drop
   (`LLMContextEdit.drop_on?`, one scan), `#messages` returns the Array it was given.
 - **The user's layer, always on**: an edit of kind `:drop` (`by: "user"`, the working set's drop:
   [working-set.md](working-set.md#steering-drop-and-undrop)) is sent under every strategy, none included, as

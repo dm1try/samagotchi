@@ -1255,6 +1255,10 @@ Transient network failures are retried automatically with exponential backoff.
   the same backoff, reported as a retry (`↻ retrying (stream dropped) …`); once those run out the turn fails with
   the error, as before. A stream that stalled past its `stream_idle_timeout` is asked again the same way. A refusal,
   a first-token timeout, a provider error and a cancel are never retried this way.
+- One provider error is asked again at once: a request refused as too long while context trims wait
+  (`llm_context.strategy`). They all go in and the same step is asked once more
+  (`↻ retrying (conversation too long, trimmed)`), so the turn keeps its work. `retry.max` doesn't count for it. With
+  nothing waiting, or when the second request is refused too, the turn fails and is rolled back.
 - Cancellation (`Ctrl-C`) is never retried.
 - A host's model list (`GET …/models`) is not retried: it is a side lookup (see "The context window").
 
@@ -1980,8 +1984,8 @@ models:
   stubs alone still waits until it frees that tenth (a budget is a soft limit a session can stay over, and each tiny
   trim would cost a near-full re-read); one with a forget in it goes in whole. A model forget takes the whole staged
   queue with it at any time, and nothing goes in at turn end. With `context.status` off there is no estimate, so
-  `hard_edge` acts as `payoff` and says so once. After a turn fails on a context overflow, or a full window cuts a
-  reply short, each request applies everything staged, under every rule, until one succeeds.
+  `hard_edge` acts as `payoff` and says so once. A request the host refuses as too long applies everything staged and
+  is asked once more. After a turn fails on a context overflow, or a full window cuts a reply short, each request applies everything staged, under every rule, until one succeeds.
 - **Restore.** `forget_outputs(restore: ["t45"])` brings a forgotten output back with the next request, whatever
   `llm_context.apply` says (the model wants the text now; the result says what the server reads again); a non-read
   stub says `[restore: t45]`. A read whose stub was sent isn't restored (read the file again: it may have changed); one

@@ -17,8 +17,15 @@ and commands may change between minor versions. How releases are made:
 
 - Under `llm_context.apply: payoff`, a small automatic trim over 95% of the context budget now waits too, until it frees at least a tenth of what the server would re-read or the turn ends; only at/over 95% of the model's window does it go in at once. Before, a session over its budget could re-read almost the whole conversation for each tiny trim.
 - After a request that didn't fit the model's window, waiting trims stay due until a request succeeds (a failed, stopped or cut one no longer uses that up), and a reply cut short by a full window makes them due as well.
+- When a host refuses a request as too long and context trims are waiting, chi applies them and asks the same step once more (`↻ retrying (conversation too long, trimmed)`), so the turn keeps its work. With nothing waiting, or when the second request is refused too, the turn fails and is rolled back as before.
 - In the web, each delegate in a card's "N delegates" list shows its live line under its title, as the card does: the running step or the command that waits for approval with its age, the answer's first sentence, or how the turn failed or was canceled.
 - The coordinator skill (coordinator 0.14.0) merges the way the repo does instead of always `--ff-only`, asks before outward steps (push, PR, tag, release), and drops a leftover daily-review line. An installed copy edited by hand in step 6 may need a 3-way upgrade fix (`chi bundle upgrade --agent`).
+
+### Fixed
+
+- A turn's first context estimate no longer jumps after a short turn: a long prompt could read as several times its size (115% for a true 15%), and every waiting trim went in for nothing.
+- On chat hosts, the context estimate counts only the images the request sends: none of a trimmed output, none for a model that can't see images.
+- Gemini's, Copilot's and one more llama.cpp message for a too long prompt are recognized as such.
 
 ## [0.218.0] - 2026-12-21
 
