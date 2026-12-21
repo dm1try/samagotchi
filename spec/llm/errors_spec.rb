@@ -395,6 +395,25 @@ RSpec.describe Samagotchi::LLM::ProviderError do
       expect(from(400, "max_tokens exceed context limit for this plan")).not_to be_context_overflow
     end
 
+    { "gemini_error_400_too_long" => 400, "copilot_error_400_too_long" => 400, "llamacpp_error_500_too_long" => 500 }.each do |name, status|
+      it "reads #{name.split("_").first}'s own words for a too long prompt as a context overflow" do
+        body = File.read(File.expand_path("../fixtures/providers/openai/#{name}.hand-written.json", __dir__))
+
+        expect(Samagotchi::LLM::ProviderErrors.from_response(status: status, body: body, host: "fw")).to be_context_overflow
+      end
+    end
+
+    it "reads no rate limit or quota message about tokens as a context overflow" do
+      ["Rate limit reached for tokens per min (TPM): Limit 30000, Used 29000, Requested 2000",
+       "Request too large: input tokens per minute exceeds the limit of 40000",
+       "You exceeded your current quota: generate_content_free_tier_input_token_count, limit: 250000",
+       "This request would exceed your organization's rate limit of 40,000 input tokens per minute",
+       "The token count exceeds the maximum number of tokens allowed per day",
+       "Your prompt token count this month exceeds the limit of your plan"].each do |message|
+        expect([429, 400].map { |status| from(status, message) }).to all(satisfy { |error| !error.respond_to?(:context_overflow?) || !error.context_overflow? }), message
+      end
+    end
+
     it "tells a thinking block's signature 400 (bound elsewhere, or unreadable) apart, without refusing reasoning" do
       %w[error_400_signature_other_conversation.hand-written.json error_400_signature_invalid.hand-written.json
          claude_error_400_signature_system_changed.json]

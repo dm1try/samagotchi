@@ -421,11 +421,16 @@ module Samagotchi
     module ProviderErrors
       # A prompt larger than the model's window; Anthropic: "prompt is too
       # long: 208310 tokens > 200000 maximum", or "input length and
-      # `max_tokens` exceed context limit: 188240 + 21333 > 200000".
+      # `max_tokens` exceed context limit: 188240 + 21333 > 200000"; Gemini,
+      # Copilot and a llama.cpp whose cells ran out while it decoded (the
+      # words' sources: spec/fixtures/providers/openai/README.md).
       CONTEXT_OVERFLOW_RE = Regexp.union(
         /exceeds? (the )?(available )?context (size|length|window)|context[_ ]length[_ ]exceeded|exceed_context_size/i,
         /maximum context length|prompt is too long: \d+ tokens/i,
-        /input length and `?max_tokens`? exceed context limit: \d+ \+ \d+ > \d+/i
+        /input length and `?max_tokens`? exceed context limit: \d+ \+ \d+ > \d+/i,
+        /input token count \(\d+\) exceeds the maximum number of tokens allowed/i,
+        /prompt token count of \d+ exceeds the limit of \d+/i,
+        /context size has been exceeded/i
       )
       # A model that takes no tools: OpenRouter when no endpoint of the model
       # does ("No endpoints found that support tool use", 404), Ollama ("…
