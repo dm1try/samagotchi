@@ -2,6 +2,7 @@ import { htmlOf } from "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { familyChipTemplate, familyRowsTemplate } from "../../../lib/samagotchi/web/public/families_view.js";
+import { tickNowAges } from "../../../lib/samagotchi/web/public/now_line.js";
 import { families } from "../../../lib/samagotchi/web/public/sessions_list.js";
 import { html, render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
 
@@ -89,6 +90,45 @@ test("familyRowsTemplate: active, match / dim (a search), archive buttons and th
   assert.match(html, /<span class="archived-badge"[^>]*>archived<\/span>/);
   // No search: nothing marked.
   assert.doesNotMatch(familyRowsHtml(fam, { now: NOW }), /match|dim/);
+});
+
+// A member's live line as drawn: its class, words (the age in them) and tooltip.
+const nowOf = (now, extra = {}) => {
+  const frag = document.createDocumentFragment();
+  render(familyRowsTemplate(family(del("c1", "p", { now, ...extra })), { now: NOW }), frag);
+  const open = frag.querySelector(".fr-open");
+  const line = open.querySelector(".fr-now");
+  // Under the first line: the button's last child, so a tap on it opens the session.
+  if (line) same(open.lastElementChild, line, "the button's last child");
+  return line && { cls: line.className, text: line.textContent, tip: line.title };
+};
+
+test("familyRowsTemplate: a member's live line under its title, in each phase", () => {
+  const at = "2026-10-06T11:56:00Z";
+  assert.deepEqual(nowOf({ phase: "running", text: "script/affected-specs --run", tool: "execute", at: "2026-10-06T11:59:48Z" }),
+    { cls: "fr-now now-running", text: "▸ script/affected-specs --run · 12s", tip: "execute: script/affected-specs --run" });
+  assert.deepEqual(nowOf({ phase: "running", text: null, at: null }), { cls: "fr-now now-running", text: "▸ working", tip: "working" });
+  assert.deepEqual(nowOf({ phase: "waiting", kind: "approval", text: "approve: execute `git worktree remove a`", at }),
+    { cls: "fr-now now-waiting", text: "approve: execute `git worktree remove a` · 4m", tip: "approve: execute `git worktree remove a`" });
+  assert.equal(nowOf({ phase: "waiting", kind: "question", text: "Which one?", at }).text, "? Which one? · 4m");
+  assert.deepEqual(nowOf({ phase: "done", text: "All green.", at }), { cls: "fr-now now-done", text: "✓ All green.", tip: "All green." });
+  assert.deepEqual(nowOf({ phase: "failed", text: "rate limit", at }), { cls: "fr-now now-failed", text: "✗ failed: rate limit", tip: "failed: rate limit" });
+  assert.deepEqual(nowOf({ phase: "canceled", text: "loop-guard", at }), { cls: "fr-now now-canceled", text: "■ canceled: loop-guard", tip: "canceled: loop-guard" });
+});
+
+test("familyRowsTemplate: no live line, no second line, whatever else the session has", () => {
+  assert.equal(nowOf(null, { recap: "The recap.", first_preview: "the first message" }), null);
+  assert.equal(nowOf(undefined), null);
+});
+
+test("familyRowsTemplate: a dim, a matching and an archived row keep their classes and their live line, escaped", () => {
+  const fam = family(
+    del("c1", "p", { now: { phase: "running", text: "grep '<b>' a", tool: "execute" } }),
+    del("c2", "p", { archived: true, now: { phase: "done", text: "Compared them." } }),
+  );
+  const html = familyRowsHtml(fam, { matchIds: new Set(["c1"]), now: NOW });
+  assert.match(html, /class="family-row match" data-id="c1"[^]*<span class="fr-now now-running" title="[^"]*">▸ grep '&lt;b&gt;' a<\/span><\/button>/);
+  assert.match(html, /class="family-row dim archived" data-id="c2"[^]*archived<\/span><span class="fr-now now-done"[^>]*>✓ Compared them\.<\/span><\/button>/);
 });
 
 // ── The strip's popover (createFamilyPop) on the shim's document ─────────
@@ -272,6 +312,36 @@ test("an open family popover drawn again with a row's status changed keeps that 
   same(document.activeElement, open, "focus");
   assert.match(open.title, /c1 · idle/);
   assert.ok(row.querySelector(".owner") === null);
+});
+
+test("an open family popover drawn again after its ages ticked: the new step's age at once, the row's nodes and focus kept, no age once done", (t) => {
+  const start = Date.parse("2026-10-06T12:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const step = (text, at) => family(del("c1", "p", { status: "running", now: { phase: "running", text, tool: "execute", at: new Date(at).toISOString() } }));
+  let fam = step("npm test", start);
+  const { pop, page, el } = setupPop({ rows: {} });
+  page.rows = { get p() { return familyRowsTemplate(fam); } };
+  pop.open("p");
+  const row = el().querySelector(".family-row");
+  const open = row.querySelector(".fr-open");
+  open.focus();
+  const line = () => el().querySelector(".fr-now").textContent;
+  assert.equal(line(), "▸ npm test · 0s");
+  t.mock.timers.tick(5000);
+  tickNowAges(el());
+  assert.equal(line(), "▸ npm test · 5s");
+  // The next step starts at 0s too: the words lit drew last, but not what the tick left there.
+  fam = step("npm run lint", start + 5000);
+  pop.refresh();
+  assert.equal(line(), "▸ npm run lint · 0s");
+  t.mock.timers.tick(3000);
+  tickNowAges(el());
+  assert.equal(line(), "▸ npm run lint · 3s");
+  fam = family(del("c1", "p", { now: { phase: "done", text: "Lint is clean.", at: new Date(start + 8000).toISOString() } }));
+  pop.refresh();
+  assert.equal(line(), "✓ Lint is clean.");
+  same(el().querySelector(".family-row"), row, "row");
+  same(document.activeElement, open, "focus");
 });
 
 test("familyPop: never narrower than 300 px nor past the window's right edge", () => {

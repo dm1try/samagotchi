@@ -608,10 +608,21 @@ summary's `now` (`Web::SessionNow`, owner only) in place of the recap or first m
 `<command>``, `✓ <answer's first sentence>`, `✗ failed: <kind>`, `■ canceled[: <hook>]`. With no `now` the card keeps
 today's line. The line's tooltip is its whole text (a step's tool too); a phone shows one line cut with "…" (the
 `.card .recap` rule). Running and waiting lines end in an age from the line's `at` (" · 12s"): it moves every second
-in place (`tickNowAges` on a page-lifetime interval over both lists' `.now-age[data-at]`), never by drawing a list
+in place (`tickNowAges` on a page-lifetime interval over the `.now-age[data-at]` of both lists and the strip's popover), never by drawing a list
 again. The line comes from the hub's `session` events like the rest of the card (the worker's `now.json` read at the
 next tick, ≤ 1 s); the open session's card does not take its step from its own Bridge stream (its stage shows the
 live step already). A done line stays as the idle line until the next turn, over the recap. An untitled card with a now line takes its first message as its title line (cut with "…"), so the cards stay told apart; "Untitled" stays only on one without a now line.
+
+A delegate's row in its family's list (`families_view.js familyRowsTemplate`: inline in all sessions, `#familyPop`
+under a strip card) has the same line as its second one, from its own summary's `now`: `now_row.js nowRowTemplate`, in
+the row's button (`.fr-now`), so a tap on it opens the session. A row with no now line stays one line: no recap or first
+message in its place. The search doesn't read it. A chain's rows (`chains.js`) have none.
+
+**The age's text is a property, not a child**: every age is `now_row.js nowAgeTemplate`, whose span binds
+`.textContent=`. A tick writes `textContent`, which would remove lit's marker for a child, and the next redraw in place
+(the popover's; the cards are drawn as new nodes) would throw. The popover is in body, so the interval ticks it beside
+the two lists, and `createFamilyPop` ticks once after each of its draws: lit skips a text equal to the one it drew last
+(each step starts at "0s") though a tick has changed it since.
 
 ## Render idioms
 
