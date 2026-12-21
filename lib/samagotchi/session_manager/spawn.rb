@@ -97,8 +97,9 @@ module Samagotchi
         own_values = setup && (!setup.thinking.nil? || (setup.llm_context && !setup.llm_context.empty?))
         if switch_effects && !requested_model.empty? && own_values
           require_relative "../model_switch_effects"
-          level = parsed ? SessionModelName.alias_thinking_for_ref(typed, parsed) : SessionModelName.alias_thinking(typed)
-          effects = ModelSwitchEffects.for_session(setup, typed, explicit: true, resolved_ref: parsed, alias_level: level)
+          # A fresh create keeps the requested level; alias clearing belongs to
+          # /model and Continue, which compute their own switch effects.
+          effects = ModelSwitchEffects.for_session(setup, typed, explicit: true, resolved_ref: parsed, alias_level: nil)
         end
         setup = ModelSwitchEffects.apply_to_setup(setup, effects) if effects&.any?
         candidates = notice_candidates || (effects ? effects.lines : [])
