@@ -18,7 +18,7 @@ module Samagotchi
   class LLMContextOverflow
     # The :generation_retrying event's +reason+ when a too long request is
     # asked again, trimmed (LLMContextPass#after_overflow); the UIs word it,
-    # and a participant is told no other reason (Web::ParticipantView).
+    # and the invited page's view lets no other reason out.
     REASON = "context_overflow"
 
     def initialize = @pending = false

@@ -35,8 +35,8 @@ module Samagotchi
         @restarted = false
       end
 
-      # A new generation (:generation_started), or a dropped stream's step
-      # asked again (restarted: true: the first fire after it carries
+      # A new generation (:generation_started), or a step asked again after
+      # a dropped stream or a too long request (restarted: true: the first fire after it carries
       # restarted: true — what came before is void).
       def started(iteration, restarted: false)
         @iteration = iteration
