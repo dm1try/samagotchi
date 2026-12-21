@@ -235,7 +235,8 @@ module LLMContextBench
     end
 
     BUILT = { "none" => None, "forget_all" => ForgetAll, "stale" => Stale }.freeze
-    APPLIED = Samagotchi::LLMContextStrategy::APPLIES.to_h { |rule| ["stale_edits_#{rule}", rule] }.freeze
+    # hard_edge left out: the bench has no window, so its 95% check can't run.
+    APPLIED = (Samagotchi::LLMContextStrategy::APPLIES - %i[hard_edge]).to_h { |rule| ["stale_edits_#{rule}", rule] }.freeze
     # Built with what it needs by the CLI (ForgetOutputs: a model to ask).
     ASKING = %w[forget_outputs].freeze
 

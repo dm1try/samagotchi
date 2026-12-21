@@ -11,6 +11,7 @@ require_relative "prompt_literal_guard"
 require_relative "token_usage"
 require_relative "client"
 require_relative "llm/errors"
+require_relative "llm_context_overflow"
 require_relative "degrade"
 require_relative "log"
 require_relative "empty_answer_retry"
@@ -209,6 +210,7 @@ module Samagotchi
       # Where @profile came from, as /stats shows it (a Resolution's label
       # once the Engine resolves one, see #use_profile!).
       @profile_source = profile ? "given" : "name"
+      @llm_context_overflow = LLMContextOverflow.new
     end
 
     # @return [Services] what the kernel holds of its Engine (#attach)
@@ -346,6 +348,7 @@ module Samagotchi
       # A failure, or a Ctrl-C, carries the conversation so far: the
       # Engine keeps the turn's finished iterations.
       LLM::FailedTurn.attach(e, turn && duplicate_conversation(turn.conversation))
+      @llm_context_overflow.note!(e)
       raise
     end
 
@@ -466,11 +469,18 @@ module Samagotchi
     # (the prompt cache keeps its prefix), and the prompt is formatted again
     # with it.
     def prepare_request(turn)
-      apply_llm_context!(turn.conversation, context: turn.context, emit: turn.emit)
+      # Format first, so the apply rule sees the prompt about to be sent (hard_edge estimates it before the observe below).
+      count_images = ->(imgs, entries) { imgs.empty? ? 0 : ImagePlan.estimated_tokens(entries) }
       prompt, images, sent = format_prompt(turn)
       # Of what the view sends: a left-out step's or a stub's images go with it.
-      image_tokens = images.empty? ? 0 : ImagePlan.estimated_tokens(sent)
+      image_tokens = count_images.call(images, sent)
       window = ContextWindow.resolve(client: @client, model: turn.model_name, setting: turn_settings.window_setting)
+      outcome = apply_llm_context!(turn.conversation, context: turn.context, emit: turn.emit, prompt_chars: prompt.length, window: window, image_tokens: image_tokens)
+      # The batch went in: format again, recounting images (a stub can drop one).
+      if outcome.applied?
+        prompt, images, sent = format_prompt(turn)
+        image_tokens = count_images.call(images, sent)
+      end
       emit_context_status_event(turn.on_stream_event, turn.context, prompt, iteration_index: turn.iteration - 1,
                                                                              window: window, image_tokens: image_tokens)
       if (line = turn.context.take_guidance)
@@ -1065,8 +1075,9 @@ module Samagotchi
     # the turn's strategy and model name by default: the native run's
     # requests and turn end, the warm-up's copy, a forget_outputs call.
     # @return [LLMContextApply::Outcome]
-    def apply_llm_context!(conversation, llm_context = turn_settings&.llm_context, model: turn_settings&.model_name, **)
-      LLMContextApply.apply!(conversation, llm_context, model: model, **)
+    def apply_llm_context!(conversation, llm_context = turn_settings&.llm_context, model: turn_settings&.model_name, **kwargs)
+      kwargs[:overflow] = @llm_context_overflow.for_apply(moment: kwargs[:moment], warmup: kwargs[:warmup])
+      LLMContextApply.apply!(conversation, llm_context, model: model, **kwargs)
     end
 
     # The Engine started a turn-end warm-up: it prefills the next prompt

@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- A fourth `llm_context.apply` rule, `hard_edge`: staged trims wait until the prompt about to be sent is at/over 95% of what the context buckets count against (or a model forget takes the whole queue with it), never at turn end.
+
 ### Changed
 
 - The coordinator skill (coordinator 0.14.0) merges the way the repo does instead of always `--ff-only`, asks before outward steps (push, PR, tag, release), and drops a leftover daily-review line. An installed copy edited by hand in step 6 may need a 3-way upgrade fix (`chi bundle upgrade --agent`).

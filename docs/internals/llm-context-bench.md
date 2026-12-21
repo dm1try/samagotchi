@@ -62,7 +62,7 @@ The proxies are the context-edit spike's (lexical and lenient: a basename mentio
   numbers count every stub since the session began. An edit or write of the file supersedes nothing, nor does a read
   that came back as a preview or cut. A relative
   path is taken against the session's working directory.
-- `stale_edits_next_request`, `stale_edits_turn_end`, `stale_edits_payoff`: the stale layer with edit-driven stubs
+- `stale_edits_next_request`, `stale_edits_turn_end`, `stale_edits_payoff` (`hard_edge` is left out: the bench has no window, so its 95% check can't run): the stale layer with edit-driven stubs
   under an `llm_context.apply` rule, as chi runs it (`Samagotchi::LLMContextApply`, `llm_context.protect_steps`'
   default), over each session from its start: at each request, and at the end of each turn that ends with the
   model's answer (those stubs reach the next turn's first request, the case point). The top context bucket isn't

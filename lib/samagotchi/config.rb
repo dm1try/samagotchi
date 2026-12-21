@@ -287,7 +287,7 @@ module Samagotchi
       # (stale, forget; "|"-separated or a YAML list); forget (the model's forget_outputs) is experimental.
       # models.<key>.llm_context_strategy and hosts.<name>.llm_context_strategy come first.
       Entry.new(key: "llm_context.strategy",     yaml_path: %w[llm_context strategy],     type: :string, default: "none",           expose: %i[env config], lifecycle: :next_matching_turn_display_poll_write),
-      # When a layer's edits reach the prompt (LLMContextApply): payoff, next_request or turn_end;
+      # When a layer's edits reach the prompt (LLMContextApply): payoff, next_request, turn_end or hard_edge;
       # models.<key>.llm_context_apply and hosts.<name>.llm_context_apply come first.
       Entry.new(key: "llm_context.apply",        yaml_path: %w[llm_context apply],        type: :string, default: "payoff",         expose: %i[env config], lifecycle: :next_matching_turn_display_poll_write),
       # Whether an edit or write of a file makes its earlier reads stale too (opt-in, experimental).

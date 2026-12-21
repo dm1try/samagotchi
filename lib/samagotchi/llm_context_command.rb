@@ -25,7 +25,7 @@ module Samagotchi
   # (CacheConfirm, #cache_cost); --yes (or -y) applies them.
   class LLMContextCommand
     NAME = LLMContextOverride::COMMAND
-    USAGE = "usage: #{NAME} [strategy <none|stale,forget|default>] [apply <payoff|next_request|turn_end|default>] " \
+    USAGE = "usage: #{NAME} [strategy <none|stale,forget|default>] [apply <payoff|next_request|turn_end|hard_edge|default>] " \
             "[budget <tokens|64k|off|default>] | #{NAME} reset".freeze
     RESET = "reset"
     FIELDS = LLMContextOverride::COMMAND_WORDS.invert.freeze
@@ -70,7 +70,8 @@ module Samagotchi
     # as designed), and the apply rule and budget only decide when a break
     # comes: a switch to next_request with staged edits pending applies
     # them at the next request, a break the old rule makes by the end of
-    # the next turn anyway.
+    # the next turn anyway; a switch away from hard_edge applies the whole
+    # held backlog at the next request, one break, no question.
     # @return [Symbol, nil]
     def cache_cost(session, before, after)
       return nil unless before && after
@@ -181,6 +182,9 @@ module Samagotchi
       when_in = case resolved.apply
                 when :next_request then "at the next request"
                 when :turn_end then "at the end of the next turn"
+                when :hard_edge then "at a request once the prompt about to be sent reaches 95% of what the " \
+                                     "context buckets count against, or when a forget the model asks for goes in; " \
+                                     "never at the turn's end"
                 else "at the next request if what it frees pays for the re-read tail, else at the end of the next turn"
                 end
       "stale: #{found} past read#{"s" if found != 1} already superseded go#{"es" if found == 1} in as one batch " \

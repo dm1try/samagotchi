@@ -32,6 +32,7 @@ require_relative "../tools/tool_surface"
 require_relative "../tool_loads"
 require_relative "../vision_context"
 require_relative "../llm_context_apply"
+require_relative "../llm_context_overflow"
 require_relative "../llm_context_view"
 require_relative "../llm_context_side"
 require_relative "../log"
@@ -109,6 +110,7 @@ module Samagotchi
         # What a host refused per model, for this loop's (the worker's)
         # life: :reasoning_history, :thinking, :sampling.
         @refusals = RefusalMemo.new
+        @llm_context_overflow = LLMContextOverflow.new
       end
 
       def provider = :chat
@@ -134,6 +136,7 @@ module Samagotchi
         # A failure, or a Ctrl-C (its calls answered: ToolResponse.run_batch),
         # carries the conversation so far for the Engine to keep.
         FailedTurn.attach(e, conversation && plain(conversation))
+        @llm_context_overflow.note!(e)
         raise
       end
 
@@ -207,8 +210,9 @@ module Samagotchi
 
       # The strategy's own edits before a request and at turn end
       # (LLMContextApply.apply!), under the turn's strategy and model name.
-      def apply_llm_context!(conversation, **)
-        LLMContextApply.apply!(conversation, llm_context, model: settings&.model_name, **)
+      def apply_llm_context!(conversation, **kwargs)
+        kwargs[:overflow] = @llm_context_overflow.for_apply(moment: kwargs[:moment], warmup: kwargs[:warmup])
+        LLMContextApply.apply!(conversation, llm_context, model: settings&.model_name, **kwargs)
       end
 
       # The running turn, for forget_outputs (KernelLoop#llm_context_turn).
@@ -869,10 +873,15 @@ module Samagotchi
         # One streamed request. Returns [response, nil], or [reason, partial
         # text] when it was cancelled.
         def generate(iteration)
-          # The strategy's edits the apply rule lets through first (stale):
-          # this request sends them.
-          @loop.apply_llm_context!(@conversation, context: @context, emit: method(:emit))
           window = @window = @loop.effort_window(@model_name, iteration)
+          # The strategy's edits the apply rule lets through first (stale):
+          # this request sends them. The prompt's size is taken before the
+          # apply, so hard_edge estimates the prompt about to be sent (the
+          # observe below counts what the view sends after it).
+          @request_image_tokens = ImagePlan.estimated_tokens(@conversation)
+          @loop.apply_llm_context!(@conversation, context: @context, emit: method(:emit),
+                                               prompt_chars: prompt_chars, window: window,
+                                               image_tokens: @request_image_tokens)
           observe_context(iteration, window)
           # Before the generation starts: a hook that waits (a question)
           # isn't the generation's time, and a Stop there leaves none started.

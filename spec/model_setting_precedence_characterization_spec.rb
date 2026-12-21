@@ -270,12 +270,20 @@ RSpec.describe "Model setting precedence (characterization)" do
       layers = [
         { name: "session", session: Samagotchi::LLMContextOverride.new(apply: :turn_end) },
         { name: "models: qwen-a", config: ->(c) { models(c, "qwen-a", "llm_context_apply" => "next_request") } },
-        { name: "hosts.box", config: ->(c) { host(c, "box", "llm_context_apply" => "turn_end") } },
+        { name: "hosts.box", config: ->(c) { host(c, "box", "llm_context_apply" => "hard_edge") } },
         { name: "env", env: { env_key("llm_context.apply") => "next_request" } },
         { name: "file llm_context.apply", config: ->(c) { (c["llm_context"] ||= {})["apply"] = "turn_end" } },
         { name: "default" }
       ]
       expect_ladder_golden("llm_context_apply", peel(layers) { |own| surfaces(own) })
+    end
+
+    it "peels a host's turn_end on its own (the host level, beside the hard_edge one above)" do
+      layers = [
+        { name: "hosts.box", config: ->(c) { host(c, "box", "llm_context_apply" => "turn_end") } },
+        { name: "default" }
+      ]
+      expect_ladder_golden("llm_context_apply_hosts_turn_end", peel(layers) { |own| surfaces(own) })
     end
 
     it "peels the budget on its own; the session's off beats a model's budget" do

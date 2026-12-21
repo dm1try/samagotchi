@@ -567,7 +567,7 @@ invalid option (exit 1).
 | `--append-system-prompt FILE` | Put `FILE`'s text into the system prompt, after AGENTS.md and before the memory indexes (repeatable; relative to the shell's directory). Added after the config.yml `append_system_prompt:` list. A missing or unreadable file is an error, exit 1. Saved in the session, so a respawned worker, a fork and a continue keep it; ignored with `--attach`/`--resume` (one line, as `--memory`). See [Appended prompt files](configuration.md#appended-prompt-files). |
 | `--mute NAME` | Hide a memory from this session (repeatable; a comma list too): its index line is not in the prompt, `memory_read` refuses it, the identity auto-load skips it, and it is dropped from the preloads (config baseline or `--memory`). A name matches in both scopes (`gh-helper`, `project/gh-helper` and `gh-helper.md` all hide `gh-helper`). A fork and a continue keep the list. Nothing on disk changes. See [Muting a memory](#muting-a-memory). |
 | `--llm-context LAYERS` | This session's own LLM context strategy: `none`, or layers such as `stale` or `stale,forget` (comma, space or `\|` separated). Saved in the session, before the model's `llm_context_strategy`. With `--resume` it is set on the resumed session; on an attached or resumed worker it runs as `/llm-context` before the first prompt (after `--model`'s `/model`). A value that isn't one is an error before anything starts. See "LLM context: a session's own strategy" in configuration.md. |
-| `--llm-context-apply RULE` | This session's own apply rule: `payoff`, `next_request` or `turn_end`. |
+| `--llm-context-apply RULE` | This session's own apply rule: `payoff`, `next_request`, `turn_end` or `hard_edge`. |
 | `--llm-context-budget TOKENS` | This session's own context budget: `64000`, `64k` (4k to 10M), or `off` (wins over the model's budget). |
 | `--no-interrupt` | Raise the tool-call limit to 1000 iterations for long tasks. |
 | `--no-default-input` | Skip the default input (`SAMAGOTCHI_DEFAULT_INPUT`) typed into a new session's first prompt. |
@@ -1013,7 +1013,7 @@ Switch](#runtime-model-switch-assist-mode).
 `/llm-context` shows the LLM context strategy, apply rule and budget the next
 turn runs under, each with where it came from (`session`, `models: <key>`,
 `hosts.<name>`, `llm_context.*`), and the session's own values.
-`/llm-context strategy <none|stale|stale,forget> apply <payoff|next_request|turn_end>
+`/llm-context strategy <none|stale|stale,forget> apply <payoff|next_request|turn_end|hard_edge>
 budget <tokens|64k|off>` sets the session's own (any of the three, in one line;
 `default` unsets one), and `/llm-context reset` unsets them all. A change is
 saved with the session and applies from the next turn's start; the reply says

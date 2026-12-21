@@ -17,11 +17,13 @@ module Samagotchi
   #
   # When a layer's edits reach the prompt (LLMContextApply) is set by
   # llm_context.apply, and per model or host by the flat key
-  # llm_context_apply: payoff (the default), next_request or turn_end,
-  # resolved as the strategy is (the session's own, the model's, the
-  # host's, then llm_context.apply), each layer on its own: a model may
-  # set the strategy and its host the apply rule. An unknown value warns
-  # and is payoff. llm_context.protect_steps (3) and llm_context.stale_edits
+  # llm_context_apply: payoff (the default), next_request, turn_end or
+  # hard_edge (nothing at turn end; at a request only at/over 95% of what
+  # the buckets count against, or with a model forget), resolved as the
+  # strategy is (the session's own, the model's, the host's, then
+  # llm_context.apply), each layer on its own: a model may set the strategy
+  # and its host the apply rule. An unknown value warns and is payoff.
+  # llm_context.protect_steps (3) and llm_context.stale_edits
   # (false: edit-driven stale stubs are opt-in, experimental) are global only.
   #
   # A soft context budget, llm_context.budget_tokens, and per model or host
@@ -43,7 +45,7 @@ module Samagotchi
 
     APPLY_SETTING = "llm_context.apply"
     APPLY_KEY = "llm_context_apply"
-    APPLIES = %i[payoff next_request turn_end].freeze
+    APPLIES = %i[payoff next_request turn_end hard_edge].freeze
     DEFAULT_APPLY = :payoff
     PROTECT_SETTING = "llm_context.protect_steps"
     DEFAULT_PROTECT_STEPS = 3

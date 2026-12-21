@@ -150,10 +150,11 @@ RSpec.describe Samagotchi::LLMContextStrategy do
   end
 
   describe ".parse_apply" do
-    it "reads the three rules, any case; blank is unset; an unknown one warns once and is payoff" do
+    it "reads the four rules, any case; blank is unset; an unknown one warns once and is payoff" do
       expect(described_class.parse_apply(nil, "x")).to be_nil
       expect(described_class.parse_apply(" ", "x")).to be_nil
       expect(described_class.parse_apply("Turn_End", "x")).to eq(:turn_end)
+      expect(described_class.parse_apply("HARD_EDGE", "x")).to eq(:hard_edge)
       expect(described_class.parse_apply(:next_request, "x")).to eq(:next_request)
       expect { expect(described_class.parse_apply("later", "models: m")).to eq(:payoff) }
         .to output(/models: m: unknown llm_context apply later .*using payoff/).to_stderr

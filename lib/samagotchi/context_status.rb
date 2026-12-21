@@ -151,6 +151,20 @@ module Samagotchi
 
     def enabled? = @enabled
 
+    # The estimated percentage of what the buckets count against (the
+    # smaller of window and budget, as #observe counts it) for a prompt of
+    # +prompt_chars+, without leaving a line or updating the status line's
+    # value: the hard_edge apply rule's 95% check on the prompt about to be
+    # sent, before #observe has run (a turn's first request). nil with
+    # context.status off or without a window.
+    # @return [Float, nil]
+    def estimated_pct_for(prompt_chars, window:, image_tokens: 0)
+      return nil unless @enabled
+      return nil unless window && ContextWindow.positive_integer?(window.tokens)
+
+      estimate(prompt_chars, server_usage: @server_usage, window: window, image_tokens: image_tokens, counted: @counted)[:estimated_pct]
+    end
+
     # The status line's value is in the top configured bucket (the apply
     # rule's payoff applies staged edits there, under its top-bucket rule:
     # a stale batch frees at least a tenth of the tail, a model forget always,

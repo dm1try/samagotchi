@@ -51,6 +51,7 @@ test("the disclosure's fields: the model's apply and budget as the defaults, the
   const markup = markupOf(contextMoreTemplate(LLM_CONTEXT, { apply: "turn_end" }, "Budget: a number"));
   assert.match(markup, /<option value="default">default \(payoff\)<\/option>/);
   assert.match(markup, /<option value="turn_end" selected="">turn_end<\/option>/);
+  assert.match(markup, /<option value="hard_edge">hard_edge<\/option>/);
   assert.match(markup, /placeholder="default \(64000\): 64000, 64k or off"/);
   assert.match(markup, /<div class="ctx-pop-error" role="alert">Budget: a number<\/div>/);
   assert.match(markupOf(sentAnywayTemplate("Gone.", "x-clear")), /Gone\.\s+<button type="button" class="sset-link" data-act="x-clear">Clear<\/button>/);

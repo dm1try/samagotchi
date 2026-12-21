@@ -47,7 +47,8 @@ module Samagotchi
     # A restore's group (LLMContextBatch.notice_event: a drop or a replace
     # taken off, outside the agent's forget_outputs, whose own row says it).
     RESTORE = "restore"
-    WHY = { payoff: "paid off", top_bucket: "the context is nearly full", turn_end: "at turn end" }.freeze
+    WHY = { payoff: "paid off", top_bucket: "the context is nearly full", turn_end: "at turn end",
+            hard_edge: "at the hard edge", overflow: "after a context overflow" }.freeze
 
     module_function
 
