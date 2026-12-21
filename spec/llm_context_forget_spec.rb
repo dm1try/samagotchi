@@ -78,6 +78,15 @@ RSpec.describe Samagotchi::LLMContextForget do
     expect(Samagotchi::LLMContextEdit.on(entries[3])["t1"]).not_to be_applied
   end
 
+  it "under hard_edge, a model forget applies at once, taking the staged queue with it" do
+    entries = conversation
+
+    result = forget(entries, { "ids" => ["t1"], "note" => "a.rb is read" }, llm_context(:hard_edge, protect_steps: 0))
+
+    expect(result).to start_with("forgot t1: applied, the next request sends the stubs")
+    expect(Samagotchi::LLMContextEdit.on(entries[3])["t1"]).to be_applied
+  end
+
   it "refuses per id: the last protect_steps steps' outputs, a read of a file they edited without keep, an unknown id" do
     entries = conversation
 

@@ -43,7 +43,8 @@ RSpec.describe Samagotchi::LLMContextOverride do
       expect { described_class.update(nil, strategy: "stale,summarize") }
         .to raise_error(ArgumentError, /unknown llm_context strategy summarize \(none, or a list of stale, forget\)/)
       expect { described_class.update(nil, apply: "later") }
-        .to raise_error(ArgumentError, /unknown llm_context apply later \(payoff, next_request, turn_end\)/)
+        .to raise_error(ArgumentError, /unknown llm_context apply later \(payoff, next_request, turn_end, hard_edge\)/)
+      expect(described_class.update(nil, apply: "hard_edge")).to eq(described_class.new(apply: :hard_edge))
       expect { described_class.update(nil, budget_tokens: "-5") }
         .to raise_error(ArgumentError, /a budget is a number of tokens \(64000 or 64k\) or off/)
       expect { described_class.update(nil, strategy: " ") }.to raise_error(ArgumentError, /a strategy is none or a list/)

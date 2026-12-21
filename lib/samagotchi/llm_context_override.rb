@@ -153,7 +153,7 @@ module Samagotchi
       LLMContextStrategy::LAYERS.select { |layer| names.include?(layer.to_s) }
     end
 
-    # payoff, next_request or turn_end.
+    # payoff, next_request, turn_end or hard_edge.
     # @return [Symbol]
     def self.parse_apply(text)
       rule = LLMContextStrategy::APPLIES.find { |name| name.to_s.casecmp?(text) }

@@ -101,6 +101,14 @@ RSpec.describe Samagotchi::SessionCommands, "/llm-context" do
     expect(result.output).to include("stale: 2 past reads already superseded go in as one batch under apply next_request: " \
                                      "at the next request.")
     expect(result.output).not_to include("forget_outputs")
+
+    run("/llm-context reset --yes")
+    result = run("/llm-context strategy stale apply hard_edge")
+
+    expect(result.output).to include("stale: 2 past reads already superseded go in as one batch under apply hard_edge: " \
+                                     "at a request once the prompt about to be sent reaches 95% of what the " \
+                                     "context buckets count against, or when a forget the model asks for goes in; " \
+                                     "never at the turn's end.")
   end
 
   it "says a layer turned off sends its stubs whole again, and that nothing changed when nothing did" do

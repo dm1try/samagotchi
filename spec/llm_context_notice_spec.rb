@@ -65,4 +65,14 @@ RSpec.describe Samagotchi::LLMContextNotice do
     expect(event[:text]).to eq("✂ stubbed 1 stale read · frees ~500 tokens")
     expect(event[:groups]).to eq([{ kind: "stale", items: [{ id: "t9", note: "gone" }] }])
   end
+
+  it "words a hard_edge batch as at the hard edge, and an overflow batch after a context overflow" do
+    event = described_class.event(conversation, outcome([edit("t9", :stale, "gone")], freed: 2000, why: :hard_edge),
+                                  moment: :request)
+    expect(event[:text]).to eq("✂ stubbed 1 stale read · frees ~500 tokens (at the hard edge)")
+
+    event = described_class.event(conversation, outcome([edit("t9", :stale, "gone")], freed: 2000, why: :overflow),
+                                  moment: :request)
+    expect(event[:text]).to eq("✂ stubbed 1 stale read · frees ~500 tokens (after a context overflow)")
+  end
 end
