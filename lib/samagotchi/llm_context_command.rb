@@ -2,6 +2,7 @@
 
 require_relative "llm_context_override"
 require_relative "llm_context_strategy"
+require_relative "llm_context_apply"
 require_relative "llm_context_edit"
 require_relative "llm_context_stale"
 require_relative "cache_confirm"
@@ -70,8 +71,9 @@ module Samagotchi
     # as designed), and the apply rule and budget only decide when a break
     # comes: a switch to next_request with staged edits pending applies
     # them at the next request, a break the old rule makes by the end of
-    # the next turn anyway; a switch away from hard_edge applies the whole
-    # held backlog at the next request, one break, no question.
+    # the next turn anyway; a switch away from hard_edge leaves the held
+    # backlog to the new rule (at the next request, or by the end of the
+    # next turn), one break, no question.
     # @return [Symbol, nil]
     def cache_cost(session, before, after)
       return nil unless before && after
@@ -179,16 +181,19 @@ module Samagotchi
                                                       changes: resolved.stale_edits).size
       return "stale: no past read is superseded yet." if found.zero?
 
-      when_in = case resolved.apply
+      rule = LLMContextApply.effective_rule(resolved.apply)
+      as = " (context.status is off, so as #{rule})" unless rule == resolved.apply
+      when_in = case rule
                 when :next_request then "at the next request"
                 when :turn_end then "at the end of the next turn"
                 when :hard_edge then "at a request once the prompt about to be sent reaches 95% of what the " \
-                                     "context buckets count against, or when a forget the model asks for goes in; " \
-                                     "never at the turn's end"
+                                     "context buckets count against (while only the budget is reached, small trims wait " \
+                                     "until they free enough to pay for the re-read), or when a forget the model " \
+                                     "asks for goes in; never at the turn's end"
                 else "at the next request if what it frees pays for the re-read tail, else at the end of the next turn"
                 end
       "stale: #{found} past read#{"s" if found != 1} already superseded go#{"es" if found == 1} in as one batch " \
-        "under apply #{resolved.apply}: #{when_in}."
+        "under apply #{resolved.apply}#{as}: #{when_in}."
     end
 
     def applied_count(messages, layer)

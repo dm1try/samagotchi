@@ -24,8 +24,8 @@ module Samagotchi
   # forget saves an LLMContextEdit of kind :forget on each output's entry
   # (through LLMContextBatch), staged (no applied_at); the apply rule
   # (LLMContextApply, run at once by +apply+) then sends the batch at the
-  # next request or holds it (for the turn's end, or, under hard_edge, for
-  # the context to reach 95%), and the result says which.
+  # next request or holds it for the turn's end, and the result says which
+  # (under hard_edge a model forget is never held).
   # A restore takes a forget off (staged or applied); it goes out with the
   # next request.
   #
@@ -142,7 +142,7 @@ module Samagotchi
       lines = if forgotten.refs.empty?
                 ["nothing forgotten"]
               else
-                forgotten_lines(conversation, forgotten, apply.call, llm_context.active_layers, llm_context.apply)
+                forgotten_lines(conversation, forgotten, apply.call, llm_context.active_layers)
               end
       lines << restore_line if restore_line
       lines.concat(refused_lines(restore_refused))
@@ -329,26 +329,24 @@ module Samagotchi
 
     # The answer of a saved forget: today's line for outputs alone; with
     # steps or answers, what it forgot, its batch and what it frees, then
-    # whether it goes with the next request or waits for the turn's end
-    # (or, under hard_edge, for the context to reach 95%).
-    def forgotten_lines(conversation, forgotten, outcome, layers, rule = nil)
+    # whether it goes with the next request or waits for the turn's end.
+    def forgotten_lines(conversation, forgotten, outcome, layers)
       counts = forgotten.counts
-      return [applied_line(conversation, forgotten.refs, outcome, layers, rule)] if (counts[:steps] + counts[:answers]).zero?
+      return [applied_line(conversation, forgotten.refs, outcome, layers)] if (counts[:steps] + counts[:answers]).zero?
 
       head = "forgot #{LLMContextBatch::Guard.what(**counts)} (#{forgotten.batch_id}) · frees " \
              "~#{tokens(forgotten.freed_chars)} tokens"
       if outcome.applied.any? { |edit| edit.batch == forgotten.batch_id }
         [head, "applied: the next request sends it; it reads #{tokens(outcome.tail_chars)} again"]
       else
-        [head, "#{held_until(rule)}: now it would read #{tokens(forgotten.tail_chars)} again"]
+        [head, "#{HELD}: now it would read #{tokens(forgotten.tail_chars)} again"]
       end
     end
 
-    # What a staged batch waits for: the turn's end under most rules, the
-    # hard edge (95%) under hard_edge.
-    def held_until(rule)
-      rule == :hard_edge ? "staged until the context reaches #{LLMContextApply::HARD_EDGE_PCT.to_i}%" : "staged until the turn ends"
-    end
+    # What a held forget waits for: the turn's end. (hard_edge, which never
+    # applies there, holds no model forget; without context.status it acts
+    # as payoff.)
+    HELD = "staged until the turn ends"
 
     # "14k", "8.2k" from chars.
     def tokens(chars) = CacheConfirm.size_text((chars / TokenUsage::CHARS_PER_TOKEN).ceil)
@@ -550,7 +548,7 @@ module Samagotchi
     end
 
     # What the apply rule did with the batch the forgotten ids are in.
-    def applied_line(conversation, forgotten, outcome, layers, rule = nil)
+    def applied_line(conversation, forgotten, outcome, layers)
       ids = forgotten.join(", ")
       applied = outcome.applied.map(&:id)
       if forgotten.all? { |id| applied.include?(id) }
@@ -559,7 +557,7 @@ module Samagotchi
       end
 
       freed, = LLMContextApply.weigh(conversation, layers: layers, edits: staged(conversation))
-      "forgot #{ids}: #{held_until(rule)} (the staged stubs: #{frees(freed)} then)"
+      "forgot #{ids}: #{HELD} (the staged stubs: #{frees(freed)} then)"
     end
 
     # The edits saved unapplied, as [entry index, edit] pairs (a whole
@@ -597,7 +595,7 @@ module Samagotchi
       tokens >= 1000 ? format("%.1fk tokens", tokens / 1000.0) : "#{tokens} tokens"
     end
 
-    private_class_method :held_until, :list, :plan, :step_refusal, :forget, :dry_line, :forgotten_lines,
+    private_class_method :list, :plan, :step_refusal, :forget, :dry_line, :forgotten_lines,
                          :tokens, :restore, :output_restore_refusal, :refusal, :keep_refusal, :restored_line,
                          :whole_batch, :restored_names, :dry_with_restore, :batch_counts, :result_step,
                          :read_offset, :applied_line, :staged, :refused_lines, :frees, :k, :log_record

@@ -87,6 +87,22 @@ RSpec.describe Samagotchi::LLMContextForget do
     expect(Samagotchi::LLMContextEdit.on(entries[3])["t1"]).to be_applied
   end
 
+  it "says a hard_edge batch held as payoff's (context.status off) is staged until the turn ends" do
+    entries = conversation
+    resolved = llm_context(:hard_edge)
+    saved = ENV.fetch("SAMAGOTCHI_CONTEXT_STATUS", nil)
+    ENV["SAMAGOTCHI_CONTEXT_STATUS"] = "false"
+    call = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "ids" => ["t1"], "note" => "a.rb is read" })
+
+    result = described_class.call(described_class::Turn.new(conversation: entries, context: nil), call,
+                                  llm_context: resolved, root: dir, now: now,
+                                  apply: -> { Samagotchi::LLMContextApply.apply!(entries, resolved) })
+
+    expect(result).to start_with("forgot t1: staged until the turn ends")
+  ensure
+    ENV["SAMAGOTCHI_CONTEXT_STATUS"] = saved
+  end
+
   it "refuses per id: the last protect_steps steps' outputs, a read of a file they edited without keep, an unknown id" do
     entries = conversation
 
