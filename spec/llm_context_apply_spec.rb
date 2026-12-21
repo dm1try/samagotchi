@@ -24,9 +24,9 @@ RSpec.describe Samagotchi::LLMContextApply do
     [model(call(id, "edit", { "path" => path, "old_text" => "a", "new_text" => "b" })), result(id, "edit", "Edited #{path}")]
   end
 
-  def run(conversation, rule:, moment: :request, protect_steps: 0, top_bucket: false, changes: true)
+  def run(conversation, rule:, moment: :request, protect_steps: 0, top_bucket: false, hard_edge: false, changes: true)
     described_class.run!(conversation, layers: [:stale], rule: rule, moment: moment, protect_steps: protect_steps,
-                                       top_bucket: top_bucket, root: root, now: now, changes: changes)
+                                       top_bucket: top_bucket, hard_edge: hard_edge, root: root, now: now, changes: changes)
   end
 
   def applied_ids(conversation)
@@ -130,10 +130,83 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
     end
 
-    it "applies it anyway in the top bucket" do
+    it "applies it anyway in the top bucket when it frees enough of the tail" do
       conversation = session(tail: (5..8).flat_map { |id| read(id, "lib/other#{id}.rb", big) })
 
-      expect(run(conversation, rule: :payoff, top_bucket: true).why).to eq(:top_bucket)
+      # The batch frees 2*big, tail is 4*big reads, so freed/tail = 2/4 = 0.5 >= 0.1
+      expect(run(conversation, rule: :payoff, top_bucket: true).why).to eq(:payoff)
+      expect(applied_ids(conversation)).to eq(%w[t1 t3])
+    end
+
+    it "in the top bucket, holds a tiny stale batch (frees less than tail/10)" do
+      # Use the session pattern but with a huge tail so freed/tail < 1/10
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
+
+      outcome = run(conversation, rule: :payoff, top_bucket: true)
+
+      expect(outcome).to have_attributes(applied: [], staged: 2, why: :held)
+      expect(outcome.freed_chars).to be < outcome.tail_chars / 10
+      expect(applied_ids(conversation)).to be_empty
+    end
+
+    it "in the top bucket, applies a stale batch that frees at least tail/10" do
+      # freed >= tail/10 means it applies
+      conversation = session(tail: (5..8).flat_map { |id| read(id, "lib/other#{id}.rb", big) })
+
+      outcome = run(conversation, rule: :payoff, top_bucket: true)
+
+      # The batch frees 2*big, tail is 4*big reads, so freed/tail = 2/4 = 0.5 >= 0.1
+      expect(outcome.why).to eq(:payoff)
+      expect(outcome.freed_chars).to be >= outcome.tail_chars / 10
+      expect(applied_ids(conversation)).to eq(%w[t1 t3])
+    end
+
+    it "in the top bucket, applies a batch at hard edge (>= 95%)" do
+      # A tiny tail so the batch is at hard edge
+      tiny_tail = read(5, "lib/tiny.rb", small)
+      conversation = session(tail: tiny_tail)
+
+      outcome = run(conversation, rule: :payoff, top_bucket: true, hard_edge: true)
+
+      expect(outcome.why).to eq(:top_bucket)
+      expect(applied_ids(conversation)).to eq(%w[t1 t3])
+    end
+
+    it "in the top bucket, never holds a model forget (by: model)" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
+      # Add a model edit saved unapplied on an entry (the stale t1 entry).
+      # The kind is :stale so it stages under the stale layer, but by: model
+      # means the model chose to pay now, so it is never held.
+      Samagotchi::LLMContextEdit.store(conversation[3], Samagotchi::LLMContextEdit.new(
+        id: "t1", kind: :stale, note: "model chose", by: "model",
+        staged_at: now, applied_at: nil
+      ))
+
+      outcome = run(conversation, rule: :payoff, top_bucket: true)
+
+      # Model edits always apply in top bucket
+      expect(outcome.applied.map(&:id)).to include("t1")
+    end
+
+    it "below the top bucket, payoff is unchanged" do
+      # Same as the existing payoff test: no tail, so freed >= tail applies
+      conversation = session
+
+      outcome = run(conversation, rule: :payoff, top_bucket: false)
+
+      expect(outcome.why).to eq(:payoff)
+      expect(applied_ids(conversation)).to eq(%w[t1 t3])
+    end
+
+    it "at turn end, everything applies regardless of top bucket" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
+
+      outcome = run(conversation, rule: :payoff, top_bucket: true, moment: :turn_end)
+
+      expect(outcome.why).to eq(:turn_end)
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
     end
   end
@@ -234,7 +307,8 @@ RSpec.describe Samagotchi::LLMContextApply do
         :model, "llm_context_apply",
         rule: :next_request, at: :request, why: :next_request, applied: 1, ids: "t1", staged: outcome.staged,
         freed: (outcome.freed_chars / Samagotchi::TokenUsage::CHARS_PER_TOKEN).ceil,
-        tail: (outcome.tail_chars / Samagotchi::TokenUsage::CHARS_PER_TOKEN).ceil, model: "m1"
+        tail: (outcome.tail_chars / Samagotchi::TokenUsage::CHARS_PER_TOKEN).ceil, model: "m1",
+        entry: 3
       )
       expect(rows).to eq([Samagotchi::LLMContextNotice.event(conversation, outcome, moment: :request)])
     end

@@ -1969,7 +1969,12 @@ models:
   session file): a respawned worker, a continue and a fork keep them, across a strategy switch too; a delegate child
   starts without. Stale stubs still apply to a pinned file's superseded reads (its newer read is sent).
 - **When stubs reach the prompt** follows `llm_context.apply`, as `stale`'s do: the result says
-  `applied, the next request sends the stubs (frees …)` or `staged until the turn ends`.
+  `applied, the next request sends the stubs (frees …)` or `staged until the turn ends`. In the top context
+  bucket (the last `context.status_thresholds` step, 80% by default) with `llm_context.apply: payoff`, a stale
+  batch applies only when it frees at least a tenth of the tail it makes the server read again (a tiny trim is
+  not worth a full re-read); a forget the model asked for (`by: model`) always applies, and at/over 95% of what
+  the buckets count against everything applies anyway. Below the top bucket payoff is unchanged: the batch
+  applies when it frees at least the whole tail.
 - **Restore.** `forget_outputs(restore: ["t45"])` brings a forgotten output back with the next request, whatever
   `llm_context.apply` says (the model wants the text now; the result says what the server reads again); a non-read
   stub says `[restore: t45]`. A read whose stub was sent isn't restored (read the file again: it may have changed); one

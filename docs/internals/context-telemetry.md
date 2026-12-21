@@ -82,6 +82,12 @@ both loops):
   about 62% of the context budget (64k tokens) is in use (…)]` (the window when that is the smaller), and its top
   bucket reads "context budget critical — avoid large outputs and re-reads, delegate broad work to subagents": no
   "summarize", as nothing in the model's hands shrinks the context.
+- In the top bucket with `llm_context.apply: payoff`, a stale-stub batch applies only when it frees at least a
+  tenth of the tail it makes the server read again (`LLMContextApply::TOP_BUCKET_MIN_FREED_RATIO`); below that it
+  is held (staged, grows, and turn end applies everything as today). A forget the model asked for (`by: model`)
+  is never held. At/over 95% of what the buckets count against (`HARD_EDGE_PCT`, from the display's estimate)
+  everything applies anyway. The `llm_context_apply` log line carries `entry=`, the first changed request entry,
+  so a drop can be matched to the trim that caused it.
 - The forget layer replaces the guidance with tiered offers of `forget_outputs`, each line a readout,
   `[CONTEXT: ~52k/64k tokens in use (bucket=60plus). …]`: the readout alone in the guided buckets below the top two
   (CLM: how-to at low pressure makes a model wipe everything); "Finish the unit of work in flight, then tidy once
