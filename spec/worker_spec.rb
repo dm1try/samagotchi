@@ -3816,6 +3816,15 @@ RSpec.describe Samagotchi::Worker do
           end
         end
 
+        it "names its thread after the command, never after what was typed" do
+          engine.command_registry.register("/threadname", "its thread's name", anytime: true, source: "b") { |_args| Thread.current.name }
+          start_worker(poll_interval: 5)
+
+          done = ran(JSON.parse(post_command("/threadname my secret words").body)["command_id"])
+
+          expect(done).to include(status: "ok", output: "anytime-command:/threadname")
+        end
+
         it "refuses a non-human shell line routed through the anytime path" do
           marker = File.join(tmpdir, "anytime-shell-marker")
           allow(engine.command_registry).to receive(:anytime?).and_wrap_original do |original, line|

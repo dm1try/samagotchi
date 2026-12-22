@@ -29,6 +29,11 @@ RSpec.describe "Engine#shutdown" do
     expect(drained).to eq(["command done", "stop b", "stop a"])
   end
 
+  it "names an anytime command's thread with the name given, plainly without one" do
+    names = [engine.spawn_anytime("/btw") { Thread.current.name }, engine.spawn_anytime { Thread.current.name }].map(&:value)
+    expect(names).to eq(["anytime-command:/btw", "anytime-command"])
+  end
+
   it "waits at most join_timeout for an anytime command that doesn't end" do
     add_service("a")
     gate = Queue.new
