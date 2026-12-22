@@ -19,7 +19,7 @@ and commands may change between minor versions. How releases are made:
 - After a request that didn't fit the model's window, waiting trims stay due until a request succeeds (a failed, stopped or cut one no longer uses that up), and a reply cut short by a full window makes them due as well.
 - When a host refuses a request as too long and context trims are waiting, chi applies them and asks the same step once more (`↻ retrying (conversation too long, trimmed)`), so the turn keeps its work. With nothing waiting, or when the second request is refused too, the turn fails and is rolled back as before.
 - In the web, each delegate in a card's "N delegates" list shows its live line under its title, as the card does: the running step or the command that waits for approval with its age, the answer's first sentence, or how the turn failed or was canceled.
-- The coordinator skill (coordinator 0.14.0) merges the way the repo does instead of always `--ff-only`, asks before outward steps (push, PR, tag, release), and drops a leftover daily-review line. An installed copy edited by hand in step 6 may need a 3-way upgrade fix (`chi bundle upgrade --agent`).
+- The coordinator skill (coordinator 0.14.0) merges the way the repo does instead of always `--ff-only`, asks before outward steps (push, PR, tag, release), sees that a squash-merged branch is already in, and drops a leftover daily-review line. An installed copy edited by hand in step 6 may need a 3-way upgrade fix (`chi bundle upgrade --agent`).
 - A new session on a model its host doesn't list says so in its conversation, as a yellow line on every screen, not only in the program that started it. In chi web's create answers (and `chi send --new`'s stderr) that line is now one of the `notice_lines` (`notice:`); `model_warning` has only the lines that couldn't be saved, so a script that looks for a mistyped model must read both. The configured default, a delegate or fork on its parent's model and a continue on the same model are no longer checked.
 - `chi scratch --model X --thinking L` and a plugin's fork onto another model fit the thinking level and context budget to that model, as other creates do, with a line in the conversation.
 - `chi -p … --non-interactive --resume ID --model X` no longer changes the session: a thinking level or context budget that X can't take is fitted for that run only, and stderr says so with `(this run only)`. Before, the session kept X's limits though it stayed on its own model.
@@ -35,12 +35,15 @@ and commands may change between minor versions. How releases are made:
 - A model switch in a session whose own thinking level already fits the new model no longer loses the other lines: the context budget is lowered to the new window, and images the model can't see are named.
 - A switch to a native host, or to a host whose model list can't be read, lowers a context budget that is over the window config.yml gives (`window_tokens`). Before, the budget stayed too large without a word.
 - A one-shot resume with both `--thinking` and an alias's `--model` runs at the level you typed; the alias's own level cleared it.
-- A new `-p … --non-interactive --model X` session warns when the host doesn't list X, as other new sessions do.
+- `chi -p … --non-interactive --model X` warns when the host doesn't list X, for a new session as other creates do, and with `--resume ID`.
 - Thinking `off` on a model that always thinks but lists no levels is reported as that, not as "doesn't say which levels" with a sampling hint that wouldn't help.
 - A turn's first context estimate no longer jumps after a short turn: a long prompt could read as several times its size (115% for a true 15%), and every waiting trim went in for nothing.
 - On chat hosts, the context estimate counts only the images the request sends: none of a trimmed output, none for a model that can't see images.
 - Gemini's and Copilot's messages for a too long prompt are recognized as such.
 - A model switch no longer says images "will be sent as text lines" when they already are, because the current model's provider refused them. When a host goes back by itself to a model that refused images, a line now says they go as text.
+- The web's "Switch model" button (and any other button that applies a costly change) works right after a turn too. Until the turn moved up into the conversation, a click did nothing.
+- `chi -p "/thinking …" --non-interactive --resume ID --model X` (also `/llm-context`, `/reasoning-history`, `/toolkit` and other commands that save the session) no longer makes X the session's model: `--model` is for that run only.
+- `/stats` counts only network retries under `retries:`, as documented: a reply that was only an unreadable tool call, asked again, no longer adds one.
 
 ## [0.218.0] - 2026-12-21
 

@@ -94,7 +94,7 @@ RSpec.describe Samagotchi::SendCommand::Vision do
   describe "a continuation's image model" do
     let(:previous) { Struct.new(:model_name, :model_typed).new("box:vis", "pic") }
 
-    def choice(model, warning = nil) = Samagotchi::SessionContinue::ModelChoice.new(model: model, warning: warning)
+    def choice(model, warning = nil) = Samagotchi::SessionContinue::LinkModel.new(model: model, warning: warning)
 
     it "is the given model, untyped" do
       allow(Samagotchi::SessionContinue).to receive(:model_for).with(previous, "box:txt", effects: false).and_return(choice("box:txt"))

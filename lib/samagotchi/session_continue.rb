@@ -180,14 +180,14 @@ module Samagotchi
 
     # The model a new link runs on (#model_for): the name to spawn it with,
     # and why it isn't the previous link's (nil when it is, or was given).
-    ModelChoice = Data.define(:model, :warning, :notice, :clear_thinking, :effects, :clearing_notice, :resolved_model, :typed) do
+    LinkModel = Data.define(:model, :warning, :notice, :clear_thinking, :effects, :clearing_notice, :resolved_model, :typed) do
       def initialize(model:, warning: nil, notice: nil, clear_thinking: false, effects: nil, clearing_notice: nil,
                      resolved_model: nil, typed: nil)
         super
       end
     end
     # What #check! decided before anything changes: the delegates to move
-    # (ChildMove::Plan), the new link's model (ModelChoice) and the snapshot
+    # (ChildMove::Plan), the new link's model (LinkModel) and the snapshot
     # it planned from (SessionManager::Snapshot: this stretch's).
     Checked = Data.define(:plan, :choice, :snapshot)
 
@@ -752,7 +752,7 @@ module Samagotchi
     # judges images by it before #run decides the same.
     # @param previous [Session]
     # @param given [String, nil] blank: inherit
-    # @return [ModelChoice]
+    # @return [LinkModel]
     # @raise [ModelProfile::MissingModel] a +given+ model it can't run, or
     #   a fallback with no default configured (or the default's host can't run it)
     def self.model_for(previous, given, effects: true)
@@ -767,8 +767,8 @@ module Samagotchi
                                                        resolved_ref: parsed, alias_level: level)
         end
         clearing = SessionModelName.thinking_cleared_note(old: previous.thinking, name: given.strip, level: level) if level && previous.thinking
-        return ModelChoice.new(model: checked, warning: nil, clearing_notice: clearing,
-                               clear_thinking: !level.nil?, effects: effect_set, resolved_model: ref, typed: given.strip)
+        return LinkModel.new(model: checked, warning: nil, clearing_notice: clearing,
+                             clear_thinking: !level.nil?, effects: effect_set, resolved_model: ref, typed: given.strip)
       end
 
       inherited = ModelProfile.required_model_name(SessionModelName.carry(previous, follow_retarget: true))
@@ -780,8 +780,8 @@ module Samagotchi
           effect_set = ModelSwitchEffects.for_session(previous, checked, explicit: false, probe: ref != previous.model_name,
                                                        resolved_ref: parsed)
         end
-        ModelChoice.new(model: checked, warning: nil, notice: notice, effects: effect_set,
-                        resolved_model: ref, typed: checked)
+        LinkModel.new(model: checked, warning: nil, notice: notice, effects: effect_set,
+                      resolved_model: ref, typed: checked)
       rescue ModelProfile::UnknownHost => e
         default, default_parsed = ModelProfile.check_host_with_ref!(ModelProfile.required_model_name(nil))
         default_ref = default_parsed.ref
@@ -789,8 +789,8 @@ module Samagotchi
           effect_set = ModelSwitchEffects.for_session(previous, default, explicit: false, probe: default_ref != previous.model_name,
                                                        resolved_ref: default_parsed)
         end
-        ModelChoice.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}",
-                        effects: effect_set, resolved_model: default_ref, typed: default)
+        LinkModel.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}",
+                      effects: effect_set, resolved_model: default_ref, typed: default)
       end
     end
 

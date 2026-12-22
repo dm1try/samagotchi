@@ -12,6 +12,13 @@ message, squash, or only through a pull request). Where this skill gives a defau
 worktree place), the repo's rule wins. If the repo says nothing about how it merges, ask the user once
 and save the answer in the handoff. Give the children these rules in their task.
 
+## Already merged?
+`git merge-base --is-ancestor <branch> <default>` exits 0: <branch> is in <default>. After a squash merge
+it exits 1 all the same, so then compare `git merge-tree --write-tree <default> <branch>` with
+`git rev-parse '<default>^{tree}'`: the same id means the branch adds nothing, so it is in. Another id or a
+conflict means it is not in, unless `git log <default>` shows its squash commit (its lines changed again
+since).
+
 ## Handoff memory
 Your conversation is lost when this session ends; git and the session list are not. Keep a handoff in a
 project-scope memory named `handoff_<epic-slug>` (the goal in a few lowercase words joined by `-`, e.g.
@@ -37,8 +44,8 @@ resume` picks one for the user). If one is open and the request continues it, or
 "where were we?"), do this before you answer:
 1. memory_read the handoff: its body is the state, not the index line. Then rebuild the truth:
    `git worktree list`, `git branch --list`, for each branch in it `git log --oneline <default>..<branch>`
-   and `git merge-base --is-ancestor <branch> <default>`, and the list_sessions tool for the child ids on
-   record (not listed is not proof a child is gone).
+   and the "Already merged?" check, and the list_sessions tool for the child ids on record (not listed is
+   not proof a child is gone).
 2. Git and the sessions are the truth; the memory is your notes. Tell the user, per branch: its state now,
    the decision and verdict on record, and every mismatch, in one short list.
 3. Update the memory to match the truth (keep the decisions; the owner is now you), then go on from the
@@ -69,8 +76,7 @@ If the request is a new goal, say which handoffs are open (one line each) and st
    /children), or go to step 6.
 6. Merging is the user's call. First, in your own folder: `git branch --show-current` must print <default>
    (if not, stop and ask; don't switch branches yourself); then `git log --oneline -3 <default>` and
-   `git merge-base --is-ancestor <branch> <default>`: if the branch is already in, say so and don't merge
-   again. Then per branch pick A or B.
+   the "Already merged?" check: if the branch is already in, say so and don't merge again. Then per branch pick A or B.
    A (no question from you) only if ALL hold right now:
    - the repo merges locally (not only through pull requests) and you know how (its rules or the handoff);
    - `chi guardrails rule git-merge` printed exactly `asks`;
@@ -138,8 +144,8 @@ hit is a pointer: read it before you rely on it.
 
 ## End of day
 When the user ends the day (`/coordinate end`, "that's all for today"), before you answer:
-1. For each branch in your handoff: `git log --oneline <default>..<branch>` and `git merge-base
-   --is-ancestor <branch> <default>` (merged only if that exits 0), and list_sessions for its child.
+1. For each branch in your handoff: `git log --oneline <default>..<branch>` and the "Already merged?"
+   check, and list_sessions for its child.
 2. Bring your handoff up to date: per branch its state now (merged, ready to merge, waiting for a report,
    waiting for the user), the decisions and verdicts, the follow-ups, and each child still open: its
    session id, branch and worktree path. If you own none and work is still open, create one; if nothing

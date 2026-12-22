@@ -36,6 +36,7 @@ rows:
   - { id: gemma-4-26b-a4b-it-4bit, small: true, notes: [model_notes_tone] }
   # Claude (the claude host's ids, and OpenRouter's).
   - { id: claude-opus-5-5, small: false, notes: [model_notes_tone] }
+  - { id: claude-opus-5-6, small: false, notes: [model_notes_tone] }
   - { id: claude-sonnet-5-5, small: false, notes: [model_notes_tone] }
   - { id: anthropic/claude-sonnet-5.5, small: false, notes: [model_notes_tone] }
 

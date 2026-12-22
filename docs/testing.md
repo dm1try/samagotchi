@@ -175,8 +175,8 @@ continue's `context/sessions/<id>/left.json`, stored approvals
 (`guardrails/approvals.json`), and a participant's grant
 (`web-grants/grants.json`) with its `participants.json` sidecar, and the chi
 home (`home.json`). A corpus from
-0.164.0 or before has none of those and skips them; a later one must hold them. 0.165.0's and 0.166.0's approvals are a list, which chi no longer reads: the main read skips them and a spec there
-checks that the file is set aside. The corpus is always read from a copy, since a reader may rewrite or move what it reads.
+0.164.0 or before has none of those and skips them; a later one must hold them. 0.165.0's and 0.166.0's approvals were a list, which chi no longer reads: a spec there
+checks that such a file is set aside. The corpus is always read from a copy, since a reader may rewrite or move what it reads.
 A corpus after 0.168.0 also records every registered cross-version session store
 (`SessionStores`): objective checks, tracks and proposal cards, delegates,
 pending cards, reminders and parent overrides. The starting marker is the
@@ -224,7 +224,8 @@ A second example reads a corpus the writer records now, so a writer change that
 today's readers can't read goes red before the release. `rake
 release:bump[X.Y.Z]` writes `spec/compat/X.Y.Z/` using the current writers
 (`ReleaseTools.write_compat_corpus!`); commit those small samples with the
-release so the next version exercises N-1.
+release so the next version exercises N-1. The tree keeps the newest three releases' corpora
+(`CompatCorpora::KEPT`): the bump deletes the older ones, which stay in git's history.
 
 Compat shims (code kept only for another chi version's data or protocol) are
 registered in `Compat::SHIMS` (`lib/samagotchi/compat.rb`): an id, the release

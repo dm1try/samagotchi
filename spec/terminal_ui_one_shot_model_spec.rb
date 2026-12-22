@@ -97,6 +97,27 @@ RSpec.describe Samagotchi::TerminalUI, "one-shot --model" do
     expect(reload(session).llm_context.apply).to eq(:turn_end)
   end
 
+  ["/llm-context apply turn_end", "/thinking low", "/reasoning-history all", "/toolkit lean"].each do |line|
+    it "keeps a resumed session's model when #{line} saves its own value" do
+      session = saved_session(model_typed: "big-alias")
+      surface = instance_double(Samagotchi::TerminalUI::PlainSurface, commit: nil)
+      stderr_of { expect(one_shot(line, session_id: session.id, model_name: "main:small", surface: surface).run).to be_nil }
+
+      kept = reload(session)
+      expect([kept.model_name, kept.model_typed]).to eq(["main:big", "big-alias"])
+      set = [kept.llm_context.apply, kept.thinking, kept.reasoning_history, kept.toolkit&.name]
+      expect(set).not_to eq([nil, :xhigh, nil, nil])
+    end
+  end
+
+  it "saves the model a /model names, over the run's own" do
+    session = saved_session
+    surface = instance_double(Samagotchi::TerminalUI::PlainSurface, commit: nil)
+    stderr_of { one_shot("/model main:other", session_id: session.id, model_name: "main:small", surface: surface).run }
+
+    expect(reload(session).model_name).to eq("main:other")
+  end
+
   it "still saves and announces the fitted settings of a new session" do
     ui = one_shot(model_name: "main:small", thinking: "xhigh", llm_context: { budget_tokens: "200k" })
     said = stderr_of { ui.run }
@@ -143,5 +164,17 @@ RSpec.describe Samagotchi::TerminalUI, "one-shot --model" do
     expect(stderr_of { one_shot(model_name: "main:smal").run }.scan("chi: warning: host 'main' doesn't list model 'smal'").size).to eq(1)
     expect(stderr_of { one_shot.run }).not_to include("chi: warning")
     expect(stderr_of { one_shot(model_name: "main:small").run }).not_to include("chi: warning")
+  end
+
+  ["hi", "/thinking"].each do |prompt|
+    it "warns once that a resumed session's --model isn't on its host's list (#{prompt})" do
+      Samagotchi::ModelListStore.save("main", %w[big small])
+      surface = instance_double(Samagotchi::TerminalUI::PlainSurface, commit: nil)
+      run = ->(model) { stderr_of { one_shot(prompt, session_id: saved_session.id, model_name: model, surface: surface).run } }
+
+      expect(run.call("main:smal").scan("chi: warning: host 'main' doesn't list model 'smal'").size).to eq(1)
+      expect(run.call("main:small")).not_to include("chi: warning")
+      expect(run.call(nil)).not_to include("chi: warning")
+    end
   end
 end

@@ -13,9 +13,8 @@ module Samagotchi
     # that takes images asks the same helpers (they require only this file,
     # not all of chi send).
     module Vision
-      # An answer that is neither yes nor no: the worker asks again when the
-      # turn runs.
-      UNKNOWN = VisionSupport::Answer.new(value: nil, reason: nil)
+      # Neither yes nor no (VisionSupport::UNKNOWN).
+      UNKNOWN = VisionSupport::UNKNOWN
 
       # Whether +model_name+ (a session's; blank: the configured default)
       # takes images, decided as its worker decides before a turn with images
@@ -30,22 +29,7 @@ module Samagotchi
         registry ||= HostRegistry.current
         name = ModelProfile.required_model_name(model_name)
         model = EffectiveModel.of(registry, ModelChoice.new(name: name, typed: typed.to_s.strip.empty? ? name : typed))
-        answer_for(model)
-      rescue StandardError
-        UNKNOWN
-      end
-
-      # The resolved model, optionally without consulting the chat model list.
-      def self.answer_for(model, list: true)
-        configured = VisionSupport.configured(model.lookup)
-        return configured if configured&.no?
-        return model.vision_support(nil, list: list) if model.chat?
-
-        answer = model.vision_support(model.profile_resolution.profile, list: list)
-        props = model.client.server_props(model: model.bare)
-        return UNKNOWN if answer.no? && !props&.answered? && !configured_no?(answer)
-
-        answer
+        VisionSupport.answer_for(model)
       rescue StandardError
         UNKNOWN
       end
@@ -66,11 +50,6 @@ module Samagotchi
         name = "the model" if name.empty?
         "#{name} can't take images (#{answer.reason}); send text only or switch the model (/model)"
       end
-
-      # A no from the config (models: / hosts: vision: false) holds without
-      # the server.
-      def self.configured_no?(answer) = answer.reason.to_s.include?("sets vision: false")
-      private_class_method :configured_no?
     end
   end
 end

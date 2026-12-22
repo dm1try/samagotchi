@@ -36,6 +36,14 @@ RSpec.describe "Model switch effects in session commands" do
     engine.subscribe(observer: ->(event) { events << event })
   end
 
+  it "saves the /model's model with a setting changed after it" do
+    commands.run("/model remote:target --yes")
+    session.model_name = "remote:current"
+    commands.run("/thinking high --yes")
+
+    expect([session.model_name, session.thinking]).to eq(["remote:target", :high])
+  end
+
   it "asks in a fresh session and Apply writes the advertised thinking and budget changes" do
     session.thinking = :minimal
     session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)

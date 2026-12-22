@@ -4,9 +4,9 @@ require_relative "effective_model"
 require_relative "llm_context_override"
 require_relative "log"
 require_relative "session_model_name"
-require_relative "send_command/vision"
 require_relative "thinking"
 require_relative "vision_context"
+require_relative "vision_support"
 
 module Samagotchi
   # What a model switch changes in the session's own settings. The lines are
@@ -214,7 +214,7 @@ module Samagotchi
     #   an applied /model does, a host's own change doesn't
     def image_change(engine, model, count, label, listing:, probe:, current:, forgets:)
       list = listing == :ready || (!probe && fresh_list?(model))
-      answer = (engine.image_refusal_answer(model) unless forgets) || SendCommand::Vision.answer_for(model, list: list)
+      answer = (engine.image_refusal_answer(model) unless forgets) || VisionSupport.answer_for(model, list: list)
       images = "the #{count} #{count == 1 ? "image" : "images"} in this conversation will be sent as"
       name = label_for(model, nil, label)
       unless answer.no?
@@ -237,7 +237,7 @@ module Samagotchi
       configured = VisionSupport.configured(current.lookup)
       current_listing = prime_target_list(engine, current) if probe && current.chat? && configured.nil?
       current_list = current_listing == :ready || (!probe && fresh_list?(current))
-      SendCommand::Vision.answer_for(current, list: current_list).no?
+      VisionSupport.answer_for(current, list: current_list).no?
     rescue StandardError => e
       Log.warn(:model, "model_switch_current_vision_unresolved", error: e.class.name, message: e.message)
       false

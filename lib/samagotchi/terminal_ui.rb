@@ -161,7 +161,8 @@ module Samagotchi
       @turn_flow = TurnFlow.new(engine: @engine)
       @engine.recap_awaiting_continue = -> { @turn_flow.awaiting_continue? }
       @commands = SessionCommands.new(engine: @engine, turn_flow: @turn_flow, default_model: @default_model_name,
-                                      registry: @engine.command_registry)
+                                      registry: @engine.command_registry,
+                                      model_for_run: !!(@resume_session && @flag_model_name))
       # Runtime --model flag or resumed session: switch the Engine (client,
       # kernel profile) without persisting the default. Skipped when there's
       # no config default (the Engine was built on the session model).
@@ -227,6 +228,7 @@ module Samagotchi
       session.save if @scratch
       # Attach before building the prompt so it can name the session id.
       @engine.session = session
+      warn_unlisted_flag_model
       fit_new_session_to_flag_model(session) unless @resume_session
       banner_for(session)
 
@@ -476,15 +478,21 @@ module Samagotchi
       $stderr.flush
     end
 
-    # A new session on --model: its flags' values are fitted to the model and
-    # saved, as any create's are, each change a line in the conversation and
-    # here. The level given stays over an alias's own (alias_level: nil). A
-    # model its host doesn't list is only said here.
-    def fit_new_session_to_flag_model(session)
+    # A --model its host doesn't list: only said here, for a new session and a
+    # resumed one's run alike.
+    def warn_unlisted_flag_model
       return unless @flag_model_name
 
       unlisted = ModelProfile.model_warning(@flag_model_name, hosts: @host_registry.entries)
       warn "chi: warning: #{unlisted}" if unlisted
+    end
+
+    # A new session on --model: its flags' values are fitted to the model and
+    # saved, as any create's are, each change a line in the conversation and
+    # here. The level given stays over an alias's own (alias_level: nil).
+    def fit_new_session_to_flag_model(session)
+      return unless @flag_model_name
+
       effects = flag_model_effects(alias_level: nil)
       return if effects.empty?
 

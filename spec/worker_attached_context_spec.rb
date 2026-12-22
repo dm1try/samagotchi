@@ -291,8 +291,9 @@ RSpec.describe Samagotchi::Worker, "attached context" do
     end
 
     # Review item 3 (part 2): an exit or restart asked for doesn't wait
-    # out a wake turn. A long tick: the loop runs only when woken, so the
-    # change and the request are both there when it next comes round.
+    # out a wake turn. Both land while the loop is in its wait, on its own
+    # thread: a pass still in flight here could take the change before the
+    # request comes.
     it "doesn't wake for a change that comes with an exit request: the worker leaves, the change a note" do
       worker = start_worker(poll_interval: 30)
       waker = worker.instance_variable_get(:@waker)
@@ -300,10 +301,18 @@ RSpec.describe Samagotchi::Worker, "attached context" do
       waker.wake
       wait_for("the attached change to be marked seen") { own.subscription("pr-7").seen }
 
-      push("pr-7", "v2", wake: true)
-      expect(worker.send(:exit_request, "web:tab")).to be_nil
+      refusals = []
+      allow(waker).to receive(:wait).and_wrap_original do |original, *args|
+        if refusals.empty?
+          push("pr-7", "v2", wake: true)
+          refusals << worker.send(:exit_request, "web:tab")
+        end
+        original.call(*args)
+      end
+      waker.wake
 
       expect(join!(@thread, "the worker").value).to eq(:exit_requested)
+      expect(refusals).to eq([nil])
       expect(wake_turns).to be_empty
       expect(saved_context_notes.last[:content]).to include("Updated: pr-7.")
     end
