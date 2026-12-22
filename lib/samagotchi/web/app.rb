@@ -88,6 +88,7 @@ require_relative "block_fix_routes"
 require_relative "reload_check_route"
 require_relative "working_set_routes"
 require_relative "edits_routes"
+require_relative "running_routes"
 require_relative "context_routes"
 require_relative "page_routes"
 require_relative "push_routes"
@@ -136,6 +137,7 @@ module Samagotchi
       include ReloadCheckRoute
       include WorkingSetRoutes
       include EditsRoutes
+      include RunningRoutes
       include ContextRoutes
       include PageRoutes
       include PushRoutes
@@ -355,7 +357,7 @@ module Samagotchi
         ["POST", %r{\A/api/sessions/([^/]+)/context\z}, :handle_context_add, :context, :session],
         ["POST", %r{\A/api/sessions/([^/]+)/context/([^/]+)/push\z}, :handle_context_push, :context, :session],
         ["DELETE", %r{\A/api/sessions/([^/]+)/context/([^/]+)\z}, :handle_context_delete, :context, :session],
-        *WorkingSetRoutes::ROUTES, *EditsRoutes::ROUTES,
+        *WorkingSetRoutes::ROUTES, *EditsRoutes::ROUTES, *RunningRoutes::ROUTES,
         ["GET", %r{\A/api/sessions/([^/]+)/prompt_history\z}, :handle_prompt_history, :own_prompt_history, :session],
         ["GET", %r{\A/api/sessions/([^/]+)/participants\z}, :handle_participants_list, :participants_admin, :session],
         ["POST", %r{\A/api/sessions/([^/]+)/participants\z}, :handle_participants_invite, :participants_admin, :session],

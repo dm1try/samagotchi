@@ -497,12 +497,15 @@ The Bridge exposes:
   command that waits can't be taken back.
 - `GET /session/:id/running` — what the session is doing now ([Running now](#running-now)): `200 {session_id, live: true,
   jobs, other_threads}` (`spec/shared/running_now.json` has whole answers), `500 bridge_error` when it can't be read, never
-  an empty list for that. An open list asks every 2 s, so it doesn't count as a client's activity (it never holds off
+  an empty list for that. chi web's `GET /api/sessions/:id/running` (`Web::RunningRoutes`, owner-only) passes it on; with no
+  worker it answers `live: false` with the tasks still running, read from disk, and starts none; while something it can't
+  ask holds the session (a worker that starts, leaves or runs a newer chi, a one-turn chi) it is `503 not_live`. An open list asks every 2 s, so it doesn't count as a client's activity (it never holds off
   the idle exit), writes no log record and takes no event lock.
 - `POST /session/:id/running/stop` — `{id}`, a row's whole id: stop it, whatever kind it is. `202 {status:
   "stop_requested", id}` (a task: once it is gone), `409 not_running` (it ended meanwhile, another turn runs, or it isn't
   this conversation's task), `409 not_stoppable` (a step, a setup, a task chi can't confirm), `400 missing_fields`,
-  `500 bridge_error`.
+  `500 bridge_error`. chi web's `POST /api/sessions/:id/running/stop` relays it to a live worker only: `503 not_live`
+  without one.
 - `POST /session/:id/turn/dequeue` — `{enqueued_id, client_id?, deadline?}`: take back a queued message
   (one that waits for the running turn's end: `--queue`, Alt+Enter, `/queue TEXT`, or a message
   with images) before a turn takes it (web route `POST /api/sessions/:id/turn/:enqueued_id/dequeue`,
