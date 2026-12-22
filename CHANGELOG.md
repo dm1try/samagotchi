@@ -14,6 +14,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- chi web: a `!` command typed with a space after the `!` (`! ls`), or two sent one after the other, no longer shows its output twice.
 - chi web on a phone: a continued session with no message yet gives its message box the full width, with the model picker, image button and Send in a row under it. A long draft there is no longer cut off after a reload.
 
 ## [0.219.0] - 2026-12-22

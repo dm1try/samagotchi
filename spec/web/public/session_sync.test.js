@@ -183,6 +183,21 @@ test("a bridge_up while a resync is in flight runs one tail resync, not one per 
   assert.equal(count(page, "renderSessionView"), 2);
 });
 
+test("resync says whether it drew the session: true, or not when the read failed or another session opened", async () => {
+  const { page, sync } = fakePage();
+  await sync.select("s1");
+  assert.equal(await sync.resync(), true);
+  page.read = async () => { throw new Error("offline"); };
+  assert.ok(!await sync.resync());
+  const read = deferred();
+  page.read = () => read.promise;
+  const running = sync.resync();
+  page.read = async () => ({ messages: [] });
+  await sync.select("s2");
+  read.resolve({ messages: [] });
+  assert.ok(!await running);
+});
+
 test("a hub event with no bridge and nothing to re-read resyncs nothing", () => {
   const { page, sync, store } = fakePage();
   store.update({ selected: "s1" });
