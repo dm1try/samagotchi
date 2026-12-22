@@ -261,9 +261,20 @@ RSpec.describe "chi subcommand argument parsing" do
                 [source, nil, true, true], [source, nil, false, true]])
     end
 
-    it "install/upgrade/uninstall: --help only, first one wins; an unknown --flag or a --flag=V switch exits 2" do
-      expect(run("install", source, "--help", "--bogus")).to eq(0)
-      expect(out.string).to eq(Samagotchi::BundleCommand::INSTALL_HELP)
+    it "install/build: an -h right after a value flag is its value, not the help" do
+      expect(run("install", source, "--scope", "-h")).to eq(0)
+      expect(run("build", "--name", "-h")).to eq(0)
+      expect(installers.map { |k| k.values_at(:source, :scope) }).to eq([[source, "-h"]])
+      expect(builders.map { |k| k.values_at(:name, :files) }).to eq([["-h", nil]])
+    end
+
+    it "install/upgrade/uninstall: -h or --help, first one wins; an unknown --flag or a --flag=V switch exits 2" do
+      %w[-h --help].each do |word|
+        out.truncate(0)
+        out.rewind
+        expect(run("install", source, word, "--bogus")).to eq(0), word
+        expect(out.string).to eq(Samagotchi::BundleCommand::INSTALL_HELP), word
+      end
       { %w[install --force=1] => "Unknown bundle install flag: --force=1", %w[install --bogus --help] => "Unknown bundle install flag: --bogus",
         %w[upgrade --agent=1] => "Unknown bundle upgrade flag: --agent=1", %w[upgrade --scope] => "Unknown bundle upgrade flag: --scope",
         %w[uninstall --dry-run] => "Unknown bundle uninstall flag: --dry-run" }.each do |argv, line|

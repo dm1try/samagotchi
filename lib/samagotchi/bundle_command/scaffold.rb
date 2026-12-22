@@ -20,7 +20,7 @@ module Samagotchi
           requires_chi this chi), plugin.rb (a /NAME command and an after_tool_call hook), test/NAME_test.rb
           (passes as written) and README.md. Then: chi bundle test, chi bundle check, chi bundle install.
       TEXT
-      FLAGS = CLI::Flags.new(help: %w[--help], flag_pattern: /\A--/) do |f|
+      FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A--/) do |f|
         f.value "--dir"
       end
 

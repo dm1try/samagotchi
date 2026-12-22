@@ -41,7 +41,7 @@ module Samagotchi
           --set KEY=VALUE  a setting for the load (config.yml bundles: <name>: KEY), repeatable
           Exit status: 0 no errors, 1 errors, 2 usage.
       TEXT
-      FLAGS = CLI::Flags.new(help: %w[--help], flag_pattern: /\A--/) do |f|
+      FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A--/) do |f|
         f.switch "--fix"
         f.value "--set", key: :set, repeat: true
       end
