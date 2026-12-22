@@ -30,9 +30,9 @@ module Samagotchi
     # parent: the id of the job it is a part of, or nil;
     # blocks: what waits for it, :message (the user's next one), :turn or nil;
     # waits_for: what it waits for instead of working, or nil: "task:<id>",
-    #   "session:<id or prefix>", "delegate" (a new child, id not known yet),
-    #   "answer" (the user's), "relay:<parent session id>" (a question passed
-    #   up to the parent session);
+    #   "session:<id or prefix>", "delegate" or "session" (its id isn't
+    #   known), "answer" (the user's), "relay:<parent session id>" (a question
+    #   passed up to the parent session);
     # stop: whether its source can stop it;
     # pid: its process, only when chi knows it is still that process.
     Job = Data.define(:id, :backend, :actor, :label, :state, :elapsed_ms, :parent, :blocks, :waits_for, :stop, :pid) do

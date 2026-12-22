@@ -49,4 +49,17 @@ RSpec.describe Samagotchi::Bridge::StopRoutes do
     expect(stop.call(:requested, "{}")).to eq([400, { error: "missing_fields", detail: "command_id required" }])
     expect(stop.call(:unavailable, "{}", stoppable: false)).to eq([501, { error: "commands_unavailable" }])
   end
+
+  it "answers a cancel: 202 with its reason, and 409 in three words" do
+    stop = lambda do |outcome|
+      source = instance_double(Samagotchi::RunningNow::Turn, stop: result(outcome))
+      host.new(:@running_turn => source, :@session_id => "s1").send(:handle_cancel, "s1", '{"reason":"user"}').drop(1)
+    end
+
+    expect(stop.call(:requested)).to eq([202, { status: "cancel_requested", session_id: "s1", reason: "user" }])
+    expect(stop.call(:turn_mismatch))
+      .to eq([409, { error: "turn_mismatch", detail: "the running turn is not the one named", session_id: "s1" }])
+    expect(stop.call(:cancel_failed)).to eq([409, { error: "cancel_failed", detail: "could not cancel", session_id: "s1" }])
+    expect(stop.call(:not_running)).to eq([409, { error: "not_running", detail: "no active turn to cancel", session_id: "s1" }])
+  end
 end

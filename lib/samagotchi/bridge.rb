@@ -55,6 +55,7 @@ require_relative "reply_wait"
 require_relative "peer_mailbox"
 require_relative "running_now/shell"
 require_relative "running_now/tasks"
+require_relative "running_now/turn"
 
 module Samagotchi
   # Bridge is an optional HTTP transport that lets an external web / desktop
@@ -118,10 +119,6 @@ module Samagotchi
     DEFAULT_BIND = "127.0.0.1"
     DEFAULT_RING_CAPACITY = 256
     DEFAULT_HEARTBEAT_INTERVAL = 15.0
-    # Cancel reasons a client may name (the web sends user, an attached TUI
-    # ctrl_c, a session stop session_stopped: SessionManager.stop_session);
-    # anything else is :manual, so client input never mints symbols.
-    CANCEL_REASONS = %w[manual user ctrl_c session_stopped].freeze
     # How long #stop waits for requests it is answering (not open streams).
     REQUEST_GRACE_SECONDS = 1.0
     # How long #stop waits for each killed RelayWatcher thread to end.
@@ -252,9 +249,7 @@ module Samagotchi
       @streams_served = 0
       @last_client_activity_at = monotonic_now
       @audiences = bind_audiences(audiences)
-      @running_shell = RunningNow::Shell.new(running: -> { @accumulator.running_command }, stop: on_command_stop,
-                                             stopping: command_stopping)
-      @running_tasks = RunningNow::Tasks.new(own_ids: -> { own_task_ids })
+      bind_running_sources(on_command_stop, command_stopping)
     end
 
     # The secret never shows in an inspect (a log line, an error's message).
@@ -564,6 +559,18 @@ module Samagotchi
 
     private
 
+    # What runs in this session and how it stops, a source per kind of work
+    # (docs/internals/running-now.md), for StopRoutes. They get lookups
+    # only; the calls on the TurnState stay here, with the Bridge's others.
+    def bind_running_sources(command_stop, command_stopping)
+      @running_turn = RunningNow::Turn.new(
+        current: -> { @accumulator.current_turn }, running: -> { @turn_state.running? }, controller: -> { @turn_state.controller },
+        cancel: ->(reason, turn_id) { @turn_state.cancel!(reason, turn_id: turn_id) }
+      )
+      @running_shell = RunningNow::Shell.new(running: -> { @accumulator.running_command }, stop: command_stop, stopping: command_stopping)
+      @running_tasks = RunningNow::Tasks.new(own_ids: -> { own_task_ids })
+    end
+
     # The cards, placed against the messages a snapshot's page draws (the
     # session's own, which a running turn leaves alone). No copy: GET tail
     # stays light.
@@ -827,36 +834,6 @@ module Samagotchi
     rescue StandardError => e
       Log.exception(:bridge, "handler_failed", e)
       [{}, 500, { error: "bridge_error", detail: e.message }]
-    end
-
-    # Cancel the active turn on this session's engine, if any.
-    # Returns [headers, status, body].
-    def handle_cancel(_session_id, body)
-      # Optional reason from JSON body
-      reason = :manual
-      turn_id = nil
-      if body && !body.strip.empty?
-        parsed = parse_json(body)
-        r = parsed.is_a?(Hash) ? (fetched(parsed, "reason") || fetched(parsed, "cancellation_reason")) : nil
-        reason = CANCEL_REASONS.include?(r.to_s.strip) ? r.to_s.strip.to_sym : :manual
-        turn_id = fetched(parsed, "turn_id").to_s.strip if parsed.is_a?(Hash)
-        turn_id = nil if turn_id && turn_id.empty?
-      end
-
-      if @turn_state.running? && @turn_state.controller
-        # With a turn_id the turn state compares it to the running turn's under
-        # its lock; clients that send none (older ones, nil) cancel whichever runs.
-        ok = @turn_state.cancel!(reason, turn_id: turn_id)
-        if ok == :turn_mismatch
-          return [{}, 409, { error: "turn_mismatch", detail: "the running turn is not the one named", session_id: @session_id }]
-        end
-
-        return [{}, 202, { status: "cancel_requested", session_id: @session_id, reason: reason.to_s }] if ok
-
-        [{}, 409, { error: "cancel_failed", detail: "could not cancel", session_id: @session_id }]
-      else
-        [{}, 409, { error: "not_running", detail: "no active turn to cancel", session_id: @session_id }]
-      end
     end
 
     # Queue a session command (/model, /models, !rollback, !cmd, /continue)
