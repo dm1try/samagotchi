@@ -149,21 +149,25 @@ module Samagotchi
         def key(session_id, id) = "#{session_id}:#{id}"
         def card_key(session_id, card_id) = "#{session_id}:card:#{card_id}"
 
+        # The session's name as its card has it (format.js cardName), whole:
+        # title, auto title, the recap's first sentence the server already
+        # cut, first message, last prompt.
+        # @return [String]
+        def session_name(summary)
+          ((summary && summary.values_at(:title, :auto_title, :recap, :first_preview, :last_prompt).find { |v| present?(v) }) ||
+            "chi session").to_s.strip
+        end
+
         # notify.js attentionText: the session's name (clipped) and the
         # reason, never the question or the command (a lock screen shows it).
-        # The name is the card's (format.js cardName): title, auto title, the
-        # recap's first sentence the server already cut, first message, last prompt.
         # @return [Array(String, String)] title, body
         def text(summary, reason)
-          name = (summary && [summary[:title], summary[:auto_title], summary[:recap], summary[:first_preview], summary[:last_prompt]]
-                             .find { |v| present?(v) }) ||
-                 "chi session"
           body = case reason
                  when "done" then "done in #{seconds(summary&.dig(:last_turn) || {}).round} s"
                  when "verdict" then verdict_text(summary&.dig(:last_verdict) || {})
                  else BODIES.fetch(reason, "")
                  end
-          [clip(name.to_s.strip, TITLE_MAX), body]
+          [clip(session_name(summary), TITLE_MAX), body]
         end
 
         def verdict_text(verdict)

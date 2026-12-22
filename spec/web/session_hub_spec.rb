@@ -582,6 +582,22 @@ RSpec.describe Samagotchi::Web::SessionHub do
     end
   end
 
+  describe "#entries" do
+    it "is #snapshot's summaries, each with the session it was built from (what the summary leaves out: driver, first turn)" do
+      a = save_session(prompt: "one", project_root: "/tmp/proj")
+      b = save_session(prompt: "two", project_root: "/tmp/other")
+      b.driver = "agent:claude"
+      b.save(state_dir: state_dir)
+      backdate(a, Time.now - 60)
+      hub.scan
+
+      expect(hub.entries.map { |summary, session| [summary[:id], session.id, session.driver] })
+        .to eq([[b.id, b.id, "agent:claude"], [a.id, a.id, nil]])
+      expect(hub.entries.map(&:first)).to eq(hub.snapshot)
+      expect(hub.entries(project_root: "/tmp/proj").map { |summary, _| summary[:id] }).to eq([a.id])
+    end
+  end
+
   describe "liveness" do
     let(:clock) { [0.0] }
     let(:hub) { described_class.new(state_dir: state_dir, now: -> { clock.first }) }

@@ -358,14 +358,20 @@ module Samagotchi
       # +project_root+'s sessions when one is given (nil: every session, as
       # outside a repo).
       # @return [Array<Hash>] summaries
-      def snapshot(project_root: nil, sort: "updated_at", order: "desc")
+      def snapshot(**) = entries(**).map(&:first)
+
+      # The same rows for a reader on this side that needs what a summary
+      # leaves out (driver, first_turn_client_id): each summary with the
+      # Session it was built from (messages-less; read only).
+      # @return [Array<Array(Hash, Session)>] taken in one step
+      def entries(project_root: nil, sort: "updated_at", order: "desc")
         @monitor.synchronize do
           entries = @sessions.values.reject { |e| e.summary.nil? }
           entries = entries.select { |e| e.summary[:project_root] == project_root } if project_root
           key = sort.to_s == "created_at" ? :created_at : :updated_at
           sorted = entries.sort_by { |e| Session.sort_time(e.summary[key]) }
           sorted.reverse! unless order.to_s == "asc"
-          sorted.map(&:summary)
+          sorted.map { |e| [e.summary, e.session] }
         end
       end
 
