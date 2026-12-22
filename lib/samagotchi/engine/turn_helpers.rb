@@ -7,6 +7,7 @@ require_relative "../log"
 require_relative "../session"
 require_relative "../turn_stages/warmup"
 require_relative "../vision_context"
+require_relative "../vision_support"
 
 module Samagotchi
   class Engine
@@ -135,16 +136,26 @@ module Samagotchi
       # normal capability probe stays stateless in VisionSupport.
       def turn_vision(session, model = effective_model, key: nil)
         key = generation_model_ref(model) if key.nil?
-        capability = lambda do
-          note = key && @vision_refusals[key]
-          if note
-            VisionSupport::Answer.new(value: false, reason: "#{note.reason} (#{note.at.strftime("%H:%M")})")
-          else
-            model.vision_support(profile)
-          end
-        end
+        capability = -> { image_refusal_answer(model, key: key) || model.vision_support(profile) }
         VisionContext.new(session_dir: Session.session_dir(session.id, state_dir: session_state_dir), capability: capability)
       end
+
+      # The provider's refusal of images remembered for +model+, nil without one.
+      # @param key [String, nil] the ref it is kept under; a turn gives its own
+      # @return [VisionRefusalStore::Note, nil]
+      def image_refusal(model, key: generation_model_ref(model)) = key && @vision_refusals[key]
+
+      # The same as an answer: a no whose reason names the way out.
+      # @return [VisionSupport::Answer, nil]
+      def image_refusal_answer(model, key: generation_model_ref(model))
+        note = image_refusal(model, key: key)
+        note && VisionSupport::Answer.new(value: false, reason: "#{note.reason} (#{note.clock}; /model #{model.ref} tries again)")
+      end
+
+      # Images are tried again on the effective model with the next message:
+      # what an applied /model means (SessionCommands#switch_model). A hook's
+      # switch and a host's own change never call it.
+      def forget_image_refusal! = @vision_refusals.forget(generation_model_ref(effective_model))
 
       # Remember only a refusal the provider made. Chi's own up-front and
       # media-marker refusals deliberately leave no note and no extra hint.

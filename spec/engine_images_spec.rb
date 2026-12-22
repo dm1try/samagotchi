@@ -124,7 +124,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
     end
     expect(error.kept_steps).to eq(1)
     expect(engine.send(:turn_vision, session).capability)
-      .to have_attributes(value: false, reason: /provider refused images \(\d\d:\d\d\)/)
+      .to have_attributes(value: false, reason: %r{provider refused images \(\d\d:\d\d; /model Ornith tries again\)})
   end
 
   it "does not remember a non-vision provider failure" do

@@ -25,6 +25,7 @@ and commands may change between minor versions. How releases are made:
 - `chi -p … --non-interactive --resume ID --model X` no longer changes the session: a thinking level or context budget that X can't take is fitted for that run only, and stderr says so with `(this run only)`. Before, the session kept X's limits though it stayed on its own model.
 - When a host loads another model by itself (`main:served`), your session's thinking level and context budget stay as you set them. A line says when the new model's window is smaller than your budget. Before, they were rewritten and didn't come back with the old model.
 - The settings a `/model` changes are said once, as lines in the conversation; its reply no longer repeats them. `chi -p "/model X" --non-interactive` prints the lines on stderr.
+- After a provider refused images, `/model X` tries them again with the next message, also when X is the model you are on. With images in the conversation it asks first and says so. Before, only a worker restart helped. The refusal of a new image names that `/model`.
 
 ### Fixed
 
@@ -39,6 +40,7 @@ and commands may change between minor versions. How releases are made:
 - A turn's first context estimate no longer jumps after a short turn: a long prompt could read as several times its size (115% for a true 15%), and every waiting trim went in for nothing.
 - On chat hosts, the context estimate counts only the images the request sends: none of a trimmed output, none for a model that can't see images.
 - Gemini's and Copilot's messages for a too long prompt are recognized as such.
+- A model switch no longer says images "will be sent as text lines" when they already are, because the current model's provider refused them. When a host goes back by itself to a model that refused images, a line now says they go as text.
 
 ## [0.218.0] - 2026-12-21
 

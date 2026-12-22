@@ -236,8 +236,9 @@ module Samagotchi
       @no_interrupt = no_interrupt
       @chat_backend = nil
       @chat_backend_mutex = Mutex.new
-      # A provider's image refusal is per Engine (a worker restart forgets it),
-      # and keyed by the model ref rather than the memory-overlay key.
+      # A provider's image refusal is per Engine (a worker restart forgets it, and
+      # so does an applied /model to that model), and keyed by the model ref
+      # rather than the memory-overlay key.
       @vision_refusals = VisionRefusalStore.new
       @side_judgments = SideJudgments.new
       init_block_fix
@@ -891,8 +892,9 @@ module Samagotchi
     #   stored/validated before :turn_started (which carries their refs), and
     #   a model known not to see images fails the turn before anything of it
     #   is kept (VisionUnsupported). After a provider refuses images, later
-    #   turns for that model send earlier images as text lines until the
-    #   Engine restart; a new image is still refused up front.
+    #   turns for that model send earlier images as text lines until an
+    #   applied /model to it or an Engine restart; a new image is still
+    #   refused up front.
     # @param id [String, nil] the turn's id (a new uuid when nil): a caller
     #   that put the turn's first message in the session already (a context
     #   wake's note) names it with this id

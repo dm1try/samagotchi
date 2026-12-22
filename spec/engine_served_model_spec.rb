@@ -477,6 +477,41 @@ RSpec.describe "Engine on a served model (main:served)" do
     )
   end
 
+  describe "images a served model's provider refused" do
+    let(:said) { [] }
+
+    def refused_on_a
+      session.messages = [{ role: "user", content: "look", images: [{ name: "one.png" }] }]
+      serve_models("a")
+      engine.send(:follow_served!)
+      engine.instance_variable_get(:@vision_refusals).remember("main:a", at: Time.new(2026, 12, 22, 0, 58))
+      engine.subscribe(observer: ->(event) { said << event[:text] if event[:type] == :hook_notice })
+    end
+
+    def follow(id, **fields)
+      server.default("/v1/models", json: { "data" => [{ "id" => id }.merge(fields.transform_keys(&:to_s))] })
+      engine.send(:follow_served!)
+    end
+
+    it "says nothing when the host moves on to a text-only model: they were text lines already" do
+      refused_on_a
+      follow("b", input_modalities: ["text"])
+
+      expect(said).to be_empty
+    end
+
+    it "says it when the host comes back to the refused model, which is still held against it" do
+      refused_on_a
+      follow("c")
+      expect(said).to be_empty
+      follow("a")
+
+      expect(said).to eq(["a can't see images (the provider refused images (00:58; /model main:served tries again)): " \
+                          "the 1 image in this conversation will be sent as text lines saying 'not sent'."])
+      expect(engine.turn_vision(session)).not_to be_sendable
+    end
+  end
+
   describe "on an api: anthropic host (Splash's /v1/messages: reasoning_history all)" do
     let(:extra_config) do
       { "hosts" => { "main" => { "url" => server.base_url, "api" => "openai" },

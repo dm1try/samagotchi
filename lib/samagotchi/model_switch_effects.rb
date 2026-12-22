@@ -86,7 +86,7 @@ module Samagotchi
 
       changes = []
       if image_count.positive? && model.is_a?(EffectiveModel)
-        image = image_change(engine, model, image_count, label, listing: listing, probe: probe, current: current)
+        image = image_change(engine, model, image_count, label, listing: listing, probe: probe, current: current, forgets: true)
         changes << image if image
       end
       if own_thinking
@@ -118,7 +118,7 @@ module Samagotchi
     # @return [Array<String>]
     def served_lines(engine, model, label:, current:)
       images = conversation_image_count(engine)
-      image = image_change(engine, model, images, label, listing: nil, probe: false, current: current) if images.positive?
+      image = image_change(engine, model, images, label, listing: nil, probe: false, current: current, forgets: false) if images.positive?
       own_budget = engine.llm_context_override&.budget_tokens
       window = window_under(model, own_budget)
       budget = "#{label}'s window is #{tokens_text(window)}: your budget #{tokens_text(own_budget)} stays, but the window is the limit" if window
@@ -207,17 +207,24 @@ module Samagotchi
     end
     private_class_method :conversation_image_count
 
-    def image_change(engine, model, count, label, listing:, probe:, current:)
+    # What the switch means for the conversation's images: they turn into text
+    # lines, or they are tried again on a model whose provider refused them.
+    # nil when neither is new.
+    # @param forgets [Boolean] whether this road forgets the target's refusal:
+    #   an applied /model does, a host's own change doesn't
+    def image_change(engine, model, count, label, listing:, probe:, current:, forgets:)
       list = listing == :ready || (!probe && fresh_list?(model))
-      answer = SendCommand::Vision.answer_for(model, list: list)
-      return unless answer.no?
-
+      answer = (engine.image_refusal_answer(model) unless forgets) || SendCommand::Vision.answer_for(model, list: list)
+      images = "the #{count} #{count == 1 ? "image" : "images"} in this conversation will be sent as"
+      name = label_for(model, nil, label)
+      unless answer.no?
+        refusal = engine.image_refusal(model) if forgets
+        again = count == 1 ? "an image again" : "images again"
+        return refusal && Change.new(line: "#{name} refused images at #{refusal.clock}: #{images} #{again}.")
+      end
       return if current_known_no?(engine, current, probe)
 
-      noun = count == 1 ? "image" : "images"
-      line = "#{label_for(model, nil, label)} can't see images (#{answer.reason}): the #{count} #{noun} in this " \
-             "conversation will be sent as text lines saying 'not sent'."
-      Change.new(line: line)
+      Change.new(line: "#{name} can't see images (#{answer.reason}): #{images} text lines saying 'not sent'.")
     end
     private_class_method :image_change
 
@@ -225,6 +232,7 @@ module Samagotchi
       current = current.call if current.respond_to?(:call)
       current ||= engine.effective_model if engine.respond_to?(:effective_model)
       return false unless current.is_a?(EffectiveModel)
+      return true if engine.image_refusal(current)
 
       configured = VisionSupport.configured(current.lookup)
       current_listing = prime_target_list(engine, current) if probe && current.chat? && configured.nil?

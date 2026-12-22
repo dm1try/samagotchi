@@ -4,6 +4,8 @@ require "fileutils"
 require "tmpdir"
 require "samagotchi/engine"
 require "samagotchi/session"
+require "samagotchi/session_commands"
+require "samagotchi/turn_flow"
 require_relative "support/fake_provider_server"
 
 RSpec.describe "Provider vision refusal in conversation history" do
@@ -141,5 +143,124 @@ RSpec.describe "Provider vision refusal in conversation history" do
     expect { engine.run_turn(session, "again") }.not_to raise_error
 
     expect(chat_requests.last.json["messages"].to_s).to include("image_url")
+  end
+
+  describe "/model after a refusal: images are tried again" do
+    def refused_engine(**)
+      engine, session, = build_engine(**)
+      engine.session = session
+      refusal_response
+      expect(capture { engine.run_turn(session, "next") }).to be_provider_refused
+      [engine, session]
+    end
+
+    def model(engine, line, confirm: true)
+      Samagotchi::SessionCommands.new(engine: engine, turn_flow: Samagotchi::TurnFlow.new(engine: engine),
+                                      default_model: nil, save: ->(_) {}).run("/model #{line}", confirm: confirm)
+    end
+
+    def text_turn(engine, session)
+      success_response
+      engine.run_turn(session, "again")
+      chat_requests.last.json["messages"].to_s
+    end
+
+    def refused?(engine, name = engine.effective_model_name)
+      !engine.image_refusal(engine.effective_model(Samagotchi::ModelChoice.new(name: name, typed: name))).nil?
+    end
+
+    it "sends them with the next message, and remembers a second refusal" do
+      engine, session = refused_engine
+      expect(text_turn(engine, session)).not_to include("image_url")
+
+      expect(model(engine, "box:text-only --yes").status).to eq(:ok)
+      refusal_response
+      error = capture { engine.run_turn(session, "with images") }
+
+      expect(chat_requests.last.json["messages"].to_s).to include("image_url")
+      expect(error).to be_provider_refused
+      expect(text_turn(engine, session)).not_to include("image_url")
+    end
+
+    it "keeps them once the host takes them" do
+      engine, session = refused_engine
+      model(engine, "box:text-only --yes")
+
+      expect(text_turn(engine, session)).to include("image_url")
+      expect(text_turn(engine, session)).to include("image_url")
+    end
+
+    it "forgets nothing for a /model that only asks, or that fails" do
+      engine, = refused_engine
+
+      expect(model(engine, "box:other").confirm).not_to be_nil
+      expect(model(engine, "nohost:org/text-only --yes").status).to eq(:error)
+      expect(refused?(engine)).to be(true)
+    end
+
+    it "forgets only the refusal of the model it goes to" do
+      engine, session = refused_engine
+      model(engine, "box:other --yes")
+      expect(refused?(engine, "box:text-only")).to be(true)
+
+      model(engine, "box:text-only --yes")
+      expect(refused?(engine)).to be(false)
+      expect(text_turn(engine, session)).to include("image_url")
+    end
+
+    it "finds the refusal behind an alias" do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("pic" => "box:text-only")
+      engine, session = refused_engine
+
+      model(engine, "pic --yes")
+
+      expect(text_turn(engine, session)).to include("image_url")
+    end
+
+    it "finds the refusal of the id a served model runs on" do
+      engine, session = refused_engine(model: "main:served", host: "main", listed: %w[text-only])
+      expect(text_turn(engine, session)).not_to include("image_url")
+
+      model(engine, "main:served --yes")
+
+      expect(text_turn(engine, session)).to include("image_url")
+    end
+
+    it "keeps the refusal through a switch no /model made (a before_turn hook's)" do
+      engine, session = refused_engine
+
+      engine.switch_model!("box:other")
+      engine.switch_model!("box:text-only")
+
+      expect(text_turn(engine, session)).not_to include("image_url")
+    end
+
+    it "refuses a new image naming the way out, and takes it after that /model" do
+      engine, session = refused_engine
+
+      error = capture { engine.run_turn(session, "new", images: [{ path: shot }]) }
+      expect(error.message).to match(%r{the provider refused images \(\d\d:\d\d; /model box:text-only tries again\)})
+
+      model(engine, "box:text-only --yes")
+      success_response
+      expect { engine.run_turn(session, "new", images: [{ path: shot }]) }.not_to raise_error
+      expect(chat_requests.last.json["messages"].to_s.scan("data:image/png;base64,").size).to eq(2)
+    end
+
+    it "does the same on a native host" do
+      allow(Samagotchi::VisionSupport).to receive(:for)
+        .and_return(Samagotchi::VisionSupport::Answer.new(value: true, reason: nil))
+      allow_any_instance_of(Samagotchi::Client).to receive(:server_props).and_return(nil)
+      registry = Samagotchi::HostRegistry.new(hosts_config: { "native" => { host: "native.test", port: 8080 } })
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "native:pic", working_directory: dir)
+      engine = Samagotchi::Engine.new(host_registry: registry, model_name: "native:pic")
+      engine.session = session
+      engine.instance_variable_get(:@vision_refusals).remember("native:pic")
+      expect(engine.turn_vision(session)).not_to be_sendable
+
+      model(engine, "native:pic --yes")
+
+      expect(engine.turn_vision(session)).to be_sendable
+    end
   end
 end
