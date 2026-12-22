@@ -1,0 +1,26 @@
+/* Running now (running_now.js), on the popover shell (index.html .ctx-popover): the design is
+   ~/.claude/plans/running-work/mockup.html. */
+.running-now{gap:0;color:var(--text);line-height:1.5}
+.running-now.sheet{padding:16px 16px 18px;box-shadow:0 0 0 100vmax color-mix(in srgb,var(--bg) 62%,transparent)}
+.rn-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.rn-head strong{font-size:16px}
+.rn-count{font-size:13px;color:var(--text-3)}
+.rn-say{padding:12px 0;border-top:1px solid var(--border);color:var(--text-3)}
+.rn-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;gap:10px;align-items:center;flex:none;box-sizing:border-box;min-height:52px;padding:9px 0;border-top:1px solid var(--border)}
+.rn-row.in{padding-left:20px}
+.rn-dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.rn-row.wait .rn-dot{background:var(--warn)}
+.rn-row.unknown .rn-dot{background:var(--text-faint)}
+.rn-what{min-width:0}
+.rn-row b{display:block;font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rn-row b.code{font:500 13.5px/1.5 ui-monospace,Menlo,monospace}
+.rn-row small{display:block;font-size:13px;line-height:1.35;color:var(--text-3)}
+.rn-row small a{color:var(--accent)}
+.rn-time{font-size:13px;color:var(--text-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+button.rn-stop{padding:4px 10px;border:1px solid color-mix(in srgb,var(--danger) 45%,transparent);border-radius:7px;background:none;color:var(--danger-text);font-size:13px;white-space:nowrap}
+button.rn-stop:disabled{opacity:.55;cursor:default}
+.running-now.sheet button.rn-stop{min-height:44px;padding:0 14px}
+button.rn-fold{flex:none;width:100%;min-height:36px;padding:10px 0 0;border:0;border-top:1px solid var(--border);border-radius:0;background:none;color:var(--text-3);font-size:13px;text-align:left}
+.running-now.sheet button.rn-fold{min-height:44px}
+.running-now button:hover:not(:disabled){filter:none}
+@media(hover:hover){button.rn-stop:hover:not(:disabled){background:var(--danger-bg-dim)}button.rn-fold:hover{color:var(--text)}}
