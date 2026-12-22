@@ -84,13 +84,16 @@ module Samagotchi
     #   on a resumed session's model); nil when the config names no default
     # @param save [#call] saves a session (a worker passes its state dir)
     # @param registry [Commands::Registry] the commands #run looks lines up in
+    # @param model_for_run [Boolean] a one-shot `--resume ID --model X`: the
+    #   model is this run's only, no command but /model saves it
     def initialize(engine:, turn_flow:, default_model:, save: ->(session) { session.save },
-                   registry: SessionCommandCatalog.builtin_registry)
+                   registry: SessionCommandCatalog.builtin_registry, model_for_run: false)
       @engine = engine
       @turn_flow = turn_flow
       @default_model = default_model
       @save = save
       @registry = registry
+      @model_for_run = model_for_run
     end
 
     # @return [Commands::Registry]
@@ -496,11 +499,7 @@ module Samagotchi
     end
 
     def save_session
-      session = @engine.session
-      return unless session
-
-      @engine.store_model!(session)
-      @save.call(session)
+      save_setup(@engine.session) if @engine.session
     end
 
     # /llm-context (LLMContextCommand); :llm_context in changed when it set
@@ -637,9 +636,9 @@ module Samagotchi
     end
 
     # A session setting changed (/llm-context, /thinking, /reasoning-history):
-    # saved with its model.
+    # saved with its model, unless that is this run's only.
     def save_setup(session)
-      @engine.store_model!(session)
+      @engine.store_model!(session) unless @model_for_run
       @save.call(session)
     end
 
@@ -797,6 +796,7 @@ module Samagotchi
       session = @engine.session
       return unless session
 
+      @model_for_run = false
       @engine.store_model!(session)
       Degrade.call(:model, "model_switch_save_failed") { @save.call(session) }
     end

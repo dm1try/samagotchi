@@ -161,7 +161,8 @@ module Samagotchi
       @turn_flow = TurnFlow.new(engine: @engine)
       @engine.recap_awaiting_continue = -> { @turn_flow.awaiting_continue? }
       @commands = SessionCommands.new(engine: @engine, turn_flow: @turn_flow, default_model: @default_model_name,
-                                      registry: @engine.command_registry)
+                                      registry: @engine.command_registry,
+                                      model_for_run: !!(@resume_session && @flag_model_name))
       # Runtime --model flag or resumed session: switch the Engine (client,
       # kernel profile) without persisting the default. Skipped when there's
       # no config default (the Engine was built on the session model).
