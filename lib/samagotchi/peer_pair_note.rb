@@ -20,8 +20,14 @@ module Samagotchi
 
     # Words of a pairing that started (a new pairing, or one that replaced a
     # gone one). +folder+: the peer session's folder when the caller knows it.
-    def pair(peer, folder: nil)
+    # +elsewhere+: that folder is in another project than the session's.
+    def pair(peer, folder: nil, elsewhere: false)
       folder = folder.to_s.strip
+      if elsewhere
+        return "Paired with a #{app_of(peer)} session in another project (folder #{Paths.tilde(folder)}): give full paths. " \
+               "#{peer}_send reaches it; its answers arrive as notes."
+      end
+
       "Paired with a #{app_of(peer)} session#{" (folder #{Paths.tilde(folder)})" unless folder.empty?}. " \
         "#{peer}_send reaches it; its answers arrive as notes."
     end

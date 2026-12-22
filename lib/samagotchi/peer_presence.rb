@@ -6,6 +6,7 @@ require "securerandom"
 require "time"
 require_relative "archive_store"
 require_relative "atomic_file"
+require_relative "memory_paths"
 require_relative "peer_mailbox"
 require_relative "session_paths"
 
@@ -154,6 +155,38 @@ module Samagotchi
     # +peer+'s live entry for +session+, or nil.
     def find(peer, session, state_dir: nil)
       here(peer, state_dir: state_dir).find { |entry| entry.session == session }
+    end
+
+    # Whether +entry+ runs in another project than a chi session in +cwd+,
+    # whose project is +project+. Not when either project can't be told, nor
+    # in the same folder (its key can change under a Claude that announced
+    # itself before: a later `chi project init`).
+    def another_project?(entry, project:, cwd:)
+      return false if [entry.project, project].any? { |key| key.to_s.empty? } || entry.project == project
+
+      real_path(entry.cwd) != real_path(cwd)
+    end
+
+    # The live entry of the peer +link+ (a PeerMailbox::PeerLink) pairs, by
+    # its address, else by its peer session, when it runs in another project
+    # than a chi session in +cwd+; nil when it doesn't or can't be told (not
+    # listed: a Claude with no start hook, any Codex). What the pairing's
+    # note and a send's `folder:` line go by.
+    # @return [PeerHere, nil]
+    def paired_elsewhere(peer, link, cwd:, state_dir: nil)
+      return nil if link.nil? || cwd.to_s.empty?
+
+      listed = here(peer, state_dir: state_dir)
+      entry = listed.find { |one| one.address == link.address } || listed.find { |one| one.session == link.peer_session }
+      entry if entry && another_project?(entry, project: MemoryPaths.project_key(cwd), cwd: cwd)
+    rescue StandardError # degrade-ok: a folder whose project can't be told (a ProjectIdConflict): not another project
+      nil
+    end
+
+    def real_path(path)
+      File.realpath(path)
+    rescue SystemCallError
+      File.expand_path(path)
     end
 
     # Its pid alive and its address a socket that exists (a crashed Claude

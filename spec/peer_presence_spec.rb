@@ -58,6 +58,48 @@ RSpec.describe "PeerPresence" do
     expect(Dir.children(dir).grep(/\.json\z/)).to contain_exactly("#{live.session}.json", "#{other.session}.json")
   end
 
+  describe "another project" do
+    def folder(name) = File.join(root, name).tap { |path| FileUtils.mkdir_p(path) }
+
+    def link(address: nil, peer_session: nil)
+      Samagotchi::PeerMailbox::PeerLink.new(peer: "claude", address: address, paired_at: nil, from: nil, peer_session: peer_session)
+    end
+
+    # The +n+th Claude, listed.
+    def far(n = 1, cwd: folder("far"), project: "far_1")
+      here("c1aude00-0000-4000-8000-00000000000#{n}", address: socket("s#{n}"), cwd: cwd, project: project)
+        .tap { |entry| presence.announce!(entry, state_dir: state_dir) }
+    end
+
+    def paired(link, cwd: folder("mine")) = presence.paired_elsewhere("claude", link, cwd: cwd, state_dir: state_dir)
+
+    it "finds the paired peer's entry by its address, else by its peer session" do
+      entry = far
+      expect(paired(link(address: entry.address))).to eq(entry)
+      expect(paired(link(address: "/old.sock", peer_session: entry.session))).to eq(entry)
+      expect(paired(link(address: "/old.sock"))).to be_nil
+      expect(paired(nil)).to be_nil
+    end
+
+    it "is none in the same project, in the same folder under another key, or with a project that can't be told" do
+      mine = folder("mine")
+      File.symlink(mine, File.join(root, "alias"))
+      same = far(cwd: folder("mine/sub"), project: Samagotchi::MemoryPaths.project_key(mine))
+      expect(paired(link(address: same.address))).to be_nil
+
+      before_init = far(2, cwd: File.join(root, "alias"))
+      expect(paired(link(address: before_init.address))).to be_nil
+
+      unknown = far(3, project: nil)
+      expect(paired(link(address: unknown.address))).to be_nil
+      expect(paired(link(address: unknown.address), cwd: nil)).to be_nil
+
+      allow(Samagotchi::MemoryPaths).to receive(:project_key).and_raise(Samagotchi::MemoryPaths::ProjectIdConflict, "x")
+      known = far(4)
+      expect(paired(link(address: known.address))).to be_nil
+    end
+  end
+
   it "skips a file it can't trust: a bad name, a link, too big, not JSON, another peer's or session's" do
     entry = here
     presence.announce!(entry, state_dir: state_dir)
