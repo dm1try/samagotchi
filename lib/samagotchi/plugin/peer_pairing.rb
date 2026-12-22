@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "time"
+require_relative "../panes"
 require_relative "../paths"
 require_relative "../peer_presence"
 
@@ -12,7 +13,10 @@ module Samagotchi
     # status card. The peer sessions here are the ones that announced
     # themselves (ctx.peers.here: claude-peer's start hook, chi peer
     # announce); a bundle whose peer never does (codex-peer: #announces?
-    # false) only waits, and its peer pairs with "pair with chi". Nothing
+    # false) only waits, and its peer pairs with "pair with chi". The cards
+    # also list the ones of other projects (ctx.peers.elsewhere), after this
+    # project's: those pair only by a row's Pair, on the user's own tap or
+    # typing; nothing pairs across projects by itself. Nothing
     # here enters a prompt or a tool description (no prompt rebuild).
     module PeerPairing
       # The card `/<peer> pair` draws when several are here (its own id: the
@@ -20,6 +24,23 @@ module Samagotchi
       HERE_CARD_SUFFIX = "-here"
       # The card's rows, the wait's included.
       MAX_ROWS = 8
+
+      # A card's rows as they are added, each with its buttons.
+      class RowList
+        attr_reader :rows, :actions
+
+        def initialize
+          @rows = []
+          @actions = []
+        end
+
+        def add(row, *buttons)
+          @actions.concat(buttons.map { |button| button.merge(row: @rows.size) })
+          @rows << row
+        end
+
+        def size = @rows.size
+      end
 
       # Whether the peer lists itself here (its start hook): false lists
       # nothing and only waits.
@@ -64,17 +85,21 @@ module Samagotchi
         return pair_with(ctx, here.first) if here.size == 1
 
         ctx.peers.wait(peer::PEER, app: peer::APP)
-        return "waiting for a #{peer::APP} session: start one in this project (#{wait_minutes} min)" if here.empty?
+        return here_card(ctx, here) unless here.empty?
 
-        here_card(ctx, here)
+        unpaired_card(ctx) if ctx.peers.elsewhere(peer::PEER).any?
+        "waiting for a #{peer::APP} session: start one in this project (#{wait_minutes} min)"
       end
 
       # A row's Pair (/<peer> pair <id8>): it claims the wait first. Lost
       # to a pairing made meanwhile: nothing written, it says which. No
-      # wait to claim (timed out, cancelled, never): it pairs anyway.
+      # wait to claim (timed out, cancelled, never): it pairs anyway. One of
+      # another project pairs only when the user typed or tapped it.
       def pair_row(ctx, id8)
-        self.class
-        entry = here_entry(ctx, id8) or return gone_line("pair", id8)
+        entry, elsewhere = listed_entry(ctx, id8)
+        return gone_line("pair", id8) unless entry
+        return far_refusal if elsewhere && !ctx.user_typed?
+
         # Another pairing (an announce, a --here) between its claim and its
         # pair: the mark is hidden then, and pairing too would race it.
         return pairing_now if ctx.peers.claimed?(self.class::PEER)
@@ -123,7 +148,9 @@ module Samagotchi
         peer = self.class
         return "#{peer::COMMAND} show: Show brings a window to the front, so it runs only when you tap it or type it" unless ctx.user_typed?
 
-        entry = here_entry(ctx, id8) or return gone_line("show", id8)
+        entry, = listed_entry(ctx, id8)
+        return gone_line("show", id8) unless entry
+
         pane = ctx.panes.find(pid: entry.pid)
         return "#{peer::COMMAND} show: its kitty window wasn't found (it runs outside kitty, or kitty.listen_on isn't set)" unless pane
 
@@ -168,57 +195,95 @@ module Samagotchi
         "#{peer::COMMAND} pair: paired already#{with}; unpair first (#{peer::COMMAND} unpair, or the chip's Unpair)"
       end
 
+      def far_refusal
+        peer = self.class
+        "#{peer::COMMAND} pair: that #{peer::APP} session is open in another project, so it pairs only when you tap it or type it"
+      end
+
       def gone_line(verb, id8)
         peer = self.class
         "#{peer::COMMAND} #{verb}: no #{peer::APP} session #{id8.to_s[0, 8]} here (it ended?): #{peer::COMMAND} pair lists them"
       end
 
-      # The live one of +id8+ (its session id's first characters), or nil.
-      def here_entry(ctx, id8)
+      # The live one of +id8+ (its session id's first characters) and whether
+      # it is of another project: [entry, elsewhere]. This project's are
+      # looked up first; an id that fits two there is none, never looked up
+      # elsewhere.
+      # @return [Array(PeerPresence::PeerHere, Boolean), nil]
+      def listed_entry(ctx, id8)
         prefix = id8.to_s.strip
         return nil if prefix.empty?
 
-        found = ctx.peers.here(self.class::PEER).select { |entry| entry.session.start_with?(prefix) }
-        found.size == 1 ? found.first : nil
+        fits = ->(entry) { entry.session.start_with?(prefix) }
+        here = ctx.peers.here(self.class::PEER).select(&fits)
+        found = here.empty? ? ctx.peers.elsewhere(self.class::PEER).select(&fits) : here
+        found.size == 1 ? [found.first, here.empty?] : nil
       end
 
       # Several here (scene 2): a row per peer session, its window's title
       # first when kitty shows it (Show then), folder and age; the wait's
-      # row last, with Cancel.
-      def here_card(ctx, here, primary: false)
+      # row after them, with Cancel; then the other projects'.
+      def here_card(ctx, here)
         peer = self.class
+        elsewhere = ctx.peers.elsewhere(peer::PEER)
+        panes = panes_now
         shown = here.first(MAX_ROWS - 1)
-        rows = []
-        actions = []
-        shown.each_with_index do |entry, index|
-          rows << entry_row(ctx, entry, actions, index, primary: primary && here.size == 1)
-        end
+        list = RowList.new
+        shown.each { |entry| add_entry(list, entry, panes) }
         if (mark = ctx.peers.waiting(peer::PEER)) && !mark.stale?
           more = here.size > shown.size ? " (#{here.size - shown.size} more not listed)" : ""
-          rows << { title: "", sub: "Or say \"pair with chi\" in the #{peer::NAME} you mean · waiting #{minutes_left(mark)} min#{more}" }
-          actions << { label: "Cancel", command: "#{peer::COMMAND} unpair", row: rows.size - 1 }
+          list.add({ title: "", sub: "Or say \"pair with chi\" in the #{peer::NAME} you mean · waiting #{minutes_left(mark)} min#{more}" },
+                   cancel_action)
         end
-        ctx.card(id: "#{peer::STATUS_CARD}#{HERE_CARD_SUFFIX}", title: "#{peer::APP} sessions here", rows: rows, actions: actions)
+        uncounted = add_elsewhere(list, elsewhere, panes)
+        ctx.card(id: "#{peer::STATUS_CARD}#{HERE_CARD_SUFFIX}", title: "#{peer::APP} sessions here", body: uncounted.to_s,
+                 rows: list.rows, actions: list.actions)
         nil
       end
 
-      # A row for +entry+, its buttons added to +actions+: Show (when kitty
-      # shows its window) and Pair; +primary+ (the one here: scene 1, "the
-      # session with one action") Pair alone, solid.
-      def entry_row(ctx, entry, actions, index, primary:)
+      # The other projects' +entries+ after what +list+ holds: a heading,
+      # then a row each, up to MAX_ROWS in all; the heading counts the rest.
+      # @return [String, nil] the count alone, for the card's body, when no
+      #   room is left for the heading and one row
+      def add_elsewhere(list, entries, panes)
+        return nil if entries.empty?
+
+        room = MAX_ROWS - list.size - 1
+        return "In other projects: #{entries.size} not listed" unless room.positive?
+
+        more = entries.size > room ? " · #{entries.size - room} more not listed" : ""
+        list.add({ title: "", sub: "In other projects#{more}" })
+        entries.first(room).each { |entry| add_entry(list, entry, panes) }
+        nil
+      end
+
+      # A row for +entry+ with its buttons: Show (when kitty shows its
+      # window) and Pair; +primary+ (the one here: scene 1, "the session
+      # with one action") Pair alone, solid.
+      def add_entry(list, entry, panes, primary: false)
         peer = self.class
-        pane = pane_of(ctx, entry)
+        pane = panes.find { |one| one.pids.include?(entry.pid) }
         id8 = entry.session[0, 8]
-        actions << { label: "Show", command: "#{peer::COMMAND} show #{id8}", row: index } if pane && !primary
-        actions << { label: "Pair", command: "#{peer::COMMAND} pair #{id8}", row: index, **(primary ? { primary: true } : {}) }
+        buttons = []
+        buttons << { label: "Show", command: "#{peer::COMMAND} show #{id8}" } if pane && !primary
+        buttons << { label: "Pair", command: "#{peer::COMMAND} pair #{id8}", **(primary ? { primary: true } : {}) }
         started = "started #{started_ago(entry.at)}"
         title = pane_title(pane)
-        title.empty? ? { title: tilde(entry.cwd), sub: started } : { title: title, sub: "#{tilde(entry.cwd)} · #{started}" }
+        list.add(title.empty? ? { title: tilde(entry.cwd), sub: started } : { title: title, sub: "#{tilde(entry.cwd)} · #{started}" },
+                 *buttons)
+      end
+
+      # kitty's windows, read once for a card's rows (ctx.panes.find reads
+      # them at each call).
+      def panes_now
+        Samagotchi::Panes.from_config.list
+      rescue StandardError # degrade-ok: no kitty answering: the rows have no Show
+        []
       end
 
       def pane_of(ctx, entry)
         ctx.panes.find(pid: entry.pid)
-      rescue StandardError # degrade-ok: no kitty answering: the row has no Show (Build 1 shows no error)
+      rescue StandardError # degrade-ok: no kitty answering: the reply names no window
         nil
       end
 
@@ -236,34 +301,43 @@ module Samagotchi
       end
 
       # The unpaired status card (scenes 1, 3, 4): the ones here, or that
-      # none is, or the wait. false when the peer lists nothing
-      # (codex-peer: the old card stays).
+      # none is, or the wait; then the other projects'. false when the peer
+      # lists nothing (codex-peer: the old card stays).
       def unpaired_card(ctx)
         peer = self.class
         return false unless announces?
 
         mark = ctx.peers.waiting(peer::PEER)
-        here = mark && !mark.stale? ? [] : ctx.peers.here(peer::PEER)
-        rows, actions = if mark && !mark.stale?
-                          [[{ title: "Waiting for a #{peer::APP} session",
-                              sub: "Start one in this project and it pairs on its own · #{minutes_left(mark)} min left" }],
-                           [{ label: "Cancel", command: "#{peer::COMMAND} unpair", row: 0 }]]
-                        elsif here.empty?
-                          [[{ title: "No #{peer::APP} session is open in this project",
-                              sub: "Start one yourself and it pairs, or let chi open one in kitty." }],
-                           [{ label: "Wait for one", command: "#{peer::COMMAND} pair", primary: true },
-                            { label: "Start one in kitty", command: "#{peer::COMMAND} start" }]]
-                        else
-                          listed = []
-                          [here.first(MAX_ROWS).each_with_index.map { |entry, index| entry_row(ctx, entry, listed, index, primary: here.size == 1) },
-                           listed]
-                        end
-        title = here.empty? ? peer::NAME : "#{peer::APP} sessions here"
-        notes = [("skill: **differs from this bundle's**: #{peer::COMMAND} install-skill (Replace)" if skill_differs?(ctx)), hook_note]
-        body = notes.compact.join("\n\n")
+        mark = nil if mark&.stale?
+        elsewhere = ctx.peers.elsewhere(peer::PEER)
+        # A waiting card lists this project's only beside other projects'.
+        here = mark && elsewhere.empty? ? [] : ctx.peers.here(peer::PEER)
+        panes = here.empty? && elsewhere.empty? ? [] : panes_now
+        list = RowList.new
+        actions = []
+        if mark
+          list.add({ title: "Waiting for a #{peer::APP} session",
+                     sub: "Start one in this project and it pairs on its own · #{minutes_left(mark)} min left" }, cancel_action)
+        elsif here.empty?
+          none = { title: "No #{peer::APP} session is open in this project",
+                   sub: "Start one yourself and it pairs, or let chi open one in kitty." }
+          # On the row when more rows follow: the card's own buttons are drawn last.
+          elsewhere.empty? ? (list.add(none) && actions.concat(open_actions)) : list.add(none, *open_actions)
+        end
+        here.first(MAX_ROWS - list.size).each { |entry| add_entry(list, entry, panes, primary: here.size == 1 && !mark) }
+        uncounted = add_elsewhere(list, elsewhere, panes)
+        title = here.empty? || mark ? peer::NAME : "#{peer::APP} sessions here"
+        notes = [("skill: **differs from this bundle's**: #{peer::COMMAND} install-skill (Replace)" if skill_differs?(ctx)), hook_note, uncounted]
         actions << install_action unless skill_installed?(ctx)
-        ctx.card(id: peer::STATUS_CARD, title: title, body: body, rows: rows, actions: actions)
+        ctx.card(id: peer::STATUS_CARD, title: title, body: notes.compact.join("\n\n"), rows: list.rows, actions: list.actions + actions)
         true
+      end
+
+      def cancel_action = { label: "Cancel", command: "#{self.class::COMMAND} unpair" }
+
+      def open_actions
+        [{ label: "Wait for one", command: "#{self.class::COMMAND} pair", primary: true },
+         { label: "Start one in kitty", command: "#{self.class::COMMAND} start" }]
       end
 
       def install_action = { label: "Install skill", command: "#{self.class::COMMAND} install-skill" }

@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- `/claude` also lists the Claude Code sessions open in your other projects, each with Show and Pair, so one Claude can work with chi sessions of several projects. They pair only when you tap or type it. chi's note then says Claude works in another project, and what chi sends names chi's folder. Run `/claude install-skill` (Replace) once, so Claude knows what that line means ([docs/peers.md](docs/peers.md#pairing)).
+
 ### Fixed
 
 - chi web on a phone: a continued session with no message yet gives its message box the full width, with the model picker, image button and Send in a row under it. A long draft there is no longer cut off after a reload.

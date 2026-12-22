@@ -383,6 +383,23 @@ RSpec.describe Samagotchi::SessionAccess::Local do
                                                       "claude_send reaches it; its answers arrive as notes.", "source" => "pairing")])
     end
 
+    it "says a listed Claude works in another project, by its own folder, however it was paired" do
+      Dir.mktmpdir("far", "/tmp") do |far|
+        session = saved_session(working_directory: tmpdir)
+        socket = File.join(far, "c.sock")
+        server = UNIXServer.new(socket)
+        entry = Samagotchi::PeerPresence::PeerHere.new(peer: "claude", session: SecureRandom.uuid, address: socket, cwd: far, project: "far_1",
+                                                       pid: Process.pid, at: Time.now.utc.iso8601)
+        Samagotchi::PeerPresence.announce!(entry, state_dir: tmpdir)
+        access.peer_pair(session.id, "claude", address: socket, from: "spec", folder: "/where/its/shell/is")
+        server.close
+
+        expect(notes(session.id).map { |note| note["text"] })
+          .to eq(["Paired with a Claude Code session in another project (folder #{far}): give full paths. " \
+                  "claude_send reaches it; its answers arrive as notes."])
+      end
+    end
+
     it "writes the note without the folder when it isn't known, and for codex" do
       session = saved_session
 

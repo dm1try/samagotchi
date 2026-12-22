@@ -558,10 +558,24 @@ module Samagotchi
         # re-made with the same peer session (a socket refresh after a
         # restart) leaves none. A refusal writes nothing.
         if paired.status == :paired && !same_peer_session?(existing, peer_session)
-          PeerPairNote.write(head, PeerPairNote.pair(peer, folder: folder), state_dir: state_dir!)
+          PeerPairNote.write(head, pair_note(head, peer, paired.link, folder), state_dir: state_dir!)
         end
 
         paired
+      end
+
+      # The note's words for the pairing +link+ of session +id+: a peer of
+      # another project (PeerPresence.paired_elsewhere) by its own folder,
+      # else +folder+. The pairing is written by now, so nothing here raises.
+      def pair_note(id, peer, link, folder)
+        far = PeerPresence.paired_elsewhere(peer, link, cwd: folder_of(id), state_dir: state_dir!)
+        far ? PeerPairNote.pair(peer, folder: far.cwd, elsewhere: true) : PeerPairNote.pair(peer, folder: folder)
+      end
+
+      def folder_of(id)
+        Session.load(id, **dir, messages: false).working_directory
+      rescue StandardError # degrade-ok: a session that can't be read: the note says no other project
+        nil
       end
 
       # Whether +existing+ and +peer_session+ name the same peer (both known):

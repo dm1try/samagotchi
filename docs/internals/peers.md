@@ -141,7 +141,17 @@ peer session when none was given). A stopped session's pairing never wins (a res
 The pair scripts run it with no id (refused over a remote by the script itself); codex-peer's passes
 `--peer-session "$thread"`.
 
-**From chi's side** (`Plugin::PeerPairing`, `ctx.peers.here/pair/wait/claim`): `/claude pair` (one here: pairs;
+**Another project** (`PeerPresence.another_project?`): an entry whose project key isn't the session's; not when
+either key can't be told, nor in the same folder (a `chi project init` after the announce changes the key).
+`ctx.peers.elsewhere` lists those for the cards (`PeerPairing#add_elsewhere`: a heading row and theirs, within the
+card's 8 rows, which this project's fill first; kitty's `ls` is read once per card, `#panes_now`). A row's Pair looks
+its id up here, then elsewhere (`#listed_entry`; two fits here are none), and one found only elsewhere needs
+`ctx.user_typed?`. `PeerPresence.paired_elsewhere(peer, link, cwd:)` is the one test of a pairing: the listed entry at
+the link's address, else its peer session's, when it is in another project. `Local#peer_pair` words its note by it
+(whichever side paired) and `Plugin::Peer#deliver` its `folder: <chi's cwd>` line, between `ref:` and the text or
+`payload:`. A peer that isn't listed (a Claude with no start hook, Codex, Vibe) keeps the plain words and bytes.
+
+**From chi's side** (`Plugin::PeerPairing`, `ctx.peers.here/elsewhere/pair/wait/claim`): `/claude pair` (one here: pairs;
 none: waits; several: waits and draws the card, rows by `ctx.card(rows:)`), a row's `pair <id8>` (claims first:
 a pairing made meanwhile is named, nothing written; a wait that ended pairs anyway), `show <id8>` (the window found
 live by its pid, `ctx.panes`, only under `ctx.user_typed?`), `unpair`. A bundle whose peer doesn't announce

@@ -14,6 +14,7 @@ require_relative "../session_paths"
 require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
 require_relative "../peer_note"
+require_relative "../peer_presence"
 require_relative "peer_pairing"
 require_relative "peer_start"
 require_relative "peer_start_hook"
@@ -196,7 +197,8 @@ module Samagotchi
 
       # Sends +text+ to the paired peer: the header, the `ref:` line
       # (.send_id of the args as given and +salt+: the tool row's, so the
-      # row and the line name the same send), then the text inline or a
+      # row and the line name the same send), a `folder:` line to a peer of
+      # another project (#folder_line), then the text inline or a
       # payload file's path. Records it as the last send, with its id. A
       # model's send to a dormant pairing asks the user first, or is refused
       # (#quiet_check!); the user's own (by: "user", /<peer>) never asks.
@@ -222,7 +224,7 @@ module Samagotchi
                       end
         begin
           deliver_post(ctx, hint, kind: kind, title: title, text: text, ref: send_id,
-                                  message: "chi #{id[0, 8]} · #{kind} · #{title}\nref: #{send_id}\n#{body}")
+                                  message: "chi #{id[0, 8]} · #{kind} · #{title}\nref: #{send_id}\n#{folder_line(ctx)}#{body}")
         rescue SendError => e
           exchange(ctx, t: "send_failed", id: send_id, kind: kind, title: title, error: e.message)
           raise
@@ -318,6 +320,14 @@ module Samagotchi
         "the paired #{peer::APP} session: status; pair, unpair: pair with one here or " \
           "wait for one; start: open one in kitty; validate|context <text>, last: send to it; install-skill: install " \
           "#{peer::NAME}'s chi-peer skill"
+      end
+
+      # "folder: <this session's folder>\n" for a peer of another project
+      # (its paths are read there), else "".
+      def folder_line(ctx)
+        name = self.class::PEER
+        far = PeerPresence.paired_elsewhere(name, ctx.peers.link(name), cwd: ctx.cwd, state_dir: ctx.session_state_dir)
+        far ? "folder: #{ctx.cwd}\n" : ""
       end
 
       def send_label = "sent to #{self.class::NAME}"
