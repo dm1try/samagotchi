@@ -11,15 +11,16 @@ const box = (top, bottom, extra = {}) => ({ clientTop: 1, clientHeight: bottom -
 test("the room in a session: what is over the message box and what floats over it, less 160 px of conversation", () => {
   const history = (reserve) => ({ clientHeight: 600, style: { getPropertyValue: () => reserve } });
   const place = (reserve, away) => awayPlace({ el: { offsetHeight: away }, centerEl: box(0, 700), historyEl: history(reserve), dockEl: box(600, 684), inSession: true });
-  assert.deepEqual(place("84px", 0), { free: 324, most: 440 });
-  assert.deepEqual(place("84px", 100), { free: 424, most: 540 }, "what the list takes now is its own");
-  assert.deepEqual(place("384px", 0), { free: 24, most: 184 }, "an open question");
+  assert.deepEqual(place("84px", 0), { free: 324, most: 440, line: 404 });
+  assert.deepEqual(place("84px", 100), { free: 424, most: 540, line: 504 }, "what the list takes now is its own");
+  assert.deepEqual(place("384px", 0), { free: 24, most: 184, line: 104 }, "an open question: the one line leaves 80 px");
+  assert.deepEqual(place("468px", 0), { free: -60, most: 100, line: 20 }, "a tall approval");
 });
 
 test("the room on the start page: from the box's top to 12 px over the message box, or over a notice", () => {
   const place = (notice) => awayPlace({ el: {}, centerEl: box(100, 700), dockEl: box(500, 700), noticeEl: notice, inSession: false });
-  assert.deepEqual(place(box(0, 0, { hidden: true })), { free: 387, most: 387 });
-  assert.deepEqual(place(box(460, 480)), { free: 347, most: 347 });
+  assert.deepEqual(place(box(0, 0, { hidden: true })), { free: 387, most: 387, line: 387 });
+  assert.deepEqual(place(box(460, 480)), { free: 347, most: 347, line: 347 });
   assert.equal(awayPlace({ centerEl: box(0, 0), inSession: false }), null, "All sessions covers it");
 });
 

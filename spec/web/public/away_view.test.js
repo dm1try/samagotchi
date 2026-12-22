@@ -101,10 +101,13 @@ test("typing folds it, and it stays folded; the line opens it again", () => {
 });
 
 test("a line that would leave the conversation too little is hidden until there is room", () => {
-  const p = page({ room: { free: 20, most: 100 } });
+  const p = page({ room: { free: -60, most: 100, line: 20 } });
   p.view.take(list(four()));
   assert.equal(p.shows, "");
-  p.state.room = { free: 400, most: 560 };
+  p.state.room = { free: -20, most: 140, line: 60 };
+  p.view.redraw();
+  assert.equal(p.shows, "While you were away: 1 needs you·1 finished", "it needs less room than the list");
+  p.state.room = { free: 400, most: 560, line: 480 };
   p.view.redraw();
   assert.equal(p.shows, "While you were away: 1 needs you·1 finished", "the line, not the list under a keyboard just gone");
 });

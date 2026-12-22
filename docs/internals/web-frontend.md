@@ -1496,7 +1496,9 @@ page touched in the last minute. It stays until the next open, send or Close. Ot
 
 **Height.** At most 56% of the stage (58% on a phone), and never more than leaves the conversation 160 px over the message
 box and what floats over it (`--dock-h`: an open question, a running turn); opened by hand it may take those 160 px down to
-the size of three rows. Without room for the line it is hidden (a phone's keyboard). The start page has no conversation: the
+the size of three rows. The one line leaves the
+conversation 80 px, so it is there with most open questions and approvals too; without that it is hidden (a phone's
+keyboard, an approval that fills a small phone). The start page has no conversation: the
 list hangs from `#center` over the free space, to 12 px above the message box, and scrolls inside. `--aw-room` on `#away` is
 that room.
 
