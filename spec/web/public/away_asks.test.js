@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AWAY_PATH, createAwayAsks } from "../../../lib/samagotchi/web/public/away_asks.js";
+import { AWAY_PATH, LIMIT_MS, createAwayAsks } from "../../../lib/samagotchi/web/public/away_asks.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const LIST = { since_s: 7200, fixed: false, rows: [{ id: "a", group: "finished" }] };
@@ -11,7 +11,9 @@ const FIXED = { ...LIST, fixed: true };
 function asks() {
   const posts = [];
   const told = [];
+  const limits = [];
   const page = createAwayAsks({
+    later: (fn, ms) => limits.push({ fn, ms }), forget: (at) => { limits[at - 1].over = true; },
     api: (method, path, body) => new Promise((resolve, reject) => posts.push({ call: [method, path], body, resolve, reject })),
     onList: (list, how) => told.push([list, how]),
   });
@@ -21,7 +23,7 @@ function asks() {
     page.answer(new Promise((resolve, reject) => { done = { resolve, reject }; }), body);
     return done;
   };
-  return { ...page, page, posts, told, report };
+  return { ...page, limits, page, posts, told, report };
 }
 async function known() {
   const a = asks();
@@ -197,4 +199,30 @@ test("an open or a Close that failed is said again for its own list only, not fo
       assert.deepEqual(a.told, posts === 1 ? [[next, { look: true, own: false }]] : []);
     }
   }
+});
+
+test("an open or a report without an answer in ten seconds has failed: the queue goes on, a late answer counts no more", async () => {
+  const a = await known();
+  a.open("a");
+  a.open("b");
+  const late = a.limits.at(-1);
+  assert.deepEqual([late.ms, a.limits.filter((l) => !l.over).length], [LIMIT_MS, 1], "one that was answered needs no limit");
+  late.fn();
+  await settle();
+  assert.equal(a.asking(), true);
+  a.posts[0].resolve({ away: LIST });
+  await settle();
+  assert.deepEqual(a.told, []);
+  a.report().resolve({ away: LIST });
+  await settle();
+  assert.deepEqual(a.posts[1].body, { open: "a", touch: false });
+
+  const b = asks();
+  const hung = b.report();
+  b.limits.at(-1).fn();
+  await settle();
+  assert.equal(b.asking(), true);
+  hung.resolve({ away: LIST });
+  await settle();
+  assert.deepEqual(b.told, []);
 });
