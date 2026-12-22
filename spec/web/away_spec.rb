@@ -424,6 +424,14 @@ RSpec.describe Samagotchi::Web::Away do
       expect(rows(away.open(old))).to eq([%w[desk middle], %w[other finished]])
     end
 
+    it "takes no row for a deleted session's when the hub knows one session but has read no file yet" do
+      touch(0, session: desk)
+      session("done", ended: 10)
+      touch(60)
+      fresh = described_class.new(hub: make_hub.tap { |hub| hub.touch(desk) }, state_dir: state_dir, clock: -> { time(61) }, prompted: -> {})
+      expect(rows(fresh.report({ "look" => true, "touched_ms" => nil }))).to eq([%w[desk middle], %w[done finished]])
+    end
+
     it "loses nothing when chi web starts again and its hub has read no session yet" do
       session("done", ended: 10)
       touch(60)

@@ -294,7 +294,7 @@ module Samagotchi
         # them first: no row is taken for a deleted session.
         def index
           @index ||= begin
-            @hub.scan(tick: false) if @hub.entries.empty?
+            @hub.scan(tick: false) unless @hub.scanned?
             Rows::Index.new(@hub.entries)
           end
         end

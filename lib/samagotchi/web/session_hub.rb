@@ -175,6 +175,7 @@ module Samagotchi
         @wakeup = Queue.new # stop wakes the tick thread out of its sleep
         @thread = nil
         @stopped = false
+        @scanned = false
       end
 
       # Spawn the tick thread (idempotent). Logs nothing: Server.start's
@@ -215,6 +216,7 @@ module Samagotchi
           scan_files
           check_pages
           @sessions.each_key { |id| refresh(id, probe: full) }
+          @scanned = true
           if full
             check_installed
           end
@@ -229,6 +231,10 @@ module Samagotchi
         schedule_tick if tick
         nil
       end
+
+      # Whether the files were read once: before that a session missing here
+      # may only be one not read yet (#touch adds single ones).
+      def scanned? = @monitor.synchronize { @scanned }
 
       # Launch at most one sweep; neither projection readers nor requests
       # wait for its per-session task stops.
