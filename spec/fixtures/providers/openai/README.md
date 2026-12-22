@@ -36,3 +36,8 @@ Splash (the owner's local server, 2026-11-29, read-only probes by the coordinato
 the probe gave it, with the unloaded id filled in. `splash_models.hand-written.json` has the one id `/v1/models`
 listed then; the body around it is hand-written (only the id was recorded). Splash's System 1 (`/v1/systemone`)
 answers 422 `model <id> is not served by this endpoint` instead (spec/system_one/http_backend_spec.rb).
+
+A too long prompt in other hosts' words (2026-12-22, hand-written, the messages as published, not recorded):
+`gemini_error_400_too_long` is from a Google AI developer forum post
+(https://discuss.ai.google.dev/t/gemma-3n-input-token-count-limit/116202), and `copilot_error_400_too_long` from an
+editor's log in https://github.com/zed-industries/zed/issues/44909.

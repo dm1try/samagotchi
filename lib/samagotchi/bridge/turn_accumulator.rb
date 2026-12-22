@@ -407,7 +407,8 @@ module Samagotchi
             append_text(event[:iteration], "text", event[:content])
           end
         when :generation_retrying
-          # A dropped stream's step asked again: what it streamed is void.
+          # A dropped stream's step, or a too long request's, asked again:
+          # what it streamed is void.
           if event[:restarted]
             parts.reject! { |part| %w[thinking text].include?(part[:kind]) && part[:iteration] == event[:iteration] }
           end

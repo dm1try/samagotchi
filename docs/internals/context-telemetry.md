@@ -14,10 +14,13 @@ Both loops do this, before each request (`ContextStatus`, one per turn). The
 chat loop's estimate counts the conversation's text and tool calls, not the
 tool schemas it sends, until the host's first count (its `usage`). So that a
 turn's first request doesn't dip below the last turn's count (the schemas are
-thousands of tokens), the loop keeps the last counted request's chars per token
-(`ContextStatus#counted_chars_per_token`, on `KernelLoop` / `ChatLoop`) and the
-next turn's estimate before its first count uses it instead of
-`context.chars_per_token`. The event carries a `status` string using this prefix:
+thousands of tokens), the loop keeps the last counted request
+(`ContextStatus#last_count`, `{chars:, text_tokens:}`, on `KernelLoop` / `ChatLoop`),
+and the next turn's estimate before its first count starts from it: that count
+plus the chars the prompt has on top of it by `context.chars_per_token` (the rule
+used inside a turn), or that count's share for a shorter prompt. The images
+counted are those the request sends (`ImagePlan.sent_tokens`: none of a trimmed
+output, none for a model that can't see them). The event carries a `status` string using this prefix:
 
 `CONTEXT_STATUS ...`
 
@@ -109,6 +112,11 @@ both loops):
   `ChatResponse#window_exceeded`, Anthropic's `model_context_window_exceeded`). Any other reply clears it, a malformed
   or empty one too; an error, a Stop and a plugin's cut leave it, and a turn end and the warm-up neither read nor
   clear it. The row and the log say "after a context overflow" for a cut reply as well.
+- A request refused as too long while trims wait doesn't fail the turn: they all go in and the same step is asked once
+  more ([engine.md](engine.md#a-too-long-request)). Its `:context_status` is fresh, but the
+  model gets no second line (`ContextStatus#observe`'s `line: false`), and counts the refused stream reported are
+  dropped (`#server_usage=`). The log has `llm_context_apply … why=overflow`, then
+  `generation_retrying … reason=context_overflow`; a retry that failed is followed by `turn_failed`.
 - The forget layer replaces the guidance with tiered offers of `forget_outputs`, each line a readout,
   `[CONTEXT: ~52k/64k tokens in use (bucket=60plus). …]`: the readout alone in the guided buckets below the top two
   (CLM: how-to at low pressure makes a model wipe everything); "Finish the unit of work in flight, then tidy once

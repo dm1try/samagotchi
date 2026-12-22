@@ -574,3 +574,22 @@ test("a row is stamped with its output's tool id once an event carries it; a row
   turnBlock.toolCompleted({ iteration: 1, call_index: 0, tool: "read", status: "ok", output: "[read]\nok", tool_id: "t41" });
   assert.deepEqual(ids(), ["t41", undefined, "t43"]);
 });
+
+test("a too long request asked again keeps its step's ✂ row and drops what it had streamed", () => {
+  const { turnBlock, host } = liveBlock();
+  turnBlock.turnStarted({ prompt: "p" });
+  turnBlock.generationStarted({ iteration: 1 });
+  turnBlock.chunk({ thinking: "Half an answer. And", iteration: 1 });
+  turnBlock.flush();
+  assert.match(host.textContent, /Half an answer\./);
+  turnBlock.notice({ line: "✂ stubbed 1 stale read · frees ~640 tokens (after a context overflow)" });
+  turnBlock.generationRestarted({ iteration: 1, restarted: true, reason: "context_overflow" });
+
+  assert.match(host.textContent, /✂ stubbed 1 stale read/);
+  assert.doesNotMatch(host.textContent, /Half an answer/);
+
+  turnBlock.chunk({ thinking: "The whole one. And", iteration: 1 });
+  turnBlock.flush();
+  assert.match(host.textContent, /The whole one\./);
+  assert.match(host.textContent, /✂ stubbed 1 stale read/);
+});

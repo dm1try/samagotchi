@@ -17,6 +17,7 @@ and commands may change between minor versions. How releases are made:
 
 - Under `llm_context.apply: payoff`, a small automatic trim over 95% of the context budget now waits too, until it frees at least a tenth of what the server would re-read or the turn ends; only at/over 95% of the model's window does it go in at once. Before, a session over its budget could re-read almost the whole conversation for each tiny trim.
 - After a request that didn't fit the model's window, waiting trims stay due until a request succeeds (a failed, stopped or cut one no longer uses that up), and a reply cut short by a full window makes them due as well.
+- When a host refuses a request as too long and context trims are waiting, chi applies them and asks the same step once more (`↻ retrying (conversation too long, trimmed)`), so the turn keeps its work. With nothing waiting, or when the second request is refused too, the turn fails and is rolled back as before.
 - In the web, each delegate in a card's "N delegates" list shows its live line under its title, as the card does: the running step or the command that waits for approval with its age, the answer's first sentence, or how the turn failed or was canceled.
 - The coordinator skill (coordinator 0.14.0) merges the way the repo does instead of always `--ff-only`, asks before outward steps (push, PR, tag, release), and drops a leftover daily-review line. An installed copy edited by hand in step 6 may need a 3-way upgrade fix (`chi bundle upgrade --agent`).
 - A new session on a model its host doesn't list says so in its conversation, as a yellow line on every screen, not only in the program that started it. In chi web's create answers (and `chi send --new`'s stderr) that line is now one of the `notice_lines` (`notice:`); `model_warning` has only the lines that couldn't be saved, so a script that looks for a mistyped model must read both. The configured default, a delegate or fork on its parent's model and a continue on the same model are no longer checked.
@@ -35,6 +36,12 @@ and commands may change between minor versions. How releases are made:
 - A one-shot resume with both `--thinking` and an alias's `--model` runs at the level you typed; the alias's own level cleared it.
 - A new `-p … --non-interactive --model X` session warns when the host doesn't list X, as other new sessions do.
 - Thinking `off` on a model that always thinks but lists no levels is reported as that, not as "doesn't say which levels" with a sampling hint that wouldn't help.
+
+### Fixed
+
+- A turn's first context estimate no longer jumps after a short turn: a long prompt could read as several times its size (115% for a true 15%), and every waiting trim went in for nothing.
+- On chat hosts, the context estimate counts only the images the request sends: none of a trimmed output, none for a model that can't see images.
+- Gemini's and Copilot's messages for a too long prompt are recognized as such.
 
 ## [0.218.0] - 2026-12-21
 

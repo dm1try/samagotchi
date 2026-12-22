@@ -26,7 +26,6 @@ require_relative "thought_stream_splitter"
 require_relative "tools/builtins"
 require_relative "tools/builtin_calls"
 require_relative "tools/tool_surface"
-require_relative "muted_memories"
 require_relative "tool_activity"
 require_relative "reprefill_meter"
 require_relative "tool_output_cut"
@@ -36,6 +35,7 @@ require_relative "tool_ids"
 require_relative "llm_context_view"
 require_relative "llm_context_side"
 require_relative "llm_context_apply"
+require_relative "llm_context_pass"
 require_relative "llm_context_forget"
 require_relative "working_set"
 require_relative "llm_context_notice"
@@ -46,6 +46,7 @@ require_relative "llm/model_result"
 require_relative "llm/turn_settings"
 require_relative "turn_context"
 require_relative "llm/stream_drops"
+require_relative "kernel_loop/tool_context"
 
 module Samagotchi
   # The KernelLoop drives the model ↔ tool interaction cycle.
@@ -65,81 +66,6 @@ module Samagotchi
 
     # The built-in tool classes (Tools::Builtins registers them).
     TOOLS = Tools::Builtins::CLASSES
-
-    # What a tool handler (call, kctx) gets: the kernel's reminder store
-    # and peers, the call's turn (+context+, a TurnContext: the participant's
-    # mode, the model key), and the memory read and ask-user flows that need
-    # them. One per dispatched call.
-    class ToolContext
-      def initialize(kernel, context)
-        @kernel = kernel
-        @context = context
-      end
-
-      def reminder_store = @kernel.reminder_store
-      def peers = @kernel.services.peers
-
-      # The participant turn's mode (TurnContext#participant_mode: :pair,
-      # :review), nil for the owner's turns.
-      def participant_mode = @context.participant_mode
-      # The memory overlay key (TurnContext#model_key, frozen at the turn's
-      # generate).
-      def model_key = @context.model_key
-      # The call's turn (TurnContext): the agent's plugin switch asks its
-      # card on it (Plugin::AgentSwitch).
-      def turn = @context
-      # Plugin::AgentSwitch (Services#plugin_switch), nil without plugins.
-      def plugin_switch = @kernel.services.plugin_switch
-
-      # memory_read with the session's mutes applied: a blank name (the index)
-      # loses the muted memories' lines; a muted name in a comma list is
-      # refused with its own error line and the rest is read as usual.
-      def muted_memory_read(call)
-        muted = Array(@kernel.services.muted_memory_names)
-        content = call[:content].to_s
-        read = lambda do |names|
-          Tools::MemoryRead.call(names, scope: call[:scope], model_key: model_key, fallback_model_key: @context.fallback_model_key)
-        end
-        return read.call(content) if muted.empty?
-        return MutedMemories.filter_index(read.call(content), muted) if content.strip.empty?
-
-        names = Tools::MemoryRead.parse_names(content)
-        refused, allowed = names.partition { |name| MutedMemories.muted?(name, muted) }
-        return read.call(content) if refused.empty?
-
-        errors = refused.map { |name| "Error: memory '#{name}' is muted for this session" }
-        return errors.join("\n") if allowed.empty?
-
-        found = read.call(allowed.join(","))
-        text = [found, *errors].join(Tools::MemoryRead::SEPARATOR)
-        found.respond_to?(:reads) ? Tools::MemoryRead::Result.new(text, found.reads) : text
-      end
-
-      # ask_user_question: validate the call, then hand the payload to the
-      # Engine's question flow (the kernel's Services#question_handler, which blocks
-      # until the user answers). Without one (headless), the payload as JSON
-      # so the model sees the options and can ask in plain text.
-      def ask_user_question(call)
-        payload = Tools::AskUserQuestion.validate(call)
-        return payload if payload.is_a?(String)
-
-        handler = @kernel.services.question_handler
-        return JSON.pretty_generate(payload) unless handler
-
-        handler.call(payload).to_s
-      rescue StandardError => e
-        "Error: ask_user_question handler failed: #{e.message}"
-      end
-
-      # forget_outputs: the forget layer's call on the running turn's
-      # conversation (KernelLoop#forget_outputs).
-      def forget_outputs(call) = @kernel.forget_outputs(call, @context)
-
-      # The turn's Tools::ToolSurface (TurnContext#surface; a bare kernel's
-      # own context has one too, KernelLoop#own_context): what the tool
-      # index's handlers (find_tools, call_tool) read.
-      def surface = Tools::ToolSurface.of(@context)
-    end
 
     QWEN_INCOMPLETE_TOOL_CALL_RECOVERY_LIMIT = 2
     # How much of a malformed generation's end the warning keeps.
@@ -240,8 +166,8 @@ module Samagotchi
 
     # @return [LLMContextOverflow] the pending overflow flag, ChatLoop's too
     attr_reader :llm_context_overflow
-    # @return [Float, nil] ContextStatus#counted_chars_per_token, for the next turn's first estimate
-    attr_accessor :counted_chars_per_token
+    # @return [Hash, nil] ContextStatus#last_count, for the next turn's first estimate
+    attr_accessor :last_count
 
     # @return [ModelProfile] the active prompt profile
     attr_reader :profile
@@ -364,13 +290,13 @@ module Samagotchi
     # ── One turn (#run) ────────────────────────────────────────────────────────
 
     # One run's state, threaded through its steps: the conversation, the
-    # context tracker and the retry budget, the tool activity, the visible
+    # context tracker, its LLMContextPass and the retry budget, the tool activity, the visible
     # text streamed so far (salvaged on a cancel), the Qwen recovery state,
     # the prefill, and what the caller gave.
     Turn = Struct.new(:conversation, :context, :empty_retry, :tool_activity, :buffer, :streamed_thinking, :qwen_attempts,
                       :qwen_partial, :prefill, :pending_tool_calls, :model_name, :pending_input, :on_stream_event,
                       :cancel_controller, :cap, :emit, :iteration, :empty_steps, :ended_empty, :malformed_retried,
-                      :uncached_next, :answered, keyword_init: true)
+                      :uncached_next, :answered, :pass, keyword_init: true)
     # One request: the prompt and its images as sent, the images' token
     # estimate, and the window it was measured against.
     Request = Struct.new(:prompt, :images, :image_tokens, :window, :prefill, keyword_init: true)
@@ -380,15 +306,16 @@ module Samagotchi
     # thinking it streamed, and why it stopped (llama.cpp's finish
     # reason, Client.finish_reason_from; nil when not named),
     # and its prompt-cache counts (the largest seen: they come cumulative),
-    # and where its visible text starts in the turn's buffer.
+    # and where its visible text starts in the turn's buffer; +usage_before+:
+    # the context tracker's counts before it.
     Generation = Struct.new(:response, :cut, :usage, :served_model, :streamed_thinking, :finish_reason, :cache,
-                            :buffer_mark, keyword_init: true)
+                            :buffer_mark, :usage_before, keyword_init: true)
     private_constant :Turn, :Request, :Generation
 
     def start_turn(messages, on_stream_event:, cancel_controller:, pending_input:, cap:, reasoning_since: nil, wipe_tally: nil)
       conversation = prepare_conversation(messages, keep_thought_from: ReasoningHistory.run_start(messages, reasoning_since))
       context = ContextStatus.new(conversation: conversation, llm_context: turn_settings.llm_context,
-                                  counted_chars_per_token: @counted_chars_per_token)
+                                  last_count: @last_count)
       emit = ->(event) { emit_stream_event(on_stream_event, event) }
       @llm_context_turn = LLMContextForget::Turn.new(conversation: conversation, context: context, emit: emit,
                                                      turn_id: @context.id, tally: wipe_tally)
@@ -403,8 +330,18 @@ module Samagotchi
         prefill: native_prefill(turn_settings.thinking || Thinking::DEFAULT),
         pending_tool_calls: false, model_name: turn_settings.model_name, pending_input: pending_input,
         on_stream_event: on_stream_event, cancel_controller: cancel_controller, cap: cap,
-        emit: emit
+        emit: emit,
+        pass: LLMContextPass.new(conversation, context, overflow: @llm_context_overflow, emit: dumping_status(emit),
+                                                        apply: method(:apply_llm_context!))
       )
+    end
+
+    # +emit+, with a :context_status in the debug log too.
+    def dumping_status(emit)
+      lambda { |event|
+        emit.call(event)
+        dump_log("context_status", event[:status], iteration: event[:iteration], bucket: event[:bucket]) if event[:type] == :context_status
+      }
     end
 
     # The text after the cue for +level+ (Thinking.native), set once per
@@ -430,8 +367,8 @@ module Samagotchi
       request = prepare_request(turn)
       # A before_generation hook's ctx.conversation edit is sent by this
       # request: the prompt is formatted again (the ChatLoop builds its
-      # request after the hook).
-      generation = generate(turn, request) { request = prepare_request(turn) }
+      # request after the hook); so it is for the overflow retry.
+      generation = generate(turn, request) { |line: true| request = prepare_request(turn, line: line) }
       return after_cut(turn, generation) if generation.cut
       if (reason = parser.malformed(generation.response))
         return after_malformed(turn, generation, reason)
@@ -464,45 +401,33 @@ module Samagotchi
       strip_thought_blocks(full)
     end
 
-    # The prompt for this iteration, after the context check: a rise into a
-    # bucket that asks the model for a change puts its line on the tail
-    # (the prompt cache keeps its prefix), and the prompt is formatted again
-    # with it.
-    def prepare_request(turn)
-      # Format first, so the apply rule sees the prompt about to be sent (hard_edge estimates it before the observe below).
-      count_images = ->(imgs, entries) { imgs.empty? ? 0 : ImagePlan.estimated_tokens(entries) }
-      prompt, images, sent = format_prompt(turn)
-      # Of what the view sends: a left-out step's or a stub's images go with it.
-      image_tokens = count_images.call(images, sent)
+    # The prompt for this iteration, after the context check (LLMContextPass).
+    # +line+: false for a request asked again (LLMContextPass#prepare).
+    def prepare_request(turn, line: true)
       window = ContextWindow.resolve(client: @client, model: turn.model_name, setting: turn_settings.window_setting)
-      outcome = apply_llm_context!(turn.conversation, context: turn.context, emit: turn.emit, prompt_chars: prompt.length, window: window, image_tokens: image_tokens)
-      # The batch went in: format again, recounting images (a stub can drop one).
-      if outcome.applied?
-        prompt, images, sent = format_prompt(turn)
-        image_tokens = count_images.call(images, sent)
-      end
-      emit_context_status_event(turn.on_stream_event, turn.context, prompt, iteration_index: turn.iteration - 1,
-                                                                             window: window, image_tokens: image_tokens)
-      if (line = turn.context.take_guidance)
-        turn.conversation << line
-        prompt, images, sent = format_prompt(turn)
-      end
+      measured = turn.pass.prepare(iteration: turn.iteration, window: window, line: line) { measure_prompt(turn) }
       # The prefill the prompt ended with (none where Gemma's turn goes on
       # after a tool response), worked out on what the view sends (a
       # left-out step may end the turn's steps): the model message keeps it.
-      prefill = Prompt.prefill_for(sent, @profile, turn.prefill)
-      Request.new(prompt: prompt, images: images, image_tokens: image_tokens, window: window, prefill: prefill)
+      prefill = Prompt.prefill_for(measured.sent, @profile, turn.prefill)
+      Request.new(prompt: measured.prompt, images: measured.images, image_tokens: measured.image_tokens, window: window, prefill: prefill)
     end
 
-    # [prompt, images, the entries the view sends].
-    def format_prompt(turn)
+    # The conversation as the prompt sends it now.
+    # @return [LLMContextPass::Measure]
+    def measure_prompt(turn)
+      vision = turn_settings.vision
       sent = llm_context_view.messages(turn.conversation)
-      prompt, images = Prompt.format_with_images(sent, profile: @profile, vision: turn_settings.vision, prefill: turn.prefill)
-      [prompt, images, sent]
+      prompt, images = Prompt.format_with_images(sent, profile: @profile, vision: vision, prefill: turn.prefill)
+      # No image went in (a profile with no image template sends lines): none counted.
+      image_tokens = images.empty? ? 0 : ImagePlan.sent_tokens(sent, vision)
+      LLMContextPass::Measure.new(chars: prompt.length, image_tokens: image_tokens, prompt: prompt, images: images, sent: sent)
     end
 
     # One streamed request, under the generation's own controller: a
     # plugin's stop_generation cuts it alone, and the turn goes on (a cut).
+    # A request the host refuses as too long is asked once more when trims
+    # were waiting (the block formats it again, with them applied).
     # Ends with its :generation_completed (and, unless cut, the
     # after_generation hook).
     def generate(turn, request)
@@ -527,24 +452,65 @@ module Samagotchi
       # context tracker can be an earlier one's), and the thinking it
       # streamed, for the log (a stuck thinking generation shows as
       # thinking_chars=N content_length=…).
-      generation = Generation.new(usage: nil, served_model: nil, streamed_thinking: 0)
-      buffer_mark = generation.buffer_mark = turn.buffer.length
+      generation = Generation.new(usage: nil, served_model: nil, streamed_thinking: 0, buffer_mark: turn.buffer.length,
+                                  usage_before: turn.context.server_usage)
       # A cancel salvages only this generation's thinking: the earlier
       # steps' is on their own messages already.
       turn.streamed_thinking = +""
       # Only the retry of a malformed generation skips the prompt cache.
       uncached = turn.uncached_next
       turn.uncached_next = false
+      # The empty-retry sampling is taken once per step, before any ask: a
+      # drop's restart and the overflow retry must still carry the nudge's
+      # 0.6 (as ChatLoop does), not lose it when request_sampling is asked
+      # again. One request count for the step too.
+      sampling = turn.empty_retry.request_sampling(turn_settings.sampling)
+      count = LLM::StreamDrops::DropCount.new(0, 0)
+      trimmed = false
       generation.response = with_generation(turn.cancel_controller) do |generation_controller|
-        run_generation(turn, request, generation, generation_controller, buffer_mark, uncached)
+        # Its own begin: the cancel the rescue may raise is the block's
+        # rescue's to catch (a cut), which a sibling rescue's wouldn't be.
+        begin
+          run_generation(turn, request, generation, generation_controller, sampling, count, uncached)
+        rescue LLM::BadRequest => e
+          raise unless trim_after_overflow(turn, e, generation_controller, trimmed)
+
+          trimmed = true
+          restart_generation(turn, generation)
+          request = yield(line: false)
+          retry
+        end
       rescue Client::RequestCancelled
         raise unless cut?(generation_controller, turn.cancel_controller)
 
         generation.cut = generation_controller.detail || Cut.new
         nil
       end
-      generation.cut ? cut_generation(turn, generation, buffer_mark) : completed_generation(turn, request, generation)
+      generation.cut ? cut_generation(turn, generation) : completed_generation(turn, request, generation)
       generation
+    end
+
+    # A request refused as too long: the waiting trims go in
+    # (LLMContextPass#after_overflow), unless a cancel came with it, or
+    # the step was +trimmed+ and asked again already.
+    def trim_after_overflow(turn, error, generation_controller, trimmed)
+      return false unless error.context_overflow?
+
+      raise_if_cancelled(turn.cancel_controller, generation_controller)
+      !trimmed && turn.pass.after_overflow(error, iteration: turn.iteration)
+    end
+
+    # The step starts over: what it streamed so far is void, its text, its
+    # thinking and its counts (the context tracker's too).
+    def restart_generation(turn, generation)
+      turn.buffer.slice!(generation.buffer_mark..)
+      turn.streamed_thinking = +""
+      turn.context.server_usage = generation.usage_before
+      generation.usage = nil
+      generation.cache = nil
+      generation.served_model = nil
+      generation.finish_reason = nil
+      generation.streamed_thinking = 0
     end
 
     # One generation's request, asking again on a mid-stream drop (LLM::HTTP
@@ -555,91 +521,77 @@ module Samagotchi
     # the step restarts from the same conversation, as generation_retrying
     # with restarted: true. A cancel (before or during the wait) never
     # retries; a refusal or a first-token timeout fails as before.
-    def run_generation(turn, request, generation, generation_controller, buffer_mark, uncached)
-      # The empty-retry sampling is taken once, before the ask-again loop:
-      # a drop's restart must still carry the nudge's 0.6 (as ChatLoop does
-      # per step), not lose it when request_sampling is asked again.
-      sampling = turn.empty_retry.request_sampling(turn_settings.sampling)
-      count = LLM::StreamDrops::DropCount.new(0, 0)
-      begin
-        # Each ask splits its own stream: a drop mid tool call (or mid
-        # thinking) leaves the splitter inside that block, so rebuilding it
-        # keeps the restarted stream's prose in the right lane.
-        stream_splitter = ThoughtStreamSplitter.for_profile(@profile)
-        # The prompt's prefill is the reply's start: an open thought there
-        # streams as thinking. What the seed itself splits into is the
-        # prompt's, not shown.
-        stream_splitter.feed(request.prefill) unless request.prefill.empty?
-        # Each ask starts with streamed_any = false, but once any chunk of
-        # this ask is shown it stays shown: a held-back partial marker after
-        # real text must not clear it, or the drop below won't ask again.
-        streamed_any = false
-        request_generation(
-          request.prompt,
-          generation_controller: generation_controller,
-          cancel_controller: turn.cancel_controller,
-          model_name: turn.model_name,
-          sampling: sampling,
-          cache_prompt: !uncached,
-          on_chunk: lambda { |chunk|
-            # Shown the way ChatLoop counts it: anything that split into
-            # text or thinking was shown (a tool-call delta counts too, even
-            # though its bytes are dropped from both lanes). stream_chunk runs
-            # for every chunk (it splits the stream and emits the chunk event);
-            # streamed_any is sticky — once shown it stays shown, so a
-            # held-back partial marker after real text doesn't clear it.
-            streamed_any = true if stream_chunk(turn, generation, stream_splitter, chunk)
-          },
-          on_retry: lambda { |retry_event|
-            # The retry streams from the start: its counts replace these.
-            generation.usage = nil
-            generation.cache = nil
-            generation.streamed_thinking = 0
-            turn.streamed_thinking = +""
-            generation.finish_reason = nil
-            turn.emit.call({ type: :generation_retrying, iteration: turn.iteration }.merge(retry_event)) if turn.on_stream_event
-          },
-          images: request.images
-        )
-      rescue LLM::RetryExhausted => e
-        # A cancel that landed as the stream drops ends the turn canceled,
-        # not failed, whatever the drop's count.
-        cancelled = [turn.cancel_controller, generation_controller].compact.find(&:cancelled?)
-        raise Client::RequestCancelled, cancelled.reason if cancelled
+    # +sampling+ and +count+ (a DropCount) are the step's.
+    def run_generation(turn, request, generation, generation_controller, sampling, count, uncached)
+      # Each ask splits its own stream: a drop mid tool call (or mid
+      # thinking) leaves the splitter inside that block, so rebuilding it
+      # keeps the restarted stream's prose in the right lane.
+      stream_splitter = ThoughtStreamSplitter.for_profile(@profile)
+      # The prompt's prefill is the reply's start: an open thought there
+      # streams as thinking. What the seed itself splits into is the
+      # prompt's, not shown.
+      stream_splitter.feed(request.prefill) unless request.prefill.empty?
+      # Each ask starts with streamed_any = false, but once any chunk of
+      # this ask is shown it stays shown: a held-back partial marker after
+      # real text must not clear it, or the drop below won't ask again.
+      streamed_any = false
+      request_generation(
+        request.prompt,
+        generation_controller: generation_controller,
+        cancel_controller: turn.cancel_controller,
+        model_name: turn.model_name,
+        sampling: sampling,
+        cache_prompt: !uncached,
+        on_chunk: lambda { |chunk|
+          # Shown the way ChatLoop counts it: anything that split into
+          # text or thinking was shown (a tool-call delta counts too, even
+          # though its bytes are dropped from both lanes). stream_chunk runs
+          # for every chunk (it splits the stream and emits the chunk event);
+          # streamed_any is sticky — once shown it stays shown, so a
+          # held-back partial marker after real text doesn't clear it.
+          streamed_any = true if stream_chunk(turn, generation, stream_splitter, chunk)
+        },
+        on_retry: lambda { |retry_event|
+          # The retry streams from the start: its counts replace these.
+          generation.usage = nil
+          generation.cache = nil
+          generation.streamed_thinking = 0
+          turn.streamed_thinking = +""
+          generation.finish_reason = nil
+          turn.emit.call({ type: :generation_retrying, iteration: turn.iteration }.merge(retry_event)) if turn.on_stream_event
+        },
+        images: request.images
+      )
+    rescue LLM::RetryExhausted => e
+      # A cancel that landed as the stream drops ends the turn canceled,
+      # not failed, whatever the drop's count.
+      raise_if_cancelled(turn.cancel_controller, generation_controller)
 
-        count.requests += e.attempts.to_i
-        limit = stream_drop_limit(LLM::StreamDrops::MAX_STREAM_DROPS)
-        if count.drops >= limit || !streamed_any
-          raise if count.requests == e.attempts.to_i
+      count.requests += e.attempts.to_i
+      limit = stream_drop_limit(LLM::StreamDrops::MAX_STREAM_DROPS)
+      if count.drops >= limit || !streamed_any
+        raise if count.requests == e.attempts.to_i
 
-          raise e.recounted(count.requests)
-        end
-
-        count.drops += 1
-        attempt = count.drops
-        # restarted: the step's streamed chunks so far are void (the UIs and
-        # the Bridge's TurnAccumulator drop them); the same prompt goes
-        # again from where the step started, and the failed attempt's
-        # counts (mirroring the transport-retry reset) don't linger onto it.
-        turn.buffer.slice!(buffer_mark..)
-        turn.streamed_thinking = +""
-        generation.usage = nil
-        generation.cache = nil
-        generation.served_model = nil
-        generation.finish_reason = nil
-        generation.streamed_thinking = 0
-        delay = generation_retry_delay(attempt)
-        emit(turn, type: :generation_retrying, iteration: turn.iteration, attempt: attempt, max_retries: limit,
-                   next_delay: delay, error_class: e.class.name, error_message: e.message, status: nil, restarted: true)
-        wait_retry(delay, turn.cancel_controller, generation_controller)
-        retry
-      rescue LLM::ProviderError => e
-        # Another failure (a 503, a refusal) after earlier requests this
-        # step: its count takes theirs in.
-        count.requests += e.attempts.to_i
-        e.attempts = count.requests
-        raise
+        raise e.recounted(count.requests)
       end
+
+      count.drops += 1
+      attempt = count.drops
+      # restarted: the step's streamed chunks so far are void (the UIs and
+      # the Bridge's TurnAccumulator drop them); the same prompt goes
+      # again from where the step started.
+      restart_generation(turn, generation)
+      delay = generation_retry_delay(attempt)
+      emit(turn, type: :generation_retrying, iteration: turn.iteration, attempt: attempt, max_retries: limit,
+                 next_delay: delay, error_class: e.class.name, error_message: e.message, status: nil, restarted: true)
+      wait_retry(delay, turn.cancel_controller, generation_controller)
+      retry
+    rescue LLM::ProviderError => e
+      # Another failure (a 503, a refusal) after earlier requests this
+      # step: its count takes theirs in.
+      count.requests += e.attempts.to_i
+      e.attempts = count.requests
+      raise
     end
 
     # Whether the chunk showed anything: a delta that split into text or
@@ -699,8 +651,8 @@ module Samagotchi
 
     # The cut stream's visible text goes with it: the buffer as it was
     # before (the next generation gets a fresh splitter).
-    def cut_generation(turn, generation, buffer_mark)
-      turn.buffer.slice!(buffer_mark..)
+    def cut_generation(turn, generation)
+      turn.buffer.slice!(generation.buffer_mark..)
       emit(turn, type: :generation_completed, iteration: turn.iteration, content_length: 0,
                  thinking_chars: generation.streamed_thinking, served_model: generation.served_model,
                  requested_model: turn.model_name, finish_reason: "stopped", stopped_by: generation.cut.by,
@@ -712,7 +664,7 @@ module Samagotchi
       response = generation.response.to_s
       turn.context.generation_done(generation.usage, prompt_chars: request.prompt.length, image_tokens: request.image_tokens,
                                                      window: request.window)
-      @counted_chars_per_token = turn.context.counted_chars_per_token || @counted_chars_per_token
+      @last_count = turn.context.last_count || @last_count
       emit(turn, type: :generation_completed, iteration: turn.iteration, content_length: response.length,
                  thinking_chars: thinking_chars(response, generation.streamed_thinking),
                  served_model: generation.served_model, requested_model: turn.model_name,
@@ -995,20 +947,6 @@ module Samagotchi
       return unless Log.level?(:debug)
 
       Log.debug(:model, event, payload: payload, model: model, **fields)
-    end
-
-    # Estimate context usage for this iteration's prompt (ContextStatus#observe)
-    # and surface it to stream consumers as a :context_status event, on every
-    # request (observe returns the estimate each time it is enabled), so the
-    # web and the attached TUI get a fresh number per request. The telemetry
-    # is not for the model (it used to be injected as a synthetic system
-    # message); the model's own line is still left only on a rise.
-    def emit_context_status_event(on_stream_event, context, prompt, iteration_index:, window:, image_tokens: 0)
-      event = context.observe(prompt.length, iteration_index: iteration_index, window: window, image_tokens: image_tokens)
-      return unless event
-
-      emit_stream_event(on_stream_event, type: :context_status, iteration: iteration_index + 1, **event)
-      dump_log("context_status", event[:status], iteration: iteration_index + 1, bucket: event[:bucket])
     end
 
     public

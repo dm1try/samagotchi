@@ -35,6 +35,14 @@ RSpec.describe Samagotchi::TerminalUI::OneShotSink do
     expect(err.string).to eq("↻ retrying (ECONNREFUSED) in 0.5s, 1/3\n")
   end
 
+  it "prints a too long request's retry under its ✂ row" do
+    sink.call({ type: :llm_context_edited, text: "✂ stubbed 1 stale read · frees ~640 tokens (after a context overflow)" })
+    sink.call({ type: :generation_retrying, iteration: 3, restarted: true, reason: "context_overflow", status: 400 })
+
+    expect(err.string).to eq("✂ stubbed 1 stale read · frees ~640 tokens (after a context overflow)\n" \
+                             "↻ retrying (conversation too long, trimmed)\n")
+  end
+
   it "prints a hook's notice during the turn at once, and keeps one after its end for #flush (a fallback_for one too)" do
     sink.call({ type: :hook_notice, hook: "loop-guard.rb (bundle loop-guard)", text: "looping?", level: :warn })
     sink.call({ type: :turn_completed })

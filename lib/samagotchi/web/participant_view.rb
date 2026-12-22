@@ -6,6 +6,7 @@ require_relative "../turn_anchors"
 require_relative "../redact"
 require_relative "../file_ref"
 require_relative "../image_store"
+require_relative "../llm_context_overflow"
 require_relative "non_owner_reads"
 
 module Samagotchi
@@ -292,10 +293,12 @@ module Samagotchi
         { "type" => "working_set_updated", **seq(event), **NonOwnerReads.working_set(event, viewer) }
       end
 
-      # A dropped stream asked again: its text so far is void when restarted.
+      # A dropped stream, or a too long request, asked again: its text so
+      # far is void when restarted. Only the known reason goes out.
       def generation_retrying(event, _viewer)
         out = { "type" => "generation_retrying", **iteration(event) }
         out["restarted"] = true if field(event, :restarted)
+        out["reason"] = LLMContextOverflow::REASON if field(event, :reason) == LLMContextOverflow::REASON
         out
       end
 

@@ -294,6 +294,37 @@ RSpec.describe Samagotchi::Engine, "working set event" do
   # /working-set drop between turns (WorkingSetSteer): the native loop's
   # next request is the first with the stub and the turn-start note, the
   # set is announced dropped, and undrop sends the output whole again.
+  describe "a too long request, trimmed and asked again" do
+    around do |example|
+      saved = %w[SAMAGOTCHI_LLM_CONTEXT_STRATEGY SAMAGOTCHI_LLM_CONTEXT_APPLY].to_h { |key| [key, ENV[key]] }
+      ENV["SAMAGOTCHI_LLM_CONTEXT_STRATEGY"] = "stale"
+      ENV["SAMAGOTCHI_LLM_CONTEXT_APPLY"] = "turn_end"
+      example.run
+    ensure
+      saved.each { |key, value| ENV[key] = value }
+    end
+
+    it "gives the set and the running turn's view with the stubs, from the retry on" do
+      File.write(path, "one line of notes\n" * 50)
+      engine.session = session
+      2.times { stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>)) }
+      server.enqueue("/completion", status: 400, json: { error: { code: 400, message: "request (9000 tokens) exceeds the available context size" } })
+      stream("Read it.")
+      seen = {}
+      engine.run_turn(session, "hi", on_event: lambda { |event|
+        events << event
+        seen[event[:type]] = engine.working_set_item(kind: "file", key: path) if %i[generation_started generation_retrying].include?(event[:type])
+      })
+
+      types = events.map { |event| event[:type] }
+      expect(types[types.index(:generation_retrying), 3]).to eq(%i[generation_retrying working_set_updated context_status])
+      expect(updates.map { |event| event[:items].first[:tokens] }).to match([a_value < 300, a_value > 400, a_value < 300])
+      expect(seen[:generation_started][:events].map { |event| event[:sent] }).to eq([true, true])
+      expect(seen[:generation_retrying][:events].map { |event| event[:sent] }).to eq([false, true])
+      expect(session.messages.count { |message| message[:role] == "tool_response" }).to eq(2)
+    end
+  end
+
   describe "a /working-set drop between turns" do
     let(:announced) { [] }
     let(:commands) do

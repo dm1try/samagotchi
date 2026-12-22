@@ -161,6 +161,14 @@ RSpec.describe Samagotchi::LogSubscriber do
     ])
   end
 
+  it "names why a too long request is asked again" do
+    feed({ type: :generation_retrying, iteration: 2, restarted: true, reason: "context_overflow", status: 400,
+           error_class: "Samagotchi::LLM::BadRequest", error_message: "main: HTTP 400: too long" })
+
+    expect(records.map(&:fields)).to eq([{ "iteration" => "2", "reason" => "context_overflow",
+                                           "error" => "Samagotchi::LLM::BadRequest", "msg" => "main: HTTP 400: too long" }])
+  end
+
   it "writes announced events with their ids, not their text, and skips the noisy ones" do
     feed({ type: :turn_enqueued, enqueued_id: "e1", client_id: "tui:1", prompt: "queued text" },
          { type: :command_ran, command_id: "c1", client_id: "web:1", status: :ok, output: "long output", line: "/stats" },

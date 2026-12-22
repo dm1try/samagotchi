@@ -117,19 +117,58 @@ RSpec.describe Samagotchi::ContextStatus do
     expect([tracker.window_pct, tracker.estimated_window_pct_for(1_600, window: window)]).to eq([nil, nil])
   end
 
-  it "learns a counted request's chars per token, which the next tracker's first estimate uses" do
+  it "keeps the last counted request, which the next tracker's first estimate counts from" do
     tracker = described_class.new
-    expect(tracker.counted_chars_per_token).to be_nil
+    expect(tracker.last_count).to be_nil
     counts = tracker.capture({ "usage" => { "prompt_tokens" => 300, "completion_tokens" => 10 } })
     tracker.generation_done(counts, prompt_chars: 600, image_tokens: 100, window: window)
-    expect(tracker.counted_chars_per_token).to eq(3.0)
+    expect(tracker.last_count).to eq(chars: 600, text_tokens: 200)
 
-    following = described_class.new(counted_chars_per_token: tracker.counted_chars_per_token)
+    following = described_class.new(last_count: tracker.last_count)
     following.observe(900, iteration_index: 0, window: window)
-    expect(following.display).to eq(est_pct: 30.0, bucket: "20plus")
+    expect(following.display).to match(est_pct: be_within(0.001).of(27.5), bucket: "20plus")
     described_class.new.tap { |fresh| fresh.observe(900, iteration_index: 0, window: window) }.then do |fresh|
       expect(fresh.display).to eq(est_pct: 22.5, bucket: "20plus")
     end
+  end
+
+  it "keeps no count without chars and text tokens" do
+    tracker = described_class.new
+    tracker.generation_done({ prompt_tokens: 100, total_tokens: 110 }, prompt_chars: 600, image_tokens: 100, window: window)
+    tracker.generation_done({ prompt_tokens: 100, total_tokens: 110 }, prompt_chars: 0, image_tokens: 0, window: window)
+
+    expect(tracker.last_count).to be_nil
+  end
+
+  describe "a turn's first estimate, from the last turn's count" do
+    let(:window) { Samagotchi::ContextWindow::Resolved.new(tokens: 200_000, source: :config) }
+    # A small first turn: 4K chars, 11K tokens, 10K of them tool schemas.
+    let(:tracker) { described_class.new(last_count: { chars: 4_000, text_tokens: 11_000 }) }
+
+    it "adds a long prompt's own chars to it, not the schemas once more per char" do
+      expect(tracker.estimated_window_pct_for(84_000, window: window)).to eq(15.5)
+    end
+
+    it "gives the same number for the same prompt, so there is no dip at a turn's start" do
+      expect(tracker.estimated_pct_for(4_000, window: window)).to eq(5.5)
+    end
+
+    it "scales down for a shorter prompt" do
+      expect(tracker.estimated_pct_for(2_000, window: window)).to eq(2.75)
+    end
+
+    it "adds the images' estimate" do
+      expect(tracker.estimated_pct_for(4_000, window: window, image_tokens: 1_000)).to eq(6.0)
+    end
+  end
+
+  it "leaves no line for a request asked again (line: false), whose rise still counts" do
+    tracker = described_class.new
+    expect(tracker.observe(1_700, iteration_index: 0, window: window, line: false)[:bucket]).to eq("40plus")
+    expect(tracker.take_guidance).to be_nil
+
+    tracker.observe(1_700, iteration_index: 1, window: window)
+    expect(tracker.take_guidance).to be_nil
   end
 
   it "says whether the status line's value is in the top bucket" do

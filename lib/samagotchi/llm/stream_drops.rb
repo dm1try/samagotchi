@@ -13,7 +13,8 @@ module Samagotchi
     # The helpers the ask-again loop needs: how many times a dropped
     # stream's step may be asked (stream_drop_limit), the transport's own
     # backoff before the ask-again (generation_retry_delay), and the
-    # cancel-checking wait between the asks (wait_retry).
+    # cancel-checking wait between the asks (wait_retry). The cancel check
+    # (raise_if_cancelled) is the overflow retry's too.
     module StreamDrops
       # The most times one step's dropped stream is asked again (both loops;
       # stream_drop_limit lowers it under a smaller retry.max).
@@ -48,13 +49,17 @@ module Samagotchi
       def wait_retry(seconds, *controllers)
         remaining = seconds.to_f
         while remaining.positive?
-          cancelled = controllers.compact.find(&:cancelled?)
-          raise RequestCancelled, cancelled.reason if cancelled
-
+          raise_if_cancelled(*controllers)
           slice = [remaining, 0.05].min
           @sleeper.call(slice)
           remaining -= slice
         end
+        raise_if_cancelled(*controllers)
+      end
+
+      # Raises RequestCancelled when one of +controllers+ (the turn's, the
+      # generation's) is cancelled.
+      def raise_if_cancelled(*controllers)
         cancelled = controllers.compact.find(&:cancelled?)
         raise RequestCancelled, cancelled.reason if cancelled
       end

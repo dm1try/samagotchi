@@ -395,6 +395,57 @@ RSpec.describe Samagotchi::LLM::ProviderError do
       expect(from(400, "max_tokens exceed context limit for this plan")).not_to be_context_overflow
     end
 
+    %w[gemini_error_400_too_long copilot_error_400_too_long].each do |name|
+      it "reads #{name.split("_").first}'s own words for a too long prompt as a context overflow" do
+        body = File.read(File.expand_path("../fixtures/providers/openai/#{name}.hand-written.json", __dir__))
+
+        expect(Samagotchi::LLM::ProviderErrors.from_response(status: 400, body: body, host: "fw")).to be_context_overflow
+      end
+    end
+
+    it "reads those words with commas in the numbers, and Gemini's with no count" do
+      ["The input token count (1,048,900) exceeds the maximum number of tokens allowed (1,048,576).",
+       "The input token count exceeds the maximum number of tokens allowed (1048576).",
+       "The input token count exceeds the maximum number of tokens allowed 1048576.",
+       "prompt token count of 131,835 exceeds the limit of 128,000"].each do |message|
+        expect(from(400, message)).to be_context_overflow, message
+      end
+    end
+
+    # It goes to every working slot when the shared cells run out, so the
+    # session that gets it may be a small one.
+    it "reads llama.cpp's \"Context size has been exceeded.\" as a server error to retry" do
+      error = from(500, "Context size has been exceeded.")
+
+      expect(error).to be_a(Samagotchi::LLM::ServerError)
+      expect(error).to be_retryable
+    end
+
+    it "reads no limit on the output as a context overflow" do
+      ["max_tokens (200,000) exceeds the limit of 128,000",
+       "max_tokens: 200,000 > 128,000, which is the maximum allowed number of output tokens",
+       "The output token count (9,000) exceeds the maximum number of tokens allowed (8,192)",
+       "max_output_tokens exceeds the maximum number of tokens allowed (8192)"].each do |message|
+        expect(from(400, message)).not_to be_context_overflow, message
+      end
+    end
+
+    it "reads no rate limit or quota message about tokens as a context overflow" do
+      ["Rate limit reached for tokens per min (TPM): Limit 30000, Used 29000, Requested 2000",
+       "Request too large: input tokens per minute exceeds the limit of 40000",
+       "You exceeded your current quota: generate_content_free_tier_input_token_count, limit: 250000",
+       "This request would exceed your organization's rate limit of 40,000 input tokens per minute",
+       "The token count exceeds the maximum number of tokens allowed per day",
+       "The input token count exceeds the maximum number of tokens allowed per minute",
+       "The input token count (260,000) exceeds the maximum number of tokens allowed (250,000) per day",
+       "The input token count exceeds the maximum number of tokens allowed 250000 per day",
+       "prompt token count of 45,000 exceeds the limit of 40,000 per minute",
+       "prompt token count of 45000 exceeds the limit of 40000 tokens per minute",
+       "Your prompt token count this month exceeds the limit of your plan"].each do |message|
+        expect([429, 400].map { |status| from(status, message) }).to all(satisfy { |error| !error.respond_to?(:context_overflow?) || !error.context_overflow? }), message
+      end
+    end
+
     it "tells a thinking block's signature 400 (bound elsewhere, or unreadable) apart, without refusing reasoning" do
       %w[error_400_signature_other_conversation.hand-written.json error_400_signature_invalid.hand-written.json
          claude_error_400_signature_system_changed.json]

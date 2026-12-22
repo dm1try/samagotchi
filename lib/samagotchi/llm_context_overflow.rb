@@ -16,6 +16,11 @@ module Samagotchi
   # stub may go in on its own request, a near-full re-read each. That is
   # right there: the alternative is a session stuck on cut replies.
   class LLMContextOverflow
+    # The :generation_retrying event's +reason+ when a too long request is
+    # asked again, trimmed (LLMContextPass#after_overflow); the UIs word it,
+    # and the invited page's view lets no other reason out.
+    REASON = "context_overflow"
+
     def initialize = @pending = false
 
     def note!(error)
