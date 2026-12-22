@@ -29,7 +29,7 @@ function page({ room = { free: 400, most: 560 }, selected = "open", atEnd = true
     draft: (id) => ({ text: state.drafts[id] || "", here: id in state.drafts }),
     project: (r) => foreign[r.id] ?? null,
     go: (r, here) => log.push(`go ${r.id}${here ? ", here" : ""}`), leave: (r) => log.push(`leave ${r.url}`),
-    touchedAgo: () => state.touched, now: () => state.clock,
+    toBox: () => log.push("to the box"), touchedAgo: () => state.touched, now: () => state.clock,
   });
   const button = (text) => [...el.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(text));
   return { el, view, state, log, button, tap: (text) => button(text).click(),
@@ -327,5 +327,21 @@ test("the focus: a tap leaves it where it is; the keyboard's stays in the list",
   p.view.worked();
   p.button("While").focus();
   p.button("While").click();
-  assert.ok(p.el.contains(document.activeElement));
+  assert.equal(document.activeElement.dataset.id, "n", "the first row, not Close");
+  p.button("Close").focus();
+  p.button("Close").click();
+  assert.deepEqual(p.log, ["to the box", "close"]);
+
+  const more = page();
+  more.view.take(fixed([1, 2, 3, 4, 5].map((n) => row(String(n)))));
+  more.button("+").focus();
+  more.button("+").click();
+  assert.equal(document.activeElement.dataset.id, "4", "the first one that came");
+  more.button("Close").click();
+  assert.deepEqual(more.log, ["to the box", "close"]);
+  const tapped = page();
+  box.focus();
+  tapped.view.take(fixed(four()));
+  tapped.button("Close").click();
+  assert.deepEqual(tapped.log, ["close"], "a tap's leaves it");
 });

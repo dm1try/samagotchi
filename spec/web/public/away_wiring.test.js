@@ -81,6 +81,13 @@ test("a page that is hidden or closed says so by a beacon, which outlives it", a
   assert.deepEqual([body.front, body.look], [false, false]);
 });
 
+test("Close by the keyboard gives the focus to the message box", async () => {
+  const p = await wired({ web: { list: list(row("a")) } });
+  p.$("#away .aw-x").focus();
+  p.$("#away .aw-x").click();
+  assert.equal(document.activeElement.id, "prompt");
+});
+
 test("an older chi web: no list, no ask to open one, no more asks", async () => {
   const p = await wired({ web: {} });
   p.away.select("a");

@@ -1507,7 +1507,8 @@ that room.
 and writes it after, whole, moved by as much as the box's top edge (its height may change for another reason in the same
 frame, a running turn's reserve gone, or not at all at its least height); an eased follow that is running is told how far it moved (`data-following`). A conversation
 shorter than its box can't scroll and moves down. The message box, the cards and the focus are never touched: a mouse press on
-the list keeps the focus where it was, and only a keyboard's stays in the list.
+the list keeps the focus where it was, and only a keyboard's moves: to the first row that came, after
+Close to the message box.
 
 **Between press and release nothing is drawn** (`press_guard.js`), a touch's late click included.
 
