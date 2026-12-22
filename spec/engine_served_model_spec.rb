@@ -222,7 +222,7 @@ RSpec.describe "Engine on a served model (main:served)" do
     end
 
     # A pin: the registry downcases host names, so this passed before
-    # served_models_line downcased its alias key too.
+    # ModelsListing#served_models_line downcased its alias key too.
     context "with a host named in upper case (Main)" do
       let(:extra_config) do
         { "default" => { "model" => "Main:served" }, "model_aliases" => { "splash" => "Main:served" },
