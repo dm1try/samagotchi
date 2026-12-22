@@ -8,11 +8,12 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.219.0] - 2026-12-22
+
 ### Added
 
 - A fourth `llm_context.apply` rule, `hard_edge`: staged trims wait until the prompt about to be sent is at/over 95% of the window (or a model forget takes the whole queue with it), never at turn end. At/over 95% of a smaller context budget, small trims still wait until they free at least a tenth of what the server would re-read.
 - chi web: an open page says when its script ran somewhere else (a terminal, an agent, a schedule, another tab): "new result, tap to see", or "the last run failed, tap to see", at the bottom. The tap shows the stored result and runs nothing. The Pages list's times follow every run ([docs/pages.md](docs/pages.md#in-chi-web)).
-
 - chi web: when you come back after 45 minutes without a touch on any chi page, one list says what needs you, what you were in the middle of, what finished and what still runs. Phone and desktop share it. It folds to one line when you start working, and stays until you have been through it or close it ([docs/configuration.md](docs/configuration.md#while-you-were-away)).
 
 ### Changed
@@ -55,6 +56,8 @@ and commands may change between minor versions. How releases are made:
 - "Session file corrupted" stays on one line; it could break in two where the file broke off.
 - The terminal says why the worker refused a prompt (an image it can't take, say) instead of a code such as `bad_images`.
 - chi web's one-line headlines and step titles keep a file name such as `__init__.py` as written; it read `init.py`.
+
+Update with `chi update` (coordinator 0.14.0).
 
 ## [0.218.0] - 2026-12-21
 
@@ -8046,7 +8049,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.218.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.219.0...HEAD
+[0.219.0]: https://github.com/dm1try/samagotchi/compare/v0.218.0...v0.219.0
 [0.218.0]: https://github.com/dm1try/samagotchi/compare/v0.217.0...v0.218.0
 [0.217.0]: https://github.com/dm1try/samagotchi/compare/v0.216.0...v0.217.0
 [0.216.0]: https://github.com/dm1try/samagotchi/compare/v0.215.0...v0.216.0

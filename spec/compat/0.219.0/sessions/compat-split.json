@@ -1,17 +1,17 @@
 {
   "metadata_version": 3,
-  "written_by": "0.216.0",
-  "id": "compat-session",
+  "written_by": "0.219.0",
+  "id": "compat-split",
   "mode": "assist",
   "model_name": "compat:model",
   "model_typed": null,
   "working_directory": "/compat-fixture",
-  "messages": [
-    {
-      "role": "user",
-      "content": "compatibility corpus"
-    }
-  ],
+  "messages_log": {
+    "v": 1,
+    "file": "messages-c0ffee00.jsonl",
+    "count": 2,
+    "bytes": 99
+  },
   "created_at": "2026-01-01T00:00:00Z",
   "updated_at": "2026-01-01T00:00:00Z",
   "status": "idle",

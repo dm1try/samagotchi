@@ -98,6 +98,38 @@
     "createAuthLost",
     "lostAnswer"
   ],
+  "away_asks.js": [
+    "AWAY_PATH",
+    "LIMIT_MS",
+    "createAwayAsks"
+  ],
+  "away_model.js": [
+    "FINISHED_SHOWN",
+    "ageWord",
+    "groupsOf",
+    "lineParts",
+    "rowAge",
+    "rowLines",
+    "sameBreak",
+    "settled",
+    "sinceText",
+    "startsFolded",
+    "waitsCount",
+    "without"
+  ],
+  "away_place.js": [
+    "CONVERSATION_PX",
+    "LINE_CONVERSATION_PX",
+    "awayPlace"
+  ],
+  "away_view.js": [
+    "LABEL",
+    "createAwayView"
+  ],
+  "away_wiring.js": [
+    "EVENT_ASK_MS",
+    "wireAway"
+  ],
   "bar_fold.js": [
     "LIVE_KEYS",
     "META_GROUPS",
@@ -620,6 +652,9 @@
     "compareShapes",
     "historyShape"
   ],
+  "hold_screen.js": [
+    "holdScreen"
+  ],
   "images.js": [
     "IMAGES_NOT_HERE",
     "MAX_IMAGE_MB",
@@ -664,6 +699,10 @@
     "initRowTemplate",
     "newInitTasks",
     "seedInitTasks"
+  ],
+  "init_row_view.js": [
+    "FADE_MS",
+    "createInitRow"
   ],
   "inline_widgets.js": [
     "HOST",
@@ -839,6 +878,10 @@
     "nowLine",
     "tickNowAges"
   ],
+  "now_row.js": [
+    "nowAgeTemplate",
+    "nowRowTemplate"
+  ],
   "objectives_entry.js": [
     "objectivesEntryTemplate"
   ],
@@ -885,6 +928,9 @@
   "objectives_wiring.js": [
     "createObjectives"
   ],
+  "open_address.js": [
+    "openAddress"
+  ],
   "opening_words.js": [
     "ROW_LABEL_CHARS",
     "isDelegateReport",
@@ -917,10 +963,22 @@
     "metaText",
     "resultDate"
   ],
+  "page_newer.js": [
+    "lastRunAt",
+    "newerRun",
+    "newerText"
+  ],
   "page_params.js": [
     "askedText",
     "pageParams",
     "shownValues"
+  ],
+  "page_presence.js": [
+    "PRESENCE_EVERY_MS",
+    "PRESENCE_PATH",
+    "TOUCH_FRESH_MS",
+    "createPagePresence",
+    "presenceSender"
   ],
   "page_route.js": [
     "openPageName",
@@ -1119,6 +1177,10 @@
     "holdFocus",
     "modalDialog",
     "tabStops"
+  ],
+  "press_guard.js": [
+    "CLICK_WAIT_MS",
+    "createPressGuard"
   ],
   "project_picker.js": [
     "createProjectPicker",

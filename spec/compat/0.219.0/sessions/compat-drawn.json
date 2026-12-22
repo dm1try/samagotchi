@@ -1,17 +1,42 @@
 {
   "metadata_version": 3,
-  "written_by": "0.216.0",
-  "id": "compat-split",
+  "written_by": "0.219.0",
+  "id": "compat-drawn",
   "mode": "assist",
   "model_name": "compat:model",
   "model_typed": null,
   "working_directory": "/compat-fixture",
-  "messages_log": {
-    "v": 1,
-    "file": "messages-c0ffee00.jsonl",
-    "count": 2,
-    "bytes": 99
-  },
+  "messages": [
+    {
+      "role": "user",
+      "content": "compatibility corpus",
+      "turn_id": "compat-turn",
+      "at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "role": "model",
+      "content": "Reading.",
+      "tool_calls": [
+        {
+          "id": "c1",
+          "name": "read",
+          "arguments": "{\"path\":\"README.md\"}"
+        }
+      ]
+    },
+    {
+      "role": "tool_response",
+      "content": "[read]\ncompat",
+      "tool_call_id": "c1",
+      "tool_ids": [
+        "compat-t1"
+      ]
+    },
+    {
+      "role": "model",
+      "content": "It says compat."
+    }
+  ],
   "created_at": "2026-01-01T00:00:00Z",
   "updated_at": "2026-01-01T00:00:00Z",
   "status": "idle",

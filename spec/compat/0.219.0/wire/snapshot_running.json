@@ -399,7 +399,7 @@
           "type": "hook_notice"
         }
       ],
-      "chi_version": "0.216.0",
+      "chi_version": "0.219.0",
       "commands": [
         {
           "anytime": false,
