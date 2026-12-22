@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative "../log"
-require_relative "../tools/task_runtime"
 require_relative "job"
 require_relative "stop_result"
 
@@ -47,6 +46,8 @@ module Samagotchi
       def stop(id)
         return StopResult.new(outcome: :not_found) unless @own_ids.call.include?(id)
 
+        # Here, not at load: chi web lists a session's tasks and stops none.
+        require_relative "../tools/task_runtime"
         reading = SessionManager::RunningTasks.read_task(id, root: @root.call)
         return StopResult.new(outcome: :not_verified, record: reading.record) if reading && reading.kind != :running
 
@@ -70,7 +71,7 @@ module Samagotchi
         Job.new(id: "#{PREFIX}#{id}", backend: :process, actor: "model",
                 label: command.strip.empty? ? "task #{SessionManager::RunningTasks.short_task(id)}" : command,
                 state: state(known, record), elapsed_ms: record && Job.elapsed_ms(record.started_at, now: @now.call),
-                stop: known, pid: known ? record.pid : nil)
+                stop: known, pid: known ? record.pid : nil, unreadable: record.nil?)
       end
 
       def state(known, record)

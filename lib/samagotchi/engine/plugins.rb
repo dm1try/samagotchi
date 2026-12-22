@@ -263,6 +263,15 @@ module Samagotchi
         @plugin_tasks.running
       end
 
+      # The same setups for Running now (RunningNow::Init), those about to
+      # start too, with how long each has run.
+      # @return [Array<Hash>] {bundle:, id:, label:, elapsed_ms:}
+      def running_init_tasks
+        now = monotonic_now
+        @plugin_tasks.tasks.select { |task| %i[starting running].include?(task.state) && !task.quiet }
+                     .map { |task| { bundle: task.bundle, id: task.id, label: task.label, elapsed_ms: ((now - task.started_at) * 1000).round } }
+      end
+
       # Wait for the running init tasks that provide tools (PluginTasks#await).
       # @return [Boolean] whether it waited
       def await_init_tasks(controller = nil, on_event = nil)

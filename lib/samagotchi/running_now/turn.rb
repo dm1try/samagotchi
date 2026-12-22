@@ -76,19 +76,20 @@ module Samagotchi
       # a stop without one would hit whichever turn runs by then.
       def turn_job(turn, id, waits_for)
         origin = TurnOrigin.of(turn[:origin])
+        step = Array(turn[:parts]).reverse_each.find { |part| part[:iteration] }
         prompt = turn[:prompt].to_s
         Job.new(id: id, backend: :thread, actor: Speaker.sender_author(turn[:author] || origin.author) || origin.source,
                 label: prompt.strip.empty? ? "Turn" : "Turn: #{prompt}", state: @controller.call&.cancelled? ? :stopping : :running,
                 elapsed_ms: Job.elapsed_ms(turn[:at], now: @now.call), blocks: :message, waits_for: waits_for,
-                stop: !turn[:turn_id].nil?)
+                stop: !turn[:turn_id].nil?, step: step && step[:iteration])
       end
 
       def step(part, turn_id, parent)
-        words = [part[:title], part[:params]].find { |text| !text.to_s.strip.empty? }
+        words = [part[:title], part[:params], part[:tool]].find { |text| !text.to_s.strip.empty? }
         Job.new(id: "#{STEP_PREFIX}#{turn_id}:#{part[:iteration]}.#{part[:call_index]}",
                 backend: part[:tool] == ToolNames::Execute::NAME ? :process : :thread, actor: "model",
-                label: [part[:tool], words].compact.join(": "), elapsed_ms: part[:elapsed_ms], parent: parent, blocks: :turn,
-                waits_for: tool_wait(part))
+                label: words, elapsed_ms: part[:elapsed_ms], parent: parent, blocks: :turn,
+                waits_for: tool_wait(part), tool: part[:tool])
       end
 
       # What a tool call that only waits waits for. A new delegate's id isn't

@@ -59,8 +59,9 @@ RSpec.describe Samagotchi::RunningNow::Tasks do
       File.write("tmp/tasks/#{broken}/task.json", "{")
 
       expect(source.jobs).to match([
-        have_attributes(state: :unknown, label: "sleep 40", stop: false, pid: nil),
-        have_attributes(state: :unknown, label: "task #{broken[-8..]}", stop: false, pid: nil, elapsed_ms: nil)
+        have_attributes(state: :unknown, label: "sleep 40", stop: false, pid: nil, unreadable: false),
+        have_attributes(state: :unknown, label: "task #{broken[-8..]}", stop: false, pid: nil, elapsed_ms: nil,
+                        unreadable: true)
       ])
     end
 

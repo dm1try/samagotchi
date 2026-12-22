@@ -40,7 +40,7 @@ RSpec.describe Samagotchi::RunningNow::Turn do
 
       expect(source.jobs).to contain_exactly(
         have_attributes(id: "turn:t1", backend: :thread, actor: "client", label: "Turn: Run the tests and fix them", state: :running,
-                        elapsed_ms: 192_000, parent: nil, blocks: :message, waits_for: nil, stop: true, pid: nil)
+                        elapsed_ms: 192_000, parent: nil, blocks: :message, waits_for: nil, stop: true, pid: nil, step: nil, tool: nil)
       )
     end
 
@@ -66,8 +66,17 @@ RSpec.describe Samagotchi::RunningNow::Turn do
 
       expect(source.jobs.drop(1)).to contain_exactly(
         have_attributes(id: "step:t1:2.1", parent: "turn:t1", backend: :process, actor: "model", blocks: :turn, stop: false,
-                        label: 'execute: command="ruby bench/import.rb"', waits_for: nil, elapsed_ms: be_an(Integer))
+                        label: 'command="ruby bench/import.rb"', tool: "execute", waits_for: nil, elapsed_ms: be_an(Integer))
       )
+      expect(source.jobs.first.step).to eq(2)
+    end
+
+    it "calls a step by its title, else its params, else its tool" do
+      begin_turn
+      accumulator.call(type: :tool_call_started, iteration: 1, call_index: 0, tool: "execute", params: 'command="make"', title: "Build it")
+      accumulator.call(type: :tool_call_started, iteration: 1, call_index: 1, tool: "task_list", params: nil)
+
+      expect(source.jobs.drop(1).map(&:label)).to eq(["Build it", "task_list"])
     end
 
     {

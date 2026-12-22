@@ -785,14 +785,15 @@ an earlier worker gets the `reset` snapshot, not a replay.
 
 What runs in a session, and how it stops, is asked through one interface: a **source** per kind of work in
 `lib/samagotchi/running_now/`. `POST cancel`, `POST command/stop` and `POST tasks/stop` read the request and answer in
-their own words (`Bridge::StopRoutes`); the stop between the two is the source's. `#jobs` has no caller yet: the list
-that a page and a terminal will show comes next.
+their own words (`Bridge::StopRoutes`); the stop between the two is the source's. `RunningNow` itself
+(`running_now.rb`) is all of them as one list and one stop.
 
 | Source | A job is | `stop` |
 |---|---|---|
 | `RunningNow::Turn` | the running turn (`turn:<turn id>`), then each tool call it runs now (`step:…`, its `parent` the turn, no stop) | `stop(turn_id, reason:)` → `TurnState#cancel!`; a nil id cancels whichever runs |
 | `RunningNow::Shell` | the `!cmd` the loop runs (`command:<command id>`) | `stop(command_id)` → `Worker::ShellStop#stop` |
 | `RunningNow::Tasks` | a background task this conversation started (`task:<task id>`) | `stop(task_id)` → `TaskRuntime.stop_task by: "user"`; answers once it is gone |
+| `RunningNow::Init` | a bundle's setup (`init:<init task id>`, `Engine#running_init_tasks`), not a quiet one | none |
 
 - **`#jobs`** returns `Job` values (`job.rb` says what each field holds). It **only reads**: no write, no signal, no
   log record, so a list may ask every few seconds. `Tasks` therefore reads with `RunningTasks.read_task`, never
@@ -802,12 +803,25 @@ that a page and a terminal will show comes next.
   `Tasks#stop` refuses it (`:not_verified`): its pid may be another program's.
 - **Labels** go through `Redact` and then the cut, in `Job` itself, so no source can forget it. They still hold what
   the user and the model typed: for the owner only. A private command's line, values and answer never go in one.
-- **`#stop`** takes the raw id (the prefix is only on `Job#id`) and returns a `StopResult`: an outcome, with the task's
+- **`RunningNow#list(except:)`** asks each source in order (the turn, its steps, the `!cmd`, tasks oldest first, setups) and
+  answers `{jobs:, other_threads:}`. A step is a row only after 2 s, and never when it is what the turn waits for (the
+  turn's line says that). A source that raises is logged and gives no rows; when nothing else runs either, `#list` raises
+  `Unreadable`: a failed read never reads as "nothing is running". `RunningNow.saved(session)` is the list of a session
+  with no worker: its tasks, read from disk, with no stop.
+- **The words** are made once, in `words.rb` (`Words.row`: label, detail, `code`, `waits`, the link; `Words.time`), so the
+  page and the terminal say the same. A `Job` holds data only. `spec/shared/running_now.json` pins the rows and the times
+  for both sides.
+- **`other_threads`** (`threads.rb`) names chi's own threads by short words from one table; a name not in it shows as it is.
+  A thread whose setup has a row, a task's helper threads and the reader's own (`except:`) are left out. It knows only what
+  `BackgroundThread` started: the raw threads a bundle starts itself (mcp, github-pr, knowledge) are not counted.
+- **`RunningNow#stop(id)`** takes a row's whole id and gives one answer for every kind: `:requested`, `:not_running`,
+  `:not_stoppable` or `:failed`. A turn is always stopped by its own id, never "whichever runs".
+- **A source's `#stop`** takes the raw id (the prefix is only on `Job#id`) and returns a `StopResult`: an outcome, with the task's
   record or the error's text where there is one. A route maps each outcome to its status.
 
 **To add a source:** a class with `#jobs` and `#stop`, given what it needs as lookups (as `PluginTasks` is; no Engine or
-Bridge inside), its own id prefix, bound in `Bridge#bind_running_sources`. A `Job` says `stop: true` only when `#stop`
-can end it.
+Bridge inside), its own id prefix, bound in `Bridge#bind_running_sources`, its line's words in `Words`, and its stop in
+`RunningNow#stop` when it has one. A `Job` says `stop: true` only when `#stop` can end it.
 
 **Not a job:** a wait (`task_wait`, a delegate, a pending question: the turn's `waits_for`), work that ended, a schedule
 or reminder not due yet, another session's work, and chi's own threads ([threads.md](threads.md)).
