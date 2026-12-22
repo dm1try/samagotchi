@@ -60,3 +60,12 @@ test("a second press before the first one's click holds on; a press let go outsi
   g.run();
   assert.deepEqual(g.drawn, ["a"]);
 });
+
+test("a right click ends its press: its release goes to the menu", () => {
+  const g = guard();
+  g.fire("pointerdown", { pointerType: "mouse" });
+  g.fire("contextmenu");
+  g.draw("a");
+  g.run();
+  assert.deepEqual(g.drawn, ["a"]);
+});
