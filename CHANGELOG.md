@@ -36,9 +36,6 @@ and commands may change between minor versions. How releases are made:
 - A one-shot resume with both `--thinking` and an alias's `--model` runs at the level you typed; the alias's own level cleared it.
 - A new `-p … --non-interactive --model X` session warns when the host doesn't list X, as other new sessions do.
 - Thinking `off` on a model that always thinks but lists no levels is reported as that, not as "doesn't say which levels" with a sampling hint that wouldn't help.
-
-### Fixed
-
 - A turn's first context estimate no longer jumps after a short turn: a long prompt could read as several times its size (115% for a true 15%), and every waiting trim went in for nothing.
 - On chat hosts, the context estimate counts only the images the request sends: none of a trimmed output, none for a model that can't see images.
 - Gemini's and Copilot's messages for a too long prompt are recognized as such.
