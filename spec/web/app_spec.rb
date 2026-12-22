@@ -5017,6 +5017,33 @@ RSpec.describe Samagotchi::Web::App do
     end
   end
 
+  describe "POST /api/sessions/:id/command/stop" do
+    let(:bridge) { instance_double(Samagotchi::BridgeClient) }
+    let(:app) do
+      build_app(state_dir: Dir.mktmpdir).tap { |app| allow(app).to receive(:bridge_client).with("s1").and_return(bridge) }
+    end
+
+    def stop(body)
+      status, _headers, out = app.call(env_for("/api/sessions/s1/command/stop", method: "POST", body: body))
+      [status, JSON.parse(out.first)]
+    end
+
+    def answers(status, body) = allow(bridge).to(receive(:stop_command).with("c1").and_return(Samagotchi::BridgeClient::Response.new(status: status, body: JSON.generate(body))))
+
+    it "relays the worker's 202 and 409, names an older worker (501), and wants an id" do
+      answers(202, status: "stop_requested", command_id: "c1")
+      expect(stop('{"command_id":"c1"}')).to eq([202, { "status" => "stop_requested", "command_id" => "c1", "session_id" => "s1" }])
+      answers(409, error: "not_running", command_id: "c1")
+      status, json = stop('{"command_id":"c1"}')
+      expect([status, json["error"]]).to eq([409, "not_running"])
+      answers(404, error: "not_found")
+      status, json = stop('{"command_id":"c1"}')
+      expect([status, json["error"]]).to eq([501, "not_supported"])
+      expect(json["detail"]).to include("can't stop commands")
+      expect(stop("{}").first).to eq(400)
+    end
+  end
+
   describe "POST /api/sessions/:id/tasks/:task_id/stop" do
     let(:task_id) { "20261004120000-0a1b2c3d" }
     let(:bridge) { instance_double(Samagotchi::BridgeClient) }

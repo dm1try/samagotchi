@@ -130,19 +130,18 @@ module Samagotchi
     #   form's), with +line+ the name alone
     # @param asked_by [Symbol, nil] :agent: the worker's line for the agent's
     #   approved plugin switch (plan D), passed to ReloadCommand#run
-    # @param yours [Boolean] the line is the user's own (a web tab, a chi
-    #   TUI, chi send; not an agent's nor chi answer's:
-    #   Worker::CommandQueuePart#yours?): only such a line changes /edits.
-    #   False unless the worker says so.
+    # @param yours [Boolean] the line is the user's own (Worker::CommandQueuePart
+    #   #yours?, never an agent's): only such a line changes /edits
+    # @param cancelled [#call, nil] true once a `!cmd` is to stop (#shell)
     # @return [Result, nil] nil when +line+ is not one of these commands
-    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil, asked_by: nil, yours: false)
+    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil, asked_by: nil, yours: false, cancelled: nil)
       text = line.to_s.strip
       entry = @registry.lookup(text)
       return nil unless entry&.handler
 
       # A card it shows names it (Engine#running_command).
       @engine.running_command(entry.name) do
-        dispatch(entry, text, confirm:, as_parent:, user_ui:, values:, asked_by:, yours:)
+        dispatch(entry, text, confirm:, as_parent:, user_ui:, values:, asked_by:, yours:, cancelled:)
       end
     end
 
@@ -184,7 +183,7 @@ module Samagotchi
 
     private
 
-    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil, asked_by: nil, yours: false)
+    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil, asked_by: nil, yours: false, cancelled: nil)
       return run_bundle_command(entry, text, confirm: confirm, user_ui: user_ui, values: values) unless entry.source == "core"
       # A fallback (Entry#fallback) answers its words, with values too.
       return reply("#{entry.name} takes no fields", status: :error) unless values.nil? || entry.fallback
@@ -199,6 +198,7 @@ module Samagotchi
       return reload(text, confirm: confirm, user_ui: user_ui, asked_by: asked_by) if entry.id == :reload
       return callback(text, as_parent: as_parent) if entry.id == :callback
       return edits(text, yours: yours) if entry.id == :edits
+      return shell(text, cancelled: cancelled) if entry.id == :shell
 
       instance_exec(text, &entry.handler)
     end
@@ -283,20 +283,20 @@ module Samagotchi
       result
     end
 
-    # The output goes into the conversation for the next turn. Not saved
-    # here (the next turn saves it). No parent-session
-    # marker: the user runs this, not the model. A worker's `chi --model X`
-    # default is unset, though: it was that run's, not the default of a chi
-    # run here (Tools::Builtins.cli_model_unset). It runs in the session's
-    # project env (ProjectEnv), as the model's execute does.
-    def shell(text)
+    # The output goes into the conversation for the next turn, which saves it.
+    # No parent-session marker: the user runs this, not the model. A worker's
+    # `chi --model X` default is unset (Tools::Builtins.cli_model_unset). It
+    # runs in the session's project env, as the model's execute does, until
+    # +cancelled+ answers true (the user stopped it: Worker::ShellStop).
+    def shell(text, cancelled: nil)
       command = text.delete_prefix(SHELL_BANG_PREFIX).strip
       return reply("!: please provide a shell command after '!'", status: :error) if command.empty?
 
       # Killed at the limit, never handed over: the output goes in a user
       # message, which no one reads a task id from (created_ids_in).
       env = Samagotchi::ProjectEnv.tools_env.merge(Samagotchi::Tools::Builtins.cli_model_unset)
-      output = Samagotchi::Tools::Execute.call(command, env: env, on_timeout: :kill)
+      stop = cancelled ? { cancelled: cancelled, stop_reason: -> { :command_stopped } } : {}
+      output = Samagotchi::Tools::Execute.call(command, env: env, on_timeout: :kill, **stop)
       @engine.append_messages([{ role: "user", content: "!(#{command})\n#{output}" }])
       # Rolling back past this would silently drop the command output.
       @turn_flow.note_conversation_changed

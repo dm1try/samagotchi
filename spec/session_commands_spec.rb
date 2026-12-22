@@ -727,6 +727,20 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(saved).to be_empty
     end
 
+    it "is stopped by its own flag (cancelled:), in words that name the command, not a turn" do
+      stopped = false
+      result = nil
+      Dir.mktmpdir do |dir|
+        ready = File.join(dir, "ready")
+        result = commands.run("!echo before; touch #{ready}; sleep 31.79", cancelled: -> { stopped ||= File.exist?(ready) })
+      end
+
+      expect(result).to have_attributes(status: :ok, shell: true, changed: [:messages])
+      expect(result.output).to match(/\AError: command stopped by the user after \d+s \(killed; rerun it if still needed\)\n/).and include("before")
+      expect(session.messages.last[:content]).to start_with("!(echo before;").and end_with(result.output)
+      expect(commands.run("!true", cancelled: -> { true }).output).to eq("Error: not run, the user stopped the command")
+    end
+
     it "runs in the session's project env (ProjectEnv), as the model's execute does" do
       Samagotchi::ProjectEnv.install!(Samagotchi::ProjectEnv::NONE.with(env: { "PROJECT_PROBE" => "a" }.freeze))
       allow(Samagotchi::Tools::Execute).to receive(:call).and_return("ok\n")

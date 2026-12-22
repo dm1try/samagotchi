@@ -188,7 +188,8 @@ module Samagotchi
                    port: 0, ring_capacity: DEFAULT_RING_CAPACITY,
                    heartbeat_interval: DEFAULT_HEARTBEAT_INTERVAL, input_format: nil, on_input: nil,
                    on_command: nil, on_exit_request: nil, exit_discards: nil, exit_stopped: nil,
-                   on_holds: nil, on_holds_stop: nil, on_activity: nil, audiences: nil, private_wait: PrivateRun::WAIT)
+                   on_holds: nil, on_holds_stop: nil, on_activity: nil, audiences: nil, private_wait: PrivateRun::WAIT,
+                   on_command_stop: nil)
       # How long a held private command's asker waits (PrivateRun::WAIT).
       @private_wait = private_wait
       @engine = engine
@@ -198,6 +199,7 @@ module Samagotchi
       @steer_cut = steer_cut
       @on_input = on_input
       @on_command = on_command
+      @on_command_stop = on_command_stop
       @on_exit_request = on_exit_request
       @exit_discards = exit_discards
       @exit_stopped = exit_stopped
@@ -782,6 +784,7 @@ module Samagotchi
       %w[POST relay] => :handle_relay,
       %w[POST relay/status] => :handle_relay_status,
       %w[POST tasks/stop] => :handle_task_stop,
+      %w[POST command/stop] => :handle_command_stop,
       %w[GET state] => :handle_state, %w[GET plugins] => :handle_plugins,
       %w[GET stats] => :handle_stats,
       %w[GET snapshot] => :handle_snapshot,
@@ -870,6 +873,22 @@ module Samagotchi
       return [{}, 500, { error: "bridge_error", detail: error }] if error
 
       [{}, 200, { status: record.status, stop_reason: record.stop_reason, task_id: task_id }]
+    end
+
+    # POST /session/:id/command/stop {command_id}: stop the shell command
+    # (`!cmd`) that runs, only the one named. 202 stop_requested: its output
+    # so far comes with its command_ran; 409 not_running (it ended, waits, or
+    # is another command); 400 no id. Never a turn's (#handle_cancel).
+    def handle_command_stop(_session_id, body)
+      return [{}, 501, { error: "commands_unavailable" }] unless @on_command_stop
+
+      parsed = parse_json(body)
+      command_id = (fetched(parsed, "command_id") if parsed.is_a?(Hash)).to_s.strip
+      return [{ "Allow" => "POST" }, 400, { error: "missing_fields", detail: "command_id required" }] if command_id.empty?
+      return [{}, 409, { error: "not_running", command_id: command_id }] unless @on_command_stop.call(command_id)
+
+      Log.info(:bridge, "command_stop", command_id: command_id)
+      [{}, 202, { status: "stop_requested", command_id: command_id }]
     end
 
     # The tasks this session started: its history's (created_ids_in) and

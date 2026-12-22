@@ -9,9 +9,10 @@ module Samagotchi
       # waits says for what, a shell command (`!cmd`) has its line when it
       # starts, and no line is printed twice (@shown_command_ids: an older
       # worker sends no start, its line comes with its command_ran).
-      # Reads @first_command_id, @screen; writes @queued_ids, @shell_running,
-      # @shown_command_ids.
-      # Calls the loop helpers #first_command_flag, #own? and #prompt_line.
+      # Reads @client, @first_command_id, @screen; writes @last_idle_interrupt_at,
+      # @queued_ids, @shell_running, @shown_command_ids.
+      # Calls the loop helpers #first_command_flag, #own?, #prompt_line,
+      # #stale_worker and #worker_down.
       module ShellCommands
         AFTER_COMMAND_NOTE = "(queued: runs after this command)"
 
@@ -46,6 +47,25 @@ module Samagotchi
 
         def shell_ended(event)
           @shell_running = nil if @shell_running == event[:command_id]
+        end
+
+        # Ctrl-C while a shell command runs: it alone is stopped, and the press
+        # never counts as one of the idle prompt's (which detach). One that ended
+        # meanwhile (409) needs no words: its output says it. The command's
+        # command_ran says the rest.
+        # @return [nil]
+        def stop_shell_command(command_id)
+          @last_idle_interrupt_at = nil
+          reply = @client.stop_command(command_id)
+          case reply.status
+          when 202, 409 then nil
+          when 404 then @screen.commit(stale_worker("stop commands"))
+          else @screen.commit("could not stop the command (the worker answered #{reply.status})")
+          end
+          nil
+        rescue SystemCallError, IOError => e
+          @screen.commit("could not stop the command (#{worker_down(e)})")
+          nil
         end
 
         # Another client's command, printed once.

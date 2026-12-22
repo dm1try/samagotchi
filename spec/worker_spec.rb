@@ -3187,7 +3187,7 @@ RSpec.describe Samagotchi::Worker do
       end
 
       it "runs !cmd in the worker and keeps its output for the next turn" do
-        allow(Samagotchi::Tools::Execute).to receive(:call).with("echo hi", env: {}, on_timeout: :kill).and_return("hi\n")
+        allow(Samagotchi::Tools::Execute).to receive(:call).with("echo hi", hash_including(env: {}, on_timeout: :kill)).and_return("hi\n")
         start_worker(poll_interval: 5)
 
         done = ran(JSON.parse(post_command("!echo hi").body)["command_id"])
@@ -3273,6 +3273,32 @@ RSpec.describe Samagotchi::Worker do
           ran(id_of(post_command("!ls", card: true)))
 
           expect(seen.map { |e| e[:type] }).not_to include(:command_started)
+        end
+      end
+
+      describe "stopping the running shell command (POST /session/:id/command/stop)" do
+        def stop(command_id)
+          reply = Net::HTTP.post(URI("http://127.0.0.1:#{port}/session/#{session.id}/command/stop"),
+                                 JSON.generate(command_id: command_id), "Content-Type" => "application/json", **bridge_auth(sidecar))
+          [reply.code, JSON.parse(reply.body)]
+        end
+
+        it "kills it, keeps its output so far in the conversation, and runs what waited" do
+          ready = File.join(tmpdir, "ready")
+          start_worker(poll_interval: 5)
+          command_id = JSON.parse(post_command("! echo begun; touch #{ready}; sleep 31.81").body)["command_id"]
+          wait_for("the command to be at its sleep") { File.exist?(ready) }
+          waiting = JSON.parse(post_command("/model Qwen3-14B").body)["command_id"]
+
+          expect(stop("another")).to eq(["409", { "error" => "not_running", "command_id" => "another" }])
+          expect(stop(waiting).first).to eq("409")
+          expect(stop(command_id)).to eq(["202", { "status" => "stop_requested", "command_id" => command_id }])
+
+          expect(ran(command_id)[:output]).to start_with("Error: command stopped by the user after").and include("begun")
+          expect(ran(waiting)).to include(status: "ok")
+          expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).messages.last[:content]).to include("Error: command stopped by the user after")
+          expect(stop(command_id).first).to eq("409")
+          expect(system("pgrep", "-f", "sleep 31.81", out: File::NULL)).to be(false)
         end
       end
 

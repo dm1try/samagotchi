@@ -297,6 +297,14 @@ module Samagotchi
       post("tasks/stop", { task_id: task_id }, read_body: true)
     end
 
+    # POST /session/:id/command/stop: stop the shell command (`!cmd`) that
+    # runs (Bridge#handle_command_stop). 202 = requested, 409 = it isn't the
+    # one running.
+    # @return [Response]
+    def stop_command(command_id)
+      post("command/stop", { command_id: command_id }, read_body: true)
+    end
+
     # POST /session/:id/holds/stop: stop everything this worker's user can
     # stop (its reminders, the background tasks a finish wake watches that
     # still run, its delegate children) without the worker exiting

@@ -479,6 +479,26 @@ RSpec.describe Samagotchi::Bridge do
     end
   end
 
+  describe "POST command/stop" do
+    let(:engine) { make_engine }
+
+    def answer(body, **opts)
+      bridge = described_class.new(engine: engine, **bridge_parts(engine), state_dir: Dir.mktmpdir, session_id: "s1", **opts)
+      bridge.send(:handle_command_stop, "s1", body)[1..]
+    end
+
+    it "asks the worker about the named command only: 202, 409 when it isn't the one running, 400 without an id" do
+      asked = []
+      stop = ->(id) { (asked << id).last == "c1" }
+
+      expect(answer('{"command_id":"c1"}', on_command_stop: stop)).to eq([202, { status: "stop_requested", command_id: "c1" }])
+      expect(answer('{"command_id":"c2"}', on_command_stop: stop)).to eq([409, { error: "not_running", command_id: "c2" }])
+      ["{}", '{"command_id":" "}', "[]", "nope"].each { |body| expect(answer(body, on_command_stop: stop).first).to eq(400), body }
+      expect(asked).to eq(%w[c1 c2])
+      expect(answer('{"command_id":"c1"}').first).to eq(501)
+    end
+  end
+
   describe "POST tasks/stop" do
     let(:engine) { make_engine }
     let(:bridge) { described_class.new(engine: engine, **bridge_parts(engine), state_dir: Dir.mktmpdir, session_id: "s1") }

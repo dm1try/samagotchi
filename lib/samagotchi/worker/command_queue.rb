@@ -182,8 +182,7 @@ module Samagotchi
 
       def run_command(command)
         awaiting = @continue_offer.awaiting?
-        announce_started(command) if shell_run?(command)
-        result, shown = run_command_line(command)
+        result, shown = shell_run?(command) ? run_shell_line(command) : run_command_line(command)
         resolved = @continue_offer.resolved?(awaiting, result)
         @event_log.synchronize do
           @continue_offer.announce_resolved(result, command) if resolved
@@ -205,6 +204,15 @@ module Samagotchi
           !command.line.strip.delete_prefix(SessionCommands::SHELL_BANG_PREFIX).strip.empty?
       end
 
+      # A shell command, from its :command_started until it ended or a UI
+      # stopped it (POST command/stop: ShellStop).
+      def run_shell_line(command)
+        @shell_stop.run(command.command_id) do |cancellation|
+          announce_started(command)
+          run_command_line(command, cancelled: cancellation.method(:cancelled?))
+        end
+      end
+
       # A shell command may take a while: the UIs show it running until its
       # command_ran (Bridge#snapshot's running_command, for one that joins).
       def announce_started(command)
@@ -219,11 +227,11 @@ module Samagotchi
       # +confirm+ and +user_ui+ come from the client id; only the line the
       # worker runs for the agent's approved plugin switch (PluginSwitchesPart)
       # passes them itself, with +asked_by+ :agent.
-      def run_command_line(command, confirm: confirm?(command), user_ui: user_ui?(command), asked_by: nil)
+      def run_command_line(command, confirm: confirm?(command), user_ui: user_ui?(command), asked_by: nil, cancelled: nil)
         @engine.holding_announcements do
           command_result(command) do
             @commands.run(command.run_line, confirm: confirm, as_parent: as_parent?(command), user_ui: user_ui,
-                                            yours: yours?(command), **(asked_by ? { asked_by: asked_by } : {}))
+                                            yours: yours?(command), **{ asked_by: asked_by, cancelled: cancelled }.compact)
           end
         end
       end

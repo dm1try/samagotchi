@@ -700,8 +700,8 @@ not to go ahead with what it asked about, or change anything else, and to wait.
 
 In an attached terminal:
 
-- Ctrl-C cancels the running turn (whoever started it) and leaves what you typed
-  in the prompt. At an idle prompt it clears the line; a second Ctrl-C within
+- Ctrl-C cancels the running turn or stops the running `!command` (whoever
+  started it) and leaves what you typed in the prompt. At an idle prompt it clears the line; a second Ctrl-C within
   2 s, Ctrl-D or `/detach` detaches. The worker keeps running; the detach line
   prints `chi --attach ID` to come back.
 - `/exit` (also `/quit`, `exit`) detaches and asks the worker to exit now, so it
@@ -758,7 +758,10 @@ In an attached terminal:
 - A `!command` runs between turns, one at a time (killed after 120 s). Every UI
   shows it as soon as it starts, the web with `running…` until its output is
   there, a tab you open or reload meanwhile too. What you send during it waits:
-  another command says `(queued: runs after this command)`.
+  another command says `(queued: runs after this command)`. Ctrl-C in a
+  terminal, or Stop on its bubble in the web, kills it: what it printed so far
+  stays in the conversation, under `Error: command stopped by the user after
+  4s`. A stopped session (`chi sessions stop`) still loses a running one's output.
 - `!commands` and the model's tools run in the session's directory (where it
   was started), whichever terminal you attach from.
 - `-p` sends its prompt once attached, `--model` switches the worker's model

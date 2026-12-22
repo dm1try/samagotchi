@@ -46,6 +46,7 @@ require_relative "worker/signal_grace"
 require_relative "worker/scratch"
 require_relative "worker/child_side"
 require_relative "worker/command_queue"
+require_relative "worker/shell_stop"
 require_relative "worker/block_fixes"
 require_relative "worker/senders"
 require_relative "worker/mail"
@@ -160,6 +161,7 @@ module Samagotchi
       @poll_interval = poll_interval || FALLBACK_TICK_SECONDS
       @waker = Waker.new
       @command_queue = Thread::Queue.new
+      @shell_stop = ShellStop.new
       # Set as it leaves: nothing happened in the session (#discard?).
       @discard = false
       @marked_leaving = false
@@ -437,6 +439,7 @@ module Samagotchi
                              steer_cut: @steer_cut, state_dir: @state_dir, session_id: @session_id,
                              on_input: -> { @waker.wake },
                              on_command: method(:on_command),
+                             on_command_stop: @shell_stop.method(:stop),
                              on_exit_request: method(:exit_request),
                              # Decided again as it leaves (a note may still come in).
                              exit_discards: method(:empty_session?),
@@ -486,15 +489,15 @@ module Samagotchi
     # @param audiences [Bridge::Audiences, nil] the audiences it serves
     #   (#audiences; nil: the Bridge's empty registry)
     def start_bridge(engine:, event_log:, turn_state:, question_desk:, steer_cut:, state_dir:, session_id:, on_input: nil,
-                     on_command: nil, on_exit_request: nil, exit_discards: nil, exit_stopped: nil, on_holds: nil,
-                     on_holds_stop: nil, on_activity: nil, audiences: nil)
+                     on_command: nil, on_command_stop: nil, on_exit_request: nil, exit_discards: nil, exit_stopped: nil,
+                     on_holds: nil, on_holds_stop: nil, on_activity: nil, audiences: nil)
       require_relative "bridge"
       Samagotchi::Bridge.new(
         engine: engine, event_log: event_log, turn_state: turn_state, question_desk: question_desk, steer_cut: steer_cut,
         state_dir: state_dir, session_id: session_id, input_format: SessionInbox::INPUT_FORMAT,
         on_input: on_input, on_command: on_command, on_exit_request: on_exit_request, exit_discards: exit_discards,
         exit_stopped: exit_stopped, on_holds: on_holds, on_holds_stop: on_holds_stop, on_activity: on_activity,
-        audiences: audiences
+        audiences: audiences, on_command_stop: on_command_stop
       ).start
     rescue StandardError => e
       Log.error(:bridge, "start_failed", echo: "Bridge: failed to start for session #{session_id}: #{e.class}: #{e.message}", sid: session_id, error: e.class.name)

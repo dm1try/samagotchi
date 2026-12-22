@@ -113,3 +113,52 @@ test("a running bubble isn't kept across a re-read (the read draws it), and a /h
   restoreCommandBubbles(history, kept);
   assert.deepEqual([...history.children], [saved, help]);
 });
+
+const { createCommandStopper } = await import("../../../lib/samagotchi/web/public/command_stop.js");
+
+test("only a running bubble has the Stop, gone with its output", async () => {
+  const page = livePage();
+  await page.handlers.command_started(started("c1", "!a"));
+  await page.handlers.command_queued(queued("c2", "!b", { waits: "command_end" }));
+  const buttons = () => [...page.historyEl.querySelectorAll("button.command-stop")].map((b) => b.closest(".bubble").dataset.commandId);
+  assert.deepEqual(buttons(), ["c1"]);
+  assert.equal(page.historyEl.querySelector("button.command-stop").textContent, "Stop");
+  await page.handlers.command_ran(ran("c1", "!a"));
+  assert.deepEqual(buttons(), []);
+});
+
+function stoppable(stop) {
+  const div = document.createElement("div");
+  drawCommandBubble(div, { label: null, line: "!a", text: "", running: true, commandId: "c1" });
+  const toasts = [];
+  const stopper = createCommandStopper({ sessionId: () => "s1", stop, toast: (text) => toasts.push(text) });
+  const button = div.querySelector("button.command-stop");
+  return { button, toasts, press: () => stopper.onClick({ target: button, stopPropagation() {} }) };
+}
+
+test("Stop asks for that command once and stays off; one that ended meanwhile (409) says nothing", async () => {
+  const sent = [];
+  const page = stoppable(async (...args) => { sent.push(args); });
+  await Promise.all([page.press(), page.press()]);
+  assert.deepEqual(sent, [["s1", "c1"]]);
+  assert.equal(page.button.disabled, true);
+
+  const late = stoppable(async () => { throw Object.assign(new Error("not running"), { status: 409, code: "not_running" }); });
+  await late.press();
+  assert.deepEqual([late.toasts, late.button.disabled], [[], true]);
+});
+
+test("a Stop that didn't reach the worker says so and can be tapped again; another click is left alone", async () => {
+  const page = stoppable(async () => { throw Object.assign(new Error("no live worker"), { status: 503 }); });
+  await page.press();
+  assert.deepEqual([page.toasts, page.button.disabled], [["Not stopped: no live worker"], false]);
+  const stopper = createCommandStopper({ sessionId: () => "s1", stop: async () => { throw new Error("must not be called"); } });
+  await stopper.onClick({ target: document.createElement("p") });
+});
+
+test("the Stop posts the command's id to the session's command/stop", async () => {
+  const { stopCommand } = await import("../../../lib/samagotchi/web/public/command_stop.js");
+  const calls = [];
+  await stopCommand("s/1", "c1", { api: async (...args) => { calls.push(args); return {}; } });
+  assert.deepEqual(calls, [["/api/sessions/s%2F1/command/stop", { method: "POST", body: '{"command_id":"c1"}' }]]);
+});

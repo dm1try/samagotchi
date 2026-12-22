@@ -442,6 +442,7 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
     it "can't answer an approval or a question, or reach any owner route" do
       expect(post("/api/sessions/#{session.id}/answer", { id: "q1", selected: ["Yes"] })).to eq(not_permitted)
       expect(post("/api/sessions/#{session.id}/command", { line: "/toolkit full" })).to eq(not_permitted)
+      expect(post("/api/sessions/#{session.id}/command/stop", { command_id: "c1" })).to eq(not_permitted)
       expect(post("/api/sessions/#{session.id}/participants/#{grant.id}/cap", { cap: 1000 })).to eq(not_permitted)
     end
 

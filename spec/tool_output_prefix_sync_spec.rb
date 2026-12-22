@@ -40,6 +40,7 @@ RSpec.describe "tool-output prefixes the readers rely on" do
     expect([execute::NOT_RUN_ON_STOP, execute::STOPPED_BY_USER, *execute::NOT_RUN.values, *execute::STOPPED_BY.values]).to eq(
       ["Error: not run, the user stopped the turn", "Error: command stopped by the user",
        "Error: not run, a signal to chi stopped the turn", "Error: not run, the session was stopped",
+       "Error: not run, the user stopped the command",
        "Error: command stopped by a signal to chi", "Error: command stopped as the session was stopped"]
     )
     [execute::NOT_RUN_ON_STOP, *execute::NOT_RUN.values].each do |words|

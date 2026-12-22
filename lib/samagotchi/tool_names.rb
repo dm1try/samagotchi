@@ -29,8 +29,11 @@ module Samagotchi
       # a parent stopping its delegate) canceled the turn: :session_stopped.
       NOT_RUN_ON_SESSION_STOP = "Error: not run, the session was stopped"
       STOPPED_BY_SESSION_STOP = "Error: command stopped as the session was stopped"
+      # A `!cmd` the user stopped before it started: no turn's.
+      NOT_RUN_ON_COMMAND_STOP = "Error: not run, the user stopped the command"
       # The texts above by the stop's reason; any other is the user's Stop.
-      NOT_RUN = { signal: NOT_RUN_ON_SIGNAL, session_stopped: NOT_RUN_ON_SESSION_STOP }.freeze
+      NOT_RUN = { signal: NOT_RUN_ON_SIGNAL, session_stopped: NOT_RUN_ON_SESSION_STOP,
+                  command_stopped: NOT_RUN_ON_COMMAND_STOP }.freeze
       STOPPED_BY = { signal: STOPPED_BY_SIGNAL, session_stopped: STOPPED_BY_SESSION_STOP }.freeze
       # The first words of a command still running and handed over as a
       # task (handed_over_line at the limit, early_handed_over_line for a

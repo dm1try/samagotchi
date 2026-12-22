@@ -487,6 +487,12 @@ The Bridge exposes:
   saved messages, or the running turn's accumulator); answers once the
   task is gone: `200 {status, stop_reason, task_id}`, `404 task_not_found`, `409 not_running`.
   The worker names it in its sidecar features (`task_stop`).
+- `POST /session/:id/command/stop` — `{command_id}`: stop the shell command (`!cmd`) that runs, only the one named
+  (web route `POST /api/sessions/:id/command/stop`, `session_controls`: the Stop on its bubble; Ctrl-C in the attached
+  TUI). `202 {status: "stop_requested", command_id}`: its process is killed, and its output so far comes with its
+  `:command_ran` and stays in the conversation; `409 not_running` (it ended, still waits, or is another command), `400` without an
+  id. The worker's `Worker::ShellStop` holds the id and the command's own flag, so a stop never reaches a turn. A
+  command that waits can't be taken back.
 - `POST /session/:id/turn/dequeue` — `{enqueued_id, client_id?, deadline?}`: take back a queued message
   (one that waits for the running turn's end: `--queue`, Alt+Enter, `/queue TEXT`, or a message
   with images) before a turn takes it (web route `POST /api/sessions/:id/turn/:enqueued_id/dequeue`,

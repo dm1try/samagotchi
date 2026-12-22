@@ -550,6 +550,25 @@ module Samagotchi
         end
       end
 
+      # POST /api/sessions/:id/command/stop {command_id}: the Stop on a
+      # running `!cmd`'s bubble and a remote terminal's Ctrl-C
+      # (Bridge#handle_command_stop). 202 stop_requested, 409 not_running
+      # (it ended meanwhile); the rest as every relay.
+      def handle_command_stop(req, id)
+        @session_class.load(id, state_dir: default_state_dir)
+        parsed = parse_json(request_body(req))
+        command_id = (parsed["command_id"] if parsed.is_a?(Hash)).to_s.strip
+        return error_response(400, "missing_fields", "command_id required") if command_id.empty?
+
+        request = ->(client) { client.stop_command(command_id) }
+        relay(id, bridge_client(id), request, what: "the command was not stopped", cant: "stop commands") do |reply|
+          case reply.status
+          when 202 then json_response(202, { status: "stop_requested", command_id: command_id, session_id: id })
+          when 409 then json_response(409, { error: "not_running", command_id: command_id, session_id: id })
+          end
+        end
+      end
+
       # POST /api/sessions/:id/turn/:enqueued_id/dequeue {client_id?}: the ×
       # on a queued bubble takes the message back before it runs
       # (Bridge#handle_dequeue_turn). Straight to the live worker, never

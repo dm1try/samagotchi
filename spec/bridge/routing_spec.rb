@@ -23,7 +23,7 @@ RSpec.describe Samagotchi::Bridge, "routing" do
                            kernel: test_kernel)
   end
   let(:handlers) do
-    %i[handle_cancel handle_answer handle_dismiss_question handle_post_turn handle_dequeue_turn handle_command handle_exit_request
+    %i[handle_cancel handle_answer handle_dismiss_question handle_post_turn handle_dequeue_turn handle_command handle_command_stop handle_exit_request
        handle_recap handle_relay handle_relay_status handle_task_stop handle_state handle_stats handle_snapshot]
   end
 
@@ -71,6 +71,7 @@ RSpec.describe Samagotchi::Bridge, "routing" do
       %w[POST turn] => "handle_post_turn",
       ["POST", "turn/dequeue"] => "handle_dequeue_turn",
       %w[POST command] => "handle_command",
+      ["POST", "command/stop"] => "handle_command_stop",
       %w[POST exit] => "handle_exit_request",
       %w[POST recap] => "handle_recap",
       %w[POST relay] => "handle_relay",
@@ -99,7 +100,7 @@ RSpec.describe Samagotchi::Bridge, "routing" do
   end
 
   it "answers another session's id with 404 before any handler, and a handler that raises with 500" do
-    table = { "POST" => %w[cancel answer question/dismiss turn turn/dequeue command exit recap relay relay/status tasks/stop], "GET" => %w[state stats snapshot] }
+    table = { "POST" => %w[cancel answer question/dismiss turn turn/dequeue command command/stop exit recap relay relay/status tasks/stop], "GET" => %w[state stats snapshot] }
     table.each do |method, actions|
       actions.each do |action|
         status, _, body = request(method, "/session/other/#{action}", body: method == "POST" ? "{}" : nil)
