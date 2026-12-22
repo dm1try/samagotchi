@@ -3,7 +3,7 @@
 #away[hidden]{display:none}
 .away{flex:none;max-height:min(56%,var(--aw-room,100%));overflow:auto;overscroll-behavior:contain;border-bottom:1px solid var(--border-strong);padding:10px max(16px,calc((100% - 960px)/2)) 12px;
   /* A shade at the bottom edge while more is below: its cover scrolls with the rows. */
-  background:linear-gradient(var(--bg-panel),var(--bg-panel)) 0 100%/100% 16px no-repeat local,linear-gradient(transparent,color-mix(in srgb,var(--shadow-strong) 60%,transparent)) 0 100%/100% 10px no-repeat scroll,var(--bg-panel)}
+  background:linear-gradient(var(--bg-panel),var(--bg-panel)) 0 100%/100% 32px no-repeat local,linear-gradient(transparent,var(--shade-edge)) 0 100%/100% 26px no-repeat scroll,var(--bg-panel)}
 .aw-head{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-muted)}
 .aw-head strong{color:var(--text-bright);font-size:15px;font-weight:600}
 .aw-x{margin-left:auto;flex:none;min-height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--border-strong);background:transparent;color:var(--text-2);font-size:13px;cursor:pointer}
