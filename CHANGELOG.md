@@ -47,6 +47,7 @@ and commands may change between minor versions. How releases are made:
 - `-h` and `--help` after each `chi sessions` subcommand print the usage; `list`, `stop`, `restart`, `prune`, `clean`, `stats` and `migrate` called them unknown options. `prune --keep-status` refuses a flag as its value (`--keep-status --dry-run` deleted for real).
 - "Session file corrupted" stays on one line; it could break in two where the file broke off.
 - The terminal says why the worker refused a prompt (an image it can't take, say) instead of a code such as `bad_images`.
+- chi web's one-line headlines and step titles keep a file name such as `__init__.py` as written; it read `init.py`.
 
 ## [0.218.0] - 2026-12-21
 
