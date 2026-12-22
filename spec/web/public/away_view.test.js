@@ -163,6 +163,18 @@ test("three finished ones, the rest behind +N more; over the limit they are only
   assert.equal(p.el.querySelector(".aw-over").textContent, "and 2 more");
 });
 
+test("the second tap of a double one on +N more opens nothing that just came under it", () => {
+  const p = page();
+  p.view.take(fixed([1, 2, 3, 4, 5].map((n) => row(String(n)))));
+  p.tap("+");
+  p.state.clock += 200;
+  p.tap("Session 4");
+  assert.deepEqual([p.log, p.shows], [[], "list: 1, 2, 3, 4, 5"]);
+  p.state.clock += 200;
+  p.tap("Session 4");
+  assert.deepEqual(p.log, ["open 4", "go 4"]);
+});
+
 test("a tap on a row opens its session: the row leaves, the list is one line", () => {
   const p = page();
   p.view.take(fixed(four()));
