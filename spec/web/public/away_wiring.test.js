@@ -36,7 +36,8 @@ async function wired({ web = { list: null }, scope = {}, sessions = [] } = {}) {
   document.body.classList.add("has-session");
   const listeners = {};
   const doc = { body: document.body, visibilityState: "visible", hasFocus: () => true, addEventListener: (type, fn) => { listeners[type] = fn; } };
-  const win = { addEventListener: () => {}, location: { assign: (url) => log.push(["assign", url]) }, ResizeObserver: class { observe() {} } };
+  const beacons = [];
+  const win = { navigator: { sendBeacon: (path, blob) => { beacons.push([path, blob]); return true; } }, addEventListener: () => {}, location: { assign: (url) => log.push(["assign", url]) }, ResizeObserver: class { observe() {} } };
   const log = [];
   const timers = [];
   const store = { selected: "open", sessions };
@@ -46,7 +47,8 @@ async function wired({ web = { list: null }, scope = {}, sessions = [] } = {}) {
   const away = wireAway({ $, store, scope, doc, win, select, api: answer, drafts: { text: (id) => drafts.get(id) || "", has: (id) => drafts.has(id) }, draftKey: () => store.selected ?? "",
     atEnd: () => true, every: (fn) => timers.push({ fn, tick: true }), later: (fn, ms) => timers.push({ fn, ms }) });
   await settle();
-  return { away, log, web, store, drafts, timers, $, press: () => listeners.pointerdown({ pointerType: "touch" }), rows: () => [...document.querySelectorAll(".aw-row")].map((r) => r.dataset.id) };
+  const hide = () => { doc.visibilityState = "hidden"; listeners.visibilitychange(); };
+  return { hide, beacons, away, log, web, store, drafts, timers, $, press: () => listeners.pointerdown({ pointerType: "touch" }), rows: () => [...document.querySelectorAll(".aw-row")].map((r) => r.dataset.id) };
 }
 
 test("a load asks, untouched, and the list is drawn; the message box's first key folds it", async () => {
@@ -56,6 +58,15 @@ test("a load asks, untouched, and the list is drawn; the message box's first key
   assert.deepEqual(p.rows(), ["a"]);
   p.$("#prompt").dispatchEvent(new window.Event("input"));
   assert.equal(p.$("#away").className, "aw-line");
+});
+
+test("a page that is hidden or closed says so by a beacon, which outlives it", async () => {
+  const p = await wired();
+  p.log.length = 0;
+  p.hide();
+  assert.deepEqual([p.log, p.beacons.length, p.beacons[0]?.[0]], [[], 1, "/api/push/presence"]);
+  const body = JSON.parse(await p.beacons[0][1].text());
+  assert.deepEqual([body.front, body.look], [false, false]);
 });
 
 test("an older chi web: no list, no ask to open one, no more asks", async () => {
