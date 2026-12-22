@@ -704,8 +704,8 @@ a phone, where the delivery line covers the chip while the composer is in use; i
 (`barFold.update` answers `phone` for it). Folded items stay in the DOM, display:none: a row or an action clicks the real chip or
 button, so each keeps one set of handlers, confirmations and in-flight rules, and what a chip opens has no box to be
 placed at, so `chip_popover.js` places it, marks `aria-expanded` and gives focus back at the page's
-`[data-anchor-stand-in]` (⋯): the same for a chip that is `visibility:hidden`, as the
-status chip under the phone's delivery line). Rows and actions draw into fixed slots, so a row that joins keeps the focus where it was.
+`[data-anchor-stand-in]` (⋯). The same goes for a chip that is `visibility:hidden`, as the
+status chip under the phone's delivery line. Rows and actions draw into fixed slots, so a row that joins keeps the focus where it was.
 The e2e reach an item wherever it is with `spec/e2e/support/layout.js` `clickBarItem` (the row, else ⋯'s `[data-row]`).
 
 **The delete sheet** (`delete_sheet.js`, its words `removal_sheet_model.js`; docs/sessions.md, Deleting a session and
