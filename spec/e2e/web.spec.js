@@ -8,7 +8,7 @@ import { test, expect } from "./support/fixtures.js";
 import { PROMPT_LINE_PX } from "../../lib/samagotchi/web/public/composer_size.js";
 import { barItemOnRow, clickBarItem, expectNoHorizontalOverflow } from "./support/layout.js";
 import { expectSameAfterReload } from "./support/history_shape.js";
-import { APPROVAL_COMMAND, EDIT_ASK_FILE, chiCli, seedDelegate, seedFamily, useModelNote } from "./support/env.js";
+import { APPROVAL_COMMAND, EDIT_ASK_FILE, chiCli, seedDelegate, seedFamily, seedSession, useModelNote } from "./support/env.js";
 import { startCutProxy } from "./support/cut_proxy.js";
 import { momentAt, pageNow, shiftSum, snaps, stageMarks, startSnaps, watchShifts, watchStage } from "./support/shifts.js";
 
@@ -3964,6 +3964,44 @@ test("a worker restarted under a reader mid-history: the re-read keeps the same 
   await expect(target).toContainText("Another long answer");
   await expect.poll(offset).toBe(before);
   expect(await page.evaluate(() => { const h = document.getElementById("history"); return h.scrollHeight - h.scrollTop - h.clientHeight; })).toBeGreaterThan(200);
+});
+
+// The fold rows of long answers and a phone's copy buttons land after the
+// draw and make the text longer: the view stands at the end of it all, not
+// where the end was (reader_place.js holdEnd). Once a page has been still:
+// just after a load the stage's eased follow hides it.
+test("on a phone a long session opened from another one stands at its end; a reader who scrolls up at once stays there", async ({ page, chi }) => {
+  const answer = (words, i) => `${Array.from({ length: 15 }, (_, n) => `${words} ${n + 1}. Enough words that a phone wraps this line at least once.`).join("\n\n")}\n\n\`\`\`ruby\nputs ${i}\n\`\`\``;
+  const turns = (words) => [1, 2].map((i) => ({ prompt: `${words} question ${i}`, answer: answer(words, i), at: new Date(Date.now() - (60 - i) * 60_000) }));
+  const seeds = [await seedSession(chi, { turns: turns("First") }), await seedSession(chi, { turns: turns("Second") })];
+  const gap = () => page.locator("#history").evaluate((h) => h.scrollHeight - h.clientHeight - h.scrollTop);
+  const drawn = async ({ id }, words) => {
+    await page.evaluate((hash) => { location.hash = hash; }, `#/s/${id}`);
+    await expect(page.locator("#history .bubble.output").last()).toContainText(`${words} 15.`);
+    await expect(page.locator("#history .answer-fold")).toHaveCount(2);
+    await expect(page.locator("#history .code-wrap .copy-btn").last()).toBeVisible();
+    await expect(page.locator("#history[data-following]")).toHaveCount(0);
+  };
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await drawn(seeds[0], "First");
+    await drawn(seeds[1], "Second");
+    await expect.poll(gap).toBeLessThan(2);
+    await drawn(seeds[0], "First");
+    await expect.poll(gap).toBeLessThan(2);
+
+    await page.mouse.move(195, 300);
+    await page.mouse.wheel(0, -400);
+    await expect.poll(gap).toBeGreaterThan(300);
+    // More text while they read: they are not taken back to the end.
+    await page.locator("#history .bubble.output").last().evaluate((el) => {
+      el.style.paddingBottom = "150px";
+      return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    expect(await gap()).toBeGreaterThan(400);
+  } finally {
+    seeds.forEach((seed) => seed.remove());
+  }
 });
 
 // A broken session (docs/sessions.md, Messages file): its file reads, its

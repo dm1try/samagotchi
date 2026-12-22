@@ -345,10 +345,11 @@ test("renderSessionView with the reader's place keeps it instead of scrolling to
     history = made.historyEl;
     made.store.update({ selected: "s1" });
     let top = 0;
+    made.height = 5000;
     made.writes = [];
     Object.defineProperties(made.historyEl, {
       scrollTop: { get: () => top, set: (v) => { made.writes.push(v); top = v; }, configurable: true },
-      scrollHeight: { get: () => 5000, configurable: true },
+      scrollHeight: { get: () => made.height, configurable: true },
       clientHeight: { get: () => 500, configurable: true },
     });
     const { items, drawings } = drawnHistory([
@@ -359,7 +360,12 @@ test("renderSessionView with the reader's place keeps it instead of scrolling to
     return made;
   };
   try {
-    assert.deepEqual(draw(null).writes, [5000], "no place: the end");
+    const opened = draw(null);
+    assert.deepEqual(opened.writes, [5000], "no place: the end");
+    // The fold rows and copy buttons that land after the draw: still the end.
+    opened.height = 5600;
+    nextFrame();
+    assert.deepEqual(opened.writes, [5000, 5600]);
 
     const { historyEl, view, writes } = draw({ role: "prompt", turnId: "t1", offset: 50 });
     assert.ok(!writes.includes(5000), "no scroll to the end");

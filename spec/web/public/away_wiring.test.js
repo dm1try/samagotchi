@@ -194,6 +194,10 @@ test("a failed or stopped one opens at the end, where it says so; so does an ans
     document.querySelector(`[data-id="${id}"]`).click();
     await settle();
     assert.equal(scrolled(), 5000, id);
+    // A fold row or a copy button that lands a moment later: still the end.
+    Object.defineProperty(p.$("#history"), "scrollHeight", { value: 6000, configurable: true });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    assert.equal(scrolled(), 6000, id);
     document.dispatchEvent(new window.Event("pointerdown"));
   }
 });

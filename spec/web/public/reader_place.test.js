@@ -191,3 +191,96 @@ test("the settle window ends at a scroll the content didn't make (a scrollbar dr
   assert.equal(offsetOf(h, '[data-turn-id="t5"]'), 280);
   assert.equal(frames.length, 0);
 });
+
+// The end held ({end: true}), its frames run by hand. +grow(px)+: rows taller
+// than when it began; the browser clamps the scroll to a shorter text.
+function atEnd() {
+  const h = history(turns(10));
+  document.body.appendChild(h);
+  const page = { h, frames: [], clock: 0 };
+  page.frame = () => page.frames.shift()?.();
+  page.gap = () => h.scrollHeight - VIEW - h.scrollTop;
+  page.grow = (px) => { fill(h, turns(10, { t8: { block: 300 + px } })); h.scrollTop = h.scrollTop; };
+  keepPlace(h, { end: true }, { raf: (fn) => page.frames.push(fn), now: () => page.clock });
+  return page;
+}
+
+test("the end: gone to at once, then held while the text grows or shrinks, for the settle window only", () => {
+  const p = atEnd();
+  assert.equal(p.gap(), 0);
+  for (const px of [55, 77, -100, 0, 400]) {
+    p.grow(px);
+    p.frame();
+    assert.equal(p.gap(), 0, `${px} px`);
+  }
+  p.clock = 1500;
+  p.grow(500);
+  p.frame();
+  assert.equal(p.gap(), 100, "past its time: left alone");
+  assert.equal(p.frames.length, 0);
+  p.h.remove();
+});
+
+test("the end is let go at the reader's first wheel, touch, key or pointer", () => {
+  for (const type of ["wheel", "touchstart", "touchmove", "keydown", "pointerdown"]) {
+    const p = atEnd();
+    document.dispatchEvent(new window.Event(type));
+    p.grow(55);
+    p.frame();
+    assert.equal(p.gap(), 55, type);
+    assert.equal(p.frames.length, 0);
+    p.h.remove();
+  }
+});
+
+test("the end is let go at a scroll up with no input event (a drag, a jump to a message), also as the text grows or shrinks", () => {
+  for (const [px, up] of [[0, 300], [55, 300], [55, 5], [-100, 300]]) {
+    const p = atEnd();
+    p.grow(px);
+    const to = p.h.scrollTop - up;
+    p.h.scrollTop = to;
+    p.frame();
+    assert.equal(p.h.scrollTop, to, `${px} px, ${up} up`);
+    assert.equal(p.frames.length, 0);
+    p.h.remove();
+  }
+});
+
+test("the end waits for an eased follow, then holds on; one that came to rest above the end lets go", () => {
+  const p = atEnd();
+  const end = p.h.scrollTop;
+  p.h.dataset.following = "";
+  p.grow(200);
+  p.h.scrollTop = end + 80;
+  p.frame();
+  assert.equal(p.h.scrollTop, end + 80, "the ease writes the scroll");
+  p.h.scrollTop = p.h.scrollHeight;
+  delete p.h.dataset.following;
+  p.grow(255);
+  p.frame();
+  assert.equal(p.gap(), 0, "more text after the ease");
+
+  p.h.dataset.following = "";
+  p.h.scrollTop -= 400;
+  p.frame();
+  delete p.h.dataset.following;
+  p.frame();
+  assert.equal(p.gap(), 400);
+  assert.equal(p.frames.length, 0);
+  p.h.remove();
+});
+
+test("the end is not taken from a reason read from its first line", () => {
+  const p = atEnd();
+  p.h.dataset.reading = "";
+  p.grow(300);
+  p.frame();
+  assert.equal(p.gap(), 300);
+  assert.equal(p.frames.length, 0);
+  // Drawn while one is read: not even at first.
+  p.h.scrollTop = 100;
+  keepPlace(p.h, { end: true }, { raf: (fn) => p.frames.push(fn), now: () => 0 });
+  assert.equal(p.h.scrollTop, 100);
+  assert.equal(p.frames.length, 0);
+  p.h.remove();
+});
