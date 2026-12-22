@@ -3265,7 +3265,7 @@ RSpec.describe Samagotchi::Worker do
         end
 
         it "isn't announced for a line that doesn't run: !rollback, a refused sender's, a card's action" do
-          start_worker(poll_interval: 5)
+          start_worker(poll_interval: 0.02) # the refused line is written without a wake: the poll finds it
           ran(id_of(post_command("!rollback")))
           Samagotchi::SessionManager.write_turn_input(session.id, prompt: "!ls", client_id: "agent:claude", state_dir: tmpdir)
           wait_for("the refused line") { events_seen.any? { |e| e[:type] == :command_ran && e[:line] == "!ls" } }
