@@ -414,6 +414,16 @@ RSpec.describe Samagotchi::Web::Away do
       expect(saved["list"]).to be_nil
     end
 
+    it "drops the newest link's row when an older link of the chain is opened" do
+      touch(0, session: desk)
+      old = session("old", ended: 10)
+      session("next", ended: 20, continues: old)
+      archive(old)
+      session("other", ended: 5)
+      touch(60)
+      expect(rows(away.open(old))).to eq([%w[desk middle], %w[other finished]])
+    end
+
     it "loses nothing when chi web starts again and its hub has read no session yet" do
       session("done", ended: 10)
       touch(60)

@@ -195,7 +195,7 @@ module Samagotchi
         def open(id)
           return unless @list
 
-          opened(id)
+          opened(index.head(id) || id)
           finish("seen") if counted.zero?
         end
 
