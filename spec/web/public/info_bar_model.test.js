@@ -380,3 +380,32 @@ test("the schedule notice: none without marks, or from an older chi web's card (
   assert.deepEqual(sessionBar(args({ sessions: [{ id: ID }] })).bar.notice.lines, []);
   assert.deepEqual(sessionBar(args({ sessions: [] })).bar.notice.lines, []);
 });
+
+// The chip's word: the first of these that fits. +statusText+ is the word when
+// it isn't the CSS class itself (+status+).
+test("the status chip's word: unreachable, waiting, running, command, then the saved status with the tasks of an idle one", () => {
+  const word = (state, over = {}) => {
+    const { bar } = sessionBar(args({ state: { ...emptySessionState(), status: "idle", ...state }, ...over }));
+    return [bar.status, bar.statusText || bar.status];
+  };
+  const command = { command_id: "c1", line: "!make" };
+  assert.deepEqual(word({}), ["idle", "idle"]);
+  assert.deepEqual(word({ runningTasks: 2 }), ["idle", "idle · 2"]);
+  assert.deepEqual(word({ runningCommand: command, runningTasks: 2 }), ["command", "command"]);
+  assert.deepEqual(word({ runningCommand: command, runningTasks: 2, status: "running" }, { running: true }), ["running", "running"]);
+  assert.deepEqual(word({ runningCommand: command, status: "running" }, { running: true, waiting: true }), ["waiting", "waiting"]);
+  assert.deepEqual(word({ reach: "offline", runningCommand: command, runningTasks: 1 }), ["offline", "offline"]);
+  // Only an idle session says its tasks.
+  assert.deepEqual(word({ status: "stopped", runningTasks: 2 }), ["stopped", "stopped"]);
+});
+
+test("the status chip opens Running now for its owner, but not on a terminal's session or an older worker", () => {
+  const opens = (state, runningNow = true) =>
+    sessionBar(args({ state: { ...emptySessionState(), status: "idle", ...state }, runningNow })).bar.runningNow;
+  const live = { owner: "worker", bridgeUp: true };
+  assert.equal(opens({ ...live, workerFeatures: ["running_now"] }), true);
+  assert.equal(opens({ ...live, workerFeatures: ["task_stop"] }), false, "an older worker");
+  assert.equal(opens({}), true, "no worker: chi web answers");
+  assert.equal(opens({ owner: "tui" }), false);
+  assert.equal(opens({ ...live, workerFeatures: ["running_now"] }, false), false, "a viewer without the right");
+});

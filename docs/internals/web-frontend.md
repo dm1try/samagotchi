@@ -666,7 +666,11 @@ fit folds into ⋯. Every chip and button is an **item** of `info_bar_model.js` 
 rank, phone, compact, menuOrder}`. `rank` is the desktop fold order (higher stays longer; `pinned` never folds: status,
 ctx, ⋯; `menu` is never on the row: archive, delete); `phone: row` items are the only row candidates at 600 px or less
 (status, ctx, speed, ⚙, ⋯); ⚙ alone has a `compact` form (its icon, the dot when the session set its own), tried before
-it folds, and the phone's from the start. `info_bar.js` draws the `.meta` as four groups (identity: id, status, ctx,
+it folds, and the phone's from the start. The status chip's word is the first that fits (`info_bar_model.js statusWord`):
+offline or retrying, waiting, running, command (a `!` command runs: `runningCommand`, from the payload,
+`command_started`, `command_ran` and `workerGone`), else the saved status, an idle one with its background tasks
+("idle · 2": `runningTasks`, the page's own count). `status` is its CSS class, `statusText` the word when it isn't
+the class. `info_bar.js` draws the `.meta` as four groups (identity: id, status, ctx,
 speed, clock | setup: ⚙, model, 🧰, notes, set/mem | relations | trail: folder, worker badge), each `.bar-sep` classed
 by the group it precedes; `#infoActions` (continue →, stop session) and ⋯ follow, right-aligned.
 
@@ -693,7 +697,9 @@ own resize handling switches them, so a width change doesn't close it). It holds
 the logs say who; the info bar's chip "↩ earlier links deleted" and chains.js' rows say the same), the folded ones of speed, clock and folder on its
 telemetry line (none: no line), archive and delete always, continue and stop when folded. Its dot (`moreAttention`)
 and its count (`moreCount`, a desktop's, none at 0; archive and delete don't count) are from folded items alone: a chip
-on the row shows its own state. Folded items stay in the DOM, display:none: a row or an action clicks the real chip or
+on the row shows its own state. One row is not a folded chip's: "Running now" (the status chip, below), always there on
+a phone, where the delivery line covers the chip while the composer is in use; it isn't counted and has no dot
+(`barFold.update` answers `phone` for it). Folded items stay in the DOM, display:none: a row or an action clicks the real chip or
 button, so each keeps one set of handlers, confirmations and in-flight rules, and what a chip opens has no box to be
 placed at, so `chip_popover.js` places it, marks `aria-expanded` and gives focus back at the page's
 `[data-anchor-stand-in]` (⋯). Rows and actions draw into fixed slots, so a row that joins keeps the focus where it was.

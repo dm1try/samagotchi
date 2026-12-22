@@ -111,8 +111,8 @@ test("the actions follow the buttons' rules", () => {
 // fold adds (id, ⚙, earlier links deleted) in their places; the bundles'
 // panels (a row each, the participants bundle's among them) after the memories.
 test("the rows' and the actions' order, from BAR_ITEMS", () => {
-  assert.deepEqual(ROW_KEYS, ["id", "model", "settings", "toolkit", "workingSet", "edits", "memories", "panels", "pruned", "prev", "next", "parent", "delegates", "notes", "worker"]);
-  assert.deepEqual(ROW_KEYS.filter((k) => !["id", "settings", "pruned", "panels"].includes(k)),
+  assert.deepEqual(ROW_KEYS, ["status", "id", "model", "settings", "toolkit", "workingSet", "edits", "memories", "panels", "pruned", "prev", "next", "parent", "delegates", "notes", "worker"]);
+  assert.deepEqual(ROW_KEYS.filter((k) => !["status", "id", "settings", "pruned", "panels"].includes(k)),
                    ["model", "toolkit", "workingSet", "edits", "memories", "prev", "next", "parent", "delegates", "notes", "worker"]);
   assert.deepEqual(ACTION_KEYS, ["continue", "archive", "stop", "delete"]);
 });
@@ -319,4 +319,29 @@ test("the Model row is the action that opens the list where the session may swit
   assert.equal(plain.go, undefined);
   const row = moreRows({ model: { text: "served · q8", title: "main:served → q8", switchable: true } }).find((r) => r.key === "model");
   assert.deepEqual(row, { key: "model", label: "Model", value: "served · q8", go: "model", chevron: true, sub: "main:served → q8" });
+});
+
+// The status chip never folds; a phone hides it under the delivery line, so
+// its row is there whatever is folded, and is nothing ⋯ counts or marks.
+test("Running now: a row on a phone when the chip opens it, never counted, no dot; a tap clicks the chip", async () => {
+  const bar = { ...bare, statusText: "idle · 2", runningNow: true };
+  const none = new Set();
+  const [row, ...rest] = moreRows(bar, none, true);
+  assert.deepEqual([row.key, row.label, row.value, row.go, rest.length], ["status", "Running now", "idle · 2", "status", 0]);
+  assert.equal(moreRows({ ...bare, runningNow: true }, none, true)[0].value, "idle");
+  assert.deepEqual(moreRows(bar, none, false), []);
+  assert.deepEqual(moreRows({ ...bar, runningNow: false }, none, true), []);
+  assert.equal(moreAttention(bar, none).kind, null);
+
+  const { ctl, el, button, done } = sheet();
+  el.querySelector("#infoText").insertAdjacentHTML("beforeend", '<button class="status idle"></button>');
+  const clicked = [];
+  el.querySelector("button.status").addEventListener("click", () => clicked.push(ctl.isOpen()));
+  ctl.update({ bar, buttons: buttonsFor(), folded: none, phone: true });
+  assert.equal(button.querySelector(".more-count").textContent, "");
+  button.click();
+  ctl.pop.querySelector('[data-row="status"]').click();
+  await tick();
+  assert.deepEqual(clicked, [false]);
+  done();
 });

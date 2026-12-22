@@ -1463,10 +1463,10 @@ button.ws-row:hover:not(:disabled){filter:none}@media(hover:hover){button.ws-row
 #infoBar .meta .id{padding:2px 6px;border-radius:6px;border:1px solid transparent;background:transparent;cursor:pointer;font-family:ui-monospace,monospace;font-weight:700;font-size:12px;color:var(--accent)}
 @media(hover:hover){#infoBar .meta .id:hover:not(:disabled){filter:none;border-color:var(--accent-border);background:var(--accent-bg)}}
 #infoBar .meta .status{font-size:11px;padding:2px 6px;border-radius:999px}
-/* The status word takes the widest word's room (running, stopped; idle and error are narrower), so a turn's idle ↔ running doesn't move the rest of the line. */
+/* The status word takes the widest word's room (command, stopped; running, idle, "idle · 2" and error are narrower), so a turn's idle ↔ running doesn't move the rest of the line. */
 #infoBar .meta .status{display:inline-grid;justify-items:center}
 #infoBar .meta .status>span,#infoBar .meta .status::before,#infoBar .meta .status::after{grid-area:1/1}
-#infoBar .meta .status::before{content:"running";visibility:hidden}
+#infoBar .meta .status::before{content:"command";visibility:hidden}
 #infoBar .meta .status::after{content:"stopped";visibility:hidden}
 /* The whole path on one line: a long one loses its start ("…/project/dir", the end is what tells dirs apart); the title holds all of it. */
 #infoBar .meta .dir{font-family:ui-monospace,monospace;font-size:11px;color:var(--text-muted);max-width:48ch;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
@@ -2323,7 +2323,7 @@ body.all-view #allHead{display:flex}
 .card .error-badge,.family-row .error-badge{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;flex-shrink:0;background:var(--danger-bg-dim);color:var(--danger-text);border:1px solid color-mix(in srgb,var(--danger) 45%,transparent)}
 .card .attn,.family-row .attn,.project-picker .attn{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;flex-shrink:0;background:var(--warn-bg);color:var(--warn-text);border:1px solid var(--warn-border)}
 .card .stopped-badge,.family-row .stopped-badge{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap;flex-shrink:0;background:var(--warn);color:var(--bg)}
-.status.running{background:var(--ok-bg);color:var(--ok-text)}
+.status:is(.running,.command){background:var(--ok-bg);color:var(--ok-text)}
 .status.idle{background:var(--bg-raised)}
 .status.waiting{background:var(--warn-bg);color:var(--warn-text)}
 .status.completed{background:var(--accent-bg);color:var(--accent)}

@@ -422,7 +422,7 @@ test("a delayed reconnect does not refresh chips after switching sessions", asyn
 
 test("workerGone during a stopped turn ends it now; another session's is ignored", async () => {
   const { page, sync, store, liveTurn } = fakePage();
-  store.update({ selected: "s1" });
+  store.update({ selected: "s1", current: { runningCommand: { command_id: "c1", line: "!make" } } });
   liveTurn.running = true;
   page.stopping = "s1";
   sync.workerGone("s1");
@@ -431,6 +431,7 @@ test("workerGone during a stopped turn ends it now; another session's is ignored
   assert.deepEqual(end[3], { stopped: true });
   assert.equal(count(page, "setLiveStatus"), 0, "a stop's status is the stop's");
   assert.equal(store.current.bridgeUp, false);
+  assert.equal(store.current.runningCommand, null, "a ! command goes with its worker");
   await settle();
 
   const before = page.calls.length;
