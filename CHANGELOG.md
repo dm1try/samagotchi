@@ -43,6 +43,7 @@ and commands may change between minor versions. How releases are made:
 - A model switch no longer says images "will be sent as text lines" when they already are, because the current model's provider refused them. When a host goes back by itself to a model that refused images, a line now says they go as text.
 - One session file that can't be read no longer stops every schedule: only the schedule waiting on it fails (`session file damaged`), and the others fire.
 - `chi schedule add` on a session whose file is damaged says so in one line instead of a Ruby backtrace; `chi schedule edit --if` works on one.
+- `chi bundle status`, `diff`, `uninstall`, `upgrade` and `install` of a bundle whose `manifest.json` can't be read say so in one line, with the way to repair it, instead of a Ruby backtrace.
 
 ## [0.218.0] - 2026-12-21
 
