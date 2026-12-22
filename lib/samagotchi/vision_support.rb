@@ -21,6 +21,30 @@ module Samagotchi
       def no? = value == false
     end
 
+    # An answer that is neither yes nor no: the worker asks again when the
+    # turn runs.
+    UNKNOWN = Answer.new(value: nil, reason: nil)
+
+    # The answer for a resolved model, as its worker decides before a turn
+    # with images, but a native host whose /props doesn't answer is unknown
+    # here, not a no: the worker asks again when the turn runs.
+    # @param model [EffectiveModel]
+    # @param list [Boolean] false: without asking the chat host's model list
+    # @return [Answer] UNKNOWN when it can't be told
+    def self.answer_for(model, list: true)
+      configured = configured(model.lookup)
+      return configured if configured&.no?
+      return model.vision_support(nil, list: list) if model.chat?
+
+      answer = model.vision_support(model.profile_resolution.profile, list: list)
+      props = model.client.server_props(model: model.bare)
+      return UNKNOWN if answer.no? && !props&.answered? && !configured_no?(answer)
+
+      answer
+    rescue StandardError
+      UNKNOWN
+    end
+
     # @param lookup [ModelLookup] the model's layers (EffectiveModel#lookup);
     #   its target is the one the probes ask
     # @param profile [ModelProfile, nil] the model's prompt profile (native)
@@ -96,6 +120,10 @@ module Samagotchi
 
     def self.no(reason) = Answer.new(value: false, reason: reason)
 
-    private_class_method :native, :chat, :no
+    # A no from the config (models: / hosts: vision: false) holds without
+    # the server.
+    def self.configured_no?(answer) = answer.reason.to_s.include?("sets vision: false")
+
+    private_class_method :native, :chat, :no, :configured_no?
   end
 end
