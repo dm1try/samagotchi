@@ -6,7 +6,8 @@ import {
 
 // A fake page: a document whose visibility and focus the test sets, a
 // window, what the page reported, its 30 s tick and its clock.
-function fakePage({ front = false, clock = { ms: 1_000_000 } } = {}) {
+// +view+, +onAnswer+, +asking+: the away list's (a page without one sends none of its fields).
+function fakePage({ front = false, clock = { ms: 1_000_000 }, ...away } = {}) {
   const listeners = {};
   const on = (target) => (type, fn) => { (listeners[`${target}:${type}`] ||= []).push(fn); };
   const fire = (key) => (listeners[key] || []).forEach((fn) => fn());
@@ -19,13 +20,14 @@ function fakePage({ front = false, clock = { ms: 1_000_000 } } = {}) {
   const win = { addEventListener: on("win") };
   const reports = [];
   const ticks = [];
-  createPagePresence({
+  const presence = createPagePresence({
     doc, win, now: () => clock.ms, pageId: "page-1",
-    send: (body, leaving) => reports.push(leaving ? { ...body, leaving } : body),
+    send: (body, leaving) => { reports.push(leaving ? { ...body, leaving } : body); return `answer ${reports.length}`; },
     every: (fn, ms) => ticks.push({ fn, ms }),
+    ...away,
   });
   const tick = () => ticks.forEach((t) => t.fn());
-  return { doc, win, fire, reports, ticks, tick, clock };
+  return { doc, win, fire, reports, ticks, tick, clock, presence };
 }
 
 // ── Presence (POST /api/push/presence: chi web pushes nothing while a page is in front) ──
@@ -80,6 +82,94 @@ test("presence: a page behind never ticks a report", () => {
   assert.deepEqual(p.reports, []);
 });
 
+test("a turn of the wheel is a touch: a page read by scrolling stays in front", () => {
+  const p = fakePage({ front: true });
+  p.clock.ms += TOUCH_FRESH_MS - 1000;
+  p.fire("doc:wheel");
+  p.reports.length = 0;
+  p.clock.ms += 5000;
+  p.tick();
+  assert.deepEqual(p.reports, [{ page: "page-1", front: true }]);
+});
+
+// ── What the away list needs (docs/internals/web-push.md, While you were away) ──
+const HOUR = 60 * 60 * 1000;
+const away = (over = {}) => {
+  const answers = [];
+  const page = fakePage({ front: true, view: () => ({ session: "s1", draft: true }), onAnswer: (answer, body) => answers.push([answer, body.look]), ...over });
+  return { ...page, answers };
+};
+
+test("a load is a look, not a touch; the first touch says so at once, with the session on view", () => {
+  const p = away();
+  assert.deepEqual(p.reports, [{ page: "page-1", front: true, look: true, touched_ms: null, session: "s1", draft: true }]);
+  p.clock.ms += 5000;
+  p.fire("doc:pointerdown");
+  p.fire("doc:touchstart");
+  p.fire("doc:keydown");
+  assert.deepEqual(p.reports.slice(1), [{ page: "page-1", front: true, look: true, touched_ms: 0, session: "s1", draft: true }]);
+  p.clock.ms += 20_000;
+  p.tick();
+  assert.equal(p.reports.at(-1).touched_ms, 20_000, "how long ago, for a device whose clock is wrong");
+});
+
+test("a page focused again after a break looks, and its first touch is said at once, also when it never seemed to leave", () => {
+  const p = away();
+  p.fire("doc:pointerdown");
+  p.clock.ms += 2 * HOUR;
+  p.reports.length = 0;
+  p.fire("win:focus");
+  p.fire("doc:keydown");
+  assert.deepEqual(p.reports.map((r) => [r.front, r.look, r.touched_ms]), [[false, true, 2 * HOUR], [true, true, 0]]);
+
+  // The machine slept with the page in front: no focus event, the timer not run yet.
+  p.clock.ms += 2 * HOUR;
+  p.reports.length = 0;
+  p.fire("doc:keydown");
+  p.fire("doc:keydown");
+  assert.deepEqual(p.reports.map((r) => r.touched_ms), [0]);
+});
+
+test("each report's answer is handed on, but a leaving page's; behind is no look", () => {
+  const p = away();
+  p.doc.focused = false;
+  p.fire("win:blur");
+  p.doc.visibilityState = "hidden";
+  p.fire("doc:visibilitychange");
+  assert.deepEqual(p.answers, [["answer 1", true], ["answer 2", false]]);
+  assert.equal(p.reports.at(-1).look, false);
+  assert.equal(p.reports.at(-1).leaving, true);
+});
+
+test("a page that still asks (a list shows, an ask failed) ticks while it is looked at, untouched too, and can ask now", () => {
+  let asking = true;
+  const p = away({ asking: () => asking });
+  p.clock.ms += 10 * TOUCH_FRESH_MS;
+  p.tick();
+  p.reports.length = 0;
+  p.tick();
+  assert.deepEqual(p.reports.map((r) => [r.front, r.look]), [[false, true]]);
+  asking = false;
+  p.tick();
+  assert.equal(p.reports.length, 1);
+  p.presence.ask();
+  assert.equal(p.reports.length, 2);
+  asking = true;
+  p.doc.focused = false;
+  p.tick();
+  assert.equal(p.reports.length, 2, "not looked at");
+});
+
+test("presence says how long ago the page was touched", () => {
+  const p = away();
+  assert.equal(p.presence.touchedAgo(), null);
+  p.fire("doc:pointerdown");
+  p.clock.ms += 700;
+  assert.equal(p.presence.touchedAgo(), 700);
+  p.presence.touch(); // a line sent: said at once, as a touch of now
+  assert.equal(p.reports.at(-1).touched_ms, 0);
+});
+
 test("presenceSender: a beacon (JSON) when leaving, else the api; errors swallowed", async () => {
   const sent = [];
   const nav = { sendBeacon: (url, blob) => { sent.push(["beacon", url, blob.type]); return true; } };
@@ -88,6 +178,11 @@ test("presenceSender: a beacon (JSON) when leaving, else the api; errors swallow
   send({ page: "p", front: false }, true);
   send({ page: "p", front: true }, false);
   assert.deepEqual(sent, [["beacon", "/api/push/presence", "application/json"], ["POST", "/api/push/presence", { page: "p", front: true }]]);
+
+  // The api's answer comes back; a beacon has none.
+  const answering = presenceSender({ nav, api: async () => ({ away: null }) });
+  assert.equal(answering({ page: "p", front: false }, true), undefined);
+  assert.deepEqual(await answering({ page: "p", front: true }, false), { away: null });
 
   // A beacon refused (or none) goes through the api; a throwing api is swallowed.
   const fallback = [];

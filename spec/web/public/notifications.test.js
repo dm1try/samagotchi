@@ -7,7 +7,7 @@ import {
 
 // A fake page: a document whose visibility and focus the test sets, a
 // window, a bell, localStorage and the Notification API.
-function fakePage({ front = false, permission = "granted", wanted = true, notification = true, clock = { ms: 1_000_000 } } = {}) {
+function fakePage({ front = false, permission = "granted", wanted = true, notification = true, clock = { ms: 1_000_000 }, presence = null } = {}) {
   const listeners = {};
   const on = (target) => (type, fn) => { (listeners[`${target}:${type}`] ||= []).push(fn); };
   const fire = (key) => (listeners[key] || []).forEach((fn) => fn());
@@ -46,7 +46,7 @@ function fakePage({ front = false, permission = "granted", wanted = true, notifi
     NotificationApi: notification ? NotificationApi : undefined,
     now: () => clock.ms, pageId: "page-1",
     sendPresence: (body, leaving) => reports.push(leaving ? { ...body, leaving } : body),
-    every: () => {},
+    every: () => {}, presence,
   });
   return { page, doc, win, button, attrs, store, shown, fire, NotificationApi, reports };
 }
@@ -564,6 +564,16 @@ test("the update is asked whether the bell is on or off, never without push, and
   failing.fire("doc:visibilitychange");
   await new Promise((r) => setImmediate(r));
   assert.equal(updates(failing), 1);
+});
+
+test("a presence the page made already (the away list's) is used, not a second one", () => {
+  let front = false;
+  const { page, doc, reports } = fakePage({ presence: { inFront: () => front } });
+  assert.deepEqual(reports, []);
+  page.noticeSessions("snapshot", { sessions: [session()] });
+  front = true;
+  page.noticeSessions("session", { session: asking });
+  assert.equal(doc.title, "", "in front: no badge, the title untouched");
 });
 
 test("the page's presence is told with its own id (page_presence.js); the old names still answer", () => {
