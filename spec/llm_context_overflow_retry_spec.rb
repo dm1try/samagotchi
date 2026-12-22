@@ -4,6 +4,8 @@ require "spec_helper"
 require "samagotchi/kernel_loop"
 require "samagotchi/llm/anthropic_messages"
 require "samagotchi/llm/chat_loop"
+require "samagotchi/llm/openai_chat"
+require "samagotchi/client"
 require "samagotchi/hooks"
 require "tmpdir"
 require_relative "support/fake_chat_adapter"
@@ -95,6 +97,20 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
       expect(Samagotchi::LLM::FailedTurn.kept_steps(turn.error)).to be_nil
     end
 
+    it "asks only once when more trims were staged while the retry ran" do
+      staging = lambda { |_controller, _stream|
+        entry = kernel.llm_context_turn.conversation.find { |saved| Array(saved[:tool_ids]).include?("t2") }
+        Samagotchi::LLMContextEdit.store(entry, Samagotchi::LLMContextEdit.new(id: "t2", kind: :stale, note: "old by now", by: "chi",
+                                                                               staged_at: "2026-12-22T10:00:00Z", applied_at: nil))
+        overflow("main: HTTP 400: still too long")
+      }
+      turn = attempt(start, [:read, :read, overflow, staging, "never"], strategy)
+
+      expect([turn.error&.message, turn.sent.size, retries(turn).size]).to eq(["main: HTTP 400: still too long", 4, 1])
+      waiting = kernel.llm_context_turn.conversation.flat_map { |entry| (entry[:edits] || {}).values }.select { |edit| edit["applied_at"].nil? }
+      expect(waiting.map { |edit| edit["note"] }).to eq(["old by now"])
+    end
+
     it "asks again in a later step only when new trims were staged since" do
       turn = attempt(start, [:read, :read, overflow, :read, overflow, "Done."], strategy)
       expect([turn.error, rows(turn), retries(turn).map { |event| event[:iteration] }]).to eq([nil, %w[overflow overflow], [3, 4]])
@@ -135,6 +151,18 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
       expect(turn.result.conversation.none? { |entry| entry.key?(:edits) }).to be(true)
     end
 
+    it "ends cancelled when a Stop came with the second refusal" do
+      stopped = lambda { |controller, _stream|
+        controller.cancel!(:manual)
+        overflow
+      }
+      turn = attempt(start, [:read, :read, overflow, stopped, "never"], strategy)
+
+      expect(turn.error).to be_nil
+      expect(turn.result).to be_canceled
+      expect([turn.sent.size, rows(turn), retries(turn).size, results(turn.result.conversation)]).to eq([4, %w[overflow], 1, 2])
+    end
+
     { "a plugin's cut" => Samagotchi::Cut.hook(by: "guard", reason: "loop"),
       "a steer" => Samagotchi::Cut.steer("chi_send") }.each do |name, cut|
       it "goes on as after any cut when #{name} came with the refusal, and applies no trim for it" do
@@ -149,6 +177,18 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
         expect([turn.error, turn.result.text, turn.result.canceled?]).to eq([nil, "Done.", false])
         expect([rows(turn), retries(turn)]).to eq([%w[turn_end], []])
         expect(turn.events.select { |event| event[:type] == :generation_completed }.map { |event| event[:finish_reason] }[2]).to eq("stopped")
+      end
+
+      it "goes on as after any cut when #{name} came with the second refusal" do
+        cut_short = lambda { |controller, _stream|
+          controller.cancel_generation!(:hook, cut)
+          queued << "look at this instead" if cut.steer
+          overflow
+        }
+        turn = attempt(start, [:read, :read, overflow, cut_short, "Done."], strategy)
+
+        expect([turn.error, turn.result&.text, turn.sent.size]).to eq([nil, "Done.", 5])
+        expect([rows(turn), retries(turn).size]).to eq([%w[overflow], 1])
       end
     end
 
@@ -254,7 +294,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
     let(:steps) { [] }
     let(:adapter) do
       FakeChatAdapter.new(lambda { |on_delta:, **|
-        stream = ->(text, **) { on_delta&.call(content: text, reasoning: "", payload: {}) }
+        stream = ->(text, reasoning: "", **) { on_delta&.call(content: text, reasoning: reasoning, payload: {}) }
         step = answer(steps.shift, @controller, stream)
         next step unless step.is_a?(Symbol) || step.is_a?(String)
 
@@ -268,8 +308,8 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
         end
       end
     end
+    let(:kernel) { Samagotchi::KernelLoop.new(client: test_client, services: Samagotchi::KernelLoop::Services.none(hooks: kernel_hooks)) }
     let(:chat_loop) do
-      kernel = Samagotchi::KernelLoop.new(client: test_client, services: Samagotchi::KernelLoop::Services.none(hooks: kernel_hooks))
       Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_seconds) {}).tap do |loop_|
         loop_.client = double("client", context_window: 100_000)
       end
@@ -285,6 +325,22 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
 
     it_behaves_like "a too long request, trimmed and asked once more"
 
+    it "keeps none of the refused request's thinking when the retry is stopped" do
+      refused = lambda { |_controller, stream|
+        stream.call("", reasoning: "thought before the refusal")
+        overflow
+      }
+      stopped = lambda { |controller, stream|
+        stream.call("The whole", reasoning: "thought of the retry")
+        controller.cancel!(:manual)
+        cancelled(controller)
+      }
+      turn = attempt(start, [:read, :read, refused, stopped], strategy)
+
+      expect(turn.result).to be_canceled
+      expect(turn.result.conversation.filter_map { |entry| entry[:thinking] }).to eq(["thought of the retry"])
+    end
+
     it "retries an overflow that came once the reasoning a host refused was left out, sending it again" do
       thinking = { role: "model", content: "Earlier.", thinking: "a long thought" }
       refused = Samagotchi::LLM::BadRequest.new("main: HTTP 400: unknown field reasoning_content", host: "main", status: 400,
@@ -295,6 +351,47 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
       expect(turn.result.text).to eq("Done.")
       expect(turn.sent.map { |text| text.include?("a long thought") }).to eq([true, true, true, false, true])
       expect(turn.sent.last).to include(stub_line)
+    end
+  end
+
+  # llama.cpp's words when the cells its slots share run out: every working
+  # slot gets them, a small session because another one filled the pool.
+  describe "llama.cpp's shared cells running out" do
+    around { |example| FakeProviderServer.without_webmock { example.run } }
+
+    let(:server) { FakeProviderServer.start }
+    let(:cells) { { code: 500, message: "Context size has been exceeded.", type: "server_error" } }
+
+    after { server.stop }
+
+    def chat_answer
+      server.enqueue("/v1/chat/completions", sse: "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Done.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+      adapter = Samagotchi::LLM::OpenAIChat.new(base_url: server.base_url, host_name: "llama", env: {}, sleeper: ->(_seconds) {})
+      Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter, sleeper: ->(_seconds) {})
+                               .complete(messages: start, model_name: "m", max_iterations: 2, context: under(strategy)).text
+    end
+
+    def native_answer
+      server.enqueue("/completion", sse: "data: {\"content\":\"Done.\"}\n\ndata: {\"content\":\"\",\"stop\":true}\n\n")
+      client = Samagotchi::Client.new(host: "127.0.0.1", port: server.port, name: "llama", env: {}, sleeper: ->(_seconds) {})
+      Samagotchi::KernelLoop.new(client: client, profile: Samagotchi::ModelProfile.qwen36, sleeper: ->(_seconds) {})
+                            .run(start, max_iterations: 2, context: under(strategy)).text
+    end
+
+    { "the chat loop" => ["/v1/chat/completions", :chat_answer], "the native loop" => ["/completion", :native_answer] }.each do |name, (path, ask)|
+      it "is asked again by #{name} when it is a 500, and the turn completes" do
+        server.enqueue(path, status: 500, json: { error: cells })
+
+        expect(send(ask)).to eq("Done.")
+        expect(server.requests.count { |request| request.path == path }).to eq(2)
+      end
+
+      it "is asked again by #{name} when it is a streamed error line, and the turn completes" do
+        server.enqueue(path, sse: "error: #{JSON.generate(cells)}\n\n")
+
+        expect(send(ask)).to eq("Done.")
+        expect(server.requests.count { |request| request.path == path }).to eq(2)
+      end
     end
   end
 

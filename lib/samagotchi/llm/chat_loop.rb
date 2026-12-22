@@ -685,7 +685,7 @@ module Samagotchi
               # is around the whole ask, so an overflow of an ask-again
               # without a refused field is retried too, and the retry may
               # have a field refused.
-              raise if trimmed || !trim_after_overflow(iteration, e, controller)
+              raise unless trim_after_overflow(iteration, e, controller, trimmed)
 
               trimmed = true
               streamed.clear
@@ -730,12 +730,13 @@ module Samagotchi
         end
 
         # A request refused as too long: the waiting trims go in
-        # (LLMContextPass#after_overflow), unless a cancel came with it.
-        def trim_after_overflow(iteration, error, generation_controller)
+        # (LLMContextPass#after_overflow), unless a cancel came with it, or
+        # the step was +trimmed+ and asked again already.
+        def trim_after_overflow(iteration, error, generation_controller, trimmed)
           return false unless error.context_overflow?
 
           @loop.raise_if_cancelled(@cancel_controller, generation_controller)
-          @pass.after_overflow(error, iteration: iteration)
+          !trimmed && @pass.after_overflow(error, iteration: iteration)
         end
 
         # A response the adapter got by dropping replayed thinking blocks

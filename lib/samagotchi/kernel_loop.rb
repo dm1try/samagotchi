@@ -473,7 +473,7 @@ module Samagotchi
         begin
           run_generation(turn, request, generation, generation_controller, sampling, count, uncached)
         rescue LLM::BadRequest => e
-          raise if trimmed || !trim_after_overflow(turn, e, generation_controller)
+          raise unless trim_after_overflow(turn, e, generation_controller, trimmed)
 
           trimmed = true
           restart_generation(turn, generation)
@@ -491,12 +491,13 @@ module Samagotchi
     end
 
     # A request refused as too long: the waiting trims go in
-    # (LLMContextPass#after_overflow), unless a cancel came with it.
-    def trim_after_overflow(turn, error, generation_controller)
+    # (LLMContextPass#after_overflow), unless a cancel came with it, or
+    # the step was +trimmed+ and asked again already.
+    def trim_after_overflow(turn, error, generation_controller, trimmed)
       return false unless error.context_overflow?
 
       raise_if_cancelled(turn.cancel_controller, generation_controller)
-      turn.pass.after_overflow(error, iteration: turn.iteration)
+      !trimmed && turn.pass.after_overflow(error, iteration: turn.iteration)
     end
 
     # The step starts over: what it streamed so far is void, its text, its
