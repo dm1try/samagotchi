@@ -24,6 +24,7 @@ and commands may change between minor versions. How releases are made:
 - chi web on a phone: a continued session with no message yet gives its message box the full width, with the model picker, image button and Send in a row under it. A long draft there is no longer cut off after a reload.
 - Only one `chi update` runs at a time, chi web's updates included. Two at once could break each other's gem install. The second one now says another update is running and stops; an automatic update tries again later.
 - When the gem install fails, `chi update` shows gem's own error, not the last line of a backtrace. `chi bootstrap` too.
+- chi web: a session with long answers or code, opened from another one, now stands at its very end instead of a few lines above it.
 
 ## [0.219.0] - 2026-12-22
 

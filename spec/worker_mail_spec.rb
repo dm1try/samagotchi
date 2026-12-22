@@ -707,10 +707,13 @@ RSpec.describe "the worker's peer mail" do
     end
 
     it "takes a message sent in the start grace after it, as a wake" do
-      stub_const("Samagotchi::Worker::WAKE_START_GRACE", 0.5)
+      grace_left = 30 # the example ends the grace itself: a real one can run out first on a loaded runner
+      allow_any_instance_of(Samagotchi::WorkerWakes).to receive(:grace_left) { grace_left }
       say("early")
       start_worker(poll_interval: 0.01)
+      loop_rounds
       expect(book.peer("claude").taken).to eq(0)
+      grace_left = 0
       _, kwargs, = pop!(turns, "the wake turn after the grace")
       expect(kwargs[:origin].client_id).to eq("peer:claude")
     end
