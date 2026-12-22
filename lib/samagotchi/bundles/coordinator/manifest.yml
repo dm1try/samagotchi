@@ -6,7 +6,7 @@ description: "Coordinate parallel work: the coordinator skill (split the work, o
 trust_level: reviewed
 files:
   skill_coordinator.md:
-    sha256: sha256:33f879f867ce796b77f82b37baaccf95c326a986b9f22cf2908b6665d99d0516
+    sha256: sha256:9f66d94741d703cf87f1a7c1743efff54162d0b2f41f45dfc95bd35e00286c78
     description: "Coordinate parallel work: split it, delegate each task wait:false in its own worktree (cwd:), check each report, merge under the git-merge approval or ask the user; resume from a handoff_* memory"
 plugin:
   file: plugin.rb

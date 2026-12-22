@@ -332,6 +332,13 @@ RSpec.describe "The coordinator plugin", :bundle do
       expect(skill).not_to include("daily-review")
     end
 
+    it "checks whether a branch is in the default one way everywhere, a squash merge too" do
+      skill = File.read(File.join(dir, "skill_coordinator.md")).gsub(/\s+/, " ")
+      expect(skill).to include("## Already merged?", "`git merge-tree --write-tree <default> <branch>`", "`git rev-parse '<default>^{tree}'`")
+      expect(skill.scan("--is-ancestor <branch> <default>").size).to eq(1)
+      expect(skill.scan("\"Already merged?\"").size).to eq(3)
+    end
+
     it "keeps the skill's two merge paths: A only when every check holds, B for anything else, a decline never retried" do
       skill = File.read(File.join(dir, "skill_coordinator.md")).gsub(/\s+/, " ")
       expect(skill).to include("`chi guardrails rule git-merge` printed exactly `asks`", "THIS session verified the branch",
