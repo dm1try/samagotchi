@@ -29,6 +29,7 @@ require_relative "bridge/request_gate"
 require_relative "bridge/question_routes"
 require_relative "bridge/recap_route"
 require_relative "bridge/ring_buffer"
+require_relative "bridge/running_route"
 require_relative "bridge/sse_writer"
 require_relative "bridge/stop_routes"
 require_relative "bridge/turn_accumulator"
@@ -53,8 +54,9 @@ require_relative "worker_link"
 require_relative "working_set"
 require_relative "reply_wait"
 require_relative "peer_mailbox"
+require_relative "running_now/init"
 require_relative "running_now/shell"
-require_relative "running_now/tasks"
+require_relative "running_now/threads"
 require_relative "running_now/turn"
 
 module Samagotchi
@@ -86,6 +88,7 @@ module Samagotchi
     include RequestGate
     include QuestionRoutes
     include RecapRoute
+    include RunningRoute
     include StopRoutes
     include TurnRoutes
 
@@ -101,6 +104,7 @@ module Samagotchi
       plugin_warning: "warning-state reader",
       recap: "recap-job reference",
       recap_override: "session-setting reader",
+      running_init_tasks: "plugin-task monitor",
       relay_desk: "relay-store reference; status is monitor-protected",
       request_recap: "idle-recap monitor",
       working_set_snapshot: "idle working-set snapshot under event lock",
@@ -560,7 +564,8 @@ module Samagotchi
     private
 
     # What runs in this session and how it stops, a source per kind of work
-    # (docs/internals/bridge.md, Running now), for StopRoutes. They get lookups
+    # (docs/internals/bridge.md, Running now), for StopRoutes, and all of
+    # them as one list (@running_now), for RunningRoute. They get lookups
     # only; the calls on the TurnState stay here, with the Bridge's others.
     def bind_running_sources(command_stop, command_stopping)
       @running_turn = RunningNow::Turn.new(
@@ -569,6 +574,9 @@ module Samagotchi
       )
       @running_shell = RunningNow::Shell.new(running: -> { @accumulator.running_command }, stop: command_stop, stopping: command_stopping)
       @running_tasks = RunningNow::Tasks.new(own_ids: -> { own_task_ids })
+      init = RunningNow::Init.new(tasks: -> { @engine.running_init_tasks })
+      @running_now = RunningNow.new(sources: { turn: @running_turn, command: @running_shell, task: @running_tasks, init: init },
+                                    threads: RunningNow::Threads.new)
     end
 
     # The cards, placed against the messages a snapshot's page draws (the
@@ -678,7 +686,7 @@ module Samagotchi
                                     client_id: stream_client_id(request[:query]), raw: raw_requested?(request[:query]))
           break # SSE owns the connection until the client disconnects.
         else
-          note_client_activity unless route.first == :handle_threads || unwoken_look?(route.first, request[:body])
+          note_client_activity unless %i[handle_threads handle_running].include?(route.first) || unwoken_look?(route.first, request[:body])
           payload, status, body = dispatch(route.first, route.last, request[:body], request[:query])
           write_json(io, status, payload, body)
         end
@@ -772,13 +780,15 @@ module Samagotchi
     # working_set_item: GET working_set/item answers one item's timeline, the running turn's mid-turn
     # (WorkingSet::ITEM_FEATURE); chi web asks an older worker for its whole snapshot instead.
     # llm_context_edits: GET and POST edits (EditsRoute), the list and the user's change.
+    # running_now: GET running and POST running/stop (RunningRoute), what the session is doing now.
     FEATURES = ["restart", "task_stop", "reparent", Delivery::QUEUE_FEATURE, ReplyWait::TURN_IDS_FEATURE, VerifyAnchor::FEATURE,
                 ReviseAnchor::FEATURE, SessionInbox::UNQUEUE_FEATURE, Delivery::REVIEW_FEATURE, Delivery::PAIR_FEATURE, TurnDrawings::FEATURE,
                 WorkerLink::ACTIVITY_FEATURE, ObjectivesTrack::FEATURE, Delivery::OWN_TURN_STEER_FEATURE,
                 Delivery::CANCEL_TURN_ID_FEATURE, ReviseAnchor::PARTICIPANT_FEATURE, Delivery::PARTICIPANT_ID_FEATURE,
                 WorkingSet::ITEM_FEATURE, BlockFix::FEATURE, Delivery::AGENT_FEATURE,
                 Delivery::ASK_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE, ModelSwitchMark::FEATURE,
-                Delivery::PARTICIPANT_ROLE_FEATURE, WorkerLink::PLUGINS_FEATURE, EditsRoute::FEATURE].freeze
+                Delivery::PARTICIPANT_ROLE_FEATURE, WorkerLink::PLUGINS_FEATURE, EditsRoute::FEATURE,
+                RunningRoute::FEATURE].freeze
 
     # The routes, by method and what follows /session/:id/: a handler takes
     # the session id and the request body and returns [headers, status, body].
@@ -801,6 +811,7 @@ module Samagotchi
       %w[POST relay/status] => :handle_relay_status,
       %w[POST tasks/stop] => :handle_task_stop,
       %w[POST command/stop] => :handle_command_stop,
+      %w[GET running] => :handle_running, %w[POST running/stop] => :handle_running_stop,
       %w[GET state] => :handle_state, %w[GET plugins] => :handle_plugins,
       %w[GET stats] => :handle_stats,
       %w[GET snapshot] => :handle_snapshot,

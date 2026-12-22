@@ -16,8 +16,8 @@ enqueued-id ledger on the turn state; `pending`, `answer`, `cancel` and `annotat
 The connection and request handlers are private mixins: `bridge/accept_loop.rb`
 (`AcceptLoop`), `bridge/http_io.rb` (`HttpIO`), `bridge/request_gate.rb`
 (`RequestGate`), `bridge/question_routes.rb` (`QuestionRoutes`),
-`bridge/recap_route.rb` (`RecapRoute`) and `bridge/stop_routes.rb`
-(`StopRoutes`, over the sources of [Running now](#running-now)).
+`bridge/recap_route.rb` (`RecapRoute`), `bridge/stop_routes.rb`
+(`StopRoutes`) and `bridge/running_route.rb` (`RunningRoute`), both over [Running now](#running-now).
 
 ## What a Bridge keeps
 
@@ -495,6 +495,14 @@ The Bridge exposes:
   `:command_ran` and stays in the conversation; `409 not_running` (it ended, still waits, or is another command), `400` without an
   id. The worker's `Worker::ShellStop` holds the id and the command's own flag, so a stop never reaches a turn. A
   command that waits can't be taken back.
+- `GET /session/:id/running` — what the session is doing now ([Running now](#running-now)): `200 {session_id, live: true,
+  jobs, other_threads}` (`spec/shared/running_now.json` has whole answers), `500 bridge_error` when it can't be read, never
+  an empty list for that. An open list asks every 2 s, so it doesn't count as a client's activity (it never holds off
+  the idle exit), writes no log record and takes no event lock.
+- `POST /session/:id/running/stop` — `{id}`, a row's whole id: stop it, whatever kind it is. `202 {status:
+  "stop_requested", id}` (a task: once it is gone), `409 not_running` (it ended meanwhile, another turn runs, or it isn't
+  this conversation's task), `409 not_stoppable` (a step, a setup, a task chi can't confirm), `400 missing_fields`,
+  `500 bridge_error`.
 - `POST /session/:id/turn/dequeue` — `{enqueued_id, client_id?, deadline?}`: take back a queued message
   (one that waits for the running turn's end: `--queue`, Alt+Enter, `/queue TEXT`, or a message
   with images) before a turn takes it (web route `POST /api/sessions/:id/turn/:enqueued_id/dequeue`,
@@ -766,6 +774,7 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 | `block_fix` | `POST /session/:id/blocks/fix` asks again for a block the page couldn't draw; the owner's page without it says "restart this session to fix". |
 | `working_set_item` | `GET /session/:id/working_set/item` answers one item's timeline (the running turn's mid-turn), so chi web asks for it instead of the whole snapshot. |
 | `llm_context_edits` | `GET` and `POST /session/:id/edits`: the edits list and the user's change; without it chi web builds the list from the snapshot or the file, and a change is `501 not_supported` with the restart words. |
+| `running_now` | `GET /session/:id/running` lists what the session is doing now and `POST /session/:id/running/stop` stops one row. |
 | `peer_mail` | The worker takes a peer's messages from the mailbox (`WorkerInbound#absorb_mail`, [peers.md](peers.md)); `chi peer pair` and `say` refuse a live worker without it ("restart the session"), read through `WorkerLink.live_features`. |
 | `model_mark` | A `/model` switch leaves its line (`ModelSwitchMark`, a between-turns hook notice of hook `model`). The page leaves a picked switch's command lines out only then (`model_switch.js workerMarks`); an older worker keeps them, and draws no mark. |
 | `agent_sender` | The worker reads an agent's id (`agent:<name>`: a driver's or a visitor's turn, `Visitor`). chi web lists it in `/api/info` too. |
@@ -786,7 +795,7 @@ an earlier worker gets the `reset` snapshot, not a replay.
 What runs in a session, and how it stops, is asked through one interface: a **source** per kind of work in
 `lib/samagotchi/running_now/`. `POST cancel`, `POST command/stop` and `POST tasks/stop` read the request and answer in
 their own words (`Bridge::StopRoutes`); the stop between the two is the source's. `RunningNow` itself
-(`running_now.rb`) is all of them as one list and one stop.
+(`running_now.rb`) is all of them as one list and one stop: `GET running` and `POST running/stop` (`Bridge::RunningRoute`).
 
 | Source | A job is | `stop` |
 |---|---|---|

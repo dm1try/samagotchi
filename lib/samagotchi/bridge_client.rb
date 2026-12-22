@@ -305,6 +305,15 @@ module Samagotchi
       post("command/stop", { command_id: command_id }, read_body: true)
     end
 
+    # POST /session/:id/running/stop: stop one row of Running now
+    # (Bridge::RunningRoute), whatever it is. 202 = asked (a task: it is
+    # gone), 409 = not_running or not_stoppable. The list is GET "running".
+    # @param id [String] the row's id ("turn:…", "command:…", "task:…")
+    # @return [Response]
+    def stop_running(id)
+      post("running/stop", { id: id }, read_body: true)
+    end
+
     # POST /session/:id/holds/stop: stop everything this worker's user can
     # stop (its reminders, the background tasks a finish wake watches that
     # still run, its delegate children) without the worker exiting
