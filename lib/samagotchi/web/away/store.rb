@@ -28,6 +28,13 @@ module Samagotchi
         FILE = "web_away.json"
         LOCK = "web_away.lock"
         GROUPS = %w[need middle finished running].freeze
+        # Seconds #update waits for the lock: a send or a page's report waits
+        # for this file, never longer.
+        LOCK_WAIT = 1.0
+        LOCK_POLL = 0.02
+
+        # Another process holds the lock.
+        class Busy < StandardError; end
 
         # @!attribute here [Time] the last touch on a chi page
         # @!attribute session [String, nil] the session it was in
@@ -63,11 +70,12 @@ module Samagotchi
 
         # Read, change and write under the lock: the block gets the note and
         # returns the one to keep; written only when the file would differ.
+        # @raise [Busy] the lock is held for LOCK_WAIT
         # @raise [SystemCallError] the folder can't be written
         def update
           FileUtils.mkdir_p(File.dirname(@path))
           File.open(File.join(File.dirname(@path), LOCK), File::RDWR | File::CREAT, 0o600) do |lock|
-            lock.flock(File::LOCK_EX)
+            take(lock)
             before = read
             after = yield(before)
             next if after.nil? || (before && hash_of(before) == hash_of(after))
@@ -78,6 +86,15 @@ module Samagotchi
         end
 
         private
+
+        def take(lock)
+          deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + LOCK_WAIT
+          until lock.flock(File::LOCK_EX | File::LOCK_NB)
+            raise Busy if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+            sleep LOCK_POLL
+          end
+        end
 
         def hash_of(note)
           { "v" => VERSION, "here" => stamp(note.here), "session" => note.session, "draft" => note.draft,

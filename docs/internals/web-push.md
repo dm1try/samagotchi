@@ -345,7 +345,8 @@ isn't counted. A `finished` row keeps its turn's ending while the next one runs.
 
 **Kept** in `web_away.json` beside the sessions folder (`Away::Store`; 0600, under `web_away.lock`): ids, times and flags, never a
 name or a text. Written when the list, the session or its draft flag changed, and for time alone at most every 30 s. A broken
-file is none. **Log**, counts only: `away_shown` (away_s, need, middle, finished, running, joined: rows kept from the list
+file is none; a lock held for a second (`Store::LOCK_WAIT`) is given up: `away_failed` in the log, and the answer is null, so a
+page asks again at its next tick. **Log**, counts only: `away_shown` (away_s, need, middle, finished, running, joined: rows kept from the list
 before), `away_ended` (how: closed or seen; after_s, opened, left_need, left_finished), `away_short` (a break of 20 to 45
 minutes: away_s, finished).
 

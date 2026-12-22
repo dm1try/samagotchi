@@ -90,6 +90,28 @@ RSpec.describe Samagotchi::Web::Away::Store do
     expect(store.read.here).to eq(Time.utc(2099))
   end
 
+  it "gives up on a lock held elsewhere after about a second, and writes nothing" do
+    store.update { note }
+    ready, held = IO.pipe
+    pid = fork do
+      File.open(File.join(File.dirname(path), described_class::LOCK), File::RDWR | File::CREAT) do |lock|
+        lock.flock(File::LOCK_EX)
+        held.puts("held")
+        sleep # sleep-ok: holds the lock until it is killed
+      end
+    end
+    ready.gets
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    expect do
+      Timeout.timeout(5) { store.update { |found| found.with(draft: true) } } # timeout-ok: a hang guard, it returns by itself
+    end.to raise_error(described_class::Busy)
+    expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be_between(0.9, 3)
+    expect(store.read).to eq(note)
+  ensure
+    Process.kill(:KILL, pid)
+    Process.wait(pid)
+  end
+
   it "never loses an update of two processes at once" do
     store.update { note.with(list: list.with(more: 0)) }
     pids = Array.new(2) do
