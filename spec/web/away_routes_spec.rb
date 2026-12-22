@@ -151,4 +151,14 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
       expect(app.call(env).then { |status, _, chunks| [status, chunks.each.to_a.join] }).to eq([200, '{"away":null}'])
     end
   end
+  it "takes no line of an agent's as the owner's touch" do
+    session("done", ended_ago: 60)
+    left(7200)
+    allow(Samagotchi::PromptHistory).to receive(:append)
+    [Samagotchi::ClientId::CLI_SEND, Samagotchi::ClientId::CLI_ANSWER].each { |id| app.send(:record_history, { "client_id" => id }, "go on") }
+    expect(JSON.parse(File.read(file))["list"]).to be_nil
+    app.send(:record_history, { "client_id" => "web:1" }, "go on")
+    expect(JSON.parse(File.read(file))["list"]).not_to be_nil
+  end
+
 end

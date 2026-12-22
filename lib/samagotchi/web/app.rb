@@ -1163,8 +1163,9 @@ module Samagotchi
         return if body["history"] == false
         return if SessionCommandCatalog.builtin_registry.private_args?(line.to_s) # /callback's argument stays out
 
-        # A send is a touch: said first, as the history's time is one too.
-        @away.touch
+        # The owner's send is a touch: said first, as the history's time is
+        # one too. An agent's line isn't.
+        @away.touch unless ClientId.parent_line?(body["client_id"])
         PromptHistory.append(line.to_s)
       rescue StandardError => e
         Log.warn(:web, "history_write_failed", error: e.class.name, msg: e.message)

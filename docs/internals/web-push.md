@@ -350,7 +350,7 @@ page asks again at its next tick. **Log**, counts only: `away_shown` (away_s, ne
 before), `away_ended` (how: closed or seen; after_s, opened, left_need, left_finished), `away_short` (a break of 20 to 45
 minutes: away_s, finished).
 
-A sent line touches before it joins the prompt history (`App#record_history`): the history's time would end the break first.
+A sent line of the owner's (never an agent's, `ClientId.parent_line?`) touches before it joins the prompt history (`App#record_history`): the history's time would end the break first.
 A reply from a terminal is seen by the owner's last line in a row's session (`Away::OwnLine`), read only when a prompt was
 typed and that session changed since the list was fixed.
 
