@@ -151,6 +151,15 @@ RSpec.describe Samagotchi::Web::Away::Rows do
       expect(rows(last: "a")).to include(%w[c middle])
       expect(rows(kept: %w[a e nobody])).to eq([%w[c finished], %w[d finished]])
     end
+
+    it "gives a session on the list its own row, though another continues it" do
+      add("back", asked: 5) # unarchived after its continue
+      add("next", ended: -5, continues: "back")
+      add("done", ended: 5)
+      add("dropped", ended: -5, continues: "done", archived: true)
+      expect(%w[back next done dropped].map { |id| index.head(id) }).to eq(["back", "next", "done", nil])
+      expect(rows(last: "done")).to eq([%w[back need], %w[done middle]])
+    end
   end
 
   describe ".still?" do

@@ -47,9 +47,12 @@ module Samagotchi
             @links = SessionChain::Links.new(state_dir: nil, sessions: links, anchor_heads: {})
           end
 
-          # The id a row of +id+ means now: the newest link of its chain; nil
-          # when that is gone or not one a list shows.
+          # The id a row of +id+ means now: itself while a list shows it (one
+          # unarchived after its continue), else the newest link of its chain;
+          # nil when that is gone or not one a list shows either.
           def head(id)
+            return id if id && Rows.shown?(summary(id))
+
             newest = id && @links.latest(id)
             newest if newest && Rows.shown?(summary(newest))
           end
