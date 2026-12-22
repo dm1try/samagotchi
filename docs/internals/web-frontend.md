@@ -1481,7 +1481,8 @@ away: the answer's fields); the page decides only how much of it is on the scree
 **One line or the list.** It starts as one line when a session was opened from it already (`opened`, so a reload, a second tab
 and an iOS restart too), when the owner typed, sent or opened something on this page since they came back, when they had
 scrolled up, or without room for three rows (the head and three rows: 160 px, 204 on a phone). Typing, sending and opening
-fold it. A tap on the line opens it whatever the reason was. A new break starts anew.
+fold it. A tap on the line opens it whatever the reason was. An open list that loses its room (a running answer grows over it)
+is the line, or nothing, until the room is back, and then open again; one that came without room stays the line. A new break starts anew.
 
 **What counts as an open** (`view.opened`): a card, a row, a link, an address that changed, one with `from`, a line chi web
 took (`send_turn.js sent`, a typed command too). A page's own load opens nothing, and neither does a tap on the card of the

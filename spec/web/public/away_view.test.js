@@ -112,6 +112,27 @@ test("a line that would leave the conversation too little is hidden until there 
   assert.equal(p.shows, "While you were away: 1 needs you·1 finished", "the line, not the list under a keyboard just gone");
 });
 
+test("an open list that loses its room (a running answer grows) is the line, or nothing, until the room is back; then as it was", () => {
+  const p = page();
+  p.view.take(fixed(four()));
+  p.state.room = { free: -300, most: -140, line: -220 };
+  p.view.redraw();
+  assert.equal(p.shows, "");
+  p.view.take(fixed([row("late"), ...four()]));
+  p.state.room = { free: 60, most: 220, line: 140 };
+  p.view.redraw();
+  assert.equal(p.shows, "While you were away: 1 needs you·2 finished");
+  p.state.room = { free: 400, most: 560, line: 480 };
+  p.view.redraw();
+  assert.equal(p.shows, "list: n, m, a, r");
+  p.state.room = { free: 60, most: 220, line: 140 };
+  p.view.redraw();
+  p.view.worked();
+  p.state.room = { free: 400, most: 560, line: 480 };
+  p.view.redraw();
+  assert.equal(p.shows, "While you were away: 1 needs you·2 finished", "typing folds it meanwhile too");
+});
+
 test("under All sessions or a page it waits, and is decided when it can be seen", () => {
   const p = page({ room: null });
   p.view.take(list(four()));
