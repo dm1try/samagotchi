@@ -3230,6 +3230,14 @@ RSpec.describe Samagotchi::Worker do
           expect(snapshot[:running_command]).to be_nil
         end
 
+        it "is a line of /running, which doesn't wait for it" do
+          start_worker(poll_interval: 5)
+          started(id_of(post_command("! sleep 15")))
+
+          expect(ran(id_of(post_command("/running")))[:output]).to match(/\A  ! sleep 15 .* started by you, the next message waits for it$/)
+          finish << true
+        end
+
         it "tells the UIs that a command sent meanwhile waits for it, and runs it next" do
           start_worker(poll_interval: 5)
           first = id_of(post_command("!a"))
@@ -3823,6 +3831,18 @@ RSpec.describe Samagotchi::Worker do
           done = ran(JSON.parse(post_command("/threadname my secret words").body)["command_id"])
 
           expect(done).to include(status: "ok", output: "anytime-command:/threadname")
+        end
+
+        it "answers /running beside a running turn, without its own thread" do
+          start_worker(poll_interval: 5)
+          post_turn("slow, no boundary")
+          expect(next_turn&.first).to eq("slow, no boundary")
+
+          done = ran(JSON.parse(post_command("/running").body)["command_id"])
+
+          expect(done).to include(status: "ok")
+          expect(done[:output]).to match(/\A  Turn: slow, no boundary +\S/).and match(/^  \d+ other chi threads\z/)
+          release << true
         end
 
         it "refuses a non-human shell line routed through the anytime path" do

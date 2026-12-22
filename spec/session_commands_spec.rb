@@ -56,6 +56,20 @@ RSpec.describe Samagotchi::SessionCommands do
     end
   end
 
+  describe "/running" do
+    it "prints what its host's RunningNow lists, and changes nothing" do
+      list = instance_double(Samagotchi::RunningNow, list: { jobs: [], other_threads: ["bridge"] })
+      commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: nil, running: -> { list })
+
+      expect(commands.run("/running")).to have_attributes(status: :ok, output: "Nothing is running.\n\n  1 other chi thread", changed: [])
+      expect(commands.run("/running x")).to have_attributes(status: :error, output: "usage: /running")
+    end
+
+    it "says it needs a worker in a one-shot run" do
+      expect(commands.run("/running")).to have_attributes(status: :error, output: "/running works in a session with a worker")
+    end
+  end
+
   def cancelled_turn
     turn_flow.before_prompt_turn
     engine.append_messages([{ role: "user", content: "go" }, { role: "model", content: "Partial\n[interrupted]" }])
@@ -104,7 +118,7 @@ RSpec.describe Samagotchi::SessionCommands do
       lines = result.output.lines.map(&:rstrip)
       expect(lines.first).to eq("commands:")
       expect(lines.map { |l| l.split.first }.drop(1))
-        .to eq(%w[!<cmd> !rollback /callback /context /continue /driver /edits /guardrails /help /llm-context /model /models /objectives /parent-answers /reasoning-history /recap /reload /thinking /title /toolkit /working-set /hello /side
+        .to eq(%w[!<cmd> !rollback /callback /context /continue /driver /edits /guardrails /help /llm-context /model /models /objectives /parent-answers /reasoning-history /recap /reload /running /thinking /title /toolkit /working-set /hello /side
                   /archive /cut /detach /exit /queue /quit /stats /unqueue])
       expect(lines).to include("  /hello              greet  (sample-plugin)", "  /side               ask aside  (btw; mid-turn too)",
                                start_with("  /model              show or switch the model  (show: mid-turn too)"),

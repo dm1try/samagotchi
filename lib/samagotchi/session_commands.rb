@@ -36,6 +36,7 @@ module Samagotchi
   autoload :DriverCommand, File.expand_path("driver_command", __dir__)
   autoload :ReloadCommand, File.expand_path("reload_command", __dir__)
   autoload :EditsCommand, File.expand_path("edits_command", __dir__)
+  autoload :RunningCommand, File.expand_path("running_command", __dir__)
   autoload :ModelsListing, File.expand_path("models_listing", __dir__)
 
   # The session commands a session worker runs (a -p one-shot too): /model,
@@ -84,14 +85,17 @@ module Samagotchi
     # @param registry [Commands::Registry] the commands #run looks lines up in
     # @param model_for_run [Boolean] a one-shot `--resume ID --model X`: the
     #   model is this run's only, no command but /model saves it
+    # @param running [#call] → the worker's RunningNow for /running, nil
+    #   without a worker (a one-shot run)
     def initialize(engine:, turn_flow:, default_model:, save: ->(session) { session.save },
-                   registry: SessionCommandCatalog.builtin_registry, model_for_run: false)
+                   registry: SessionCommandCatalog.builtin_registry, model_for_run: false, running: -> {})
       @engine = engine
       @turn_flow = turn_flow
       @default_model = default_model
       @save = save
       @registry = registry
       @model_for_run = model_for_run
+      @running = running
     end
 
     # @return [Commands::Registry]
@@ -557,6 +561,12 @@ module Samagotchi
       output, changed, status = DriverCommand.new(engine: @engine, save: ->(session) { save_setup(session) })
                                              .run(text.delete_prefix(DRIVER_COMMAND), user_ui: user_ui)
       reply(output, status: status, changed: changed ? [:driver] : [])
+    end
+
+    # /running (RunningCommand): it changes nothing.
+    def running(text)
+      output, status = RunningCommand.new(running: @running).run(text.delete_prefix(RUNNING_COMMAND))
+      reply(output, status: status)
     end
 
     # /reload (ReloadCommand): a user's at a UI, asking before a cache restart.

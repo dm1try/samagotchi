@@ -798,7 +798,7 @@ an earlier worker gets the `reset` snapshot, not a replay.
 What runs in a session, and how it stops, is asked through one interface: a **source** per kind of work in
 `lib/samagotchi/running_now/`. `POST cancel`, `POST command/stop` and `POST tasks/stop` read the request and answer in
 their own words (`Bridge::StopRoutes`); the stop between the two is the source's. `RunningNow` itself
-(`running_now.rb`) is all of them as one list and one stop: `GET running` and `POST running/stop` (`Bridge::RunningRoute`).
+(`running_now.rb`) is all of them as one list and one stop: `GET running` and `POST running/stop` (`Bridge::RunningRoute`), and `/running` (`RunningCommand`) in a terminal.
 
 | Source | A job is | `stop` |
 |---|---|---|

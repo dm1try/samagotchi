@@ -1168,6 +1168,21 @@ agent are refused. The agent that creates a session (`chi send --new` from Claud
 Code) drives it without this; `chi send --new --driver NAME` names one at the start.
 See [An agent's messages](sub-agent.md#an-agents-messages-driver-and-visitor).
 
+`/running` lists what this session is doing now: the turn (with the step it is at, or what it waits for), a step that
+runs for more than 2 s, your `!` command, the background tasks and the bundles' setups, each with its time. chi web
+shows the same list from the status in the session bar, with a Stop. It answers at once, also while a turn or a `!`
+command runs, and it changes nothing. The last line counts chi's own threads.
+
+```
+  Turn: Run the tests and…         3:12   waits for task npm test
+  npm test                         2:48   task, started by the model, pid 48213
+  npm run build                    1:05   task, started by the model, pid 48377
+
+  3 other chi threads
+```
+
+With no job it says `Nothing is running.` It needs a worker, so `chi -p --non-interactive "/running"` says so.
+
 `/reload NAME` runs bundle NAME's plugin as it is on disk now, from the next turn on: after `chi bundle upgrade
 NAME`, after an edit to a `--dev` bundle, or for a plugin that failed to load when the session started. The answer
 names the code hash it ran and the new one (`spikey reloaded: 1a2b3c4d → 9f3e21aa, 1 command, 1 tool, 1 hook`), or

@@ -40,6 +40,7 @@ RSpec.describe Samagotchi::ComposerRoute do
     "/edits" => %w[command command],
     "/help" => %w[command command],
     "/callback" => %w[command command],
+    "/running" => %w[command command],
     "/stats" => %w[local local],
     "/recap" => %w[local local],
     "/exit" => %w[local local],

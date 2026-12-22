@@ -400,6 +400,15 @@
       "source": "core"
     },
     {
+      "name": "/running",
+      "description": "list what this session is running now",
+      "anytime": true,
+      "mid_turn": "anytime",
+      "local": false,
+      "uis": null,
+      "source": "core"
+    },
+    {
       "name": "/reload",
       "description": "switch a bundle's plugin: NAME (as installed), --from PATH, --back, --to HASH; alone, list them",
       "anytime": false,

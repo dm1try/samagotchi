@@ -425,7 +425,7 @@ module Samagotchi
       # on the session's model.  nil when there is no default.model.
       @default_model = ModelProfile.default_model_name
       @commands = SessionCommands.new(engine: @engine, turn_flow: @turn_flow,
-                                      default_model: @default_model, registry: @engine.command_registry,
+                                      default_model: @default_model, registry: @engine.command_registry, running: -> { @bridge&.running_now },
                                       save: ->(session) { session.save(state_dir: @state_dir) })
       # Start the shared idle scheduler so the worker can trigger turns when
       # reminders are due (even with no user input).
