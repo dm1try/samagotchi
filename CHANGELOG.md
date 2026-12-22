@@ -55,6 +55,7 @@ and commands may change between minor versions. How releases are made:
 - "Session file corrupted" stays on one line; it could break in two where the file broke off.
 - The terminal says why the worker refused a prompt (an image it can't take, say) instead of a code such as `bad_images`.
 - chi web's one-line headlines and step titles keep a file name such as `__init__.py` as written; it read `init.py`.
+- chi web on a phone: a continued session with no message yet gives its message box the full width, with the model picker, image button and Send in a row under it. A long draft there is no longer cut off after a reload.
 
 ## [0.218.0] - 2026-12-21
 

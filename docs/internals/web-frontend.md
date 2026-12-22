@@ -197,7 +197,8 @@ The start page's own choices (the model, the ⚙ panel, the 🧰 list) live in `
 `store.current`. A fresh chain link's picker reads both.
 
 **The model picker's three uses** (`model_picker.js`, one instance in `start_page.js`): the start page's (`#modelPick`,
-the new session's model), a fresh chain link's (`#modelPick` in the session, `model_switch.js freshLinkPick`), and any
+the new session's model), a fresh chain link's (`#modelPick` in the session, `model_switch.js freshLinkPick`;
+on a phone `body.fresh-link` puts the controls in a row under the text, and its toggle fits the box again), and any
 session's from the info bar's model name (`openForSession`: the list opens above the composer, its opener the name,
 held by selector since lit redraws it; `body.model-switch` shows the panel in a session that isn't a fresh link, and the
 picker's close clears it). One rule says where a control may run `/model` (`model_switch.js modelSwitchable`: not
