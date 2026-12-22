@@ -102,9 +102,10 @@ module Samagotchi
           summary = index.summary(id)
           parent = index.summary(index.head(summary[:parent_id])) if summary[:delegate]
           folder = summary[:project_root] || summary[:working_directory]
+          stands = standing(summary, group, now)
           { id: id, group: group, name: name(summary), parent: parent && name(parent), project: folder && File.basename(folder),
-            dir: summary[:project_root], url: Push::Notifier.session_url(summary, from: "away", at: ("answer" if group == "finished")),
-            **standing(summary, group, now) }
+            dir: summary[:project_root], url: Push::Notifier.session_url(summary, from: "away", at: ("answer" if group == "finished" && stands[:state] == "finished")),
+            **stands }
         end
 
         # {state:, kind:, text:, age_s:}: a finished row says how its turn

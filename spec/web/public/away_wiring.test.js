@@ -44,7 +44,7 @@ async function wired({ web = { list: null }, scope = {}, sessions = [], atEnd = 
   const store = { selected: "open", sessions };
   const answer = (method, path, body) => { log.push([path, body]); return Promise.resolve("list" in web ? { away: web.list } : {}); };
   const drafts = new Map();
-  const select = async (id) => { log.push(["select", id]); store.selected = id; };
+  const select = async (id) => { log.push(["select", id]); store.selected = id; await web.drawn; };
   const away = wireAway({ $, store, scope, doc, win, select, api: answer, drafts: { text: (id) => drafts.get(id) || "", has: (id) => drafts.has(id) }, draftKey: () => store.selected ?? "",
     atEnd, every: (fn) => timers.push({ fn, tick: true }), later: (fn, ms) => timers.push({ fn, ms }) });
   await settle();
@@ -128,13 +128,15 @@ test("on a project's page another project's session, unknown to the page, says i
 });
 
 // The history's drawing: two answers, the last one's top at +top+ px on the screen.
-function answers(historyEl, top) {
-  historyEl.innerHTML = `<div data-answer-turn="t1">Old.</div><div data-answer-turn="t2">New.</div><div data-answer-turn="t2">More.</div>`;
+// +after+: what follows them.
+function answers(historyEl, top, after = "") {
+  historyEl.innerHTML = `<div data-answer-turn="t1">Old.</div><div data-answer-turn="t2">New.</div><div data-answer-turn="t2">More.</div>${after}`;
+  Object.defineProperty(historyEl, "scrollHeight", { value: 5000, configurable: true });
   let scrolled = 0;
   const rect = (y) => ({ top: y - scrolled, bottom: y - scrolled + 50 });
   Object.defineProperty(historyEl, "scrollTop", { get: () => scrolled, set: (v) => { scrolled = v; }, configurable: true });
   historyEl.getBoundingClientRect = () => ({ top: 0, bottom: 700 });
-  [...historyEl.children].forEach((el, i) => { el.getBoundingClientRect = () => rect([0, top, top + 50][i]); el.getClientRects = () => [rect(0)]; });
+  [...historyEl.children].forEach((el, i) => { el.getBoundingClientRect = () => rect([0, top, top + 50, top + 100][i]); el.getClientRects = () => [rect(0)]; });
   return () => scrolled;
 }
 
@@ -155,4 +157,31 @@ test("a finished one opens at the start of its last answer; on view already, wit
   document.querySelector('[data-id="a"]').click();
   await settle();
   assert.deepEqual([scrolled(), p.log.filter(([name]) => name === "select").map(([, id]) => id)], [892, ["n", "a"]]);
+});
+
+test("a failed or stopped one opens at the end, where it says so; so does an answer that a later turn follows", async () => {
+  const p = await wired({ web: { list: list(row("f", "finished", { state: "failed" }), row("open", "finished", { state: "failed" }), row("a")) } });
+  for (const [id, after] of [["f", ""], ["open", ""], ["a", '<div class="bubble user" data-turn-id="t3">Next.</div>']]) {
+    if (id === "open") p.store.selected = "open";
+    const scrolled = answers(p.$("#history"), 900, after);
+    p.$("#away .op")?.click();
+    document.querySelector(`[data-id="${id}"]`).click();
+    await settle();
+    assert.equal(scrolled(), 5000, id);
+    document.dispatchEvent(new window.Event("pointerdown"));
+  }
+});
+
+test("the answer is looked for once the session is drawn, and only while it is the one on view", async () => {
+  const p = await wired({ web: { list: list(row("a")) } });
+  let draw;
+  p.web.drawn = new Promise((resolve) => { draw = resolve; });
+  const scrolled = answers(p.$("#history"), 900);
+  document.querySelector('[data-id="a"]').click();
+  await settle();
+  assert.equal(scrolled(), 0, "still the conversation before");
+  p.store.selected = "b";
+  draw();
+  await settle();
+  assert.equal(scrolled(), 0, "another one was opened meanwhile");
 });

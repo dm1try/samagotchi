@@ -329,7 +329,7 @@ opened). 400 `invalid_away`, 404 for an id the hub doesn't know. Both routes are
 
 A row: `id`; `group` (`need`, `middle`, `finished`, `running`: its place, which never changes); `name`; `parent` (a
 delegate's parent's name, else null); `project` (the folder's name); `dir` (the project's root, null outside one); `url`
-(`Notifier.session_url` with `?from=away`, and `&at=answer` for a finished one: a session of another project opens there); `state`, `kind`, `text`, `age_s`; `draft` (true on the
+(`Notifier.session_url` with `?from=away`, and `&at=answer` for a finished one that neither failed nor was stopped: a session of another project opens there); `state`, `kind`, `text`, `age_s`; `draft` (true on the
 row of the session they left with unsent text, `middle` or `need`); `wrote` (only on `middle`: `{text, age_s}` of the owner's
 last line there, else null).
 

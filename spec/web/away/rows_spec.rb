@@ -191,6 +191,7 @@ RSpec.describe Samagotchi::Web::Away::Rows do
       expect(show("done", "finished")).to include(state: "finished", kind: nil, text: "It works.", age_s: 3600)
       expect(show("bare", "finished")).to include(state: "finished", text: nil)
       expect(show("failed", "finished")).to include(state: "failed", text: "rate limit", age_s: 1800)
+      expect(show("failed", "finished")[:url]).to end_with("failed?from=away")
       expect(show("hook", "finished")).to include(state: "stopped", text: "loop-guard")
     end
 
