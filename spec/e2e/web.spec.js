@@ -1730,6 +1730,8 @@ async function continueAndCheck(page, first, kid) {
   await clickBarItem(page, "next");
   await expect(page).toHaveURL(new RegExp(`#/s/${second}$`));
   await expect(page.locator("#prompt")).toHaveValue("Continue where we left off.");
+  // Drawn: until its read lands the picker is hidden (its text is there all the same) and the box has the one-row layout.
+  await expect(pick).toBeVisible();
   await expect(pick).toHaveText("fake-b");
 
   // On a phone its text has the composer's whole width, the picker and Send in a row under it.
