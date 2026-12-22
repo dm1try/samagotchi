@@ -81,7 +81,7 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
 
     expect(post("/api/push/presence", { page: "p1", front: false })).to eq([204, nil])
     expect(post("/api/push/presence", { page: "p1", front: true })).to eq([204, nil])
-    expect(JSON.parse(File.read(file))["list"]["rows"]).to eq([[done.id, "finished"]])
+    expect(JSON.parse(File.read(file)).values_at("session", "list")).to eq([nil, nil])
   end
 
   context "with push on" do

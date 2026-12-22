@@ -60,12 +60,15 @@ module Samagotchi
       # the page is visible and focused, +touched_ms+ how long ago it was
       # last touched (null: never), +session+ and +draft+ the session on
       # view and whether it has unsent text. A page of an older chi sends
-      # none of them: in front counts as a touch now.
+      # none of them: in front counts as a touch now, which makes no list
+      # (that page can't show it, so it would wait unseen for the next one).
       # @return [Hash, nil] the list now
       def report(body)
         visit(look: body["look"] == true) do |now|
           at = touched_at(body, now.time)
-          now.touch(at, session: known?(body["session"]) ? body["session"] : nil, draft: body["draft"] == true) if at
+          next unless at
+
+          now.touch(at, session: known?(body["session"]) ? body["session"] : nil, draft: body["draft"] == true, shows: body.key?("touched_ms"))
         end
       end
 
@@ -178,12 +181,12 @@ module Samagotchi
         # A touch at +at+: ignored when a newer one is known, else it is the
         # last one, in +session+ (nil: none said, the one before stays;
         # +draft+ nil: kept for the same session). The first after a break
-        # fixes the list.
-        def touch(at, session: nil, draft: nil)
+        # fixes the list, but for a page that +shows+ none.
+        def touch(at, session: nil, draft: nil, shows: true)
           return if @touched && at < @touched - SAME_TOUCH
 
           if @touched.nil? || at > @touched
-            back(at) if @touched
+            back(at) if @touched && shows
             @touched = at
           end
           return unless session

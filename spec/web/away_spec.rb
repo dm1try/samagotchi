@@ -238,6 +238,21 @@ RSpec.describe Samagotchi::Web::Away do
       expect(saved["here"]).to eq(iso(20))
     end
 
+    it "makes no list by an old page's touch, which shows none: it ends the break, and a list kept from before stays" do
+      old_page = ->(minutes) { (clock[:at] = minutes) && away.report({ "page" => "p", "front" => true }) }
+      touch(0, session: desk)
+      session("done", ended: 10)
+      old_page.call(60)
+      expect(saved.values_at("here", "list")).to eq([iso(60), nil])
+      expect(look(61)).to be_nil
+
+      session("next", ended: 70)
+      touch(120)
+      session("later", ended: 130)
+      old_page.call(200)
+      expect(rows(look(201))).to eq([%w[desk middle], %w[next finished]])
+    end
+
     it "counts a prompt typed at any chi prompt as being here, a future one as now" do
       touch(0, session: desk)
       session("done", ended: 10)
