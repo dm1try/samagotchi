@@ -74,7 +74,7 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
     expect(answer["away"]).to match(
       "since_s" => be_within(2).of(7200), "fixed" => false, "opened" => 0, "counts" => { "need" => 0, "finished" => 1 }, "more" => 0,
       "rows" => [{ "id" => done.id, "group" => "finished", "name" => "Receipt layout", "parent" => nil, "project" => File.basename(root),
-                   "dir" => nil, "url" => "/?scope=all#/s/#{done.id}", "state" => "finished", "kind" => nil, "text" => nil,
+                   "dir" => nil, "url" => "/?scope=all#/s/#{done.id}?from=away&at=answer", "state" => "finished", "kind" => nil, "text" => nil,
                    "age_s" => be_within(2).of(60), "draft" => false, "wrote" => nil }]
     )
     expect(look(look: false)).to eq([200, { "away" => nil }])

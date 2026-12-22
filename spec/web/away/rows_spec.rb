@@ -178,7 +178,7 @@ RSpec.describe Samagotchi::Web::Away::Rows do
       add("card", pending_card: { id: "k", bundle: "check-in" })
       expect(show("ask", "need")).to eq(
         id: "ask", group: "need", name: "T ask", parent: nil, project: "shop", dir: "/work/shop",
-        url: "/?dir=/work/shop#/s/ask", state: "waiting", kind: "question", text: "Which one?", age_s: 3600
+        url: "/?dir=/work/shop#/s/ask?from=away", state: "waiting", kind: "question", text: "Which one?", age_s: 3600
       )
       expect(show("card", "need")).to include(state: "waiting", kind: "card", text: nil, age_s: nil)
     end
@@ -211,7 +211,7 @@ RSpec.describe Samagotchi::Web::Away::Rows do
     it "is idle for one no turn of which ended, names its folder without a project, and never has a negative age" do
       add("new", project_root: nil, working_directory: "/tmp/notes")
       expect(show("new", "middle")).to include(state: "idle", text: nil, age_s: nil, project: "notes", dir: nil,
-                                               url: "/?scope=all#/s/new")
+                                               url: "/?scope=all#/s/new?from=away")
       add("ahead", ended: 500)
       expect(show("ahead", "finished")).to include(age_s: 0)
     end

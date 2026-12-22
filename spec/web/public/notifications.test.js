@@ -71,7 +71,7 @@ test("clicking the notification opens its session", () => {
   page.noticeSessions("snapshot", { sessions: [session()] });
   page.noticeSessions("session", { session: asking });
   shown[0].onclick();
-  assert.equal(win.location.hash, "#/s/s1");
+  assert.equal(win.location.hash, "#/s/s1?from=push", "as a push names it: an open, though that session is on view");
   assert.equal(win.focused, true);
   assert.equal(shown[0].closed, true);
 });

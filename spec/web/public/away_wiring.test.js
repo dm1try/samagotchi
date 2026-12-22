@@ -42,8 +42,9 @@ async function wired({ web = { list: null }, scope = {}, sessions = [] } = {}) {
   const store = { selected: "open", sessions };
   const answer = (method, path, body) => { log.push([path, body]); return Promise.resolve("list" in web ? { away: web.list } : {}); };
   const drafts = new Map();
-  const away = wireAway({ $, store, scope, doc, win, api: answer, drafts: { text: (id) => drafts.get(id) || "", has: (id) => drafts.has(id) }, draftKey: () => store.selected ?? "",
-    atEnd: () => true, go: (r, here) => log.push(["go", r.id, here]), every: (fn) => timers.push({ fn, tick: true }), later: (fn, ms) => timers.push({ fn, ms }) });
+  const select = async (id) => { log.push(["select", id]); store.selected = id; };
+  const away = wireAway({ $, store, scope, doc, win, select, api: answer, drafts: { text: (id) => drafts.get(id) || "", has: (id) => drafts.has(id) }, draftKey: () => store.selected ?? "",
+    atEnd: () => true, every: (fn) => timers.push({ fn, tick: true }), later: (fn, ms) => timers.push({ fn, ms }) });
   await settle();
   return { away, log, web, store, drafts, timers, $, press: () => listeners.pointerdown({ pointerType: "touch" }), rows: () => [...document.querySelectorAll(".aw-row")].map((r) => r.dataset.id) };
 }
@@ -105,4 +106,34 @@ test("on a project's page another project's session, unknown to the page, says i
   assert.deepEqual([...document.querySelectorAll(".aw-row .tx")].map((t) => t.textContent.trim().split(" · ").length), [2, 1, 1]);
   document.querySelector('[data-id="x"]').click();
   assert.deepEqual(p.log.at(-1), ["assign", "/x#/s/x"]);
+});
+
+// The history's drawing: two answers, the last one's top at +top+ px on the screen.
+function answers(historyEl, top) {
+  historyEl.innerHTML = `<div data-answer-turn="t1">Old.</div><div data-answer-turn="t2">New.</div><div data-answer-turn="t2">More.</div>`;
+  let scrolled = 0;
+  const rect = (y) => ({ top: y - scrolled, bottom: y - scrolled + 50 });
+  Object.defineProperty(historyEl, "scrollTop", { get: () => scrolled, set: (v) => { scrolled = v; }, configurable: true });
+  historyEl.getBoundingClientRect = () => ({ top: 0, bottom: 700 });
+  [...historyEl.children].forEach((el, i) => { el.getBoundingClientRect = () => rect([0, top, top + 50][i]); el.getClientRects = () => [rect(0)]; });
+  return () => scrolled;
+}
+
+test("a finished one opens at the start of its last answer; on view already, without a load; any other at the end", async () => {
+  const p = await wired({ web: { list: list(row("a"), row("open"), row("n", "need")) } });
+  const scrolled = answers(p.$("#history"), 900);
+  p.log.length = 0;
+  document.querySelector('[data-id="open"]').click();
+  await settle();
+  assert.deepEqual([scrolled(), p.log.filter(([name]) => name === "select")], [892, []]);
+  document.dispatchEvent(new window.Event("pointerdown")); // the next tap lets go of the place kept
+  p.$("#history").scrollTop = 0;
+  p.$("#away .op").click();
+  document.querySelector('[data-id="n"]').click();
+  await settle();
+  assert.equal(scrolled(), 0);
+  p.$("#away .op").click();
+  document.querySelector('[data-id="a"]').click();
+  await settle();
+  assert.deepEqual([scrolled(), p.log.filter(([name]) => name === "select").map(([, id]) => id)], [892, ["n", "a"]]);
 });
