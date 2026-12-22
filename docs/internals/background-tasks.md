@@ -20,7 +20,7 @@ load the process code, and does not (`spec/require_cycle_spec.rb`, the thin clie
 
 | Module | Holds | Read by |
 |---|---|---|
-| `Tools::TaskRuntime` (`tools/task_runtime.rb`) | the lifecycle: `create_task`, `adopt`, the waiter (`record_exit_status`, `waiter_for`), refresh, `stop_task`, `get_record`, `list_records`, `running_created_in`, the leftovers; all process state (`@waiters`, `@settle_lock`) | the task tools, `execute`, `Bridge`, `HoldStop`, `TaskWatch`, `TurnEndings`, `Worker`, `SessionManager::RunningTasks.stop!` (loaded at call time) |
+| `Tools::TaskRuntime` (`tools/task_runtime.rb`) | the lifecycle: `create_task`, `adopt`, the waiter (`record_exit_status`, `waiter_for`), refresh, `stop_task`, `get_record`, `list_records`, `running_created_in`, the leftovers; all process state (`@waiters`, `@settle_lock`) | the task tools, `execute`, `RunningNow::Tasks`, `HoldStop`, `TaskWatch`, `TurnEndings`, `Worker`, `SessionManager::RunningTasks.stop!` (loaded at call time) |
 | `SpawnEnv` (`spawn_env.rb`) | the env a spawned command gets: `sanitized_spawn_env`, `spawn_env_for` (task_create's `env` checks), `SANITIZED_ENV_KEYS`, `MARKER_ENV_KEYS` | `execute`, `create_task`, `ProjectEnv.spawn_env` (required at call time: `child_env` requires `project_env`) |
 | `TaskFiles` (`task_files.rb`) | where a task's files are: `TASKS_DIR`, `METADATA_FILENAME`, `OUTPUT_FILENAME`, `EXIT_CODE_FILENAME`, `TASK_ID`, `metadata_path`, `task_dir_for`, `tasks_dir`, `command_of` (a record read, no refresh), `with_root` (this thread's paths under another folder) | `TaskRuntime`, `execute`, `ToolActivity`, `SessionManager`, `chi bundle try`'s sandbox, the slow-commands bundle |
 | `TaskTranscript` (`task_transcript.rb`) | which tasks a conversation started, from its results' text: `created_ids_in`, `created_id`, `handed_over_id`, `RAN_AS_LINE` (matching on `ToolNames::Execute`) | `TaskRuntime.running_created_in`, `Bridge`, `TaskWatch`, `WorkerTaskWakes`, `SessionManager` |
@@ -45,6 +45,7 @@ Behavior:
   or SIGKILL cannot wait either. With no later reader of that cwd, such leftovers can still run on.
 - Nothing stops a running task when its worker leaves, so a user's delete or archive asks about the tasks the session
   (and what the op takes with it) started: `SessionManager::RunningTasks` (`session_manager/running_tasks.rb`).
+  Its `read_task` is the read of one task that never writes (what `RunningNow::Tasks#jobs` lists with).
   `.of(ids, state_dir:)` reads, per session, its file's transcript (`TaskTranscript.created_ids_in`) and each
   `<working_directory>/tmp/tasks/<id>/task.json`, writing nothing and loading no `TaskRuntime`: a `Listing` of
   `running` (the pid leads its group at the recorded `pid_started`), `unverified` (a group leader with no start time

@@ -335,7 +335,7 @@ module Samagotchi
       # (as WorkerSignals' save off the turn thread does), so the turn's own
       # saves keep it.
       def start_anytime_command(command)
-        @engine.spawn_anytime do
+        @engine.spawn_anytime(@engine.command_registry.command_name(command.line)) do
           result = command_result(command) do
             @engine.running_anytime do
               @commands.run(command.run_line, confirm: confirm?(command), as_parent: as_parent?(command), user_ui: user_ui?(command),

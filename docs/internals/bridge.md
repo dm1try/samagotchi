@@ -15,8 +15,9 @@ enqueued-id ledger on the turn state; `pending`, `answer`, `cancel` and `annotat
 
 The connection and request handlers are private mixins: `bridge/accept_loop.rb`
 (`AcceptLoop`), `bridge/http_io.rb` (`HttpIO`), `bridge/request_gate.rb`
-(`RequestGate`), `bridge/question_routes.rb` (`QuestionRoutes`) and
-`bridge/recap_route.rb` (`RecapRoute`).
+(`RequestGate`), `bridge/question_routes.rb` (`QuestionRoutes`),
+`bridge/recap_route.rb` (`RecapRoute`) and `bridge/stop_routes.rb`
+(`StopRoutes`, over the sources of [Running now](#running-now)).
 
 ## What a Bridge keeps
 
@@ -778,6 +779,36 @@ is served by `GET /api/sessions/:id/output`). It opens the Bridge before answeri
 is a byte pipe, a participant's too: chi web opens their audience's stream instead (`GET
 /session/:id/audience/participant/stream`, the projection in the worker, [audiences.md](audiences.md); [internals/participants.md](participants.md#what-a-participant-sees)). Resume/ring-buffer state is **in-memory**, per worker: a cursor from
 an earlier worker gets the `reset` snapshot, not a replay.
+
+## Running now
+
+What runs in a session, and how it stops, is asked through one interface: a **source** per kind of work in
+`lib/samagotchi/running_now/`. `POST cancel`, `POST command/stop` and `POST tasks/stop` read the request and answer in
+their own words (`Bridge::StopRoutes`); the stop between the two is the source's. `#jobs` has no caller yet: the list
+that a page and a terminal will show comes next.
+
+| Source | A job is | `stop` |
+|---|---|---|
+| `RunningNow::Turn` | the running turn (`turn:<turn id>`), then each tool call it runs now (`step:…`, its `parent` the turn, no stop) | `stop(turn_id, reason:)` → `TurnState#cancel!`; a nil id cancels whichever runs |
+| `RunningNow::Shell` | the `!cmd` the loop runs (`command:<command id>`) | `stop(command_id)` → `Worker::ShellStop#stop` |
+| `RunningNow::Tasks` | a background task this conversation started (`task:<task id>`) | `stop(task_id)` → `TaskRuntime.stop_task by: "user"`; answers once it is gone |
+
+- **`#jobs`** returns `Job` values (`job.rb` says what each field holds). It **only reads**: no write, no signal, no
+  log record, so a list may ask every few seconds. `Tasks` therefore reads with `RunningTasks.read_task`, never
+  `TaskRuntime.get_record`, whose refresh settles records and may stop leftover processes. It reads files and runs one
+  `ps` per live task: call it with the event log **not** held.
+- **A task chi can't vouch for** (`:unverified`, `:unreadable`) has the state `:unknown`, no stop and no pid.
+- **Labels** go through `Redact` and then the cut, in `Job` itself, so no source can forget it. They still hold what
+  the user and the model typed: for the owner only. A private command's line, values and answer never go in one.
+- **`#stop`** takes the raw id (the prefix is only on `Job#id`) and returns a `StopResult`: an outcome, with the task's
+  record or the error's text where there is one. A route maps each outcome to its status.
+
+**To add a source:** a class with `#jobs` and `#stop`, given what it needs as lookups (as `PluginTasks` is; no Engine or
+Bridge inside), its own id prefix, bound in `Bridge#bind_running_sources`. A `Job` says `stop: true` only when `#stop`
+can end it.
+
+**Not a job:** a wait (`task_wait`, a delegate, a pending question: the turn's `waits_for`), work that ended, a schedule
+or reminder not due yet, another session's work, and chi's own threads ([threads.md](threads.md)).
 
 ## Private commands: the held road
 

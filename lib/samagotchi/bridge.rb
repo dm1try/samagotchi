@@ -30,6 +30,7 @@ require_relative "bridge/question_routes"
 require_relative "bridge/recap_route"
 require_relative "bridge/ring_buffer"
 require_relative "bridge/sse_writer"
+require_relative "bridge/stop_routes"
 require_relative "bridge/turn_accumulator"
 require_relative "bridge/turn_drawings"
 require_relative "bridge/turn_ranges"
@@ -52,8 +53,9 @@ require_relative "worker_link"
 require_relative "working_set"
 require_relative "reply_wait"
 require_relative "peer_mailbox"
-require_relative "task_transcript"
-require_relative "tools/task_runtime"
+require_relative "running_now/shell"
+require_relative "running_now/tasks"
+require_relative "running_now/turn"
 
 module Samagotchi
   # Bridge is an optional HTTP transport that lets an external web / desktop
@@ -84,6 +86,7 @@ module Samagotchi
     include RequestGate
     include QuestionRoutes
     include RecapRoute
+    include StopRoutes
     include TurnRoutes
 
     ENGINE_CALLS = {
@@ -116,10 +119,6 @@ module Samagotchi
     DEFAULT_BIND = "127.0.0.1"
     DEFAULT_RING_CAPACITY = 256
     DEFAULT_HEARTBEAT_INTERVAL = 15.0
-    # Cancel reasons a client may name (the web sends user, an attached TUI
-    # ctrl_c, a session stop session_stopped: SessionManager.stop_session);
-    # anything else is :manual, so client input never mints symbols.
-    CANCEL_REASONS = %w[manual user ctrl_c session_stopped].freeze
     # How long #stop waits for requests it is answering (not open streams).
     REQUEST_GRACE_SECONDS = 1.0
     # How long #stop waits for each killed RelayWatcher thread to end.
@@ -183,13 +182,18 @@ module Samagotchi
     # @param on_activity [#call, nil] what the worker is busy with right now
     #   (Worker#activity_snapshot: the same signals WorkerIdleExit#hold reads)
     #   for GET /activity; without one that route answers 501
+    # @param on_command_stop [#call, nil] (command_id) stops the shell command
+    #   (`!cmd`) that runs when it is that one, for POST /command/stop;
+    #   without one that route answers 501
+    # @param command_stopping [#call, nil] (command_id) whether that stop was
+    #   asked for and the command still runs
     # @param audiences [Audiences, nil] what its audience routes serve (none by default)
     def initialize(engine:, event_log:, turn_state:, question_desk:, steer_cut:, state_dir:, session_id:, bind: DEFAULT_BIND,
                    port: 0, ring_capacity: DEFAULT_RING_CAPACITY,
                    heartbeat_interval: DEFAULT_HEARTBEAT_INTERVAL, input_format: nil, on_input: nil,
                    on_command: nil, on_exit_request: nil, exit_discards: nil, exit_stopped: nil,
                    on_holds: nil, on_holds_stop: nil, on_activity: nil, audiences: nil, private_wait: PrivateRun::WAIT,
-                   on_command_stop: nil)
+                   on_command_stop: nil, command_stopping: nil)
       # How long a held private command's asker waits (PrivateRun::WAIT).
       @private_wait = private_wait
       @engine = engine
@@ -199,7 +203,6 @@ module Samagotchi
       @steer_cut = steer_cut
       @on_input = on_input
       @on_command = on_command
-      @on_command_stop = on_command_stop
       @on_exit_request = on_exit_request
       @exit_discards = exit_discards
       @exit_stopped = exit_stopped
@@ -246,6 +249,7 @@ module Samagotchi
       @streams_served = 0
       @last_client_activity_at = monotonic_now
       @audiences = bind_audiences(audiences)
+      bind_running_sources(on_command_stop, command_stopping)
     end
 
     # The secret never shows in an inspect (a log line, an error's message).
@@ -555,6 +559,18 @@ module Samagotchi
 
     private
 
+    # What runs in this session and how it stops, a source per kind of work
+    # (docs/internals/bridge.md, Running now), for StopRoutes. They get lookups
+    # only; the calls on the TurnState stay here, with the Bridge's others.
+    def bind_running_sources(command_stop, command_stopping)
+      @running_turn = RunningNow::Turn.new(
+        current: -> { @accumulator.current_turn }, running: -> { @turn_state.running? }, controller: -> { @turn_state.controller },
+        cancel: ->(reason, turn_id) { @turn_state.cancel!(reason, turn_id: turn_id) }
+      )
+      @running_shell = RunningNow::Shell.new(running: -> { @accumulator.running_command }, stop: command_stop, stopping: command_stopping)
+      @running_tasks = RunningNow::Tasks.new(own_ids: -> { own_task_ids })
+    end
+
     # The cards, placed against the messages a snapshot's page draws (the
     # session's own, which a running turn leaves alone). No copy: GET tail
     # stays light.
@@ -818,88 +834,6 @@ module Samagotchi
     rescue StandardError => e
       Log.exception(:bridge, "handler_failed", e)
       [{}, 500, { error: "bridge_error", detail: e.message }]
-    end
-
-    # Cancel the active turn on this session's engine, if any.
-    # Returns [headers, status, body].
-    def handle_cancel(_session_id, body)
-      # Optional reason from JSON body
-      reason = :manual
-      turn_id = nil
-      if body && !body.strip.empty?
-        parsed = parse_json(body)
-        r = parsed.is_a?(Hash) ? (fetched(parsed, "reason") || fetched(parsed, "cancellation_reason")) : nil
-        reason = CANCEL_REASONS.include?(r.to_s.strip) ? r.to_s.strip.to_sym : :manual
-        turn_id = fetched(parsed, "turn_id").to_s.strip if parsed.is_a?(Hash)
-        turn_id = nil if turn_id && turn_id.empty?
-      end
-
-      if @turn_state.running? && @turn_state.controller
-        # With a turn_id the turn state compares it to the running turn's under
-        # its lock; clients that send none (older ones, nil) cancel whichever runs.
-        ok = @turn_state.cancel!(reason, turn_id: turn_id)
-        if ok == :turn_mismatch
-          return [{}, 409, { error: "turn_mismatch", detail: "the running turn is not the one named", session_id: @session_id }]
-        end
-
-        return [{}, 202, { status: "cancel_requested", session_id: @session_id, reason: reason.to_s }] if ok
-
-        [{}, 409, { error: "cancel_failed", detail: "could not cancel", session_id: @session_id }]
-      else
-        [{}, 409, { error: "not_running", detail: "no active turn to cancel", session_id: @session_id }]
-      end
-    end
-
-    # POST /session/:id/tasks/stop {task_id}: stop a background task as the
-    # user (TaskRuntime.stop_task by: "user"); a task_wait on it returns, and
-    # the turn goes on. Only a task this conversation created: records in
-    # tmp/tasks are shared by every session in the cwd. Those are in the
-    # saved conversation, or, created in the running turn, only in the
-    # accumulator's task_create parts. 200 {status, stop_reason, task_id},
-    # 404 task_not_found, 409 not_running (it already ended), 400 no id.
-    # Answers once the task is gone: up to STOP_GRACE_SEC.
-    def handle_task_stop(_session_id, body)
-      parsed = parse_json(body)
-      task_id = (fetched(parsed, "task_id") if parsed.is_a?(Hash)).to_s.strip
-      return [{ "Allow" => "POST" }, 400, { error: "missing_fields", detail: "task_id required" }] if task_id.empty?
-      return [{}, 404, { error: "task_not_found", task_id: task_id }] unless own_task_ids.include?(task_id)
-
-      record, error = Tools::TaskRuntime.get_record(task_id)
-      return [{}, 404, { error: "task_not_found", task_id: task_id }] if error
-      return [{}, 409, { error: "not_running", status: record.status, task_id: task_id }] unless record.running?
-
-      Log.info(:bridge, "task_stop", task_id: task_id)
-      record, error = Tools::TaskRuntime.stop_task(task_id, by: "user")
-      return [{}, 500, { error: "bridge_error", detail: error }] if error
-
-      [{}, 200, { status: record.status, stop_reason: record.stop_reason, task_id: task_id }]
-    end
-
-    # POST /session/:id/command/stop {command_id}: stop the shell command
-    # (`!cmd`) that runs, only the one named. 202 stop_requested: its output
-    # so far comes with its command_ran; 409 not_running (it ended, waits, or
-    # is another command); 400 no id. Never a turn's (#handle_cancel).
-    def handle_command_stop(_session_id, body)
-      return [{}, 501, { error: "commands_unavailable" }] unless @on_command_stop
-
-      parsed = parse_json(body)
-      command_id = (fetched(parsed, "command_id") if parsed.is_a?(Hash)).to_s.strip
-      return [{ "Allow" => "POST" }, 400, { error: "missing_fields", detail: "command_id required" }] if command_id.empty?
-      return [{}, 409, { error: "not_running", command_id: command_id }] unless @on_command_stop.call(command_id)
-
-      Log.info(:bridge, "command_stop", command_id: command_id)
-      [{}, 202, { status: "stop_requested", command_id: command_id }]
-    end
-
-    # The tasks this session started: its history's (created_ids_in) and
-    # this turn's rows, a task_create's or an execute handed over at its
-    # limit (only after its HANDED_OVER line: its output can print a
-    # "task_id:" line of its own).
-    def own_task_ids
-      running = Array(@accumulator.current_turn&.dig(:parts)).filter_map do |part|
-        TaskTranscript.created_id(part[:tool], part[:output]) if part[:kind] == "tool"
-      end
-      TaskTranscript.created_ids_in(@engine.messages_checkpoint) | running
     end
 
     # Queue a session command (/model, /models, !rollback, !cmd, /continue)

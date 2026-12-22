@@ -82,9 +82,12 @@ module Samagotchi
 
       # Start an anytime command on its own thread (D8), one #shutdown waits
       # for, so its command_ran is announced before the process leaves.
+      # @param name [String, nil] the command's registry name ("/btw") for
+      #   the thread's ("anytime-command:/btw"): never its line, which a
+      #   thread list and a log record would show
       # @return [Thread]
-      def spawn_anytime(&)
-        thread = BackgroundThread.start("anytime-command", area: :plugins, kind: :one_shot, &)
+      def spawn_anytime(name = nil, &)
+        thread = BackgroundThread.start(["anytime-command", name].compact.join(":"), area: :plugins, kind: :one_shot, &)
         @lifecycle_mutex.synchronize do
           @anytime_threads.select!(&:alive?)
           @anytime_threads << thread
