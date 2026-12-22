@@ -783,6 +783,7 @@ module Samagotchi
       was_name = @engine.effective_model_name
       was_typed = @engine.typed_model_name
       @engine.marking_model_failure(name) { @engine.switch_model!(name, persist_default: persist_default) }
+      @engine.forget_image_refusal!
       ModelSwitchEffects.apply(@engine, effects)
       ModelAliasSwitch.announce(@engine, from_ref: was_ref, from_name: was_name, from_typed: was_typed) if @engine.history?
       ModelSwitchEffects.announce(@engine, effects)
