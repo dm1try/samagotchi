@@ -307,7 +307,8 @@ on every device (`away_ended`). A new break makes a new list; only `finished` ro
 
 - `look`: visible and focused. Its presence in the body is what asks for the answer; false gets the stored list only.
 - `touched_ms`: how long ago the page was last touched, in ms; null when never (a load is no touch). A bad value is no touch.
-  A body without the key (an older page) and `front: true` is a touch now, which makes no list: that page can't show one.
+  A body without the key (an older page) and `front: true` is a touch now, which makes no list: that page can't show one. It still
+  ends the break, so an old tab touched first leaves the other pages without a list too.
   A touch older than the newest known changes nothing.
 - `session`, `draft`: the session on view and whether it has unsent text; taken only with the newest touch. null or an id
   the hub doesn't know keeps what was there.
