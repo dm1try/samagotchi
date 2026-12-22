@@ -14,6 +14,7 @@ require_relative "compat_split"
 require_relative "compat_machine_stores"
 require_relative "compat_session_chips"
 require_relative "compat_now_line"
+require_relative "compat_corpora"
 
 # The logic behind the Rakefile's `bundles:` and `release:` tasks, kept out of
 # lib/ (it isn't shipped) and free of Rake so the specs can call it. Every
@@ -882,6 +883,9 @@ module ReleaseTools
     bumped.since.each do |rel, names|
       lines << "Moved to SINCE as #{version}: #{names.join(", ")} (#{rel})"
     end
+    unless bumped.dropped.empty?
+      lines << "Deleted the compat corpora past the newest #{CompatCorpora::KEPT}: #{bumped.dropped.join(", ")} (spec/compat/)"
+    end
     lines
   end
 
@@ -900,7 +904,10 @@ module ReleaseTools
   # requires_chi_next it turned into requires_chi, and the [RaisedProfile]s.
   # +since+: the entries moved out of an Unreleased SINCE comment,
   # {rel_path => [names]} (release_since).
-  Bumped = Data.define(:old, :raised, :profiles, :since)
+  # +dropped+: the versions whose compat corpus it deleted (CompatCorpora.drop_old!).
+  Bumped = Data.define(:old, :raised, :profiles, :since, :dropped) do
+    def initialize(dropped: [], **) = super
+  end
 
   # VERSION, the system manifest's version, Gemfile.lock's samagotchi lines,
   # the CHANGELOG, the requires_chi of every bundle marked requires_chi_next
@@ -931,7 +938,7 @@ module ReleaseTools
     raised.merge(profile_texts).merge(since_texts).each { |path, text| File.write(path, text) }
     write_compat_corpus!(root, version)
     Bumped.new(old: current, raised: raised.keys.map { |path| File.basename(File.dirname(path)) }, profiles: profiles,
-               since: since)
+               since: since, dropped: CompatCorpora.drop_old!(root))
   end
 
   # The SINCE tables' new texts, {path => text}, and the names each moved,
@@ -1055,32 +1062,13 @@ module ReleaseTools
     out.lines.map(&:chomp)
   end
 
-  def compatibility_corpus_problem(root, version)
-    relative = "spec/compat/#{version}"
-    directory = File.join(root, relative)
-    return "#{relative} is missing" unless Dir.exist?(directory)
-
-    files = Dir.glob(File.join(directory, "**", "*"), File::FNM_DOTMATCH).select { |path| File.file?(path) }
-    return "#{relative} is empty" if files.empty?
-
-    tracked, ok = git(root, "ls-files", "-z", "--", relative)
-    raise Error, "git ls-files failed: #{tracked}" unless ok
-
-    tracked = tracked.split("\0")
-    untracked = files.map { |path| path.delete_prefix("#{File.expand_path(root)}/") } - tracked
-    return "#{relative} has untracked files: #{untracked.join(", ")}" unless untracked.empty?
-    return "#{relative} has no tracked files" if tracked.empty?
-
-    nil
-  end
-
   # The checks that need no build: [problems].
   def consistency_problems(root)
     version = gem_version(root)
     problems = []
     dirty = dirty_tracked_files(root)
     problems << "uncommitted changes to tracked files:\n  #{dirty.join("\n  ")}" unless dirty.empty?
-    corpus = compatibility_corpus_problem(root, version)
+    corpus = CompatCorpora.problem(root, version)
     problems << corpus if corpus
     system = system_bundle_version(root)
     problems << "VERSION #{version} != system bundle #{system}" unless system == version

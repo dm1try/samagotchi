@@ -496,20 +496,22 @@ RSpec.describe "the recorded compatibility corpus" do
     end
   end
 
-  it "sets aside the 0.165.0 and 0.166.0 approvals lists with one warning" do
-    %w[0.165.0 0.166.0].each do |list_version|
-      recorded = File.join(compat_root, list_version, "guardrails", Samagotchi::Guardrails::Approvals::FILE)
-      Dir.mktmpdir("chi-compat-approvals-") do |dir|
-        FileUtils.cp(recorded, File.join(dir, Samagotchi::Guardrails::Approvals::FILE))
-        warnings = []
-        approvals = Samagotchi::Guardrails::Approvals.new(dir: dir, warn: ->(msg) { warnings << msg })
-        expect(approvals.entries).to eq([])
-        expect(warnings.size).to eq(1)
-        expect(warnings.first).to include("unreadable")
-        aside = Dir[File.join(dir, "#{Samagotchi::Guardrails::Approvals::FILE}.corrupt-*")]
-        expect(aside.size).to eq(1)
-        expect(JSON.parse(File.read(aside.first))).to be_a(Array)
-      end
+  it "sets aside an approvals list, as chi 0.165.0 and 0.166.0 wrote it, with one warning" do
+    list = [{ "scope" => "session", "tool" => "execute", "rule" => "git-push", "source" => "config",
+              "created_at" => "2026-01-01T00:00:00Z", "session_id" => "compat-session",
+              "key" => "execute:git push origin main", "repo_root" => "/compat-fixture" },
+            { "scope" => "rule", "tool" => "execute", "rule" => "rm-recursive", "source" => "config",
+              "created_at" => "2026-01-01T00:00:00Z", "repo_root" => "/compat-fixture" }]
+    Dir.mktmpdir("chi-compat-approvals-") do |dir|
+      File.write(File.join(dir, Samagotchi::Guardrails::Approvals::FILE), JSON.pretty_generate(list))
+      warnings = []
+      approvals = Samagotchi::Guardrails::Approvals.new(dir: dir, warn: ->(msg) { warnings << msg })
+      expect(approvals.entries).to eq([])
+      expect(warnings.size).to eq(1)
+      expect(warnings.first).to include("unreadable")
+      aside = Dir[File.join(dir, "#{Samagotchi::Guardrails::Approvals::FILE}.corrupt-*")]
+      expect(aside.size).to eq(1)
+      expect(JSON.parse(File.read(aside.first))).to eq(list)
     end
   end
 

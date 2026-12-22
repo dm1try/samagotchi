@@ -461,6 +461,19 @@ RSpec.describe ReleaseTools do
       expect(JSON.parse(File.read(File.join(wire, "snapshot.json"))).dig("body", "snapshot", "chi_version")).to eq("0.2.0")
     end
 
+    it "keeps the newest three releases' compat corpora, the new one with them" do
+      %w[0.1.9 0.1.35 0.1.36 0.1.37].each { |version| write("spec/compat/#{version}/home.json", "{}\n") }
+      write("spec/compat/readers_spec.rb", "# readers\n")
+      write("spec/compat/notes/kept.md", "not a version\n")
+
+      bumped = described_class.bump!(tmp, "0.2.0", date: "2026-09-28")
+
+      expect(Dir.children(File.join(tmp, "spec/compat"))).to contain_exactly("0.1.36", "0.1.37", "0.2.0", "readers_spec.rb", "notes")
+      expect(bumped.dropped).to eq(%w[0.1.9 0.1.35])
+      expect(described_class.bump_summary(bumped, "0.2.0"))
+        .to include("Deleted the compat corpora past the newest 3: 0.1.9, 0.1.35 (spec/compat/)")
+    end
+
     it "raises a marked bundle's requires_chi to the new version and drops the marker; leaves the others" do
       write("lib/samagotchi/bundles/btw/manifest.yml", "name: btw\nversion: 0.1.2\nrequires_chi_next: the new hook\nplugin:\n  file: p.rb\n")
       write("lib/samagotchi/bundles/mcp/manifest.yml",
