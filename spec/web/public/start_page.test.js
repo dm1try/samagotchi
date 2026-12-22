@@ -50,6 +50,7 @@ function page(t, { listModels = async () => PAYLOAD, stored = null, run = async 
   const toasts = [];
   const ran = [];
   let focused = 0;
+  let fits = 0;
   const win = new EventTarget();
   const startPage = createStartPage({
     pickEl: $("#modelPick"), panelEl: $("#modelPanel"), searchEl: $("#modelSearch"), listEl: $("#modelList"),
@@ -61,6 +62,7 @@ function page(t, { listModels = async () => PAYLOAD, stored = null, run = async 
     sessions: () => world.sessions,
     run: (line) => { ran.push(line); return run(line); },
     focusPrompt: () => { focused += 1; },
+    fitPrompt: () => { fits += 1; },
     toast: (text) => toasts.push(text),
     listModels,
     onModels,
@@ -73,7 +75,7 @@ function page(t, { listModels = async () => PAYLOAD, stored = null, run = async 
     row.click();
   };
   return {
-    startPage, world, toasts, ran, win, pick, focused: () => focused,
+    startPage, world, toasts, ran, win, pick, focused: () => focused, fits: () => fits,
     button: $("#modelPick"), name: () => $(".model-pick-name").textContent,
     llmChip: $("#llmContextNew"), thinkChip: $("#thinkingNew"), gear: $("#settingsNew"),
     panel: () => document.getElementById("startSettingsPopover"),
@@ -236,6 +238,21 @@ test("syncModelPick: a fresh link shows its own model and title; the start page'
   p.world.selected = null;
   p.startPage.restoreStartPick();
   assert.equal(p.name(), "qwen");
+});
+
+test("syncModelPick: the message box is fitted again when a link becomes fresh or stops being it, not on every sync", async (t) => {
+  const p = page(t);
+  await p.startPage.loadModels();
+  assert.equal(p.fits(), 0);
+  p.world.selected = "s1";
+  p.world.state = freshLinkState();
+  p.startPage.syncModelPick();
+  p.startPage.syncModelPick();
+  assert.equal(p.fits(), 1);
+  p.world.running = true;
+  p.startPage.syncModelPick();
+  p.startPage.syncModelPick();
+  assert.equal(p.fits(), 2);
 });
 
 test("syncModelPick: the open panel closes when the page moves to another session", async (t) => {

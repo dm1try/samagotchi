@@ -96,7 +96,7 @@ body.has-session.composer-folded #composeGrip::after{opacity:1;width:48px;margin
 @media(max-width:600px){#composer .actions-col .icon-btn.set{color:var(--accent)}#composer .actions-col .icon-btn.set::after{content:"";position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--accent)}}
 @media(pointer:coarse){#composer .actions-col .icon-btn{width:36px;height:36px;min-height:36px}}
 /* In a session the composer is one row: the text field (one line, growing with its text; fitPrompt sets its height)
-   and 🖼 · Send at its bottom right. The key hint is in the placeholder there, so the hint line goes. */
+   and 🖼 · Send at its bottom right. (A phone's fresh link has them in a row under the text: index.html.) The key hint is in the placeholder there, so the hint line goes. */
 body.has-session #composer{flex-direction:row;align-items:flex-end;padding:10px}
 body.has-session #composer textarea{min-height:0}
 body.has-session #composeHint{display:none}

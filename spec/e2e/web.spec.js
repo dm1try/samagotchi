@@ -1655,6 +1655,17 @@ test("continue → starts the next link with the opener in the composer, unsent,
 // The opener the second link is sent with, and the third one is filled with.
 const CHAIN_OPENER = "Chain opener: check the queue";
 
+// The composer's boxes, and the width inside its padding.
+const composerLayout = (page) => page.evaluate(() => {
+  const box = (sel) => document.querySelector(sel).getBoundingClientRect().toJSON();
+  const composer = document.querySelector("#composer");
+  const { paddingLeft, paddingRight } = getComputedStyle(composer);
+  return {
+    innerWidth: composer.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight),
+    text: box("#prompt"), pick: box("#modelPick"), send: box("#actionBtn"),
+  };
+});
+
 async function continueAndCheck(page, first, kid) {
   await page.locator("#infoContinueBtn").click();
   await expect(page).not.toHaveURL(new RegExp(`#/s/${first}$`));
@@ -1721,11 +1732,29 @@ async function continueAndCheck(page, first, kid) {
   await expect(page.locator("#prompt")).toHaveValue("Continue where we left off.");
   await expect(pick).toHaveText("fake-b");
 
-  // Its first turn, on an opener of the user's own: the picker goes.
+  // On a phone its text has the composer's whole width, the picker and Send in a row under it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#prompt").fill("A long opener for the next link. ".repeat(8));
+  const stacked = await composerLayout(page);
+  expect(stacked.text.width).toBeCloseTo(stacked.innerWidth, 0);
+  expect(stacked.send.top).toBeGreaterThanOrEqual(stacked.text.bottom);
+  expect(stacked.pick.top).toBeGreaterThanOrEqual(stacked.text.bottom);
+  expect(stacked.pick.right).toBeLessThan(stacked.send.left);
+  await expect(page.locator("#actionBtn")).toBeInViewport({ ratio: 1 });
+  // The same draft after a reload: the box is as high as its text at that width.
+  await page.reload();
+  await expect(pick).toBeVisible();
+  await expect.poll(async () => (await composerLayout(page)).text.height).toBe(stacked.text.height);
+
+  // Its first turn, on an opener of the user's own: the picker goes, and the phone's composer is one row.
   await page.locator("#prompt").fill(CHAIN_OPENER);
   await page.locator("#actionBtn").click();
   await turnEnded(page, 1);
   await expect(pick).toBeHidden();
+  const oneRow = await composerLayout(page);
+  expect(oneRow.send.left).toBeGreaterThanOrEqual(oneRow.text.right);
+  expect(oneRow.send.top).toBeLessThan(oneRow.text.bottom);
+  await page.setViewportSize({ width: 1280, height: 720 });
   // The turn asked for fake-b (the fake server stamps fake-script on every answer).
   await expect(infoModel).toHaveAttribute("title", /asked for fake-b/);
   // The next continue brings that opener back, not the constant.
