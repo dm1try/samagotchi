@@ -515,7 +515,9 @@ RSpec.describe Samagotchi::SessionManager do
         starter_pid = Process.ppid
         writer.puts("worker #{Process.pid} sid #{Process.getsid} starter #{Process.ppid}")
         sleep 0.3 # sleep-ok: still starting: the starter waits
-        lock = Samagotchi::OwnerLock.acquire(dir, kind: "worker", wait: 0)
+        # With a worker's wait: the starter's look at the lock holds it for a
+        # moment, and one try that met it left the starter waiting on.
+        lock = Samagotchi::OwnerLock.acquire(dir, kind: "worker")
         writer.puts("locked #{Process.clock_gettime(Process::CLOCK_MONOTONIC)}")
         # wait-ok: the parent checks the ppid this then reports
         wait_until(interval: 0.05) { Process.ppid != starter_pid }
