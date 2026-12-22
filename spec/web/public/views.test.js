@@ -63,6 +63,7 @@ function harness({ hash = "", pinnedSession = null, canSessions = true, selected
     ownerClaim: () => claims,
     pages: pageView,
     pagesList,
+    opened: (id) => calls.push(["opened", id]),
   });
   return { views, calls, location, listeners, store, lists, pageCalls, listCalls };
 }
@@ -159,6 +160,19 @@ test("a hash change applies the view and selects the session it names", () => {
   listeners.hashchange();
   assert.ok(calls.some((c) => c[0] === "title"));
   assert.deepEqual(calls.filter((c) => c[0] === "select"), [["select", ID]]);
+});
+
+test("an address that changed opens its session, the page's own as it loads opens nothing anew", () => {
+  const opens = (calls) => calls.filter(([name]) => name === "opened" || name === "select");
+  const load = harness({ hash: `#/s/${ID}` });
+  load.views.selectFromHash({ load: true });
+  assert.deepEqual(opens(load.calls), [["select", ID]]);
+  const later = harness({ hash: `#/s/${ID}`, selected: OTHER });
+  later.listeners.hashchange();
+  assert.deepEqual(opens(later.calls), [["opened", ID], ["select", ID]]);
+  const same = harness({ hash: `#/s/${ID}`, selected: ID });
+  same.listeners.hashchange();
+  assert.deepEqual(opens(same.calls), []);
 });
 
 test("the start page's hash with a session open clears it; a pinned page keeps its one session", () => {

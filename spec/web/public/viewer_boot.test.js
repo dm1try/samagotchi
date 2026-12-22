@@ -111,7 +111,6 @@ const GATES = {
               controls: ["newBtn", "scope", "topStrip", "stripStatus", "stripGrip", "infoContinueBtn"] },
   models: { requests: ["GET /api/models"] },
   prompt_history: { requests: ["GET /api/history"], adds: [`GET /api/sessions/${SID}/prompt_history`] },
-  push: { requests: ["POST /api/push/presence"] },
   // The bundles' session_bar panels ride the context read: a text panel's chip, and the participants bundle's view
   // panel's chip.
   context: { requests: [`GET /api/sessions/${SID}/context`, `GET /api/sessions/${SID}/peers`], controls: ["panelChip", "participantsChip"] },
@@ -138,7 +137,13 @@ const NO_BOOT_READER = {
   steer_own_turn: "the owner's steer_any_turn covers it; the participant sweep drops it",
   revise_own_turn: "the owner's revise covers it; the participant sweep drops it",
   own_prompt_history: "the owner's prompt_history covers it; the participant sweep drops it",
+  push: "the bell (none without the Notification API); the page's presence goes with sessions too (below)",
 };
+
+test("the page's presence goes with the away list or the pushes; without both, none", () => {
+  const without = (...names) => boot({ kind: "owner", can: OWNER.filter((n) => !names.includes(n)) }).requests.includes("POST /api/push/presence");
+  assert.deepEqual([without("push"), without("sessions"), without("push", "sessions")], [true, true, false]);
+});
 
 test("every page privilege has a row: what it gates at boot, or why nothing", () => {
   const rows = [...Object.keys(GATES), ...Object.keys(NO_BOOT_READER)].sort();

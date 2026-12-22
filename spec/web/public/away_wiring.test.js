@@ -1,0 +1,108 @@
+import "./dom_shim.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { awayPlace } from "../../../lib/samagotchi/web/public/away_place.js";
+import { EVENT_ASK_MS, wireAway } from "../../../lib/samagotchi/web/public/away_wiring.js";
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const box = (top, bottom, extra = {}) => ({ clientTop: 1, clientHeight: bottom - top, offsetHeight: bottom - top, hidden: false,
+  getBoundingClientRect: () => ({ top, bottom }), ...extra });
+
+test("the room in a session: what is over the message box and what floats over it, less 160 px of conversation", () => {
+  const history = (reserve) => ({ clientHeight: 600, style: { getPropertyValue: () => reserve } });
+  const place = (reserve, away) => awayPlace({ el: { offsetHeight: away }, centerEl: box(0, 700), historyEl: history(reserve), dockEl: box(600, 684), inSession: true });
+  assert.deepEqual(place("84px", 0), { free: 324, most: 440 });
+  assert.deepEqual(place("84px", 100), { free: 424, most: 540 }, "what the list takes now is its own");
+  assert.deepEqual(place("384px", 0), { free: 24, most: 184 }, "an open question");
+});
+
+test("the room on the start page: from the box's top to 12 px over the message box, or over a notice", () => {
+  const place = (notice) => awayPlace({ el: {}, centerEl: box(100, 700), dockEl: box(500, 700), noticeEl: notice, inSession: false });
+  assert.deepEqual(place(box(0, 0, { hidden: true })), { free: 387, most: 387 });
+  assert.deepEqual(place(box(460, 480)), { free: 347, most: 347 });
+  assert.equal(awayPlace({ centerEl: box(0, 0), inSession: false }), null, "All sessions covers it");
+});
+
+const row = (id, group = "finished", over = {}) => ({ id, group, name: id, state: "finished", text: null, age_s: 60, dir: "/shop", project: "shop", url: `/x#/s/${id}`, ...over });
+const list = (...rows) => ({ since_s: 7200, fixed: true, opened: 0, more: 0, rows,
+  counts: { need: rows.filter((r) => r.group === "need").length, finished: rows.filter((r) => r.group === "finished").length } });
+
+// The page's parts and a chi web that answers with +web.list+.
+async function wired({ web = { list: null }, scope = {}, sessions = [] } = {}) {
+  document.body.innerHTML = `<section id="center"><div id="stage"><div id="away" hidden></div><div id="history"></div><div id="notice" hidden></div></div>
+    <div id="dock"><textarea id="prompt"></textarea></div></section>`;
+  const $ = (selector) => document.querySelector(selector);
+  for (const [id, height] of [["#center", 800], ["#history", 700]]) Object.defineProperty($(id), "clientHeight", { value: height, configurable: true });
+  document.body.classList.add("has-session");
+  const listeners = {};
+  const doc = { body: document.body, visibilityState: "visible", hasFocus: () => true, addEventListener: (type, fn) => { listeners[type] = fn; } };
+  const win = { addEventListener: () => {}, location: { assign: (url) => log.push(["assign", url]) }, ResizeObserver: class { observe() {} } };
+  const log = [];
+  const timers = [];
+  const store = { selected: "open", sessions };
+  const answer = (method, path, body) => { log.push([path, body]); return Promise.resolve("list" in web ? { away: web.list } : {}); };
+  const drafts = new Map();
+  const away = wireAway({ $, store, scope, doc, win, api: answer, drafts: { text: (id) => drafts.get(id) || "", has: (id) => drafts.has(id) }, draftKey: () => store.selected ?? "",
+    atEnd: () => true, go: (r, here) => log.push(["go", r.id, here]), every: (fn) => timers.push({ fn, tick: true }), later: (fn, ms) => timers.push({ fn, ms }) });
+  await settle();
+  return { away, log, web, store, drafts, timers, $, press: () => listeners.pointerdown({ pointerType: "touch" }), rows: () => [...document.querySelectorAll(".aw-row")].map((r) => r.dataset.id) };
+}
+
+test("a load asks, untouched, and the list is drawn; the message box's first key folds it", async () => {
+  const p = await wired({ web: { list: list(row("a")) } });
+  const [path, body] = p.log[0];
+  assert.deepEqual([path, body.look, body.touched_ms, body.session, body.draft], ["/api/push/presence", true, null, "open", false]);
+  assert.deepEqual(p.rows(), ["a"]);
+  p.$("#prompt").dispatchEvent(new window.Event("input"));
+  assert.equal(p.$("#away").className, "aw-line");
+});
+
+test("an older chi web: no list, no ask to open one, no more asks", async () => {
+  const p = await wired({ web: {} });
+  p.away.select("a");
+  p.away.snapshot();
+  assert.equal(p.log.length, 1);
+  assert.equal(p.$("#away").hidden, true);
+});
+
+test("a card's tap is an open, the one on view is none; a line sent is one, and says at once its text is gone", async () => {
+  const p = await wired({ web: { list: list(row("a")) } });
+  p.log.length = 0;
+  p.away.select("open");
+  assert.deepEqual(p.log, []);
+  p.away.select("a");
+  assert.deepEqual(p.log, [["/api/away", { open: "a" }]]);
+  await settle();
+  p.log.length = 0;
+  p.away.sent("open");
+  assert.deepEqual(p.log.map(([path, body]) => [path, body.open ?? body.draft, body.touched_ms]), [["/api/away", "open", undefined], ["/api/push/presence", false, 0]]);
+});
+
+test("a listed session's event asks a second later, when it stands otherwise; others ask nothing", async () => {
+  const p = await wired({ web: { list: list(row("n", "need")) } });
+  p.log.length = 0;
+  p.away.session({ id: "z", status: "idle" });
+  assert.equal(p.timers.filter((t) => !t.tick).length, 0);
+  p.away.session({ id: "n", status: "idle", pending_question: null });
+  p.away.session({ id: "n", status: "running" });
+  const asks = p.timers.filter((t) => !t.tick);
+  assert.deepEqual(asks.map((t) => t.ms), [EVENT_ASK_MS]);
+  asks[0].fn();
+  assert.equal(p.log.length, 1);
+  p.away.session({ id: "n", status: "running", title: "renamed" });
+  assert.equal(p.timers.filter((t) => !t.tick).length, 1);
+});
+
+test("the stream back after a drop asks again while a list shows", async () => {
+  const p = await wired({ web: { list: list(row("a")) } });
+  p.away.snapshot();
+  assert.equal(p.log.length, 2);
+});
+
+test("on a project's page another project's session, unknown to the page, says its folder and is loaded in its own", async () => {
+  const p = await wired({ scope: { projectDir: "/shop" }, sessions: [{ id: "known" }],
+    web: { list: list(row("x", "finished", { dir: "/labels", project: "labels" }), row("a"), row("known", "finished", { dir: "/labels" })) } });
+  assert.deepEqual([...document.querySelectorAll(".aw-row .tx")].map((t) => t.textContent.trim().split(" · ").length), [2, 1, 1]);
+  document.querySelector('[data-id="x"]').click();
+  assert.deepEqual(p.log.at(-1), ["assign", "/x#/s/x"]);
+});

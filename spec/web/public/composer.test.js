@@ -137,7 +137,7 @@ test("routeSessionLine routes the created session's line by its commands", () =>
 
 // +switchTo+: the page opens that session while the command is in flight;
 // +draft+: the composer then holds that text (typed in the session opened).
-function harness({ session = "s1", fail = null, switchTo = undefined, draft = undefined } = {}) {
+function harness({ session = "s1", fail = null, switchTo = undefined, draft = undefined, sent = false } = {}) {
   const calls = [];
   const read = [];
   let open = session;
@@ -156,6 +156,7 @@ function harness({ session = "s1", fail = null, switchTo = undefined, draft = un
     failed: (line, text) => calls.push(["failed", line, text]),
     failedElsewhere: (line, text, id) => calls.push(["elsewhere", line, text, id]),
     ownedByTui: () => calls.push(["tui"]),
+    ...(sent ? { sent: (id) => calls.push(["sent", id]) } : {}),
     composer: {
       busy: () => calls.push(["busy"]),
       // The draft by the key the command went from (drafts.js): logged.
@@ -173,6 +174,15 @@ test("send: a typed command goes out, the composer clears, the page follows the 
   assert.deepEqual(calls, [
     ["busy"], ["send", "s1", "/model x", { clientId: "c1" }], ["clear", "s1"], ["refresh"], ["follow"], ["done"],
   ]);
+});
+
+test("send: a taken command is told of with its session, once the composer is clear; a refused one isn't", async () => {
+  const { calls, commands } = harness({ sent: true, switchTo: "s2" });
+  await commands.send("/model x");
+  assert.deepEqual(calls.slice(2, 4), [["clear", "s1"], ["sent", "s1"]]);
+  const refused = harness({ sent: true, fail: new Error("no") });
+  await refused.commands.send("/model x");
+  assert.ok(!refused.calls.some(([name]) => name === "sent"));
 });
 
 test("send: a refused command keeps the composer and shows a failed bubble", async () => {
