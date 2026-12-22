@@ -13,8 +13,11 @@ and commands may change between minor versions. How releases are made:
 - A fourth `llm_context.apply` rule, `hard_edge`: staged trims wait until the prompt about to be sent is at/over 95% of the window (or a model forget takes the whole queue with it), never at turn end. At/over 95% of a smaller context budget, small trims still wait until they free at least a tenth of what the server would re-read.
 - chi web: an open page says when its script ran somewhere else (a terminal, an agent, a schedule, another tab): "new result, tap to see", or "the last run failed, tap to see", at the bottom. The tap shows the stored result and runs nothing. The Pages list's times follow every run ([docs/pages.md](docs/pages.md#in-chi-web)).
 
+- chi web: when you come back after 45 minutes without a touch on any chi page, one list says what needs you, what you were in the middle of, what finished and what still runs. Phone and desktop share it. It folds to one line when you start working, and stays until you have been through it or close it ([docs/configuration.md](docs/configuration.md#while-you-were-away)).
+
 ### Changed
 
+- chi web: scrolling with a wheel or trackpad counts as being at the page, so your phone stays quiet while you read.
 - Under `llm_context.apply: payoff`, a small automatic trim over 95% of the context budget now waits too, until it frees at least a tenth of what the server would re-read or the turn ends; only at/over 95% of the model's window does it go in at once. Before, a session over its budget could re-read almost the whole conversation for each tiny trim.
 - After a request that didn't fit the model's window, waiting trims stay due until a request succeeds (a failed, stopped or cut one no longer uses that up), and a reply cut short by a full window makes them due as well.
 - When a host refuses a request as too long and context trims are waiting, chi applies them and asks the same step once more (`↻ retrying (conversation too long, trimmed)`), so the turn keeps its work. With nothing waiting, or when the second request is refused too, the turn fails and is rolled back as before.

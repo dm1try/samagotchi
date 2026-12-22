@@ -105,8 +105,9 @@ The service worker is the only reader of the payload (JSON, at most `Notifier::O
   TTL 10 min (`EVENT_TTL`), `Urgency: normal`; an available chi update uses a 24 h TTL (`UPDATE_TTL`) and
   `Urgency: normal`. `open` only while the whole list fits the limit; the test push
   (`chi:test`) has neither `open` nor `badge`. URL (`Notifier.session_url`) is the session in its own project's
-  view, `/?dir=<project root>#/s/<id>` (the folder URL-encoded, its slashes kept), or `/?scope=all#/s/<id>` for a
-  session in no repo: never the bare `/`, which is chi web's start project (except the update show, which names no
+  view, `/?dir=<project root>#/s/<id>?from=push` (the folder URL-encoded, its slashes kept), or
+  `/?scope=all#/s/<id>?from=push` for a session in no repo; `from` tells the page that this load opens the session (While
+  you were away, below), and the page takes it out of the address: never the bare `/`, which is chi web's start project (except the update show, which names no
   session: `/`).
 
 `badge` and `open` are the waiting keys still open in the Notifier's summaries (`Attention.open_keys`: a pending
@@ -277,9 +278,9 @@ With push off the subscription writes and the test answer 409 `push_off`.
 ## Presence (`web/push/presence.rb`)
 
 "Don't push while I'm looking" is decided here, as the iPhone's service worker can't see the app in front. Every
-chi web page, a desk tab or the Home Screen app (`page_presence.js`, made by `notifications.js`, whether or not it gets pushes itself), reports
+chi web page, a desk tab or the Home Screen app (`page_presence.js`, made by `away_wiring.js`, or by `notifications.js` on a page without the sessions; whether or not it gets pushes itself), reports
 `POST /api/push/presence {page, front}`: `page` a random id per page load, `front` = visible + `hasFocus()` +
-touched (pointerdown, keydown, touchstart) in the last 2 min (`TOUCH_FRESH_MS`; the load counts as a touch). It
+touched (pointerdown, keydown, touchstart, wheel) in the last 2 min (`TOUCH_FRESH_MS`; the load counts as a touch). It
 reports on visibilitychange, window focus and blur, the first touch that brings it to the front, every 30 s
 (`PRESENCE_EVERY_MS`) while front and once more when 2 min pass untouched; a hide or `pagehide` sends `front: false`
 as a beacon (`presenceSender`: `navigator.sendBeacon` with a JSON Blob, same origin so the cookie goes; else the
@@ -291,14 +292,14 @@ the same one. A page left in front untouched quiets the phone at most ~2 min aft
 ## While you were away (`web/away.rb`, `web/away/`, `web/away_routes.rb`)
 
 When the owner comes back to a chi page after 45 minutes (`Away::AFTER`), one list says what needs them, what they were
-in the middle of, what finished and what still runs. chi web decides it, so phone and desktop show the same; no page
-asks for it yet (the page's side is a later part). It works without push.
+in the middle of, what finished and what still runs. chi web decides it, so phone and desktop show the same; the page's side is
+in [web-frontend.md](web-frontend.md) (While you were away). It works without push.
 
 **Here** is the later of the last touch on a chi page and the time of `history.json` (the last prompt typed at any chi
 prompt); one in the future is now. **Looking changes nothing**: a page looked at after a break gets the list its first
 touch would fix, written nowhere (`fixed: false`). **The first touch fixes it**: `Away` stores it and logs `away_shown`,
-and from then on rows only leave. A row to a session that a list no longer shows (archived by its continue) means its newest link; an archived or deleted one's
-goes, and a list with no row left is over.
+and from then on rows only leave. A row to a session that no list shows any more (archived by its continue) means its newest
+link; an archived or deleted one's goes, and a list with no row left is over.
 `need` and `finished` are counted: when neither is left after an open, a send or an answer, or on Close, the list is over
 on every device (`away_ended`). A new break makes a new list; only `finished` rows never opened come along.
 
@@ -328,7 +329,7 @@ opened). 400 `invalid_away`, 404 for an id the hub doesn't know. Both routes are
 
 A row: `id`; `group` (`need`, `middle`, `finished`, `running`: its place, which never changes); `name`; `parent` (a
 delegate's parent's name, else null); `project` (the folder's name); `dir` (the project's root, null outside one); `url`
-(`Notifier.session_url`: a session of another project opens there); `state`, `kind`, `text`, `age_s`; `draft` (true on the
+(`Notifier.session_url` with `?from=away`, and `&at=answer` for a finished one: a session of another project opens there); `state`, `kind`, `text`, `age_s`; `draft` (true on the
 row of the session they left with unsent text, `middle` or `need`); `wrote` (only on `middle`: `{text, age_s}` of the owner's
 last line there, else null).
 
@@ -351,7 +352,9 @@ page asks again at its next tick. **Log**, counts only: `away_shown` (away_s, ne
 before), `away_ended` (how: closed or seen; after_s, opened, left_need, left_finished), `away_short` (a break of 20 to 45
 minutes: away_s, finished).
 
-A sent line of the owner's (never an agent's, `ClientId.parent_line?`) touches before it joins the prompt history (`App#record_history`): the history's time would end the break first.
+A sent line of the owner's (never an agent's, `ClientId.parent_line?`) touches before it joins the prompt history
+(`App#record_history`): the history's time would end the break first. `history.json` doesn't say who typed a line, so an
+agent's line that lands there still moves "here".
 A reply from a terminal is seen by the owner's last line in a row's session (`Away::OwnLine`), read only when a prompt was
 typed and that session changed since the list was fixed.
 
