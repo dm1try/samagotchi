@@ -745,8 +745,8 @@ module Samagotchi
       attr_reader :words
 
       def initialize(id, words)
-        @words = words
-        super("Session file corrupted (#{id}): #{words}")
+        @words = words.scrub.split.join(" ") # one line: a parser's message can hold a line break
+        super("Session file corrupted (#{id}): #{@words}")
       end
     end
 

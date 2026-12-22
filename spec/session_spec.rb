@@ -886,6 +886,15 @@ RSpec.describe Samagotchi::Session do
       end.to raise_error(ArgumentError, /corrupted/)
     end
 
+    # The parser's own message can hold a line break; every command prints this one.
+    it "says a corrupted file on one line" do
+      File.write(File.join(tmpdir, "bad-id.json"), "{\"id\": \"0f0f\n")
+      expect { described_class.load("bad-id", state_dir: tmpdir) }.to raise_error(described_class::Corrupted) { |error|
+        expect(error.message).to match(/\ASession file corrupted \(bad-id\): \S.*\S\z/)
+        expect([error.message, error.words].join).not_to match(/\s{2}|\n/)
+      }
+    end
+
     it "leaves the messages out with messages: false (the rest as a full load reads it), and refuses to save that session" do
       session = described_class.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp")
       session.messages << { role: "user", content: "hi" }
