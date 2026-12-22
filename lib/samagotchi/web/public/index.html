@@ -1468,6 +1468,13 @@ button.ws-row:hover:not(:disabled){filter:none}@media(hover:hover){button.ws-row
 #infoBar .meta .status>span,#infoBar .meta .status::before,#infoBar .meta .status::after{grid-area:1/1}
 #infoBar .meta .status::before{content:"command";visibility:hidden}
 #infoBar .meta .status::after{content:"stopped";visibility:hidden}
+/* A button where it opens Running now (info_bar.js statusTemplate): the pill's own look (the .status.* colours, none for a
+   status without one), not a button's. Open or focused, a ring inside the pill, since the row clips what is outside it. */
+button.status{background:transparent;color:inherit}
+#infoBar .meta button.status{font-weight:inherit;position:relative}
+#infoBar .meta button.status:hover{filter:none}
+@media(hover:hover){#infoBar .meta button.status:hover{border-color:var(--accent-border)}}
+#infoBar .meta button.status:is(:focus-visible,[aria-expanded="true"]){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);outline:none}
 /* The whole path on one line: a long one loses its start ("…/project/dir", the end is what tells dirs apart); the title holds all of it. */
 #infoBar .meta .dir{font-family:ui-monospace,monospace;font-size:11px;color:var(--text-muted);max-width:48ch;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
 /* The footer sits on the card's glass: its chips are tinted, not solid, so the glass reads through them. */
@@ -1883,6 +1890,8 @@ button.peer-pop-x{cursor:pointer}@media(hover:hover){button.peer-pop-x:hover .pp
   #infoBar{align-items:center;gap:6px;padding:6px 10px 8px}
   #infoBar .meta{gap:6px}
   #infoBar .meta .status{padding:2px 5px}
+  /* The status button's tap reach, to the foot's edges as ⚙'s below: its word's ::before, the chip's own two hold its width. */
+  #infoBar .meta button.status>span::before{content:"";position:absolute;inset:-12px -3px}
   /* One run: the groups' chips are the meta's, no hairlines. */
   #infoBar .meta .bar-group{display:contents}
   #infoBar .meta .bar-sep{display:none}

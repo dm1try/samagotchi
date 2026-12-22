@@ -220,3 +220,19 @@ test("renderInfoBar: the schedule notice strip, its lines and Start, hidden when
   assert.equal(strip.hidden, true);
   assert.equal(strip.querySelectorAll(".sched-line").length, 0);
 });
+
+test("the status chip is a button where it opens Running now, today's plain text elsewhere", () => {
+  const el = document.createElement("div");
+  const draw = (over) => { renderInfoBar(el, { ...bare, ...over }); return el.querySelector(".status"); };
+  const chip = draw({ statusText: "idle · 2", runningNow: true });
+  const attrs = (el) => Object.fromEntries([...el.attributes].map((a) => [a.name, a.value]));
+  assert.deepEqual([chip.tagName, chip.textContent, attrs(chip)], ["BUTTON", "idle · 2", {
+    type: "button", class: "status idle", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": "idle · 2: running now" }]);
+  // The popover's shell flips aria-expanded; a redraw leaves it, and the chip its node.
+  chip.setAttribute("aria-expanded", "true");
+  assert.ok(draw({ status: "command", runningNow: true }) === chip);
+  assert.deepEqual([chip.className, chip.textContent, chip.getAttribute("aria-label"), chip.getAttribute("aria-expanded")],
+                   ["status command", "command", "command: running now", "true"]);
+  const plain = draw({ runningNow: false });
+  assert.deepEqual([plain.tagName, plain.textContent, attrs(plain)], ["SPAN", "idle", { class: "status idle" }]);
+});

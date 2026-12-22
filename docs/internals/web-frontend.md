@@ -670,7 +670,9 @@ it folds, and the phone's from the start. The status chip's word is the first th
 offline or retrying, waiting, running, command (a `!` command runs: `runningCommand`, from the payload,
 `command_started`, `command_ran` and `workerGone`), else the saved status, an idle one with its background tasks
 ("idle · 2": `runningTasks`, the page's own count). `status` is its CSS class, `statusText` the word when it isn't
-the class. `info_bar.js` draws the `.meta` as four groups (identity: id, status, ctx,
+the class. The chip is a button that opens Running now where the session has it (`running_now_model.js
+runningNowOpens`: not a terminal's session, not a live worker without the `running_now` feature), else plain text; the
+selector `.status` is both. `info_bar.js` draws the `.meta` as four groups (identity: id, status, ctx,
 speed, clock | setup: ⚙, model, 🧰, notes, set/mem | relations | trail: folder, worker badge), each `.bar-sep` classed
 by the group it precedes; `#infoActions` (continue →, stop session) and ⋯ follow, right-aligned.
 
@@ -702,7 +704,8 @@ a phone, where the delivery line covers the chip while the composer is in use; i
 (`barFold.update` answers `phone` for it). Folded items stay in the DOM, display:none: a row or an action clicks the real chip or
 button, so each keeps one set of handlers, confirmations and in-flight rules, and what a chip opens has no box to be
 placed at, so `chip_popover.js` places it, marks `aria-expanded` and gives focus back at the page's
-`[data-anchor-stand-in]` (⋯). Rows and actions draw into fixed slots, so a row that joins keeps the focus where it was.
+`[data-anchor-stand-in]` (⋯): the same for a chip that is `visibility:hidden`, as the
+status chip under the phone's delivery line). Rows and actions draw into fixed slots, so a row that joins keeps the focus where it was.
 The e2e reach an item wherever it is with `spec/e2e/support/layout.js` `clickBarItem` (the row, else ⋯'s `[data-row]`).
 
 **The delete sheet** (`delete_sheet.js`, its words `removal_sheet_model.js`; docs/sessions.md, Deleting a session and
