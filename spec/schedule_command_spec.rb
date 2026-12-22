@@ -242,6 +242,29 @@ RSpec.describe Samagotchi::ScheduleCommand do
       expect(error).to eq("no session zzzzzzzz\n")
     end
 
+    it "reports a session whose file is damaged in one line (exit 1), adding nothing" do
+      id = session
+      file = File.join(@dir, "#{id}.json")
+      File.write(file, File.read(file)[0, 40])
+
+      status, printed, error = run("add", "--session", id, "--every", "1h", "-m", "x")
+      expect([status, printed]).to eq([1, ""])
+      expect(error).to start_with("Session file corrupted (#{id}): ")
+      expect(schedules.entries).to be_empty
+    end
+
+    # The condition's folder is only looked up for its warning.
+    it "edits a condition though the session's file is damaged, with the warning for a script beside it" do
+      id = session
+      entry = schedules.add(target: id, prompt: "Check", recurrence: every)
+      file = File.join(@dir, "#{id}.json")
+      File.write(file, File.read(file)[0, 40])
+
+      status, printed, error = run("edit", entry.id, "--if", "./gate.sh")
+      expect([status, error]).to eq([0, ""])
+      expect(printed.lines.last).to eq("#{Samagotchi::Schedules::ConditionPart::GATE_IN_REACH}\n")
+    end
+
     it "names the stopped target after the add, and says nothing for a running one" do
       id = session
       Samagotchi::Session.mark_stopped(id, state_dir: @dir)

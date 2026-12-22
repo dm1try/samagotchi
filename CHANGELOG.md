@@ -42,6 +42,7 @@ and commands may change between minor versions. How releases are made:
 - Gemini's and Copilot's messages for a too long prompt are recognized as such.
 - A model switch no longer says images "will be sent as text lines" when they already are, because the current model's provider refused them. When a host goes back by itself to a model that refused images, a line now says they go as text.
 - One session file that can't be read no longer stops every schedule: only the schedule waiting on it fails (`session file damaged`), and the others fire.
+- `chi schedule add` on a session whose file is damaged says so in one line instead of a Ruby backtrace; `chi schedule edit --if` works on one.
 
 ## [0.218.0] - 2026-12-21
 
