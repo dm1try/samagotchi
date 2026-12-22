@@ -41,6 +41,7 @@ and commands may change between minor versions. How releases are made:
 - On chat hosts, the context estimate counts only the images the request sends: none of a trimmed output, none for a model that can't see images.
 - Gemini's and Copilot's messages for a too long prompt are recognized as such.
 - A model switch no longer says images "will be sent as text lines" when they already are, because the current model's provider refused them. When a host goes back by itself to a model that refused images, a line now says they go as text.
+- One session file that can't be read no longer stops every schedule: only the schedule waiting on it fails (`session file damaged`), and the others fire.
 
 ## [0.218.0] - 2026-12-21
 

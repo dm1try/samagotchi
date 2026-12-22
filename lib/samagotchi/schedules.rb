@@ -795,14 +795,14 @@ module Samagotchi
       return "turn is waiting for an answer" if question_started?(question, entry)
 
       "waiting for turn #{entry.pending_turn_id}"
-    rescue Session::NotFound
+    rescue Session::NotFound, *DAMAGED
       "waiting for turn #{entry.pending_turn_id}"
     end
 
     # In this order: the reply (fired), then a question this firing started
     # and the turn has not ended before (waits, or "no outcome" once
     # expired), then the settled turn (fired when it completed), then
-    # expiry.
+    # expiry. A session that is gone or whose file is damaged fails.
     def resolve_pending(entry, now)
       session = Session.load(entry.pending_session_id, state_dir: @state_dir)
       result = TurnOutcome.for(session, entry.pending_turn_id,
@@ -828,6 +828,10 @@ module Samagotchi
       nil
     rescue Session::NotFound
       Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "session gone", entry: entry)
+    rescue *DAMAGED => e
+      # This schedule's failure, never the tick's: the others go on.
+      Log.warn(:worker, "schedule_session_damaged", sid: entry.pending_session_id, id: entry.id, msg: e.message)
+      Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "session file damaged", entry: entry)
     end
 
     def question_after_turn?(question, turn)

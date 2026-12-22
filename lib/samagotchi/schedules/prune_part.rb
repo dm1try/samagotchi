@@ -9,6 +9,10 @@ require_relative "../session_transition"
 
 module Samagotchi
   class Schedules
+    # What Session.load raises for a file it can't read: not JSON, or JSON
+    # without a required field (a pending firing's session, a chain's link).
+    DAMAGED = [Session::Corrupted, KeyError].freeze
+
     # What #cancel removed: +entry+ (an Entry, or the raw Hash of one that
     # doesn't read) and +newest+, the chain's newest link, set only
     # when this cancel took away the last bridge over a pruned anchor's gap
@@ -79,6 +83,10 @@ module Samagotchi
         note_waiting(entry, older.empty? ? nil : prune_links(entry, chain, older))
       rescue Session::NotFound => e
         Log.warn(:worker, "prune_missing", id: entry.id, msg: e.message)
+      rescue *DAMAGED => e
+        # The links behind a damaged one can't be reached: nothing goes this
+        # time, and the tick's other prunes run.
+        Log.warn(:worker, "prune_damaged", id: entry.id, msg: e.message)
       end
 
       # The chain from the head back to the anchor, head first.
