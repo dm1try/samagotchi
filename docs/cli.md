@@ -441,6 +441,9 @@ fine), 1 when a part failed, 2 on a usage error. A second run changes nothing
 and ends with "everything is up to date", or with `N files stay behind (see above)`
 when some do.
 
+One update runs at a time per chi home, chi web's included. A second `chi update` says
+`another chi update is running` and exits 1; `--dry-run` always works.
+
 From a checkout it refuses (`git pull`, or `chi bundle upgrade NAME` for one
 bundle). After a gem update, the first interactive start of the new version
 (`chi`, `chi web`; not `-p` or `--non-interactive`) says in one line when

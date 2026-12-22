@@ -13,6 +13,7 @@ require_relative "../log"
 require_relative "../process_group"
 require_relative "../session"
 require_relative "../session_manager"
+require_relative "../update_lock"
 require_relative "../version"
 require_relative "update_check"
 
@@ -51,8 +52,10 @@ module Samagotchi
       # @param blocked [#call] why this install can't take a gem, or nil
       # @param deadline [#call] `(wait_thread) → truthy` when the child ended in time
       # @param stop_grace [Numeric] STOP_GRACE
+      # @param update_lock [#held?] the lock every chi update holds (UpdateLock)
       def initialize(hub:, manager: SessionManager, state_dir: nil, runner: nil, blocked: nil,
-                     deadline: ->(child) { child.join(UPDATE_TIMEOUT) }, stop_grace: STOP_GRACE)
+                     deadline: ->(child) { child.join(UPDATE_TIMEOUT) }, stop_grace: STOP_GRACE,
+                     update_lock: UpdateLock)
         @hub = hub
         @manager = manager
         @state_dir = state_dir
@@ -60,6 +63,7 @@ module Samagotchi
         @blocked = blocked || -> { UpdateCheck.blocked_reason }
         @deadline = deadline
         @stop_grace = stop_grace
+        @update_lock = update_lock
         @mutex = Mutex.new
         @running = false
         @restart_web = nil
@@ -82,9 +86,12 @@ module Samagotchi
       # Runs `chi update --to +version+` on a thread.
       # @param wait [Boolean] block until it ends and answer its Result
       #   instead of :started
-      # @return [Symbol, Result] :started, :busy (another operation runs) or
-      #   :start_failed (no thread); with wait: the Result
+      # @return [Symbol, Result] :started, :busy (another operation runs, or
+      #   a chi update in a terminal) or :start_failed (no thread); with wait:
+      #   the Result
       def install(version, wait: false, auto: false)
+        # The child would be refused, and AutoUpdate never tries a failed version again.
+        return :busy if @update_lock.held?
         return :busy unless claim
 
         @hub.publish_update(state: "running", rows: [], operation: "install", version: version, auto: auto)

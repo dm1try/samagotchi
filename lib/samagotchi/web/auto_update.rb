@@ -70,8 +70,8 @@ module Samagotchi
       # The phase after "chi updated" while workers are left.
       RETRYING = "retrying"
       # A newer chi seen installed is adopted only this long after: `chi update`
-      # installs the gem first and merges the bundles after, with no lock or
-      # marker to look at. In practice the next POLL.
+      # installs the gem first and merges the bundles after, and this
+      # doesn't look at its lock (UpdateLock). In practice the next POLL.
       SETTLE = 60
       # How long a newer installed chi may wait for its restart before the page
       # offers the buttons again.

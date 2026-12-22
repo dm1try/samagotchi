@@ -52,8 +52,9 @@ module Samagotchi
 
     # Who holds the lock, as .owner reads it from the lock file. Its fields
     # may be nil for a moment right after acquisition.
-    # kind: "worker", "tui", "deleting" (Owner#deleting?) or "migrating"
-    # (Owner#migrating?); pid as written (an Integer). leaving_at (an
+    # kind: "worker", "tui", "deleting" (Owner#deleting?), "migrating"
+    # (Owner#migrating?) or "update" (a chi update: UpdateLock, whose folder
+    # is no session's); pid as written (an Integer). leaving_at (an
     # ISO 8601 time) and leave_wait (seconds): set once a worker is leaving
     # (#mark_leaving), its Bridge closed, the lock held for its last work
     # (the recap on leave) for up to leave_wait.
@@ -90,7 +91,7 @@ module Samagotchi
     # #owner probe holds it for a moment). On success the owner's pid and kind
     # are written into the lock file for #owner to report.
     # @param session_dir [String]
-    # @param kind [String] "worker", "tui", DELETING or MIGRATING
+    # @param kind [String] "worker", "tui", DELETING, MIGRATING or UpdateLock::KIND
     # @return [OwnerLock, nil] nil when another owner holds it
     def self.acquire(session_dir, kind:, wait: DEFAULT_WAIT)
       FileUtils.mkdir_p(session_dir)
