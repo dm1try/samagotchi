@@ -30,6 +30,7 @@ require_relative "bridge/question_routes"
 require_relative "bridge/recap_route"
 require_relative "bridge/ring_buffer"
 require_relative "bridge/sse_writer"
+require_relative "bridge/stop_routes"
 require_relative "bridge/turn_accumulator"
 require_relative "bridge/turn_drawings"
 require_relative "bridge/turn_ranges"
@@ -52,8 +53,7 @@ require_relative "worker_link"
 require_relative "working_set"
 require_relative "reply_wait"
 require_relative "peer_mailbox"
-require_relative "task_transcript"
-require_relative "tools/task_runtime"
+require_relative "running_now/tasks"
 
 module Samagotchi
   # Bridge is an optional HTTP transport that lets an external web / desktop
@@ -84,6 +84,7 @@ module Samagotchi
     include RequestGate
     include QuestionRoutes
     include RecapRoute
+    include StopRoutes
     include TurnRoutes
 
     ENGINE_CALLS = {
@@ -246,6 +247,7 @@ module Samagotchi
       @streams_served = 0
       @last_client_activity_at = monotonic_now
       @audiences = bind_audiences(audiences)
+      @running_tasks = RunningNow::Tasks.new(own_ids: -> { own_task_ids })
     end
 
     # The secret never shows in an inspect (a log line, an error's message).
@@ -850,31 +852,6 @@ module Samagotchi
       end
     end
 
-    # POST /session/:id/tasks/stop {task_id}: stop a background task as the
-    # user (TaskRuntime.stop_task by: "user"); a task_wait on it returns, and
-    # the turn goes on. Only a task this conversation created: records in
-    # tmp/tasks are shared by every session in the cwd. Those are in the
-    # saved conversation, or, created in the running turn, only in the
-    # accumulator's task_create parts. 200 {status, stop_reason, task_id},
-    # 404 task_not_found, 409 not_running (it already ended), 400 no id.
-    # Answers once the task is gone: up to STOP_GRACE_SEC.
-    def handle_task_stop(_session_id, body)
-      parsed = parse_json(body)
-      task_id = (fetched(parsed, "task_id") if parsed.is_a?(Hash)).to_s.strip
-      return [{ "Allow" => "POST" }, 400, { error: "missing_fields", detail: "task_id required" }] if task_id.empty?
-      return [{}, 404, { error: "task_not_found", task_id: task_id }] unless own_task_ids.include?(task_id)
-
-      record, error = Tools::TaskRuntime.get_record(task_id)
-      return [{}, 404, { error: "task_not_found", task_id: task_id }] if error
-      return [{}, 409, { error: "not_running", status: record.status, task_id: task_id }] unless record.running?
-
-      Log.info(:bridge, "task_stop", task_id: task_id)
-      record, error = Tools::TaskRuntime.stop_task(task_id, by: "user")
-      return [{}, 500, { error: "bridge_error", detail: error }] if error
-
-      [{}, 200, { status: record.status, stop_reason: record.stop_reason, task_id: task_id }]
-    end
-
     # POST /session/:id/command/stop {command_id}: stop the shell command
     # (`!cmd`) that runs, only the one named. 202 stop_requested: its output
     # so far comes with its command_ran; 409 not_running (it ended, waits, or
@@ -889,17 +866,6 @@ module Samagotchi
 
       Log.info(:bridge, "command_stop", command_id: command_id)
       [{}, 202, { status: "stop_requested", command_id: command_id }]
-    end
-
-    # The tasks this session started: its history's (created_ids_in) and
-    # this turn's rows, a task_create's or an execute handed over at its
-    # limit (only after its HANDED_OVER line: its output can print a
-    # "task_id:" line of its own).
-    def own_task_ids
-      running = Array(@accumulator.current_turn&.dig(:parts)).filter_map do |part|
-        TaskTranscript.created_id(part[:tool], part[:output]) if part[:kind] == "tool"
-      end
-      TaskTranscript.created_ids_in(@engine.messages_checkpoint) | running
     end
 
     # Queue a session command (/model, /models, !rollback, !cmd, /continue)

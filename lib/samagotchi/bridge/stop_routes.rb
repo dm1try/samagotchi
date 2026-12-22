@@ -1,0 +1,49 @@
+# frozen_string_literal: true
+
+require_relative "../task_transcript"
+
+module Samagotchi
+  class Bridge
+    # The routes that stop something that runs (Bridge::ROUTES). Each reads
+    # the request and answers in its own words; the stop itself is its
+    # RunningNow source's. Mixed into Bridge (#parse_json, #fetched, @engine,
+    # @accumulator, @running_tasks).
+    module StopRoutes
+      private
+
+      # POST /session/:id/tasks/stop {task_id}: stop a background task as the
+      # user (RunningNow::Tasks#stop); a task_wait on it returns, and
+      # the turn goes on. Only a task this conversation created: records in
+      # tmp/tasks are shared by every session in the cwd. Those are in the
+      # saved conversation, or, created in the running turn, only in the
+      # accumulator's task_create parts. 200 {status, stop_reason, task_id},
+      # 404 task_not_found, 409 not_running (it already ended), 400 no id.
+      # Answers once the task is gone: up to STOP_GRACE_SEC.
+      def handle_task_stop(_session_id, body)
+        parsed = parse_json(body)
+        task_id = (fetched(parsed, "task_id") if parsed.is_a?(Hash)).to_s.strip
+        return [{ "Allow" => "POST" }, 400, { error: "missing_fields", detail: "task_id required" }] if task_id.empty?
+
+        result = @running_tasks.stop(task_id)
+        record = result.record
+        case result.outcome
+        when :stopped then [{}, 200, { status: record.status, stop_reason: record.stop_reason, task_id: task_id }]
+        when :not_running then [{}, 409, { error: "not_running", status: record.status, task_id: task_id }]
+        when :failed then [{}, 500, { error: "bridge_error", detail: result.error }]
+        else [{}, 404, { error: "task_not_found", task_id: task_id }]
+        end
+      end
+
+      # The tasks this session started: its history's (created_ids_in) and
+      # this turn's rows, a task_create's or an execute handed over at its
+      # limit (only after its HANDED_OVER line: its output can print a
+      # "task_id:" line of its own).
+      def own_task_ids
+        running = Array(@accumulator.current_turn&.dig(:parts)).filter_map do |part|
+          TaskTranscript.created_id(part[:tool], part[:output]) if part[:kind] == "tool"
+        end
+        TaskTranscript.created_ids_in(@engine.messages_checkpoint) | running
+      end
+    end
+  end
+end
