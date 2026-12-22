@@ -5,7 +5,7 @@ require_relative "../redact"
 
 module Samagotchi
   # What a session is doing right now, one source per kind of work
-  # (docs/internals/running-now.md): Turn, Shell, Tasks. A source answers
+  # (docs/internals/bridge.md, Running now): Turn, Shell, Tasks. A source answers
   # #jobs, what runs (Array<Job>; it only reads), and #stop(id, …), which
   # stops one and says what came of it (StopResult). It gets what it needs
   # through lookups, called at use, and holds no Engine and no Bridge.

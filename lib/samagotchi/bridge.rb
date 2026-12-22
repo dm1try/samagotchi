@@ -560,7 +560,7 @@ module Samagotchi
     private
 
     # What runs in this session and how it stops, a source per kind of work
-    # (docs/internals/running-now.md), for StopRoutes. They get lookups
+    # (docs/internals/bridge.md, Running now), for StopRoutes. They get lookups
     # only; the calls on the TurnState stay here, with the Bridge's others.
     def bind_running_sources(command_stop, command_stopping)
       @running_turn = RunningNow::Turn.new(
