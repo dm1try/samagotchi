@@ -520,8 +520,9 @@ module Samagotchi
         # The retry streams from the start: its counts replace the ones so far.
         @mutex.synchronize do
           if @turn
-            # A too long request asked again, trimmed, is no network retry.
-            @turn.retries += 1 unless event[:reason] == LLMContextOverflow::REASON
+            # A too long request asked again, trimmed, is no network retry,
+            # nor is a reply that was only a tool call (+shape+, ChatLoop).
+            @turn.retries += 1 unless event[:reason] == LLMContextOverflow::REASON || event[:shape]
             reset_generation_tokens
           end
         end

@@ -783,6 +783,19 @@ RSpec.describe Samagotchi::SessionMetrics do
         expect(metrics.snapshot[:tokens][:cost_estimate_sum]).to be_within(1e-12).of(estimate_for(40))
       end
 
+      it "counts no network retry for a reply that was only a tool call, asked again" do
+        start_turn
+        metrics.call(type: :generation_started, iteration: 1, price: price)
+        metrics.call(router_chunk("<tool_call>", 30))
+        metrics.call(type: :generation_retrying, iteration: 1, restarted: true, shape: "tool_call")
+        metrics.call(router_chunk("", 40))
+        metrics.call(type: :generation_completed, iteration: 1)
+        metrics.call(type: :turn_completed)
+
+        expect(metrics.snapshot[:retries]).to eq(0)
+        expect(metrics.snapshot[:turn_records].last[:retries]).to eq(0)
+      end
+
       it "estimates a reported 0 when a price is configured, and keeps the reported 0 as the cost" do
         start_turn
         priced_generation(40, cost: 0)

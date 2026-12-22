@@ -43,6 +43,7 @@ and commands may change between minor versions. How releases are made:
 - A model switch no longer says images "will be sent as text lines" when they already are, because the current model's provider refused them. When a host goes back by itself to a model that refused images, a line now says they go as text.
 - The web's "Switch model" button (and any other button that applies a costly change) works right after a turn too. Until the turn moved up into the conversation, a click did nothing.
 - `chi -p "/thinking …" --non-interactive --resume ID --model X` (also `/llm-context`, `/reasoning-history`, `/toolkit` and other commands that save the session) no longer makes X the session's model: `--model` is for that run only.
+- `/stats` counts only network retries under `retries:`, as documented: a reply that was only an unreadable tool call, asked again, no longer adds one.
 
 ## [0.218.0] - 2026-12-21
 
