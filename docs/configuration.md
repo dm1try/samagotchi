@@ -250,7 +250,7 @@ alias), the alias's target (`host:id`), the part after a host prefix, then the i
 | `steer_cut_after` | `SAMAGOTCHI_STEER_CUT_AFTER` → `models:` → `hosts.<name>` → `steer.cut_after` in config.yml → 20 |
 | `profile` | `--profile` or `SAMAGOTCHI_MODEL_PROFILE` → `models:` (an unknown profile warns, and the next name is tried) → `hosts.<name>.profile` → the server's chat template → the name → `qwen36` |
 | `sampling` | merged: `hosts.<name>.sampling`, then `models:` over it, key by key |
-| `vision` | `models:` → `hosts.<name>.vision` → what the server or the host's model list says |
+| `vision` | the provider's refusal of images in this worker (until `/model` to that model; see "Images") → `models:` → `hosts.<name>.vision` → what the server or the host's model list says |
 | `window_tokens` | the server's `n_ctx` → the host's model list → `models:` → `hosts.<name>.window_tokens` → `context.window_tokens` (`--context-window-tokens`, `SAMAGOTCHI_CONTEXT_WINDOW_TOKENS` or config.yml) → 256000 |
 | `llm_context_strategy`, `llm_context_apply`, `llm_context_budget_tokens` | each on its own: the session's own (`/llm-context`, `chi --llm-context…`) → `models:` → `hosts.<name>` → `llm_context.*` (`SAMAGOTCHI_LLM_CONTEXT_…` or config.yml) → the default |
 
@@ -891,19 +891,25 @@ has no cache of the conversation), `forget` turned on or off and a layer with ap
 a session's own strategy"), Gemma's thinking switch, a remote chat host's thinking fields ("Thinking"), a change to or
 from `all` once an earlier reply has thinking ("Reasoning history"), and any change to the declared tools, which start
 every request ("Toolkits"). They ask only when what the next turn runs under really changes (`/model` naming the model
-it already runs, by its resolved ref, doesn't ask). Cache-cost questions require a model reply; a model switch's
-session-setting effects can ask even in a fresh session. A `/model` name is checked first: an unknown host or a bad
-alias is an error at once, not a question. The question lists each setting the switch would change; once it is
-applied, each is a line in the conversation (`model> …` in a terminal), not in the command's reply. The budget is
-fitted to the window chi knows without asking the model server: the host's model list, else `window_tokens` in
-config.yml (so also on a native host, or when the list can't be read). A thinking level is only changed when the
-list says what the model offers.
+it already runs, by its resolved ref, doesn't ask, unless images would be tried again: below). Cache-cost questions
+require a model reply; a model switch's session-setting effects can ask even in a fresh session. A `/model` name is
+checked first: an unknown host or a bad alias is an error at once, not a question. The question lists each setting the
+switch would change; once it is applied, each is a line in the conversation (`model> …` in a terminal), not in the
+command's reply. The budget is fitted to the window chi knows without asking the model server: the host's model list,
+else `window_tokens` in config.yml (so also on a native host, or when the list can't be read). A thinking level is
+only changed when the list says what the model offers.
 
 When a conversation has images and the target model is known not to see them, `/model` also warns that its images
 will be sent as text lines saying "not sent", with the reason chi knows. It asks even without a cache cost, and posts
 the line as a notice after Apply or an unattended switch (including a served-model change). There is no image warning
-when the current model is already known not to see images, or the target's capability is unknown. A continuation
-doesn't copy the conversation's images, so it has no image warning.
+when the current model already gets them as text lines (it is known not to see images, or its provider refused them),
+or the target's capability is unknown. A continuation doesn't copy the conversation's images, so it has no image warning.
+
+When the target's provider refused images earlier in this worker ("Images"), `/model` says that they will be sent as
+images again: `box:x refused images at 00:58: the 2 images in this conversation will be sent as images again.` It asks
+first, also when the target is the model the session already runs, since the prompt changes from the first image on; the
+same line is in the conversation once applied. A host that goes back to a refused model by itself (`main:served`) doesn't
+try again: the warning about text lines comes, naming the `/model` that does.
 
 - The reply says when the cost lands and changes nothing yet: the change itself costs nothing, the next turn pays
   (`The next turn starts without a prompt cache: qwen-3.5 reads the whole conversation again (about 41k tokens).`;
@@ -1497,7 +1503,9 @@ image:
   max_per_request: 20     # older images become placeholder lines, dropped in batches of half this
 ```
 
-Whether a model can see images is found out before a turn with images is sent:
+Whether a model can see images is found out before a turn with images is sent. The first of these that answers wins:
+a refusal by the provider in this worker, then `vision:` in config.yml, then what the server or the host's model list
+says:
 
 - a native llama.cpp host: `/props` must report `modalities.vision` (the server
   runs with `--mmproj`) and a media marker, and the prompt profile must know the
@@ -1509,11 +1517,15 @@ Whether a model can see images is found out before a turn with images is sent:
 After a provider refuses images for a model, chi remembers that refusal for the
 life of the worker's Engine: later turns for that model send earlier images as
 text lines instead of image parts, and a newly supplied image is refused up
-front. The note is per model (a served alias follows its current served id) and
-is forgotten when the worker restarts. `vision: false` is the lasting way to
-declare a text-only model.
+front. The note is per model (a served alias follows its current served id).
+`/model X`, also when X is the model you are on, forgets X's note: images are
+tried again with the next message, and a second refusal brings the note back. A
+worker restart forgets it too. Another model's `/model`, a hook's switch and a
+host that loads another model by itself forget nothing. `vision: false` is the
+lasting way to declare a text-only model.
 
-`vision: true|false` overrides that per model or per host:
+`vision: true|false` sets it per model or per host, instead of asking the server
+or the list:
 
 ```yaml
 models:
@@ -1522,8 +1534,9 @@ hosts:
   gateway: { url: https://…, api: openai, vision: false }
 ```
 
-`models:` wins over `hosts:`. On a native host, `vision: true` skips only the
-modalities check: without a media marker the prompt can't carry an image.
+`models:` wins over `hosts:`. `vision: true` skips chi's own check; it doesn't undo
+a provider's refusal (use `/model X` for that). On a native host, it
+skips only the modalities check: without a media marker the prompt can't carry an image.
 
 ## Desktop helper: agents in kitty and tmux
 

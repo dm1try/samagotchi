@@ -1494,6 +1494,8 @@ A model that can't see images (a text-only model, llama.cpp without
 images (/model)`, and the typed text (and the web's chips) come back. When chi
 can't tell beforehand, the provider's refusal gives the same line. Images already
 in the conversation go as placeholder lines after a switch to such a model.
+After a provider's refusal chi keeps to text for that model; once the host takes
+images, `/model X` (also the model you are on) tries them again.
 Settings: `image.*` and `vision:` in [Configuration](configuration.md#images).
 
 ### Web Markdown rendering
@@ -2263,6 +2265,7 @@ In interactive assist mode, you can switch the request model without restarting:
   (`/model qwen --alias q --yes`); `--yes` (or `-y`) applies at once. A typo (an unknown host, a bad alias) is an
   error before any question. See "Changes that restart the prompt cache" in [configuration.md](configuration.md).
 - A switch also asks before applying a session-owned thinking or context-budget change, even in a fresh session; Continue and non-interactive switches apply it. Each applied change is one line in the conversation (`model> your budget 200K becomes 128K, …`), not in the reply; `chi -p "/model X" --non-interactive` prints those lines on stderr too. A host that starts serving another model by itself (`main:served`) changes no setting: a line says what the new model limits. Creates (`chi scratch` and a plugin's fork too) compute those effects only for a nonblank model you name that isn't the parent session's, and session-owned thinking/LLM-context values; a create keeps the level you give rather than clearing it for an alias's own thinking, and omitted or blank models (including default-model aliases) do not probe or change it. Saved create notices print as `chi send: notice: LINE`; unconfirmed lines retain the existing `chi send: warning: …` fallback. With `--wait`, notices, warnings, the id line and diagnostics stay on stderr while stdout remains only the answer or one JSON object.
+- After a provider refused images, `/model X` to that model, also the one you are on, tries them again: with images in the conversation it asks first and says so in one line ([Images](#images)).
 - A switch that changed the model (by its resolved ref) in a session with a model reply leaves a line where it
   happened: `model: gemma-4 → qwen-3.5 · Dec 3, 09:31` (the names as the info bar shows them: an alias as typed,
   else `host:id`; the worker's clock). The web draws it as a quiet divider in the conversation, kept after a reload
