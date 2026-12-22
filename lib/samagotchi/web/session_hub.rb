@@ -375,6 +375,13 @@ module Samagotchi
         end
       end
 
+      # One session's summary as the projection holds it; nil for one the hub
+      # hasn't seen.
+      # @return [Hash, nil]
+      def summary(id)
+        @monitor.synchronize { @sessions[id]&.summary }
+      end
+
       # A session's folder as the projection holds it (its file's, read at
       # the last scan or touch): what a live read that loads no session
       # file checks refs against. nil for a session the hub hasn't seen.

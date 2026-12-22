@@ -91,6 +91,7 @@ require_relative "edits_routes"
 require_relative "context_routes"
 require_relative "page_routes"
 require_relative "push_routes"
+require_relative "away_routes"
 require_relative "block_renderer_routes"
 require_relative "update_check"
 require_relative "update_ops"
@@ -138,6 +139,7 @@ module Samagotchi
       include ContextRoutes
       include PageRoutes
       include PushRoutes
+      include AwayRoutes
       include BlockRendererRoutes
       include ProxyGate
 
@@ -251,6 +253,7 @@ module Samagotchi
         @refused_logged = {}
         @wait_poll_interval = wait_poll_interval
         @push = push
+        @away = Away.new(hub: hub, state_dir: state_dir || Session.default_state_dir)
         @update_ops = update_ops || UpdateOps.new(hub: hub, manager: @manager, state_dir: state_dir,
                                                   runner: update_runner, blocked: update_blocked)
         init_participant_access(grants, state_dir)
@@ -366,7 +369,7 @@ module Samagotchi
         ["PATCH", %r{\A/api/push/subscriptions/([^/]+)\z}, :handle_push_prefs, :push],
         ["DELETE", %r{\A/api/push/subscriptions/([^/]+)\z}, :handle_push_remove, :push],
         ["POST", %r{\A/api/push/test\z}, :handle_push_test, :push],
-        ["POST", %r{\A/api/push/presence\z}, :handle_push_presence, :push],
+        ["POST", %r{\A/api/push/presence\z}, :handle_push_presence, :push], *AwayRoutes::ROUTES,
         ["GET", %r{\A/api/block_renderers\z}, :handle_block_renderers, :block_renderers],
         ["GET", %r{\A/api/block_renderers/([^/]+)/([^/]+)\z}, :handle_block_renderer_file, :block_renderers],
         # Before the plain /api/sessions/:id rows; query-only (force).
@@ -1160,6 +1163,8 @@ module Samagotchi
         return if body["history"] == false
         return if SessionCommandCatalog.builtin_registry.private_args?(line.to_s) # /callback's argument stays out
 
+        # A send is a touch: said first, as the history's time is one too.
+        @away.touch
         PromptHistory.append(line.to_s)
       rescue StandardError => e
         Log.warn(:web, "history_write_failed", error: e.class.name, msg: e.message)
