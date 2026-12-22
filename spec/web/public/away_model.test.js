@@ -63,6 +63,7 @@ test("the folded line counts what needs you and what finished, the rest is no co
   assert.deepEqual(lineParts({ need: 1, finished: 7 }), [{ text: "1 needs you", need: true }, { text: "7 finished", need: false }]);
   assert.deepEqual(lineParts({ need: 0, finished: 0 }), [{ text: "all seen", need: false }]);
   assert.equal(waitsCount(list([row(), row({ id: "b", group: "running" })])), 1);
+  assert.equal(waitsCount({ ...list([row({ id: "b", group: "running" })], { more: 2 }), counts: { need: 0, finished: 2 } }), 0, "those without a row keep no list, as on chi web");
 });
 
 test("the groups in their order, only those with a row", () => {
