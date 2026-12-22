@@ -14,6 +14,10 @@ and commands may change between minor versions. How releases are made:
 - A slow `!` command shows at once in every open tab and terminal, with `running…` in chi web until its output comes. A tab opened or reloaded meanwhile shows it too. A command sent while it runs says `queued: runs after this command`.
 - A running `!` command can be stopped: Stop on its bubble in chi web, Ctrl-C in a terminal (what you typed stays). What it printed so far stays in the conversation.
 
+### Changed
+
+- A wrong `chi send` command line prints one line with `(see chi send --help)`, not the whole help.
+
 ### Fixed
 
 - chi web: a `!` command typed with a space after the `!` (`! ls`), or two sent one after the other, no longer shows its output twice.

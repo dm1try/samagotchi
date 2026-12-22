@@ -170,7 +170,8 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
 
   it "takes no ids: one new session per call" do
     expect(run("--new", "-m", "hi", "3fa2")).to eq(2)
-    expect(err.string).to include("--new takes no session ids", "Usage: chi send")
+    expect(err.string).to include("--new takes no session ids", "(see chi send --help)")
+    expect(err.string).not_to include("Usage:")
     expect(spawned).to be_empty
   end
 

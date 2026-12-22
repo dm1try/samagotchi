@@ -24,7 +24,7 @@ RSpec.describe "chi subcommand argument parsing" do
   describe "chi send" do
     def command(*argv) = Samagotchi::SendCommand.new(argv, stdin: StringIO.new(""), stdout: out, stderr: err, state_dir: tmpdir)
     def parse(*argv) = command(*argv).send(:parse)
-    def usage(message) = "chi send: #{message}\n#{Samagotchi::SendCommand::USAGE}"
+    def usage(message) = "chi send: #{message} (see chi send --help)\n"
 
     it "takes each flag as --flag VALUE and --flag=VALUE, a value that starts with a dash too" do
       expect(parse("-m", "hi", "a")).to eq(ids: ["a"], images: [], message: "hi")
@@ -48,7 +48,7 @@ RSpec.describe "chi subcommand argument parsing" do
       expect(parse("-m", "help", "a")).to eq(ids: ["a"], images: [], message: "help")
     end
 
-    it "refuses each usage error with its line and the usage, exit 2" do
+    it "refuses each usage error with its one line, exit 2" do
       too_many = (Samagotchi::SendCommand::MAX_IMAGES + 1).times.flat_map { |i| ["--image", "#{i}.png"] }
       {
         %w[--bogus] => "unknown option --bogus", %w[-x] => "unknown option -x", %w[-] => "unknown option -",

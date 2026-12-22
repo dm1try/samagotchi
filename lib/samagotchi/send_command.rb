@@ -185,6 +185,7 @@ module Samagotchi
     end
 
     def command_name = "chi send"
+    def usage_on_error = nil
 
     # @return [Hash, Integer] the options, or the exit status after the
     #   help or a usage error

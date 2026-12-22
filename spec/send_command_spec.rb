@@ -1126,7 +1126,8 @@ RSpec.describe Samagotchi::SendCommand do
 
       expect(run(a.id, stdin: tty)).to eq(2)
       expect(run("-m", " ", a.id, stdin: StringIO.new("\n \n"))).to eq(2)
-      expect(err.string).to include("Usage: chi send")
+      expect(err.string).to include("(see chi send --help)")
+      expect(err.string).not_to include("Usage:")
       expect(inputs_of(a)).to be_empty
     end
 
