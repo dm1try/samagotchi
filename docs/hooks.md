@@ -240,6 +240,12 @@ whole answer. A hook that never returns hangs the turn, as any hook does. A
 plugin's block that raises is logged (`plugin_hook_failed`) at most once a
 minute, and its first failure in a worker shows once in every UI.
 
+Any other hook that takes 1 s or more logs one `slow_step` record (info, tag
+`plugins`): `bundle=` (`config` for a config.yml hook, `turn` for a turn's
+own), `work=hook`, `step=` its event and `ms=`. The time it waited for an
+answer to `event[:ask_user]` or `ctx.ask_user` is not counted; a
+`ctx.ask_model` or `ctx.judge` is.
+
 Two ways to act:
 
 - `event[:stop_turn].call(reason)`: as anywhere, a warn notice and the turn
