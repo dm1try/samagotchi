@@ -81,6 +81,22 @@ test("a page that is hidden or closed says so by a beacon, which outlives it", a
   assert.deepEqual([body.front, body.look], [false, false]);
 });
 
+test("nobody touches the page: it asks on while a list shows, and once there is none no more", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000_000_000 });
+  const p = await wired({ web: { list: list(row("a")) } });
+  const tick = async () => { p.timers.filter((one) => one.tick).forEach((one) => one.fn()); await settle(); };
+  t.mock.timers.setTime(1_000_000_000_000 + 3 * 60_000);
+  await tick(); // says it is no longer at the page
+  p.log.length = 0;
+  p.web.list = null;
+  await tick();
+  assert.deepEqual(p.log.map(([path, body]) => [path, body.front, body.look]), [["/api/push/presence", false, true]]);
+  await tick(); // null after a list is asked about once more
+  p.log.length = 0;
+  await tick();
+  assert.deepEqual(p.log, []);
+});
+
 test("Close by the keyboard gives the focus to the message box", async () => {
   const p = await wired({ web: { list: list(row("a")) } });
   p.$("#away .aw-x").focus();

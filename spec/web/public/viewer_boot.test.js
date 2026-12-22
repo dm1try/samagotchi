@@ -140,7 +140,8 @@ const NO_BOOT_READER = {
   push: "the bell (none without the Notification API); the page's presence goes with sessions too (below)",
 };
 
-test("the page's presence goes with the away list or the pushes; without both, none", () => {
+test("the page's presence goes with the away list or the pushes; without both, none; with both it is one", () => {
+  assert.equal(boot({ kind: "owner", can: OWNER }).pages, 1);
   const without = (...names) => boot({ kind: "owner", can: OWNER.filter((n) => !names.includes(n)) }).requests.includes("POST /api/push/presence");
   assert.deepEqual([without("push"), without("sessions"), without("push", "sessions")], [true, true, false]);
 });
