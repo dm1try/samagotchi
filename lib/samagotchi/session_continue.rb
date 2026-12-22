@@ -768,7 +768,7 @@ module Samagotchi
         end
         clearing = SessionModelName.thinking_cleared_note(old: previous.thinking, name: given.strip, level: level) if level && previous.thinking
         return LinkModel.new(model: checked, warning: nil, clearing_notice: clearing,
-                               clear_thinking: !level.nil?, effects: effect_set, resolved_model: ref, typed: given.strip)
+                             clear_thinking: !level.nil?, effects: effect_set, resolved_model: ref, typed: given.strip)
       end
 
       inherited = ModelProfile.required_model_name(SessionModelName.carry(previous, follow_retarget: true))
@@ -781,7 +781,7 @@ module Samagotchi
                                                        resolved_ref: parsed)
         end
         LinkModel.new(model: checked, warning: nil, notice: notice, effects: effect_set,
-                        resolved_model: ref, typed: checked)
+                      resolved_model: ref, typed: checked)
       rescue ModelProfile::UnknownHost => e
         default, default_parsed = ModelProfile.check_host_with_ref!(ModelProfile.required_model_name(nil))
         default_ref = default_parsed.ref
@@ -790,7 +790,7 @@ module Samagotchi
                                                        resolved_ref: default_parsed)
         end
         LinkModel.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}",
-                        effects: effect_set, resolved_model: default_ref, typed: default)
+                      effects: effect_set, resolved_model: default_ref, typed: default)
       end
     end
 
