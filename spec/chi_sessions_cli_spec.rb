@@ -123,6 +123,27 @@ RSpec.describe "chi sessions (CLI)" do
     expect(run_chi("list", "extra")).to eq(["", "chi sessions list: unknown option extra\n#{usage}", 2])
   end
 
+  # Asking for help never does the thing: prune and clean delete, migrate
+  # converts, stop and restart act on workers.
+  it "prints the usage on stdout for each subcommand's -h and --help, and nothing else runs" do
+    old = make("an old session", days_old: 400)
+    test = make("a test session", test_run: true)
+    own = { "stop" => stop_usage, "restart" => "Usage: chi sessions restart ID...\n",
+            "stats" => "Usage: chi sessions stats ID [--format text|json]\n" }
+    %w[list stop restart prune clean stats migrate].product(%w[-h --help]).each do |sub, word|
+      expect(run_chi(sub, word)).to eq([own.fetch(sub, usage), "", 0]), "#{sub} #{word}"
+    end
+    [["prune", "--days", "1", "--help"], ["clean", "--all", "-h"], ["stop", old.id, "--help"]].each do |args|
+      expect(run_chi(*args)).to eq([own.fetch(args.first, usage), "", 0]), args.inspect
+    end
+    # A value flag takes the word after it, but no status starts with a dash.
+    %w[-h --help --dry-run].each do |word|
+      expect(run_chi("prune", "--keep-status", word))
+        .to eq(["", "chi sessions prune: --keep-status takes session statuses, got #{word}\n#{usage}", 2])
+    end
+    expect([old, test].map { |session| Samagotchi::Session.exist?(session.id, state_dir: state_dir) }).to eq([true, true])
+  end
+
   # The desktop helper (desktop/macos/ChiRunner.swift) runs these two.
   it "list answers the desktop helper's argv with JSON" do
     session = make("hello")

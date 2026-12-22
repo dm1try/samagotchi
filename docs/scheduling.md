@@ -332,7 +332,8 @@ beside words naming the session's model and the fix. A flaky failure (a connecti
 a 5xx, a timeout) keeps the `max_failures` budget. A question does not time out with the 40-second firing step: the turn
 stays pending until its hard limit, derived from the schedule interval (at least
 10 minutes and at most 6 hours). If no outcome is known by then, it counts as a
-failure with reason `no outcome`. Failed, canceled and expired turns are not
+failure with reason `no outcome`. A session whose file can't be read any more is a failure
+too (`session file damaged`), and the tick goes on with the other schedules. Failed, canceled and expired turns are not
 re-fired; `next_due` remains at the next occurrence. The turn's outcome is read
 from its files by `TurnOutcome.for` (`turn_outcome.rb`: its reply, its settled turn and
 the words); `Schedules#resolve_pending` keeps the order: the reply, the question, the turn, expiry.
@@ -479,7 +480,9 @@ history row), `chi schedule list` adds `pruning held at <id>` to the row and `sh
 line `pruning held at <id>: <reason>  (since …)`, the log says `prune_waiting` once
 per link (not every tick), and every tick tries again, not only after a firing; once
 it gets past, the record goes. A schedule anchored inside the chain holds it until
-that schedule is cancelled. Pruning a link alone would leave its finished
+that schedule is cancelled. A link in the chain whose file is damaged stops that prune too
+(the links behind it can't be reached), with a `prune_damaged` log line and no record; the
+next firing tries again. Pruning a link alone would leave its finished
 delegates archived forever with a dangling `parent_id`: archiving a session archives
 its descendants, and archived sessions are outside the retention sweep
 ([sessions.md](sessions.md)), so the delegate pile is the bulk of the archived

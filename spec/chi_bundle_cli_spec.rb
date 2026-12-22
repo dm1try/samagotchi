@@ -244,6 +244,31 @@ RSpec.describe "chi bundle (CLI)" do
       end
     end
 
+    # Its record gone wrong: chi names the bundle, the file and the way out,
+    # and the way out works (an edited memory is kept).
+    it "says in one line that a bundle's manifest.json can't be read, exit 1, and installs again without the file" do
+      demo = self.class.make_bundle(File.join(@root, "demo"), name: "demo", version: "1.0.0", content: "one\n")
+      expect(chi("install", demo)[2]).to eq(0)
+      File.write(File.join(memories, "a.md"), "one\nmine\n")
+      record = File.join(memories, ".bundles", "demo", "manifest.json")
+      good = File.read(record)
+      File.write(record, "{ broken\n")
+
+      [%w[status demo], %w[diff demo], %w[uninstall demo], %w[uninstall demo --force], %w[upgrade demo],
+       %w[upgrade demo --dry-run], ["upgrade", demo], ["install", demo], ["install", demo, "--force"]].each do |args|
+        out, err, code = chi(*args)
+        expect([out, code]).to eq(["", 1]), args.inspect
+        expect(err).to match(/\Abundle demo: its manifest\.json can't be read \(.+ at line 1 column 3\); delete #{Regexp.escape(record)} and install the bundle again\n\z/)
+      end
+      expect(File.read(record)).to eq("{ broken\n")
+
+      File.delete(record)
+      expect(chi("install", demo)[2]).to eq(0)
+      expect(File.read(File.join(memories, "a.md"))).to eq("one\nmine\n")
+      expect(JSON.parse(File.read(record)).slice("name", "version", "source")).to eq(JSON.parse(good).slice("name", "version", "source"))
+      expect(chi("uninstall", "demo")[2]).to eq(0)
+    end
+
     it "prints each subcommand's own --help" do
       expect(chi("install", "--help")).to eq([INSTALL_USAGE, "", 0])
       expect(chi("upgrade", "--help")).to eq([UPGRADE_USAGE, "", 0])

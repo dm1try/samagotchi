@@ -5,12 +5,15 @@ require_relative "cli/exit"
 require_relative "live_versions"
 require_relative "memory_bundle"
 require_relative "plugin/reload_words"
+require_relative "bundle_command/record_lines"
 
 module Samagotchi
   # `chi bundle`: install, upgrade, uninstall, status, diff, list and build
   # memory bundles (bin/chi dispatches here before OptionParser; the
   # subcommands have their own flags).
   class BundleCommand
+    include RecordLines
+
     USAGE = <<~TEXT
       Usage: chi bundle <install|upgrade|uninstall|status|diff|list|build|trash|new|test|check|try> [options]
 
@@ -304,8 +307,13 @@ module Samagotchi
     # both copies' plugin and hooks, so "<word> failed: … installed as
     # chi-foo" instead (the extract removed). Only when no bundle has the
     # manifest's name; sources compare by SourceIdentity.
+    # Refused too when the bundle's own record doesn't read (#manifest_unreadable?).
     # @return [Boolean] refused
     def installed_under_another_name?(expanded_source, bundle_name, prepared, word)
+      if manifest_unreadable?(bundle_name)
+        prepared.cleanup
+        return true
+      end
       return false if Samagotchi::MemoryBundle::Provenance.new(name: bundle_name).installed?
 
       identity = Samagotchi::MemoryBundle::SourceIdentity.of(expanded_source)
@@ -508,6 +516,8 @@ module Samagotchi
         @stderr.puts "Usage: chi bundle uninstall <bundle> [--scope system|project] [--force]"
         return CLI::Exit::USAGE
       end
+      return 1 if manifest_unreadable?(bundle_name)
+
       record = Samagotchi::MemoryBundle::Provenance.new(name: bundle_name).record
       return uninstall_profile(bundle_name, force: force) if Samagotchi::MemoryBundle::Profile.installed_meta?(bundle_name, record)
 
@@ -585,6 +595,8 @@ module Samagotchi
       name = parsed.args.first
       require "json"
       if name
+        return 1 if manifest_unreadable?(name)
+
         st = Samagotchi::MemoryBundle::Status.bundle_status(name)
         unless st
           @stdout.puts "Bundle '#{name}' not installed."
@@ -669,24 +681,6 @@ module Samagotchi
       end
     end
 
-    # "Manifest: [kept]", or "[from the install record]", and what its case
-    # says (MemoryBundle::ManifestStanding).
-    def manifest_line(record)
-      require_relative "memory_bundle/manifest_standing"
-      standing = Samagotchi::MemoryBundle::ManifestStanding
-      ["Manifest:", standing.label(record), standing.status_line(record)].compact.join(" ")
-    end
-
-    # " dev → /path (missing)" when a dev install's source isn't there, else "".
-    def dev_label(record)
-      return "" unless record.dev
-
-      " dev → #{record.source}#{" (missing)" unless File.directory?(record.source)}"
-    end
-
-    # "team (unknown)" for a scope this chi can't resolve (Status#bundle_status).
-    def status_scope(st) = st.scope_error ? "#{st.scope} (unknown)" : st.scope
-
     def diff(rest)
       parsed = parse_flags(NO_FLAGS, rest, "diff", help: DIFF_HELP, max_positionals: 2)
       return parsed if parsed.is_a?(Integer)
@@ -697,6 +691,8 @@ module Samagotchi
       if bname.nil? || bname.empty?
         @stderr.puts "Usage: chi bundle diff <bundle> [file]"; return CLI::Exit::USAGE
       end
+      return 1 if manifest_unreadable?(bname)
+
       prov = Samagotchi::MemoryBundle::Provenance.new(name: bname)
       record = prov.record
       unless record
@@ -1120,6 +1116,7 @@ module Samagotchi
       normalizer = Samagotchi::MemoryBundle::SourceNormalizer
       given = normalizer.git_url?(source) || normalizer.shipped_bundle_dir(source) || File.exist?(File.expand_path(source))
       return [expand_source(source), nil] if given
+      return nil if manifest_unreadable?(source.to_s.strip)
 
       record = Samagotchi::MemoryBundle::Provenance.new(name: source.to_s.strip).record
       return [expand_source(source), nil] if record.nil? || record.error?

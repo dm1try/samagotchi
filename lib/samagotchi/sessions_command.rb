@@ -58,32 +58,34 @@ module Samagotchi
     STATS_TIMEOUT = 3
     SUBCOMMANDS = %w[list stop restart archive unarchive delete prune clean stats migrate].freeze
 
+    HELP_FLAGS = %w[-h --help].freeze
+
     # Each subcommand's flags ("--flag V" or "--flag=V" for a value): an
     # unknown flag, a value flag with nothing after it or an argument where
     # none is taken is a usage error (exit 2). The numbers become integers
-    # (#integers).
+    # (#integers). -h or --help prints the usage and runs nothing.
     FLAGS = {
-      "list" => CLI::Flags.new(args: false) do |f|
+      "list" => CLI::Flags.new(help: HELP_FLAGS, args: false) do |f|
         %w[--sort --order --limit --cwd --format --scope].each { |name| f.value name }
         f.switch "--live"
         f.switch "--archived", key: :include_archived
       end,
-      "stop" => CLI::Flags.new,
-      "restart" => CLI::Flags.new,
-      "stats" => CLI::Flags.new do |f|
+      "stop" => CLI::Flags.new(help: HELP_FLAGS),
+      "restart" => CLI::Flags.new(help: HELP_FLAGS),
+      "stats" => CLI::Flags.new(help: HELP_FLAGS) do |f|
         f.value "--format"
       end,
-      "prune" => CLI::Flags.new(args: false) do |f|
+      "prune" => CLI::Flags.new(help: HELP_FLAGS, args: false) do |f|
         %w[--days --keep --keep-status].each { |name| f.value name }
         f.switch "--dry-run"
         f.switch "--test-only", "--test", key: :test_only
       end,
-      "clean" => CLI::Flags.new(args: false) do |f|
+      "clean" => CLI::Flags.new(help: HELP_FLAGS, args: false) do |f|
         f.value "--days"
         f.switch "--dry-run"
         f.switch "--all"
       end,
-      "migrate" => CLI::Flags.new(args: false) do |f|
+      "migrate" => CLI::Flags.new(help: HELP_FLAGS, args: false) do |f|
         f.value "--id", key: :ids, repeat: true
         f.switch "--dry-run"
         f.switch "--json"
@@ -127,6 +129,8 @@ module Samagotchi
 
       @opts = integers(parsed.options)
       return usage_error(@opts) if @opts.is_a?(String)
+      # "--keep-status --dry-run" would prune for real.
+      return usage_error("--keep-status takes session statuses, got #{@opts[:keep_status]}") if @opts[:keep_status].to_s.start_with?("-")
 
       case @sub
       when "list" then list

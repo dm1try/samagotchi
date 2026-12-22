@@ -217,13 +217,14 @@ module Samagotchi
 
           own_prompt_failed
 
-          detail = reply.json&.fetch("error", nil)
+          json = reply.json || {}
+          error = json["error"]
           # Read after its deadline and dropped (BridgeClient::DEADLINE_SHARE).
-          return @screen.commit("could not send the prompt (#{ExitLines::LATE})") if detail == "deadline_passed"
+          return @screen.commit("could not send the prompt (#{ExitLines::LATE})") if error == "deadline_passed"
           # A worker from 0.51 to 0.63 refuses a queue (nothing was sent).
-          return @screen.commit(queue_needs_newer_worker) if detail == "delivery_unavailable"
+          return @screen.commit(queue_needs_newer_worker) if error == "delivery_unavailable"
 
-          @screen.commit("could not send the prompt (#{[reply.status, detail].compact.join(" ")})")
+          @screen.commit("could not send the prompt (#{[reply.status, json["detail"] || error].compact.join(" ")})")
         rescue SystemCallError, IOError => e
           own_prompt_failed
           @screen.commit("could not send the prompt (#{worker_down(e)})")

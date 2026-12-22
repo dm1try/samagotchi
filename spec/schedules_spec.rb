@@ -2023,6 +2023,30 @@ RSpec.describe Samagotchi::Schedules do
       end
     end
 
+    it "keeps every link behind one whose file is damaged, logs it, and prunes them once it reads again" do
+      Dir.mktmpdir("schedules-prune-damaged") do |root|
+        dir = File.join(root, "sessions")
+        anchor = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: anchor, prompt: "Audit", recurrence: every("1m"), keep_links: 2)
+        first = fire(dir, schedules, entry)
+        second = fire(dir, schedules, entry)
+        file = File.join(dir, "#{second}.json")
+        third = fire(dir, schedules, entry)
+        good = File.read(file)
+        File.write(file, good[0, good.size / 2])
+
+        fourth = fire(dir, schedules, entry)
+        expect([first, second, third, fourth].map { |id| File.exist?(File.join(dir, "#{id}.json")) }).to eq([false, true, true, true])
+        expect(schedules.lookup(entry.id)).to have_attributes(failures: 0, pending_turn_id: nil, enabled: true)
+        expect(warned("prune_damaged")).to eq(1)
+
+        File.write(file, good)
+        fire(dir, schedules, entry)
+        expect([present?(dir, second), present?(dir, third)]).to eq([false, false])
+      end
+    end
+
     it "stops at a link while the link after it is held" do
       Dir.mktmpdir("schedules-prune-next-held") do |root|
         dir = File.join(root, "sessions")
@@ -3136,6 +3160,54 @@ RSpec.describe Samagotchi::Schedules do
 
       expect(resolved).to have_attributes(status: "failed", detail: "session gone")
       expect(schedules.lookup(entry.id)).to have_attributes(failures: 1, pending_turn_id: nil)
+    end
+  end
+
+  # One schedule's damaged session file is that schedule's failure: the tick
+  # goes on with the others, now and at every tick after.
+  describe "a pending firing whose session file is damaged" do
+    # What damages a file: cut in half, or JSON without a required field.
+    {
+      "cut in half" => ->(json) { json[0, json.size / 2] },
+      "without its id" => ->(json) { JSON.generate(JSON.parse(json).except("id")) }
+    }.each do |how, damage|
+      it "fails alone, #{how}, and the other schedules fire at this tick and the next" do
+        Dir.mktmpdir("schedules-pending-damaged") do |root|
+          dir = File.join(root, "sessions")
+          damaged = session(dir).id
+          other = session(dir).id
+          schedules = store(dir)
+          delivered = []
+          allow(Samagotchi::SessionManager).to receive(:deliver_turn) do |target, **|
+            delivered << target
+            Samagotchi::SessionManager::DeliverResult.new(status: :accepted, via: :file,
+                                                          ack: { "enqueued_id" => "turn-#{delivered.size}" })
+          end
+          entry = schedules.add(target: damaged, prompt: "Check", recurrence: every("1h"), mode: "same")
+          started_at = Time.iso8601(entry.next_due) + 1
+          schedules.tick(now: started_at)
+          healthy = schedules.add(target: other, prompt: "Other", recurrence: every("1m"), mode: "same")
+          file = File.join(dir, "#{damaged}.json")
+          good = File.read(file)
+          File.write(file, damage.call(good))
+
+          first = schedules.tick(now: started_at + 60).outcomes.to_h { |outcome| [outcome.id, outcome] }
+          expect(first[entry.id]).to have_attributes(status: "failed", detail: "session file damaged")
+          expect(first[healthy.id]).to have_attributes(status: "pending", detail: "queued a turn")
+          expect(schedules.lookup(entry.id)).to have_attributes(failures: 1, pending_turn_id: nil, enabled: true,
+                                                                last_result: "session file damaged")
+          second = schedules.tick(now: started_at + 61).outcomes
+          expect(second.map { |outcome| [outcome.id, outcome.status] }).to eq([[healthy.id, "pending"]])
+
+          # The file good again: the firing that failed is not started a
+          # second time, the schedule goes on at its next occurrence.
+          File.write(file, good)
+          schedules.tick(now: started_at + 120)
+          expect(delivered.count(damaged)).to eq(1)
+          schedules.tick(now: started_at + 3700)
+          expect(delivered.count(damaged)).to eq(2)
+        end
+      end
     end
   end
 

@@ -44,6 +44,13 @@ and commands may change between minor versions. How releases are made:
 - The web's "Switch model" button (and any other button that applies a costly change) works right after a turn too. Until the turn moved up into the conversation, a click did nothing.
 - `chi -p "/thinking …" --non-interactive --resume ID --model X` (also `/llm-context`, `/reasoning-history`, `/toolkit` and other commands that save the session) no longer makes X the session's model: `--model` is for that run only.
 - `/stats` counts only network retries under `retries:`, as documented: a reply that was only an unreadable tool call, asked again, no longer adds one.
+- One session file that can't be read no longer stops every schedule: only the schedule waiting on it fails (`session file damaged`), and the others fire.
+- `chi schedule add` on a session whose file is damaged says so in one line instead of a Ruby backtrace; `chi schedule edit --if` works on one.
+- `chi bundle status`, `diff`, `uninstall`, `upgrade` and `install` of a bundle whose `manifest.json` can't be read say so in one line, with the way to repair it, instead of a Ruby backtrace.
+- `-h` and `--help` after each `chi sessions` subcommand print the usage; `list`, `stop`, `restart`, `prune`, `clean`, `stats` and `migrate` called them unknown options. `prune --keep-status` refuses a flag as its value (`--keep-status --dry-run` deleted for real).
+- "Session file corrupted" stays on one line; it could break in two where the file broke off.
+- The terminal says why the worker refused a prompt (an image it can't take, say) instead of a code such as `bad_images`.
+- chi web's one-line headlines and step titles keep a file name such as `__init__.py` as written; it read `init.py`.
 
 ## [0.218.0] - 2026-12-21
 

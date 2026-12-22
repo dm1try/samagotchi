@@ -34,6 +34,16 @@ test("plainLine: mid-stream leftovers go, code-ish text stays", () => {
   assert.equal(plainLine("use a || b here"), "use a || b here");
 });
 
+test("plainLine: a Python dunder file name keeps its underscores, bold still loses them", () => {
+  assert.equal(plainLine("I will edit __init__.py now."), "I will edit __init__.py now.");
+  assert.equal(plainLine("Run pkg/__main__.py, then __init__.py."), "Run pkg/__main__.py, then __init__.py.");
+  assert.equal(plainLine("clear pkg/__pycache__ and obj.__class__"), "clear pkg/__pycache__ and obj.__class__");
+  assert.equal(plainLine("This is __bold__."), "This is bold.");
+  assert.equal(plainLine("__Two words__. Then __more__, (__and__)"), "Two words. Then more, (and)");
+  assert.equal(plainLine("__init__.py is __new__ here"), "__init__.py is new here");
+  assert.equal(plainLine("__a__b__ x"), "a__b x");
+});
+
 test("plainText: one line, each line plain, syntax-only and blank lines gone, a fence's code kept as written", () => {
   const md = "## Decision needed\n\nThe `port` differs:\n\n- **A**: keep [8080](https://x.test)\n- **B**: use 9090\n\n```sh\nls **/*.rb\n```\n> Pick one.";
   assert.equal(plainText(md), "Decision needed · The port differs: A: keep 8080 · B: use 9090 · ls **/*.rb · Pick one.");

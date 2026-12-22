@@ -175,6 +175,8 @@ module Samagotchi
         return failed("which session? #{e.message}")
       rescue Session::NotFound
         return failed("no session #{@opts[:target]}")
+      rescue Session::Corrupted => e
+        return failed(e.message)
       end
 
       @stdout.puts("#{entry.id} added: #{entry.target_words} · #{entry.recurrence_words}#{condition_words(entry)} · " \
@@ -366,7 +368,7 @@ module Samagotchi
 
       folder = begin
         Session.load(entry.head, state_dir: @schedules.state_dir).working_directory
-      rescue Session::NotFound
+      rescue Session::NotFound, Session::Corrupted
         nil
       end
       warning = Schedules::ConditionPart.gate_warning(cmd, folder: folder)
