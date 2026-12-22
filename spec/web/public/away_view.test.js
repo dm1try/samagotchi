@@ -222,7 +222,7 @@ test("a question's row stays when its session is opened, and goes when it is ans
   p.view.take(fixed([row("n", "need")], { opened: 1 }), { own: true });
   p.state.selected = "n";
   p.view.take(null, { look: true });
-  assert.equal(p.shows, "While you were away: all seen");
+  assert.equal(p.shows, "", "answered: the line goes, nothing was seen");
 });
 
 test("the last one opened here: all seen, until the next open or Close", () => {

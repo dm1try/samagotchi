@@ -1492,8 +1492,8 @@ session on view. A session a continue opened is told of with `touch: false`.
 is new is counted in the line and there at the next unfolding. An opened one leaves at once, before chi web's answer; one that
 needs the owner stays until it no longer waits.
 
-**All seen** is said where the last counted row left: by an open or a send here, or by an answer in the session on view on a
-page touched in the last minute. It stays until the next open, send or Close. Other pages just drop the line.
+**All seen** is said where the last counted row left by an open or a send here, or by a line in the session on view on a page
+touched in the last minute; when the last ones were questions, now answered, the line just goes. It stays until the next open, send or Close. Other pages just drop the line.
 
 **Height.** At most 56% of the stage (58% on a phone), and never more than leaves the conversation 160 px over the message
 box and what floats over it (`--dock-h`: an open question, a running turn); opened by hand it may take those 160 px down to
