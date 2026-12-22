@@ -1501,7 +1501,8 @@ list hangs from `#center` over the free space, to 12 px above the message box, a
 that room.
 
 **The text doesn't move.** Every change of its height goes through `holdScreen`, which reads the history's place before it
-and writes it after, whole; an eased follow that is running is told how far it moved (`data-following`). A conversation
+and writes it after, whole, moved by as much as the box's top edge (its height may change for another reason in the same
+frame, a running turn's reserve gone, or not at all at its least height); an eased follow that is running is told how far it moved (`data-following`). A conversation
 shorter than its box can't scroll and moves down. The message box, the cards and the focus are never touched: a mouse press on
 the list keeps the focus where it was, and only a keyboard's stays in the list.
 

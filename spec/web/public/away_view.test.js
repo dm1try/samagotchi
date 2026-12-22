@@ -22,7 +22,7 @@ function page({ room = { free: 400, most: 560 }, selected = "open", atEnd = true
   const log = [];
   let waiting = null;
   const view = createAwayView({
-    el, historyEl: { scrollTop: 0, clientHeight: 0, dataset: {} },
+    el, historyEl: { scrollTop: 0, clientHeight: 0, dataset: {}, getBoundingClientRect: () => ({ top: 0 }) },
     press: { after: (fn) => { if (state.held) waiting = fn; else fn(); } },
     asks: { open: (id, { touch }) => log.push(touch ? `open ${id}` : `open ${id}, no touch`), close: () => log.push("close") },
     place: () => state.room, selected: () => state.selected, atEnd: () => state.atEnd,
