@@ -35,7 +35,7 @@ and commands may change between minor versions. How releases are made:
 - A model switch in a session whose own thinking level already fits the new model no longer loses the other lines: the context budget is lowered to the new window, and images the model can't see are named.
 - A switch to a native host, or to a host whose model list can't be read, lowers a context budget that is over the window config.yml gives (`window_tokens`). Before, the budget stayed too large without a word.
 - A one-shot resume with both `--thinking` and an alias's `--model` runs at the level you typed; the alias's own level cleared it.
-- A new `-p … --non-interactive --model X` session warns when the host doesn't list X, as other new sessions do.
+- `chi -p … --non-interactive --model X` warns when the host doesn't list X, for a new session as other creates do, and with `--resume ID`.
 - Thinking `off` on a model that always thinks but lists no levels is reported as that, not as "doesn't say which levels" with a sampling hint that wouldn't help.
 - A turn's first context estimate no longer jumps after a short turn: a long prompt could read as several times its size (115% for a true 15%), and every waiting trim went in for nothing.
 - On chat hosts, the context estimate counts only the images the request sends: none of a trimmed output, none for a model that can't see images.

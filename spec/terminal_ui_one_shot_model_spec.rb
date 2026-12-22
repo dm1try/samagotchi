@@ -165,4 +165,16 @@ RSpec.describe Samagotchi::TerminalUI, "one-shot --model" do
     expect(stderr_of { one_shot.run }).not_to include("chi: warning")
     expect(stderr_of { one_shot(model_name: "main:small").run }).not_to include("chi: warning")
   end
+
+  ["hi", "/thinking"].each do |prompt|
+    it "warns once that a resumed session's --model isn't on its host's list (#{prompt})" do
+      Samagotchi::ModelListStore.save("main", %w[big small])
+      surface = instance_double(Samagotchi::TerminalUI::PlainSurface, commit: nil)
+      run = ->(model) { stderr_of { one_shot(prompt, session_id: saved_session.id, model_name: model, surface: surface).run } }
+
+      expect(run.call("main:smal").scan("chi: warning: host 'main' doesn't list model 'smal'").size).to eq(1)
+      expect(run.call("main:small")).not_to include("chi: warning")
+      expect(run.call(nil)).not_to include("chi: warning")
+    end
+  end
 end
