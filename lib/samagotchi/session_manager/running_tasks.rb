@@ -55,6 +55,13 @@ module Samagotchi
 
       EMPTY = Listing.new
 
+      # One task as #read_task found it: its +kind+ (:running, :unverified
+      # or :unreadable, as Listing's), its Tools::TaskRecord (nil when
+      # unreadable) and what made it unreadable.
+      Reading = Data.define(:kind, :record, :error) do
+        def initialize(kind:, record: nil, error: nil) = super
+      end
+
       # What one op's stops came to, one outcome per task (the first one
       # wins: a stop thread that answers after the deadline doesn't change
       # an +unconfirmed+): :stopped (the record now says stopped), :ended
@@ -330,8 +337,13 @@ module Samagotchi
         nil
       end
 
-      # [kind, RunningTask] for a task that may still run, else nil.
-      def classify(sid, id, root)
+      # The task +id+ under +root+ (the folder tmp/tasks is in) when it may
+      # still run; nil for no such task, one that ended, or one whose
+      # process is gone or another's. Reads its record and asks ps once:
+      # never writes, signals or logs (Tools::TaskRuntime.get_record does the
+      # first two), so a list may call it again and again.
+      # @return [Reading, nil]
+      def read_task(id, root:)
         return nil unless TaskFiles::TASK_ID.match?(id)
 
         path = File.join(root, TaskFiles::TASKS_DIR, id, TaskFiles::METADATA_FILENAME)
@@ -342,10 +354,20 @@ module Samagotchi
         return nil unless record.running?
 
         kind = liveness(record)
-        kind && [kind, RunningTask.new(session_id: sid, id: id, command: record.command.to_s, root: root)]
+        kind && Reading.new(kind: kind, record: record)
       rescue JSON::ParserError, SystemCallError => e
-        Log.warn(:worker, CHECK_FAILED, sid: sid, task_id: id, error: e.class.name)
-        [:unreadable, RunningTask.new(session_id: sid, id: id, root: root)]
+        Reading.new(kind: :unreadable, error: e)
+      end
+
+      # [kind, RunningTask] for a task that may still run, else nil.
+      def classify(sid, id, root)
+        reading = read_task(id, root: root)
+        return nil unless reading
+
+        Log.warn(:worker, CHECK_FAILED, sid: sid, task_id: id, error: reading.error.class.name) if reading.error
+        # An unreadable one has no command on the wire (nil), an empty one "".
+        command = reading.record && reading.record.command.to_s
+        [reading.kind, RunningTask.new(session_id: sid, id: id, command: command, root: root)]
       end
 
       # :running for a pid that leads the group chi started, at the start
