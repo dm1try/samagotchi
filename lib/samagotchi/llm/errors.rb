@@ -421,16 +421,18 @@ module Samagotchi
     module ProviderErrors
       # A prompt larger than the model's window; Anthropic: "prompt is too
       # long: 208310 tokens > 200000 maximum", or "input length and
-      # `max_tokens` exceed context limit: 188240 + 21333 > 200000"; Gemini,
-      # Copilot and a llama.cpp whose cells ran out while it decoded (the
-      # words' sources: spec/fixtures/providers/openai/README.md).
+      # `max_tokens` exceed context limit: 188240 + 21333 > 200000"; Gemini
+      # and Copilot, whose limits a minute or a day are not one (the words'
+      # sources: spec/fixtures/providers/openai/README.md). Not llama.cpp's
+      # "Context size has been exceeded." (a 500): the cells its slots share
+      # ran out, and a small session gets it when another one filled them.
+      # That is a server error, asked again as one.
       CONTEXT_OVERFLOW_RE = Regexp.union(
         /exceeds? (the )?(available )?context (size|length|window)|context[_ ]length[_ ]exceeded|exceed_context_size/i,
         /maximum context length|prompt is too long: \d+ tokens/i,
         /input length and `?max_tokens`? exceed context limit: \d+ \+ \d+ > \d+/i,
-        /input token count \(\d+\) exceeds the maximum number of tokens allowed/i,
-        /prompt token count of \d+ exceeds the limit of \d+/i,
-        /context size has been exceeded/i
+        /input token count (?:\([\d,]+\) )?exceeds the maximum number of tokens allowed(?! (?:\(?[\d,]+\)? )?per )/i,
+        /prompt token count of \d[\d,]* exceeds the limit of \d[\d,]*(?![\d,]*(?: tokens)? per )/i
       )
       # A model that takes no tools: OpenRouter when no endpoint of the model
       # does ("No endpoints found that support tool use", 404), Ollama ("…

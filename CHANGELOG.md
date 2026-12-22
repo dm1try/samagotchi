@@ -25,7 +25,7 @@ and commands may change between minor versions. How releases are made:
 
 - A turn's first context estimate no longer jumps after a short turn: a long prompt could read as several times its size (115% for a true 15%), and every waiting trim went in for nothing.
 - On chat hosts, the context estimate counts only the images the request sends: none of a trimmed output, none for a model that can't see images.
-- Gemini's, Copilot's and one more llama.cpp message for a too long prompt are recognized as such.
+- Gemini's and Copilot's messages for a too long prompt are recognized as such.
 
 ## [0.218.0] - 2026-12-21
 
