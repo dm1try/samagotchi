@@ -1459,7 +1459,7 @@ What each level adds:
 - `info`: turns, generations and tool calls with sizes and times (never the
   text of a prompt, answer or tool output), one line per model request
   (status, time to first token, total), worker start/spawn/stop/idle exit,
-  `chi web` start, a hook that took 1 s or more (`slow_step`, [Hooks](hooks.md#watching-the-stream)).
+  `chi web` start, a hook or a github-pr command that took 1 s or more (`slow_step`, [Hooks](hooks.md#watching-the-stream)).
 - `debug`: payload dumps (each model answer with its thinking, tool calls
   and results, context status), probes and model lists, every web API and
   bridge request.

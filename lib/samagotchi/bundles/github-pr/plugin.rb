@@ -42,6 +42,11 @@ require "samagotchi/git_env"
 class Plugin
   # gh and git each get this long (a network hang must not keep a thread).
   COMMAND_SECONDS = 20
+  # A command that takes this long gets one slow_step record (#log_slow).
+  SLOW_STEP_SECONDS = 1
+  # Thread.current key: the slow_step record's work= on a thread of this
+  # plugin's own ("background"); unset, a command is the init task's.
+  WORK = :github_pr_work
   # before_generation looks for a newly attached PR at most this often.
   GENERATION_CHECK_SECONDS = 30
   # line_links' values: off, a worker's only (the default), every frontend.
@@ -105,10 +110,10 @@ class Plugin
     return "auto_attach: off" if mode == :off
     return "skipped: a delegate child" if mode == :attach && ctx.delegate?
 
-    branch = run(ctx, "git", "branch", "--show-current").to_s.strip
+    branch = run(ctx, "branch", "git", "branch", "--show-current").to_s.strip
     return "not on a branch" if branch.empty?
 
-    json = run(ctx, "gh", "pr", "view", "--json", "number,url,state,title") or return "no pull request for #{branch}"
+    json = run(ctx, "pr_view", "gh", "pr", "view", "--json", "number,url,state,title") or return "no pull request for #{branch}"
     pr = JSON.parse(json)
     return "pull request ##{pr["number"]} isn't open" unless pr["state"] == "OPEN"
 
@@ -160,6 +165,7 @@ class Plugin
     return unless claimed
 
     thread = Thread.new do
+      Thread.current[WORK] = "background"
       ctx.log.debug(:pr_relooked, summary: look(ctx))
     ensure
       @look_mutex.synchronize { @looking = false }
@@ -207,9 +213,11 @@ class Plugin
   end
 
   # The GitHub "owner/repo"s (downcased) the checkout's git remotes name
-  # (`git remote -v`: a fork's upstream too), asked once per cwd.
+  # (`git remote -v`: a fork's upstream too), asked once per cwd. It runs
+  # in the after_turn hook, so a slow one gives two slow_step records: this
+  # step's, and the hook's own (chi's, step=after_turn).
   def checkout_repos(ctx)
-    @checkout_repos[ctx.cwd] ||= run(ctx, "git", "remote", "-v").to_s.each_line.filter_map do |line|
+    @checkout_repos[ctx.cwd] ||= run(ctx, "remotes", "git", "remote", "-v", work: "hook").to_s.each_line.filter_map do |line|
       match = line.split(/\s+/)[1].to_s.match(REMOTE_REPO)
       "#{match[1]}/#{match[2]}".downcase if match
     end.uniq
@@ -290,7 +298,10 @@ class Plugin
     return if prs.empty? || @cache.stale(prs, now).empty?
     return unless @cache.claim
 
-    thread = Thread.new { refresh(ctx, prs, claimed: true) }
+    thread = Thread.new do
+      Thread.current[WORK] = "background"
+      refresh(ctx, prs, claimed: true)
+    end
     thread.report_on_exception = false
     thread
   rescue StandardError
@@ -319,7 +330,7 @@ class Plugin
   # The PR's head and base, and its files when the head moved (or none
   # are cached). A failure is remembered, so the next kicks wait.
   def fetch(ctx, pr)
-    shas = run(ctx, "gh", "api", "repos/#{pr.owner}/#{pr.repo}/pulls/#{pr.number}", "--jq",
+    shas = run(ctx, "pr_head", "gh", "api", "repos/#{pr.owner}/#{pr.repo}/pulls/#{pr.number}", "--jq",
                '.head.sha + " " + .base.sha', chdir: Dir.tmpdir).to_s.split
     return failed(ctx, pr, "no pull request data") unless shas.size == 2
 
@@ -334,8 +345,8 @@ class Plugin
 
   # The PR's files, one JSON object a line (--jq), every page.
   def fetch_files(ctx, pr)
-    out = run(ctx, "gh", "api", "--paginate", "repos/#{pr.owner}/#{pr.repo}/pulls/#{pr.number}/files?per_page=100",
-              "--jq", ".[] | {filename, status, previous_filename, patch}", chdir: Dir.tmpdir) or return nil
+    out = run(ctx, "pr_files", "gh", "api", "--paginate",
+              "repos/#{pr.owner}/#{pr.repo}/pulls/#{pr.number}/files?per_page=100", "--jq", ".[] | {filename, status, previous_filename, patch}", chdir: Dir.tmpdir) or return nil
     out.each_line.filter_map { |line| PrFile.from_api(JSON.parse(line)) unless line.strip.empty? }
   end
 
@@ -347,11 +358,16 @@ class Plugin
   end
 
   # stdout of a command that succeeded within COMMAND_SECONDS, else nil.
-  def run(ctx, *command, chdir: ctx.cwd)
+  # @param step [String] the command's fixed word in the slow_step record,
+  #   the only place a killed command and a failed one differ
+  def run(ctx, step, *command, chdir: ctx.cwd, work: Thread.current[WORK] || "setup")
+    started = monotonic
+    result = "failed"
     Open3.popen2(Samagotchi::GitEnv::UNSET, *command, chdir: chdir, err: File::NULL, pgroup: true) do |stdin, stdout, wait|
       stdin.close
       reader = Thread.new { stdout.read }
       unless wait.join(COMMAND_SECONDS)
+        result = "timeout"
         begin
           Process.kill("KILL", -wait.pid)
         rescue SystemCallError
@@ -360,11 +376,27 @@ class Plugin
         return nil
       end
       output = reader.value
-      wait.value.success? ? output : nil
+      next unless wait.value.success?
+
+      result = "ok"
+      output
     end
   rescue SystemCallError
     nil
+  ensure
+    log_slow(ctx, work, step, monotonic - started, result)
   end
+
+  # Which command was slow: fixed words and a time, never the command. chi's
+  # hook registry writes the same record for a slow hook, without result=.
+  def log_slow(ctx, work, step, seconds, result)
+    return if seconds < SLOW_STEP_SECONDS
+
+    ctx.log.info(:slow_step, work: work, step: step, ms: (seconds * 1000).round, result: result)
+  end
+
+  # #run's clock, apart from #now (the cache's and the looks' ages).
+  def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 end
 
 # A GitHub pull request, by its URL.

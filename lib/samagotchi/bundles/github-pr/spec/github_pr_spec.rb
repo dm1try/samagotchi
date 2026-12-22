@@ -232,6 +232,93 @@ RSpec.describe "The github-pr bundle", :bundle do
     end
   end
 
+  describe "the slow_step record of a slow git or gh" do
+    let(:pr_url) { "https://github.com/acme/app/pull/42" }
+    let(:pr) { namespace::PrRef.parse(pr_url) }
+    let(:slow_steps) { [] }
+    # What each command takes on the plugin's own clock seam (#run reads it
+    # before and after), whatever it really took.
+    let(:took) { [20.0] }
+
+    before do
+      allow(Samagotchi::Log).to receive(:info).and_call_original
+      allow(Samagotchi::Log).to receive(:info).with(:plugins, "slow_step", any_args) { |*, **fields| slow_steps << fields }
+      allow(plugin).to receive(:monotonic) do
+        reads = Thread.current[:github_pr_spec_reads] = Thread.current[:github_pr_spec_reads].to_i + 1
+        reads.odd? ? 0.0 : took[0]
+      end
+    end
+
+    # A gh that prints +pr_view+, the head and one file; "" exits 1.
+    def fake_gh(pr_view: "", head: "head1 base1", files: '{"filename":"lib/foo.rb","status":"modified"}')
+      fake("git", 'case "$*" in "remote -v") echo "origin git@github.com:acme/app.git (fetch)" ;; *) echo feat/x ;; esac')
+      say = ->(text) { text.empty? ? "exit 1" : "printf '%s\\n' '#{text}'" }
+      fake("gh", <<~SH)
+        case "$*" in
+          "pr view"*) #{say.call(pr_view)} ;;
+          *"/files"*) #{say.call(files)} ;;
+          *) #{say.call(head)} ;;
+        esac
+      SH
+    end
+
+    def steps = slow_steps.map { |fields| fields.values_at(:work, :step, :result) }
+
+    it "names each step the init task ran, with its time and result, and nothing of the command" do
+      fake_gh(pr_view: JSON.generate("number" => 42, "url" => pr_url, "state" => "OPEN", "title" => "Secret"))
+      ctx.context.attach(url: pr_url)
+      bundle.run_inits
+
+      expect(steps).to eq([%w[setup branch ok], %w[setup pr_view ok], %w[setup pr_head ok], %w[setup pr_files ok]])
+      # The keys and their order are the hook registry's record's too (spec/hooks/registry_spec.rb), which has no result.
+      expect(slow_steps.first.to_a).to eq([[:bundle, "github-pr"], [:work, "setup"], [:step, "branch"], [:ms, 20_000], [:result, "ok"]])
+      expect(slow_steps.to_s).not_to match(%r{gh |acme|42|feat|Secret|/|--})
+    end
+
+    it "says nothing under 1 s, and records from 1 s up" do
+      fake_gh
+      took[0] = 0.99
+      plugin.attach_branch_pr(ctx)
+      expect(slow_steps).to eq([])
+
+      took[0] = 1.0
+      plugin.attach_branch_pr(ctx)
+      expect(slow_steps.map { |fields| fields[:ms] }).to eq([1000, 1000])
+    end
+
+    it "tells a gh that failed, one that is missing and one killed at the limit apart; the answer stays the same" do
+      fake_gh
+      expect(plugin.attach_branch_pr(ctx)).to eq("no pull request for feat/x")
+
+      FileUtils.rm(File.join(bin, "gh"))
+      expect(plugin.attach_branch_pr(ctx)).to eq("no pull request for feat/x")
+
+      fake("gh", "exec /bin/sleep 60")
+      stub_const("#{namespace::Plugin.name}::COMMAND_SECONDS", 0.05)
+      expect(plugin.send(:run, ctx, "pr_view", "gh", "pr", "view")).to be_nil
+
+      expect(slow_steps.select { |fields| fields[:step] == "pr_view" }.map { |fields| fields[:result] })
+        .to eq(%w[failed failed timeout])
+    end
+
+    it "calls the second look's and the refresh's own threads background" do
+      fake_gh
+      plugin.instance_variable_set(:@looked_at, plugin.send(:now) - namespace::Plugin::RELOOK_SECONDS - 1)
+      join!(plugin.relook(ctx), "the second look")
+      join!(plugin.send(:kick, ctx, [pr]), "the PR refresh")
+
+      expect(steps).to eq([%w[background branch ok], %w[background pr_view failed],
+                           %w[background pr_head ok], %w[background pr_files ok]])
+    end
+
+    it "calls the remotes an answer's links need a hook's" do
+      fake_gh
+      plugin.checkout_repos(ctx)
+
+      expect(steps).to eq([%w[hook remotes ok]])
+    end
+  end
+
   describe "auto_attach: attach (the old default)" do
     let(:settings) { { "auto_attach" => "attach" } }
 
