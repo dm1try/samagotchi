@@ -19,6 +19,7 @@ module Samagotchi
       turn_enqueued: %i[enqueued_id client_id],
       turn_dequeued: %i[enqueued_id client_id],
       command_queued: %i[command_id client_id],
+      command_started: %i[command_id client_id],
       command_ran: %i[command_id client_id status],
       input_merged: %i[count],
       prompt_restored: [],

@@ -401,6 +401,32 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "/exit and /detach" do
       expect(screen.lines.last).to start_with("Detached; archived session s-1234.")
     end
 
+    it "archives after the shell command that runs, not under it" do
+      allow(client).to receive(:request_exit).and_return(response(200, '{"status":"exiting"}'))
+      push = nil
+      allow(client).to receive(:follow) do |**, &block|
+        push = block
+        block.call("type" => "snapshot", "snapshot" => idle)
+        block.call("type" => "command_started", "command_id" => "c1", "client_id" => "web:tab", "line" => "! sleep 9", "at" => "T1")
+        stream
+      end
+      reads = ["/archive"]
+      ended = attached.run(input: lambda { |_prompt, _prefill|
+        next reads.shift unless reads.empty?
+
+        wait_for("the note") { screen.lines.include?("(archives after this command)") }
+        expect(client).not_to have_received(:request_exit)
+        push.call("type" => "command_ran", "command_id" => "c1", "client_id" => "web:tab", "line" => "! sleep 9",
+                  "status" => "ok", "output" => "done", "changed" => ["messages"])
+        sleep 30 # sleep-ok: no more input: the read stays open until the archive's stop ends it
+        nil
+      })
+
+      expect(ended).to eq(:detached)
+      expect(client).to have_received(:request_exit).once
+      expect(archived).to eq(["s-1234"])
+    end
+
     # D2: it waits for the running turn and the commands queued behind it.
     it "archives after the turn when typed during it, once the commands queued behind it ran" do
       allow(client).to receive(:request_exit).and_return(response(200, '{"status":"exiting"}'))

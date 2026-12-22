@@ -7,11 +7,10 @@ module Samagotchi
   class TerminalUI
     class AttachedLoop
       # Queue and unqueue handling for the attached loop.
-      # Reads @client, @client_id, @first_command_id, @link, @my_queued,
+      # Reads @client, @client_id, @link, @my_queued,
       # @own_turns, @reader, @screen, @shown_enqueued, @wait_at_eof; writes
-      # @my_queued, @prefilled, @queued_ids,
-      # @shown_enqueued.
-      # Calls the loop helpers #author_of, #first_command_flag, #mark_activity,
+      # @my_queued, @prefilled, @shown_enqueued.
+      # Calls the loop helpers #author_of, #mark_activity,
       # #own?, #prompt_line, #send_prompt, #via, and #worker_down.
       module Queueing
         private
@@ -102,23 +101,6 @@ module Samagotchi
         # names SessionInbox::UNQUEUE_FEATURE). No sidecar to read: true, its Bridge
         # answers (an older one's 404 not_found says so).
         def worker_unqueues? = @link.unqueues?
-
-        # A command queued for after the running turn (command_queued with
-        # waits): its line now (another client's) and a note; its command_ran
-        # has no line again (queued: true).
-        def command_waits(event)
-          @queued_ids << event[:command_id]
-          if own?(event[:client_id])
-            first = event[:command_id] == @first_command_id
-            return @screen.commit(first ? first_command_queued : QUEUED_NOTE)
-          end
-
-          @screen.commit("#{prompt_line(event[:client_id], event[:line])} #{QUEUED_NOTE}")
-        end
-
-        def first_command_queued
-          "(#{first_command_flag} queued: applies after the running turn)"
-        end
 
         def show_enqueued(event)
           return if own?(event[:client_id])

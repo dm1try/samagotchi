@@ -70,7 +70,8 @@ test("it is strict: a known divergence is a mismatch, posted with the ACCEPTED e
 });
 
 test("the lines queued after the turn are not the turn's", async () => {
-  const queued = '<div class="bubble command queued"><div class="command-line">/model x</div></div>';
+  const queued = '<div class="bubble command queued"><div class="command-line">/model x</div></div>'
+    + '<div class="bubble command running"><div class="command-line">!ls</div></div>';
   const { check, posts } = setup();
   await check.handedOff({ pieces: pieces(PROMPT + queued + ANSWER) });
   assert.equal(posts[0][1].same, true);

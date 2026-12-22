@@ -1721,6 +1721,7 @@ RSpec.describe Samagotchi::Web::App do
                               "pending_question" => { "id" => "q1", "status" => "pending" } },
           "queued" => [{ "enqueued_id" => "e1", "client_id" => "tui:1", "prompt" => "next" }],
           "queued_commands" => [{ "command_id" => "c1", "client_id" => "tui:1", "line" => "/model x" }],
+          "running_command" => { "command_id" => "c0", "client_id" => "tui:1", "line" => "! sleep 9", "at" => "T1" },
           "recap" => "We did things.",
           "saved_recap" => { "text" => "We did things.", "covered" => 4, "turns_since" => 0, "created_at" => "t" },
           "continue_offer" => { "context" => { "original_prompt" => "first" }, "no_interrupt" => false },
@@ -1750,10 +1751,12 @@ RSpec.describe Samagotchi::Web::App do
       expect(payload["current_turn"]["parts"]).to eq([{ "kind" => "text", "text" => "so far" }])
       expect(payload["queued"].map { |q| q["prompt"] }).to eq(["next"])
       expect(payload["queued_commands"]).to eq([{ "command_id" => "c1", "client_id" => "tui:1", "line" => "/model x" }])
+      expect(payload["running_command"]).to include("command_id" => "c0", "line" => "! sleep 9")
       # The page's join, unfolded here (TurnAccumulator.join_events).
       expect(payload["replay"]).to eq([
         { "type" => "turn_started", "prompt" => "second", "origin" => nil, "continue" => false },
         { "type" => "generation_chunk", "text" => "so far", "thinking" => "", "iteration" => nil },
+        { "type" => "command_started", "command_id" => "c0", "client_id" => "tui:1", "line" => "! sleep 9", "at" => "T1" },
         { "type" => "turn_enqueued", "enqueued_id" => "e1", "client_id" => "tui:1", "prompt" => "next" },
         { "type" => "command_queued", "command_id" => "c1", "client_id" => "tui:1", "line" => "/model x", "waits" => "turn_end" }
       ])

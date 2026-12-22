@@ -70,14 +70,14 @@ observer lock, so it never calls back in; an error is logged (`turn_end_hook_fai
 
 The turn is cleared on its terminal event (`Events::TURN_END`), the same event that brings its messages into the
 session, so a snapshot shows a turn in exactly one of the two places. Beside the turn it keeps what a snapshot also
-needs and the messages lag: `queued` turns (`:turn_enqueued` until started, merged or dequeued), `queued_commands`,
-the idle `recap` (until a turn starts), a pending `continue_offer`, and the running turn's `working_set`.
+needs and the messages lag: `queued` turns (`:turn_enqueued` until started, merged or dequeued), `queued_commands` (each with what it `waits` for), `running_command` (the shell command that
+runs: `:command_started` until its `:command_ran`), the idle `recap` (until a turn starts), a pending `continue_offer`, and the running turn's `working_set`.
 Between turns it also carries `idle_working_set`, built as the worker's next-turn announcement would be (including
 pending `adds`); it is absent while a turn runs or if the build fails.
 
 Three other users: `replay_events(turn)` turns a `current_turn` back into the live events that would have drawn it
 (the attached TUI's join); `join_events` is the page's unfold of the same turn plus the queue behind it (its
-`turn_started` also carries `at`, `cut_after`, every author key and `agent` (an opening chi web draws closed, `Speaker.closed_sender?`), then a `turn_enqueued` per queued prompt and a
+`turn_started` also carries `at`, `cut_after`, every author key and `agent` (an opening chi web draws closed, `Speaker.closed_sender?`), then a `command_started` for a running shell command, a `turn_enqueued` per queued prompt and a
 `command_queued` per waiting command), which chi web's `GET /api/sessions/:id` sends as `replay` from the worker's
 snapshot (`from_wire` symbolizes it), so any worker's snapshot gives the page the same events
 (`spec/shared/turn_snapshot.json` pins it); `messages_of` gives a
@@ -518,14 +518,20 @@ The Bridge exposes:
   only the owner's senders, `web:`, `tui:`, `cli:send`, an agent's `agent:`, and chi answer's `cli:answer`), or a `!`
   line from an agent (`CommandIntake.refused?`, asked first, as at `POST /turn` and `WorkerInbound#queue_as_command`)
   `403 command_not_permitted`, its detail `CommandIntake::COMMAND_REFUSED` (`CommandIntake::REFUSED` for a `!` line),
-  nothing queued. A `:command_ran`'s `output` is the command's, up to `Worker::CommandQueuePart::COMMAND_OUTPUT_LIMIT` (64 KiB of chars; past it
+  nothing queued. A `!cmd` that runs is announced first as `:command_started` (`{command_id, client_id, line, at}`,
+  `queued: true` when it waited for a turn; `Worker::CommandQueuePart#announce_started`): the UIs show it running, and a
+  join finds it as the snapshot's `running_command`. A refused or empty `!` line has none, nor has any other command. The
+  commands' `:command_queued` says what they wait for: `waits: "turn_end"` behind a turn, `"command_end"` when the
+  session is idle but a shell command runs; one is announced again when that changes (a turn began first), so a UI keys them by
+  `command_id`. An older worker sends no `:command_started`: its line and output come together at the `:command_ran`.
+  A `:command_ran`'s `output` is the command's, up to `Worker::CommandQueuePart::COMMAND_OUTPUT_LIMIT` (64 KiB of chars; past it
   the text ends with a `[cut: N of M chars: …]` line, which the UIs print as they print the rest). It carries `thinking`, `reasoning_history` and `llm_context`
   (the summaries the next turn runs under) when the command changed them or the model, and
   `confirm: {line, text}` when a `/thinking` or `/reasoning-history` change from a `web:` or `tui:`
   client asks first (`CacheConfirm`; nothing changed, `line` applies it). A `/reload` that changed the session's
   commands carries `commands:` (`Commands::Registry#listing`, the snapshot's shape), read under the event log's lock
   as the snapshot is, so a stream that replays from a snapshot's seq never puts an older list over that snapshot's;
-  the web and the attached TUI replace their lists from it (a participant gets no `command_ran`).
+  the web and the attached TUI replace their lists from it (a participant gets no `command_queued`, `command_started` or `command_ran`).
   A private command (`chi.command private: true`) takes the held road: [Private commands](#private-commands-the-held-road),
   below. `values` on a public command is `400 bad_values`.
 - `POST /session/:id/exit` — ask the worker to exit now (`{client_id:, delete?, restart?, deadline?}`; `delete`:

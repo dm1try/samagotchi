@@ -171,8 +171,10 @@ module Samagotchi
           # unfold, here: any worker's snapshot works).
           replay: replay_events_for(turn_snapshot, timing),
           queued: snapshot_list(turn_snapshot, "queued"),
-          # Commands waiting for the running turn's end (their bubbles).
+          # Commands waiting for the running turn's or shell command's end (their bubbles).
           queued_commands: snapshot_list(turn_snapshot, "queued_commands"),
+          # The shell command (`!cmd`) that runs now.
+          running_command: turn_snapshot && turn_snapshot["running_command"],
           recap: turn_snapshot && turn_snapshot["recap"],
           saved_recap: saved_recap_for(id, session, turn_snapshot),
           continue_offer: turn_snapshot && turn_snapshot["continue_offer"],
@@ -236,10 +238,10 @@ module Samagotchi
       def replay_events_for(turn_snapshot, timing)
         return [] unless turn_snapshot
 
-        wire = Bridge::TurnAccumulator.from_wire(turn_snapshot.slice("current_turn", "queued", "queued_commands"))
+        wire = Bridge::TurnAccumulator.from_wire(turn_snapshot.slice("current_turn", "queued", "queued_commands", "running_command"))
         active = timing[:active_turn]
         Bridge::TurnAccumulator.join_events(current_turn: wire[:current_turn], queued: wire[:queued],
-                                            queued_commands: wire[:queued_commands],
+                                            queued_commands: wire[:queued_commands], running_command: wire[:running_command],
                                             started_at: active.is_a?(Hash) ? active["started_at"] : nil)
       end
 

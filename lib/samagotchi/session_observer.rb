@@ -31,7 +31,7 @@ module Samagotchi
     # UIs need in the event log, emitted outside any turn's stream; a
     # Verify fresh child's verdict landing on its card (:verdict_recorded).
     ANNOUNCEABLE_EVENTS = %i[turn_enqueued turn_dequeued input_merged prompt_restored continue_offered continue_resolved
-                             command_queued command_ran context_added card hook_notice guardrail_warning
+                             command_queued command_started command_ran context_added card hook_notice guardrail_warning
                              plugin_init_started plugin_init_finished working_set_updated participants_changed
                              verdict_recorded objectives_updated chips_updated llm_context_edited].freeze
 

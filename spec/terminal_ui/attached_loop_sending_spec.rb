@@ -155,6 +155,37 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "commands and the continue 
     expect(screen.lines.grep(/\Aqueued web>/)).to eq(["queued web> /model x", "queued web> !ls"])
   end
 
+  it "shows another UI's shell command when it starts, once, and its output when it ran; our own typed line isn't repeated" do
+    feed({ type: :command_queued, command_id: "c1", client_id: "web:tab", line: "! sleep 9" },
+         { type: :command_started, command_id: "c1", client_id: "web:tab", line: "! sleep 9", at: "T1" })
+    expect(screen.lines).to eq(["web> ! sleep 9"])
+    feed(ran(command_id: "c1", client_id: "web:tab", line: "! sleep 9", output: "done"),
+         { type: :command_started, command_id: "c2", client_id: "tui:1", line: "!ls", at: "T2" },
+         ran(command_id: "c2", line: "!ls", output: "a.rb"))
+    expect(screen.lines).to eq(["web> ! sleep 9", "done", "a.rb"])
+  end
+
+  it "says a command waits for the running command, and for the turn when one began first, its line once" do
+    feed({ type: :command_queued, command_id: "c1", client_id: "tui:1", line: "/model x", waits: "command_end" },
+         { type: :command_queued, command_id: "c2", client_id: "web:tab", line: "! b", waits: "command_end" },
+         { type: :command_queued, command_id: "c1", client_id: "tui:1", line: "/model x", waits: "turn_end" },
+         { type: :command_queued, command_id: "c2", client_id: "web:tab", line: "! b", waits: "turn_end" },
+         { type: :command_started, command_id: "c2", client_id: "web:tab", line: "! b", queued: true, at: "T1" },
+         ran(command_id: "c2", client_id: "web:tab", line: "! b", output: "out", queued: true))
+    expect(screen.lines).to eq(["(queued: runs after this command)", "web> ! b (queued: runs after this command)",
+                                "(queued: runs after this turn)", "out"])
+  end
+
+  it "prints the shell command that runs at the attach, once over a resync and its start" do
+    snapshot = { messages: [], current_turn: nil, queued: [], queued_commands: [], event_seq: 2,
+                 running_command: { command_id: "c1", client_id: "web:tab", line: "! sleep 9", at: "T1" } }
+    feed({ type: :snapshot, snapshot: snapshot }, { type: :reset, snapshot: snapshot },
+         { type: :command_started, command_id: "c1", client_id: "web:tab", line: "! sleep 9", at: "T1" },
+         ran(command_id: "c1", client_id: "web:tab", line: "! sleep 9", output: "done"))
+    expect(screen.lines.grep(/sleep 9/)).to eq(["running web> ! sleep 9"])
+    expect(screen.lines.last).to eq("done")
+  end
+
   it "puts its own change's --yes line in the input when the worker asks first, never another UI's" do
     reader = double("reader", prefill: true)
     attached.instance_variable_set(:@reader, reader)

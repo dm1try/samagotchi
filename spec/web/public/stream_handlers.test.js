@@ -110,7 +110,7 @@ test("a block fix's word goes to block_fix.js, and nowhere when the page has non
 test("every stream event type has its handler", () => {
   const { handlers } = fakePage();
   assert.deepEqual(Object.keys(handlers).sort(), [
-    "answer_display", "block_fix", "card", "chips_updated", "command_queued", "command_ran", "context_added", "context_status", "continue_offered",
+    "answer_display", "block_fix", "card", "chips_updated", "command_queued", "command_ran", "command_started", "context_added", "context_status", "continue_offered",
     "continue_resolved", "empty_answer_retry", "generation_chunk", "generation_completed", "generation_retrying",
     "generation_started", "guardrail_warning", "hook_notice", "input_merged", "llm_context_edited", "merged_input", "objectives_updated",
     "participants_changed", "pending_input_merged", "plugin_init_finished", "plugin_init_started", "plugin_init_wait", "prompt_restored",
@@ -423,7 +423,7 @@ test("command_ran: a /model run sets the ref and alias and draws its bubble", as
   assert.equal(page.current.model, "box:gemma-small");
   assert.equal(page.current.modelAlias, "small");
   assert.equal(page.current.served, null);
-  assert.deepEqual(page.names(), ["updateInfoBar", "addCommandBubble"]);
+  assert.deepEqual(page.names(), ["updateInfoBar", "commandBubble", "addCommandBubble"]);
 });
 
 test("command_ran: switching aliases on one ref updates the bar and picker; /thinking keeps the alias", async () => {

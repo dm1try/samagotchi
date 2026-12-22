@@ -206,6 +206,7 @@ test("placeKind: a queued prompt (delivery queue) and a queued command are queue
   const el = (selectors) => ({ matches: (sel) => selectors.some((s) => sel.split(", ").includes(s)) });
   assert.equal(placeKind(el(['.bubble.user.queued[data-delivery="queue"]'])), "queued");
   assert.equal(placeKind(el([".bubble.command.queued"])), "queued");
+  assert.equal(placeKind(el([".bubble.command.running"])), "queued");
   assert.equal(placeKind(el([".bubble.recap"])), "recap");
   assert.equal(placeKind(el([])), "row");
   assert.equal(placeKind({}), "row");
@@ -406,8 +407,8 @@ test("frameTarget: collapsed or not holding a turn: the content's own height (nu
 });
 
 test("QUEUED_CHILDREN: each queued row selector, among a parent's own children", () => {
-  assert.equal(QUEUED_ROWS.split(", ").length, 2);
-  assert.equal(QUEUED_CHILDREN, ':scope > .bubble.user.queued[data-delivery="queue"], :scope > .bubble.command.queued');
+  assert.equal(QUEUED_ROWS.split(", ").length, 3);
+  assert.equal(QUEUED_CHILDREN, ':scope > .bubble.user.queued[data-delivery="queue"], :scope > .bubble.command.queued, :scope > .bubble.command.running');
 });
 
 test("stepsText: one step, many steps", () => {

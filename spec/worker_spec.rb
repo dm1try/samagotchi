@@ -3197,6 +3197,85 @@ RSpec.describe Samagotchi::Worker do
         wait_for("the shell command's output to be saved") { saved.call == ["!(echo hi)\nhi\n"] }
       end
 
+      describe "a shell command that takes its time (:command_started)" do
+        let(:finish) { Queue.new }
+        let(:commands_run) { [] }
+
+        before do
+          allow(Samagotchi::Tools::Execute).to receive(:call) do |command, **|
+            commands_run << command
+            finish.pop
+            "out of #{command}\n"
+          end
+        end
+
+        def snapshot = @worker.instance_variable_get(:@bridge).snapshot
+        def id_of(reply) = JSON.parse(reply.body)["command_id"]
+        def of(command_id) = events_seen.select { |e| e[:command_id] == command_id }.map { |e| e[:type] }
+
+        def started(command_id)
+          wait_for("command #{command_id} to start") { of(command_id).include?(:command_started) }
+          seen.find { |e| e[:type] == :command_started && e[:command_id] == command_id }
+        end
+
+        it "is announced before it runs, and is the snapshot's running_command until it ran" do
+          start_worker(poll_interval: 5)
+          command_id = id_of(post_command("! sleep 15"))
+
+          expect(started(command_id)).to include(client_id: "tui:9", line: "! sleep 15", at: be_a(String))
+          expect(snapshot[:running_command]).to include(command_id: command_id, client_id: "tui:9", line: "! sleep 15")
+          expect(of(command_id)).to eq(%i[command_queued command_started])
+          finish << true
+          expect(ran(command_id)).to include(output: "out of sleep 15\n")
+          expect(snapshot[:running_command]).to be_nil
+        end
+
+        it "tells the UIs that a command sent meanwhile waits for it, and runs it next" do
+          start_worker(poll_interval: 5)
+          first = id_of(post_command("!a"))
+          started(first)
+          second = id_of(post_command("! b"))
+          model = id_of(post_command("/model Qwen3-14B"))
+          wait_for("both to queue") { of(model).any? }
+
+          expect(seen.select { |e| e[:type] == :command_queued }.map { |e| e.values_at(:command_id, :waits) })
+            .to eq([[first, nil], [second, "command_end"], [model, "command_end"]])
+          expect(snapshot[:queued_commands].map { |c| c[:command_id] }).to eq([second, model])
+          finish << true
+          started(second)
+          finish << true
+          ran(model)
+          expect(commands_run).to eq(%w[a b])
+          # Only a shell line has a start: /model draws as it did.
+          expect(of(model)).to eq(%i[command_queued command_ran])
+          expect(snapshot[:queued_commands]).to eq([])
+        end
+
+        it "says so when it starts after the turn it waited for" do
+          start_worker(poll_interval: 5)
+          post_turn("slow, no boundary")
+          expect(next_turn&.first).to eq("slow, no boundary")
+          command_id = id_of(post_command("!ls"))
+          release << true
+
+          expect(started(command_id)).to include(queued: true)
+          expect(seen.map { |e| e[:type] }.index(:turn_completed)).to be < seen.map { |e| e[:type] }.index(:command_started)
+          finish << true
+          expect(ran(command_id)).to include(queued: true)
+        end
+
+        it "isn't announced for a line that doesn't run: !rollback, a refused sender's, a card's action" do
+          start_worker(poll_interval: 5)
+          ran(id_of(post_command("!rollback")))
+          Samagotchi::SessionManager.write_turn_input(session.id, prompt: "!ls", client_id: "agent:claude", state_dir: tmpdir)
+          wait_for("the refused line") { events_seen.any? { |e| e[:type] == :command_ran && e[:line] == "!ls" } }
+          finish << true
+          ran(id_of(post_command("!ls", card: true)))
+
+          expect(seen.map { |e| e[:type] }).not_to include(:command_started)
+        end
+      end
+
       it "rolls a cancelled turn back with !rollback" do
         start_worker(poll_interval: 5)
         post_turn("cancel me")
@@ -3481,7 +3560,7 @@ RSpec.describe Samagotchi::Worker do
           release << true
           ran(command_id)
 
-          expect(during[:queued_commands]).to eq([{ command_id: command_id, client_id: "tui:9", line: "/model Qwen3-14B" }])
+          expect(during[:queued_commands]).to eq([{ command_id: command_id, client_id: "tui:9", line: "/model Qwen3-14B", waits: "turn_end" }])
           expect(snapshot.call[:queued_commands]).to eq([])
         end
       end

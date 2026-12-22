@@ -696,7 +696,7 @@ and, while the worker runs, the bundle's words `tip`, `dot`, `dot_until`, `state
   `tps_source`, the running turn's start, the context's `used_tokens` and `window_tokens`. Never `tool_records`,
   `active_tools`, `tokens`, `model_segments`, `memory_index`, `side`, nor a record's cost, tokens, model, author,
   cancel reason or failure.
-- Empty or nil: `history`, `commands`, `cards`, `init_tasks`, `queued_commands`, `recap`, `saved_recap`,
+- Empty or nil: `history`, `commands`, `cards`, `init_tasks`, `queued_commands`, `running_command`, `recap`, `saved_recap`,
   `continue_offer`, `pending_question`, `failed_turn`, the warnings, the markdown tips; `capabilities` never names
   the editor.
 

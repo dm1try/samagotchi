@@ -42,6 +42,7 @@ module Samagotchi
       chips_updated: :state,
       command_queued: :state,
       command_ran: :state,
+      command_started: :state, # A `!` command runs now (its command_ran ends it).
       context_added: :row, # Reloaded from the session messages, not a turn fold or card store.
       context_status: :state,
       continue_offered: :state,

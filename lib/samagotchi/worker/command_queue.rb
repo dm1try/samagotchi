@@ -3,6 +3,7 @@
 require_relative "../client_id"
 require_relative "../command_intake"
 require_relative "../log"
+require_relative "../message_time"
 require_relative "../session_commands"
 require_relative "../session_inbox"
 require_relative "../session_setting"
@@ -181,6 +182,7 @@ module Samagotchi
 
       def run_command(command)
         awaiting = @continue_offer.awaiting?
+        announce_started(command) if shell_run?(command)
         result, shown = run_command_line(command)
         resolved = @continue_offer.resolved?(awaiting, result)
         @event_log.synchronize do
@@ -193,6 +195,22 @@ module Samagotchi
         user_input(command.client_id) if resolved
         @continue_offer.after_command(result, resolved: resolved)
         @continue_offer.run_continue_turn(command) if result.resume
+      end
+
+      # Whether +command+ is a shell line (`!cmd`) that will run: not one its
+      # sender may not send, nor a lone `!`, nor a card's action (its line
+      # is shown nowhere).
+      def shell_run?(command)
+        !command.card && shell_command?(command) && !CommandIntake.refused?(command.line, command.client_id) &&
+          !command.line.strip.delete_prefix(SessionCommands::SHELL_BANG_PREFIX).strip.empty?
+      end
+
+      # A shell command may take a while: the UIs show it running until its
+      # command_ran (Bridge#snapshot's running_command, for one that joins).
+      def announce_started(command)
+        event = { type: :command_started, **command.event_fields, at: MessageTime.iso(MessageTime.now) }
+        event[:queued] = true if command.waits_for_turn_end?
+        @event_log.announce(event)
       end
 
       # @return [Array(SessionCommands::Result, Array<Hash>)] the result, and

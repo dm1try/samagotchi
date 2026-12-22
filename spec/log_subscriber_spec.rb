@@ -171,6 +171,7 @@ RSpec.describe Samagotchi::LogSubscriber do
 
   it "writes announced events with their ids, not their text, and skips the noisy ones" do
     feed({ type: :turn_enqueued, enqueued_id: "e1", client_id: "tui:1", prompt: "queued text" },
+         { type: :command_started, command_id: "c1", client_id: "web:1", line: "!cat a-secret", at: "T1" },
          { type: :command_ran, command_id: "c1", client_id: "web:1", status: :ok, output: "long output", line: "/stats" },
          { type: :recap_ready, recap: "a recap", generation: 3, covered: 12 },
          { type: :guardrail_warning, message: "rules failed to load" },
@@ -178,11 +179,12 @@ RSpec.describe Samagotchi::LogSubscriber do
 
     expect(records.map { |r| [r.event, r.fields] }).to eq([
       ["turn_enqueued", { "enqueued_id" => "e1", "client_id" => "tui:1" }],
+      ["command_started", { "command_id" => "c1", "client_id" => "web:1" }],
       ["command_ran", { "command_id" => "c1", "client_id" => "web:1", "status" => "ok" }],
       ["recap_ready", { "chars" => "7", "generation" => "3", "covered" => "12" }],
       ["guardrail_warning", { "msg" => "rules failed to load" }]
     ])
-    expect(File.read(path)).not_to include("queued text", "long output", "a recap")
+    expect(File.read(path)).not_to include("queued text", "a-secret", "long output", "a recap")
   end
 
   it "writes a hook's notice with its label, at the notice's level" do

@@ -113,7 +113,7 @@ module Samagotchi
           return end_scratch if local == :exit && @scratch
           return refuse_scratch_archive if local == :archive && @scratch
           return SessionCommandCatalog.delete_on_exit?(text) ? exit_and_delete : exit_worker if local == :exit
-          return archive_after_turn if local == :archive && (@running || !@queued_ids.empty?)
+          return archive_after_turn if local == :archive && (@running || @shell_running || !@queued_ids.empty?)
           return exit_and_archive if local == :archive
 
           if @continue_offer

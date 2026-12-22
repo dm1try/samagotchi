@@ -11,6 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Added
 
 - `/claude` also lists the Claude Code sessions open in your other projects, each with Show and Pair, so one Claude can work with chi sessions of several projects. They pair only when you tap or type it. chi's note then says Claude works in another project, and what chi sends names chi's folder. Run `/claude install-skill` (Replace) once, so Claude knows what that line means ([docs/peers.md](docs/peers.md#pairing)).
+- A slow `!` command shows at once in every open tab and terminal, with `running…` in chi web until its output comes. A tab opened or reloaded meanwhile shows it too. A command sent while it runs says `queued: runs after this command`.
 
 ### Fixed
 

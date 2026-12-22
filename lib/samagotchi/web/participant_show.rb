@@ -113,6 +113,7 @@ module Samagotchi
           replay: participant_replay(fold),
           queued: queued || [],
           queued_commands: [],
+          running_command: nil,
           recap: nil,
           saved_recap: nil,
           continue_offer: nil,

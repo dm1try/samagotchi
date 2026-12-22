@@ -113,16 +113,16 @@ module Samagotchi
                  "#{via.command("sessions delete #{id}")}")
         end
 
-        # /archive during a turn (D2): it waits for the turn's end and the
+        # /archive during a turn (D2) or a shell command: it waits for its end and the
         # commands queued behind it (#archive_due?), then runs.
         # @return [nil]
         def archive_after_turn
           @archive_after_turn = true
-          @screen.commit("(archives after this turn)")
+          @screen.commit(@shell_running && !@running ? "(archives after this command)" : "(archives after this turn)")
           nil
         end
 
-        def archive_due? = @archive_after_turn && !@running && @queued_ids.empty?
+        def archive_due? = @archive_after_turn && !@running && !@shell_running && @queued_ids.empty?
 
         # @return [Symbol] :detached
         def archive_now

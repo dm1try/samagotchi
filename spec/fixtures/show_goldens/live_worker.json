@@ -296,6 +296,7 @@
     }
   ],
   "queued_commands": [],
+  "running_command": null,
   "recap": null,
   "saved_recap": null,
   "continue_offer": null,

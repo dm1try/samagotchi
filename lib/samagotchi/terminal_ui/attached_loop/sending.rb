@@ -94,9 +94,8 @@ module Samagotchi
         def command_ran(event)
           @own_turns.command_ran(event[:command_id])
           @queued_ids.delete(event[:command_id])
-          unless own?(event[:client_id]) || event[:anytime] || event[:card] || event[:queued]
-            @screen.commit(prompt_line(event[:client_id], event[:line]))
-          end
+          shell_ended(event)
+          show_command_line(event) unless event[:anytime] || event[:card] || event[:queued]
           output = event[:output].to_s
           if output.empty?
             nil

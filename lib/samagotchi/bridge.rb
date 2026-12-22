@@ -411,7 +411,7 @@ module Samagotchi
     # rollback, an older worker's file).
     # objectives: the view this worker announces, computed with the running
     # conversation too; nil when there is no list, absent if reading it fails.
-    # @return [Hash] {messages:, current_turn:, working_set:, queued:, queued_commands:, recap:, saved_recap:, continue_offer:, pending_question:,
+    # @return [Hash] {messages:, current_turn:, working_set:, queued:, queued_commands:, running_command:, recap:, saved_recap:, continue_offer:, pending_question:,
     #   guardrail_warning:, plugin_warning:, init_tasks:, cards:, commands:, chi_version:, event_seq:, event_id:, last_turn_drawing:,
     #   objectives:, idle_working_set:}
     def snapshot
@@ -437,6 +437,7 @@ module Samagotchi
           working_set: @accumulator.working_set,
           queued: @accumulator.queued,
           queued_commands: @accumulator.queued_commands,
+          running_command: @accumulator.running_command,
           recap: @accumulator.recap,
           saved_recap: @engine.saved_recap,
           continue_offer: @accumulator.continue_offer,
@@ -953,10 +954,12 @@ module Samagotchi
       policy = after_file ? @on_command.call(command, after_file: after_file) : @on_command.call(command)
       # An anytime command runs now, beside a turn (D8): the UIs show its
       # line here, so the cards it shows come after it. A queued one runs
-      # when the turn ends: the UIs show it waiting until its command_ran.
+      # when the turn ends: the UIs show it waiting until it starts or its
+      # command_ran. So does one sent idle while a shell command runs.
       marks = case policy
               when :anytime then { anytime: true }
               when :queue then { waits: "turn_end" }
+              when :loop then @accumulator.running_command ? { waits: "command_end" } : {}
               else {}
               end
       @event_log.announce(type: :command_queued, **command.event_fields, **marks)

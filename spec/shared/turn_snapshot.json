@@ -72,6 +72,19 @@
     { "type": "turn_enqueued", "enqueued_id": "e4", "client_id": "web:z", "prompt": "next step", "delivery": "next_step", "author": "p:ann" },
     { "type": "command_queued", "command_id": "c1", "client_id": "web:y", "line": "/model fast", "waits": "turn_end", "author": "p:ann" }
   ],
+  "command": {
+    "snapshot": {
+      "current_turn": null,
+      "running_command": { "command_id": "c1", "client_id": "web:y", "line": "! sleep 15", "at": "T1" },
+      "queued": [{ "enqueued_id": "e1", "client_id": "web:y", "prompt": "later" }],
+      "queued_commands": [{ "command_id": "c2", "client_id": "web:y", "line": "! ls", "waits": "command_end" }]
+    },
+    "events": [
+      { "type": "command_started", "command_id": "c1", "client_id": "web:y", "line": "! sleep 15", "at": "T1" },
+      { "type": "turn_enqueued", "enqueued_id": "e1", "client_id": "web:y", "prompt": "later" },
+      { "type": "command_queued", "command_id": "c2", "client_id": "web:y", "line": "! ls", "waits": "command_end" }
+    ]
+  },
   "pair": {
     "description": "A pair participant's turn: its turn_started names them and their mode (the owner page's pair badge).",
     "snapshot": {
