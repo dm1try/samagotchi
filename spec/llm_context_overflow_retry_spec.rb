@@ -255,7 +255,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
         @turn.sent << prompt
         @turn.temperatures << sampling&.dig(:temperature)
         stream = lambda { |text, usage: nil|
-          on_chunk&.call(content: text, payload: { "content" => text, **({ "usage" => usage } if usage) })
+          on_chunk&.call(content: text, payload: { "content" => text, "usage" => usage }.compact)
         }
         step = answer(steps.shift, @controller, stream)
         path = { read: file, other: other }[step]
