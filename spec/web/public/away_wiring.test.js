@@ -28,12 +28,13 @@ const list = (...rows) => ({ since_s: 7200, fixed: true, opened: 0, more: 0, row
   counts: { need: rows.filter((r) => r.group === "need").length, finished: rows.filter((r) => r.group === "finished").length } });
 
 // The page's parts and a chi web that answers with +web.list+.
-async function wired({ web = { list: null }, scope = {}, sessions = [] } = {}) {
+async function wired({ web = { list: null }, scope = {}, sessions = [], atEnd = () => true, following = null } = {}) {
   document.body.innerHTML = `<section id="center"><div id="stage"><div id="away" hidden></div><div id="history"></div><div id="notice" hidden></div></div>
     <div id="dock"><textarea id="prompt"></textarea></div></section>`;
   const $ = (selector) => document.querySelector(selector);
   for (const [id, height] of [["#center", 800], ["#history", 700]]) Object.defineProperty($(id), "clientHeight", { value: height, configurable: true });
   document.body.classList.add("has-session");
+  if (following !== null) $("#history").dataset.following = following;
   const listeners = {};
   const doc = { body: document.body, visibilityState: "visible", hasFocus: () => true, addEventListener: (type, fn) => { listeners[type] = fn; } };
   const beacons = [];
@@ -45,7 +46,7 @@ async function wired({ web = { list: null }, scope = {}, sessions = [] } = {}) {
   const drafts = new Map();
   const select = async (id) => { log.push(["select", id]); store.selected = id; };
   const away = wireAway({ $, store, scope, doc, win, select, api: answer, drafts: { text: (id) => drafts.get(id) || "", has: (id) => drafts.has(id) }, draftKey: () => store.selected ?? "",
-    atEnd: () => true, every: (fn) => timers.push({ fn, tick: true }), later: (fn, ms) => timers.push({ fn, ms }) });
+    atEnd, every: (fn) => timers.push({ fn, tick: true }), later: (fn, ms) => timers.push({ fn, ms }) });
   await settle();
   const hide = () => { doc.visibilityState = "hidden"; listeners.visibilitychange(); };
   return { hide, beacons, away, log, web, store, drafts, timers, $, press: () => listeners.pointerdown({ pointerType: "touch" }), rows: () => [...document.querySelectorAll(".aw-row")].map((r) => r.dataset.id) };
@@ -58,6 +59,13 @@ test("a load asks, untouched, and the list is drawn; the message box's first key
   assert.deepEqual(p.rows(), ["a"]);
   p.$("#prompt").dispatchEvent(new window.Event("input"));
   assert.equal(p.$("#away").className, "aw-line");
+});
+
+test("a list that comes while a loaded conversation still eases to its end is a list; scrolled up it is one line", async () => {
+  const p = await wired({ web: { list: list(row("a")) }, atEnd: () => false, following: "" });
+  assert.equal(p.$("#away").className, "away");
+  const up = await wired({ web: { list: list(row("a")) }, atEnd: () => false });
+  assert.equal(up.$("#away").className, "aw-line");
 });
 
 test("a page that is hidden or closed says so by a beacon, which outlives it", async () => {
