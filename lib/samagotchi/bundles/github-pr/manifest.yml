@@ -1,6 +1,6 @@
 ---
 name: github-pr
-version: 0.6.7
+version: 0.6.8
 scope: system
 description: Proposes the branch's open GitHub pull request to a session, attached once you mention it (#N, the branch or its URL), and attaches any PR URL with chi context add or the web's "+ URL"; the agent gets a note when reviews, comments, checks or its state change; in the web, a path:line in an answer links to that line of the PR; the auto_attach setting can attach the PR at once instead, or do nothing
 trust_level: reviewed
@@ -11,7 +11,7 @@ needs:
   hint: brew install gh, then gh auth login
 plugin:
   file: plugin.rb
-  sha256: sha256:008c7e94693a7088cbe2abf0140ecde9f48c9eceacb7a2d760bee61ab4d0f0b7
+  sha256: sha256:b9af8117ba9b24943bda85ac348fe0045ca85164d15ca63675816f54cab5f16b
 scripts:
   pr_context.rb: sha256:a883d2780e89c68c0d7b6d5e0fcb22c273f17bb167e79064e0e99db6bd2ee6f0
 context_providers:

@@ -164,11 +164,15 @@ module Samagotchi
       CONFIG_HOOK_LABEL = "config hook"
       # Events after which there is no turn left to stop.
       TURN_OVER_EVENTS = %i[after_turn session_end].freeze
+      # A hook that takes this long gets one slow_step record (#log_slow).
+      SLOW_STEP_SECONDS = 1
 
       # @return [Runtime, nil] what the helpers call (the Engine sets it)
       attr_accessor :runtime
 
-      def initialize
+      # @param clock [#call] -> monotonic seconds, for the slow_step record
+      def initialize(clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
+        @clock = clock
         @mutex = Monitor.new
         @hooks = {} # name -> Array<Proc> (manual, turn-scoped hooks, run last)
         @persistent_hooks = {} # name -> Array<{label:, proc:}> (config.yml hooks, survive clear_all)
@@ -355,18 +359,9 @@ module Samagotchi
         procs = ordered_procs(name)
         return if procs.empty?
 
-        with_runtime(event)
-        procs.each do |label, hook_proc|
-          event[:hook] = label if event.is_a?(Hash)
-          begin
-            hook_proc.call(event)
-          rescue StandardError => e
-            # A failing hook must not break the turn.
-            Hooks.record_failure(label, name, e)
-            Log.exception(:hooks, "hook_failed", e, echo: "[samagotchi:hooks] #{label} failed: #{e.class}: #{e.message}",
-                                                hook: label, event: name.to_s)
-          end
-        end
+        waited = [0.0]
+        with_runtime(event, waited)
+        procs.each { |bundle, label, hook_proc| call_hook(name, event, bundle, label, hook_proc, waited) }
       end
 
       # Whether a #fire of +name+ would call any hook.
@@ -385,17 +380,10 @@ module Samagotchi
         procs = ordered_procs(name)
         return if procs.empty?
 
-        with_runtime(event)
-        procs.each do |label, hook_proc|
-          event[:hook] = label if event.is_a?(Hash)
-          begin
-            hook_proc.call(event)
-          rescue StandardError => e
-            # A failing hook must not break the turn.
-            Hooks.record_failure(label, name, e)
-            Log.exception(:hooks, "hook_failed", e, echo: "[samagotchi:hooks] #{label} failed: #{e.class}: #{e.message}",
-                                                hook: label, event: name.to_s)
-          end
+        waited = [0.0]
+        with_runtime(event, waited)
+        procs.each do |bundle, label, hook_proc|
+          call_hook(name, event, bundle, label, hook_proc, waited)
           yield event
         end
       end
@@ -423,14 +411,47 @@ module Samagotchi
 
       private
 
-      # Returns the ordered [label, proc] pairs for an event: bundle hooks
-      # sorted by (priority, bundle, hook_name), then config hooks, then
-      # turn-scoped hooks, each in registration order.
+      # One hook of a fire: labelled, called, its failure logged, its time
+      # recorded when it was slow.
+      # @param waited [Array(Float)] the fire's seconds spent waiting for a
+      #   person so far (#with_runtime's ask_user adds to it)
+      def call_hook(name, event, bundle, label, hook_proc, waited)
+        event[:hook] = label if event.is_a?(Hash)
+        waited_before = waited[0]
+        started = @clock.call
+        begin
+          hook_proc.call(event)
+        rescue StandardError => e
+          # A failing hook must not break the turn.
+          Hooks.record_failure(label, name, e)
+          Log.exception(:hooks, "hook_failed", e, echo: "[samagotchi:hooks] #{label} failed: #{e.class}: #{e.message}",
+                                              hook: label, event: name.to_s)
+        end
+        seconds = @clock.call - started - (waited[0] - waited_before)
+        log_slow(name, bundle, seconds) if seconds >= SLOW_STEP_SECONDS
+      end
+
+      # Which hook held the turn: its bundle and event, never its label (a
+      # config hook's is a file path). github-pr writes the same record for
+      # its commands. A question's wait is not in +seconds+; a model's answer
+      # (ctx.ask_model, ctx.judge) is, it holds the turn. So would be a
+      # ctx.sign_in waited for on the hook's thread (no shipped hook does).
+      # A stream hook has its own record (StreamWatch, stream_hook_slow).
+      def log_slow(name, bundle, seconds)
+        return if name == :generation_progress
+
+        Log.info(:plugins, "slow_step", bundle: bundle, work: "hook", step: name.to_s, ms: (seconds * 1000).round)
+      end
+
+      # Returns the ordered [bundle, label, proc] triples for an event:
+      # bundle hooks sorted by (priority, bundle, hook_name), then config
+      # hooks (bundle "config"), then turn-scoped hooks ("turn"), each in
+      # registration order.
       def ordered_procs(name)
         @mutex.synchronize do
-          bundle_procs = sorted_bundle_hooks(name).map { |h| ["#{h[:hook_name]} (bundle #{h[:bundle]})", h[:proc]] }
-          config_procs = (@persistent_hooks[name] || []).map { |h| [h[:label], h[:proc]] }
-          turn_procs = (@hooks[name] || []).map { |hook_proc| [TURN_HOOK_LABEL, hook_proc] }
+          bundle_procs = sorted_bundle_hooks(name).map { |h| [h[:bundle], "#{h[:hook_name]} (bundle #{h[:bundle]})", h[:proc]] }
+          config_procs = (@persistent_hooks[name] || []).map { |h| ["config", h[:label], h[:proc]] }
+          turn_procs = (@hooks[name] || []).map { |hook_proc| ["turn", TURN_HOOK_LABEL, hook_proc] }
           bundle_procs + config_procs + turn_procs
         end
       end
@@ -440,8 +461,10 @@ module Samagotchi
         (@bundle_hooks[name] || []).sort_by { |h| [h[:priority].to_i, h[:bundle].to_s, h[:hook_name].to_s] }
       end
 
-      # The helpers, once per fire; a fire site's own keys stay.
-      def with_runtime(event)
+      # The helpers, once per fire; a fire site's own keys stay. ask_user
+      # (ctx.ask_user in a handler comes here too) adds the seconds it waited
+      # for the answer to +waited+.
+      def with_runtime(event, waited)
         return unless event.is_a?(Hash)
 
         # A participant's turn: its events say whose it is (the owner's
@@ -457,8 +480,13 @@ module Samagotchi
           nil
         }
         event[:ask_user] ||= lambda { |question:, options:, header: nil, allow_freeform: false, effects: nil|
-          @runtime&.ask_user&.call(HookQuestion.new(question: question, options: options, header: header,
-                                                    allow_freeform: allow_freeform, hook: event[:hook], effects: effects))
+          asked = @clock.call
+          begin
+            @runtime&.ask_user&.call(HookQuestion.new(question: question, options: options, header: header,
+                                                      allow_freeform: allow_freeform, hook: event[:hook], effects: effects))
+          ensure
+            waited[0] += @clock.call - asked
+          end
         }
         event[:stop_turn] ||= lambda { |reason|
           next false if TURN_OVER_EVENTS.include?(event[:type])

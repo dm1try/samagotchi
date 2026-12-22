@@ -13,6 +13,8 @@ and commands may change between minor versions. How releases are made:
 - `/claude` also lists the Claude Code sessions open in your other projects, each with Show and Pair, so one Claude can work with chi sessions of several projects. They pair only when you tap or type it. chi's note then says Claude works in another project, and what chi sends names chi's folder. Run `/claude install-skill` (Replace) once, so Claude knows what that line means ([docs/peers.md](docs/peers.md#pairing)).
 - A slow `!` command shows at once in every open tab and terminal, with `running…` in chi web until its output comes. A tab opened or reloaded meanwhile shows it too. A command sent while it runs says `queued: runs after this command`.
 - A running `!` command can be stopped: Stop on its bubble in chi web, Ctrl-C in a terminal (what you typed stays). What it printed so far stays in the conversation.
+- The log names a hook that took 1 s or more: one `slow_step` line with its bundle, event and time ([docs/hooks.md](docs/hooks.md#watching-the-stream)).
+- github-pr 0.6.8: the log names a `git` or `gh` command that took 1 s or more, and says whether it worked, failed or was stopped at the 20 s limit.
 
 ### Changed
 
