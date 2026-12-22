@@ -49,6 +49,24 @@ module Samagotchi
     # else this Ruby's own (chi bootstrap installs commonmarker with it too).
     def self.gem_bin = ChiHome.gem_bin
 
+    BACKTRACE_LINE = /:\d+:in /
+    private_constant :BACKTRACE_LINE
+
+    # Why a gem install failed, in one line: gem's first ERROR line and the
+    # indented reason under it (for an exception a backtrace follows, so the
+    # last line says nothing); without one (gem didn't start), the last line.
+    # @param output [String] what #install (or a Runner) answered
+    # @return [String]
+    def self.failure(output)
+      lines = output.to_s.scrub.lines.map(&:rstrip).reject(&:empty?)
+      at = lines.index { |line| line.start_with?("ERROR:") }
+      return lines.last&.strip || "gem install printed nothing" unless at
+
+      reason = lines[at + 1]
+      reason = nil unless reason&.match?(/\A\s/) && !reason.match?(BACKTRACE_LINE)
+      [lines[at], reason&.strip].compact.join(" ")
+    end
+
     # @param fetcher [#call, nil] → the latest.json body (specs)
     # @param install_env [Hash] the install child's env on top of this
     #   process's (ChiHome.install_env: into the home's gems)

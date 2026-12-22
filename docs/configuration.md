@@ -2524,7 +2524,7 @@ update:
 Both are read when chi web starts (restart it to apply a change). What it does, in order:
 
 1. **Waits for a quiet moment.** The install starts when no turn runs and no question waits for an answer in any
-   session (checked every 5 minutes), no other update operation runs (the **Update** button, a restart) and the
+   session (checked every 5 minutes), no other update operation runs (the **Update** button, a restart, or a `chi update` in a terminal) and the
    install isn't blocked (a source checkout, Bundler, a RubyGems directory chi can't write: those stay a notice, with
    the command to run). `chi update` also merges the shipped bundles that live sessions read, hence "no turn anywhere".
 2. **Installs** exactly the release the notice named, as the **Update** button does (the system bundle and shipped

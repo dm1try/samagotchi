@@ -14,10 +14,16 @@ and commands may change between minor versions. How releases are made:
 - A slow `!` command shows at once in every open tab and terminal, with `running…` in chi web until its output comes. A tab opened or reloaded meanwhile shows it too. A command sent while it runs says `queued: runs after this command`.
 - A running `!` command can be stopped: Stop on its bubble in chi web, Ctrl-C in a terminal (what you typed stays). What it printed so far stays in the conversation.
 
+### Changed
+
+- A wrong `chi send` command line prints one line with `(see chi send --help)`, not the whole help.
+
 ### Fixed
 
 - chi web: a `!` command typed with a space after the `!` (`! ls`), or two sent one after the other, no longer shows its output twice.
 - chi web on a phone: a continued session with no message yet gives its message box the full width, with the model picker, image button and Send in a row under it. A long draft there is no longer cut off after a reload.
+- Only one `chi update` runs at a time, chi web's updates included. Two at once could break each other's gem install. The second one now says another update is running and stops; an automatic update tries again later.
+- When the gem install fails, `chi update` shows gem's own error, not the last line of a backtrace. `chi bootstrap` too.
 
 ## [0.219.0] - 2026-12-22
 

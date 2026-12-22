@@ -454,7 +454,9 @@ web runs in) it names `start_dir`, the folder it starts in (`web.start_dir`, `--
 
 The three update operations live in `Web::UpdateOps` (`web/update_ops.rb`), which `App`'s routes ask for
 (`handle_update`, `handle_restart_workers` and `handle_restart_web` only validate, ask and map `:started` /
-`:busy` / a refusal to 202 / 409 / 503) and `Web::AutoUpdate` asks for too; the one-at-a-time rule is its mutex.
+`:busy` / a refusal to 202 / 409 / 503) and `Web::AutoUpdate` asks for too; the one-at-a-time rule is its mutex,
+and for an install also `UpdateLock` (`update_lock.rb`, an `OwnerLock` in the config home's `samagotchi/update/`), which every
+`chi update` holds: while one runs in a terminal, `UpdateOps#install` answers `:busy`.
 `Server.start` hands `app.update_ops` to AutoUpdate and sets its restart lambda through `App#restart_web=`.
 
 The owner's update routes publish progress and results as `chi_update` events with an
@@ -485,7 +487,7 @@ already in the `auto` record (one automatic try per version). Its frames carry `
 chi update in progress", "(automatic)" in the sheet's title, no restart buttons in the sheet, no toast for a worker pass
 unless it fails). A newer chi installed some other way (`AutoUpdate#adopt_installed`: `update.restart: idle`, the same gate, no
 available release to install first, none on record for that version) is **adopted** once seen for `SETTLE` (60 s, in
-practice the next step, as `chi update` merges the bundles after installing the gem and leaves no lock to look at): its
+practice the next step, as `chi update` merges the bundles after installing the gem and AutoUpdate doesn't look at its lock): its
 record starts at `phase: installed` and the run goes on as below. Ahead of every gate each step calls
 `SessionHub#auto_offer_restart` (`auto_offers`, in memory) when a run on record for the newest installed chi is closed with
 this chi web still older, or that chi has waited `HELD_FOR` (1 h): the trying goes on, and the page has its buttons back;
@@ -771,6 +773,6 @@ A map of the parts the overview above doesn't name (paths under `lib/samagotchi/
 | Schedules | `schedules.rb` (`Schedules`, its `Entry`, `Tick`; the tick walks chains over one `SessionChain::Links`), `schedule_command.rb` (`ScheduleCommand`) | Durable schedules that outlive every worker: versioned `<state dir>/schedules.json` and its `schedules.lock`; rewrites preserve unknown keys and entries missing required members. The tick's busy check (a live worker asked over the Bridge's `GET /activity`, the files when there is none), the chain prune. `chi schedule` is this machine only. See [Scheduling](scheduling.md). |
 | Reply waits | `reply_wait.rb` (`ReplyWait`, `GONE_AFTER`: the one dead-worker rule), `reply_wait/poll.rb` (`ReplyWait::Poll`, one look per poll), `reply_wait/target.rb` (`ReplyWait::Target`: which turn a wait binds, cursor, baseline, `owner_grace`; `first_message`, `message`, `wait_only`, `answer`, `participant`, `from_cursor`), `reply_wait/liveness.rb` (`ReplyWait::Liveness`: one owner and link read per look; `#owner?` for gone, `#worker_owned?` for an open question) | `chi send --wait`, `chi answer`, a participant's wait, the delegate tools and delegate reports wait through `ReplyWait.call(id, **target.to_h, …)` ([sub-agent.md](sub-agent.md)). |
 | Session rows | `session_row.rb` (`SessionRow`) | A session as the lists see it: scalar facts only, built by `SessionManager.session_rows` (one owner, link, recap and analytics read each), `#to_summary_h` the summaries route's body and `.from_summary_h` a remote's rows read back, `#cli_line` the one `chi sessions list` line, `.running_or_starting?` the delegates' and Verify fresh's "running" (a 15 s grace for a worker on its way). A leaf: never session_manager or web. |
-| Setup and update | `bootstrap_command.rb`, `bootstrap/`, `update_command.rb`, `gem_update.rb` | `chi bootstrap` (first config.yml, system bundle, core profile) and `chi update` (the gem, shipped bundles, the macOS helper). |
+| Setup and update | `bootstrap_command.rb`, `bootstrap/`, `update_command.rb`, `update_lock.rb`, `gem_update.rb` | `chi bootstrap` (first config.yml, system bundle, core profile) and `chi update` (the gem, shipped bundles, the macOS helper). |
 | Process groups | `process_group.rb` (`ProcessGroup`) | A command in a process group of its own, stopped as a group (TERM, grace, KILL): execute, tasks, context fetches, the mcp bundle's servers. |
 | Desktop | `desktop.rb`, `desktop/macos.rb`, `desktop_command.rb`, `desktop/macos/*.swift` | `chi desktop`, the macOS "Send to chi" helper ([desktop.md](desktop.md)). The helper's Swift side: the panel (`Panel.swift`), the chi CLI runner (`ChiRunner.swift`), the session rows and the chi calls a send makes (`Sessions.swift`: `SendPlan`; `ChiHelper --sessions` and `--send-plan` are their CLI seams), agent terminals behind `AgentTerminal` (`AgentTerminal.swift`, `Kitty.swift`, `Tmux.swift`; `ChiHelper --agents` is their CLI seam). |

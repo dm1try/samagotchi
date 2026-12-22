@@ -14,6 +14,7 @@ require_relative "memory_bundle/manifest_standing"
 require_relative "memory_bundle/shipped_update"
 require_relative "memory_bundle/system_bundle"
 require_relative "session"
+require_relative "update_lock"
 require_relative "version"
 require_relative "web/lan"
 require_relative "web/running"
@@ -99,11 +100,13 @@ module Samagotchi
     # @param bundler [Boolean] running under Bundler (bundle exec)
     # @param home [#current, #record_first!] the chi home (ChiHome)
     # @param env [Hash] IN_HOME_ENV is taken out of it
+    # @param lock [#acquire, #holder] the one-update-at-a-time lock (UpdateLock)
     def initialize(argv, stdout: $stdout, stderr: $stderr, gem_spec: InstalledGem.spec,
                    shipped_dir: MemoryBundle::SourceNormalizer::SHIPPED_DIR, platform: nil,
                    supported: Desktop.supported?, state_dir: Session.default_state_dir, web: nil,
-                   gem_update: nil, exec: nil, bundler: nil, home: ChiHome, env: ENV)
+                   gem_update: nil, exec: nil, bundler: nil, home: ChiHome, env: ENV, lock: UpdateLock)
       @home = home
+      @lock = lock
       @in_home = env.delete(IN_HOME_ENV) == "1"
       @unattended = env[ChildEnv::UNATTENDED_UPDATE] == "1"
       # Built after the home is known: its install env goes into the home.
@@ -121,7 +124,8 @@ module Samagotchi
       @web = web || [Web::Lan.local_host(Config.get("web.host")), LiveVersions.configured_web_port]
     end
 
-    # @return [Integer] 0 nothing failed, 1 a part failed (or a checkout), 2 usage
+    # @return [Integer] 0 nothing failed, 1 a part failed (or a checkout, or
+    #   another update runs), 2 usage
     def run
       options = parse
       return options if options.is_a?(Integer)
@@ -151,7 +155,50 @@ module Samagotchi
       # No home yet: the first record, once this chi's own checks passed.
       @run_home ||= record_home(options)
       return to_home(options) if away_from_home?(options)
+      return update(options) if options[:dry_run] # changes nothing: no lock
 
+      with_update_lock(options) { update(options) }
+    end
+
+    private
+
+    def command_name = "chi update"
+
+    # The block's exit status under the lock, or 1 when it can't be had. The
+    # hand-over's exec lets go of it (close-on-exec); the new chi takes it again.
+    def with_update_lock(options)
+      held = take_lock(options)
+      return 1 unless held
+
+      yield
+    ensure
+      held&.release
+    end
+
+    # A second update is refused rather than waiting: it would only install the
+    # same version again. The new chi that takes over inside an update
+    # (--gem-from) waits for one that got in between: its bundles are still to do.
+    # @return [OwnerLock, nil] nil when refused, the reason said
+    def take_lock(options)
+      held = @lock.acquire
+      return held if held
+
+      if options[:gem_from]
+        @stderr.puts("waiting for another chi update to finish…")
+        return @lock.acquire(wait: Float::INFINITY)
+      end
+
+      pid = @lock.holder&.pid
+      @stderr.puts("chi update: another chi update is running#{" (pid #{pid})" if pid}; run it again when it ends")
+      nil
+    rescue SystemCallError => e
+      @stderr.puts("chi update: couldn't take the update lock: #{e.message}")
+      nil
+    end
+
+    # The update itself: every part, then the table (or its JSON).
+    # @return [Integer] exit status
+    def update(options)
       @gem_update = @gem_update_given ||
                     GemUpdate.new(gem_bin: ChiHome.gem_bin(@run_home), install_env: ChiHome.install_env(@run_home))
       @dry_run = options[:dry_run]
@@ -166,10 +213,6 @@ module Samagotchi
       end
       rows.any?(&:failed) ? 1 : 0
     end
-
-    private
-
-    def command_name = "chi update"
 
     # Whether this run is on another Ruby than the chi home's, and not one
     # another chi exec'd or handed over to.
@@ -259,7 +302,7 @@ module Samagotchi
 
       (options[:json] ? @stderr : @stdout).puts("installing samagotchi #{latest.version}…")
       output, ok = @gem_update.install(latest)
-      return failed(row, output.lines.map(&:strip).reject(&:empty?).last.to_s) unless ok
+      return failed(row, GemUpdate.failure(output)) unless ok
 
       hand_over(options, row, latest.version)
     end

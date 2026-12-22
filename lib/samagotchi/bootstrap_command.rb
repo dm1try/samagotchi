@@ -438,7 +438,7 @@ module Samagotchi
 
     # true when commonmarker is there or `gem install` (the chi home's gem
     # command, else this Ruby's own) put it there; else one line with gem's
-    # last word on it.
+    # own error (GemUpdate.failure).
     def install_markdown_gem
       return true if @gem_present.call
 
@@ -449,8 +449,7 @@ module Samagotchi
       output, ok = env.empty? ? @gem_runner.run(argv) : @gem_runner.run(argv, env: env)
       return true if ok
 
-      last = output.to_s.lines.map(&:strip).reject(&:empty?).last || "no output"
-      @stdout.puts("#{MARKDOWN_GEM}: install failed (#{last}); #{MARKDOWN_HINT}")
+      @stdout.puts("#{MARKDOWN_GEM}: install failed (#{GemUpdate.failure(output)}); #{MARKDOWN_HINT}")
       false
     end
 

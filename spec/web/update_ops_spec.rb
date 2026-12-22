@@ -72,6 +72,35 @@ RSpec.describe Samagotchi::Web::UpdateOps do
       expect(frames.last).not_to include(:auto)
     end
 
+    it "answers :busy while a chi update runs somewhere else: no child, no frame" do
+      started = []
+      child = lambda do |argv, env:, progress:|
+        started << argv
+        [rows.to_json, true]
+      end
+      update_lock = double("UpdateLock", held?: true)
+      ops = described_class.new(hub: hub, state_dir: state_dir, runner: child, blocked: -> {}, update_lock: update_lock)
+
+      expect(ops.install("99.0.0", wait: true)).to eq(:busy)
+      expect(started).to be_empty
+      expect(frames).to be_empty
+      expect(ops).not_to be_running
+
+      allow(update_lock).to receive(:held?).and_return(false)
+      expect(ops.install("99.0.0", wait: true)).to be_done
+    end
+
+    it "looks at chi update's own lock by default" do
+      with_config_home(File.join(state_dir, "config")) do
+        lock = Samagotchi::UpdateLock.acquire(wait: 0)
+        expect(ops.install("99.0.0", wait: true)).to eq(:busy)
+        lock.release
+        expect(ops.install("99.0.0", wait: true)).to be_done
+      ensure
+        lock&.release
+      end
+    end
+
     it "answers a child that printed no rows as a failed result carrying the child's own words" do
       silent = lambda do |_argv, env:, progress:|
         progress.call("no such version")

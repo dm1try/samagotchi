@@ -11,6 +11,7 @@ require "yaml"
 require "digest"
 require "samagotchi/memory_bundle/shas"
 require "samagotchi/update_command"
+require "samagotchi/update_lock"
 require "samagotchi/web/running"
 # Loaded here: the stub_const below would otherwise invent the constant, and the
 # file's require, once used up, never brings the real one back for later examples.
@@ -51,12 +52,12 @@ RSpec.describe Samagotchi::UpdateCommand do
     FileUtils.remove_entry(tmp)
   end
 
-  def run(*argv, gem_spec: self.gem_spec)
+  def run(*argv, gem_spec: self.gem_spec, **options)
     out.truncate(0)
     out.rewind
     described_class.new(argv, stdout: out, stderr: err, gem_spec: gem_spec, platform: ->(register:) { helper },
                               supported: supported, state_dir: state_dir, web: web, gem_update: gem_update,
-                              exec: ->(argv) { execs << argv }, bundler: bundler, home: chi_home).run
+                              exec: ->(argv) { execs << argv }, bundler: bundler, home: chi_home, **options).run
   end
 
   # btw as an older gem shipped it, installed from there.
@@ -965,11 +966,128 @@ RSpec.describe Samagotchi::UpdateCommand do
     end
 
     it "reports a failed install and syncs on this version" do
-      allow(gem_runner).to receive(:run).and_return(["ERROR:  While executing gem ... (Gem::FilePermissionError)\n", false])
+      allow(gem_runner).to receive(:run).and_return([<<~TEXT, false])
+        ERROR:  While executing gem ... (Errno::ENOENT)
+            No such file or directory @ rb_check_realpath_internal - /g/gems/samagotchi-#{newer}
+        \t/rb/lib/rubygems/installer.rb:300:in 'File.realpath'
+        \t/rb/bin/gem:19:in '<main>'
+      TEXT
       expect(run).to eq(1)
-      expect(line("chi (gem)")).to end_with("failed (ERROR:  While executing gem ... (Gem::FilePermissionError))")
+      expect(line("chi (gem)")).to end_with(
+        "failed (ERROR:  While executing gem ... (Errno::ENOENT) " \
+        "No such file or directory @ rb_check_realpath_internal - /g/gems/samagotchi-#{newer})"
+      )
       expect(line("system bundle")).to end_with("installed")
       expect(execs).to be_empty
+    end
+
+    describe "one update at a time" do
+      let(:holders) { [] }
+
+      after { holders.each { |pid| end_holder(pid) } }
+
+      def hold_lock = spawn_lock_holder(Samagotchi::UpdateLock.dir).tap { |pid| holders << pid }
+
+      def end_holder(pid)
+        Process.kill("KILL", pid)
+        Process.wait(pid)
+      end
+
+      def refusal(pid) = "chi update: another chi update is running (pid #{pid}); run it again when it ends\n"
+
+      it "refuses while another process updates: gem isn't run, no bundle is written" do
+        install_old_btw
+        pid = hold_lock
+        expect(gem_runner).not_to receive(:run)
+
+        expect(run).to eq(1)
+        expect(err.string).to eq(refusal(pid))
+        expect(out.string).to be_empty
+        expect(btw_version).to eq("0.0.1")
+        expect(execs).to be_empty
+
+        err.truncate(0)
+        err.rewind
+        expect(run("--json")).to eq(1)
+        expect(err.string).to eq(refusal(pid))
+        expect(out.string).to be_empty
+      end
+
+      it "leaves the pid out when it can't be read" do
+        lock = double("lock", acquire: nil, holder: nil)
+        expect(run(lock: lock)).to eq(1)
+        expect(err.string).to eq("chi update: another chi update is running; run it again when it ends\n")
+      end
+
+      it "still dry-runs" do
+        hold_lock
+        expect(run("--dry-run")).to eq(0)
+        expect(line("chi (gem)")).to end_with("would update")
+        expect(err.string).to be_empty
+      end
+
+      it "waits in the new chi that takes over (--gem-from), and finishes after the release" do
+        pid = hold_lock
+        updating = Thread.new { run("--no-gem", "--gem-from", "0.2.0", "--no-desktop") }
+        wait_for("the waiting line") { err.string.include?("\n") }
+        expect(err.string).to eq("waiting for another chi update to finish…\n")
+        expect(out.string).to be_empty
+
+        end_holder(holders.delete(pid))
+        join!(updating, "the update")
+        expect(updating.value).to eq(0)
+        expect(line("system bundle")).to end_with("installed")
+      end
+
+      it "lets go after a run, a failed install and an error too" do
+        expect(run).to eq(0)
+        expect(Samagotchi::UpdateLock).not_to be_held
+
+        allow(gem_runner).to receive(:run).and_return(["no\n", false])
+        expect(run).to eq(1)
+        expect(Samagotchi::UpdateLock).not_to be_held
+
+        allow(gem_runner).to receive(:run).and_raise("boom")
+        expect { run }.to raise_error("boom")
+        expect(Samagotchi::UpdateLock).not_to be_held
+      end
+
+      it "refuses a second run while the first one's gem install runs: gem ran once" do
+        started = Queue.new
+        finish = Queue.new
+        ran = 0
+        allow(gem_runner).to receive(:run) do
+          ran += 1
+          started << true
+          pop!(finish, "the first gem install's end")
+          ["Successfully installed samagotchi\n", true]
+        end
+        # Its own output: #run's is the second one's.
+        first = Thread.new do
+          described_class.new([], stdout: StringIO.new, stderr: StringIO.new, gem_spec: gem_spec, supported: false,
+                                  state_dir: state_dir, web: web, gem_update: gem_update, exec: ->(argv) { execs << argv },
+                                  bundler: false, home: chi_home).run
+        end
+        pop!(started, "the first gem install")
+
+        expect(run).to eq(1)
+        expect(err.string).to eq(refusal(Process.pid))
+        finish << true
+        join!(first, "the first update")
+        expect(first.value).to eq(0)
+        expect(ran).to eq(1)
+      ensure
+        finish << true
+      end
+
+      it "says why when the lock can't be taken" do
+        lock = double("lock")
+        allow(lock).to receive(:acquire).and_raise(Errno::EACCES, "/c/update")
+        expect(gem_runner).not_to receive(:run)
+        expect(run(lock: lock)).to eq(1)
+        expect(err.string).to eq("chi update: couldn't take the update lock: Permission denied - /c/update\n")
+        expect(out.string).to be_empty
+      end
     end
 
     it "is skipped with --no-gem or update.gem: false" do
