@@ -114,6 +114,81 @@ RSpec.describe "Model switch effects target listing" do
     expect(effects).to be_empty
   end
 
+  describe "a model whose provider refused images" do
+    let(:retry_line) do
+      "openrouter:current refused images at 00:58: the 2 images in this conversation will be sent as images again."
+    end
+
+    before do
+      add_images
+      said
+      stub_models(body: JSON.dump("data" => [{ "id" => "current" }, { "id" => "other" },
+                                             { "id" => "text-only", "input_modalities" => ["text"] }]))
+    end
+
+    def refuse(ref) = engine.instance_variable_get(:@vision_refusals).remember(ref, at: Time.new(2026, 12, 22, 0, 58))
+
+    it "asks before trying them again on the same model, and says it once in the conversation" do
+      refuse("openrouter:current")
+
+      asked = commands.run("/model openrouter:current")
+      expect(asked.confirm&.body).to eq("#{retry_line}\nNothing has changed yet.")
+      expect(said).to be_empty
+
+      applied = commands.run("/model openrouter:current --yes")
+      expect(said).to eq([retry_line])
+      expect(applied.output).to start_with("runtime model set to openrouter:current")
+      expect(applied.output).not_to include("refused images")
+      expect(commands.run("/model openrouter:current").confirm).to be_nil
+    end
+
+    it "says one image in the singular" do
+      session.messages = session.messages.first(1)
+      refuse("openrouter:current")
+
+      expect(commands.run("/model openrouter:current").output)
+        .to include("the 1 image in this conversation will be sent as an image again.")
+    end
+
+    it "names the refusal and the cache cost on the way back from another model" do
+      session.messages += [{ role: "model", content: "a reply" }]
+      refuse("openrouter:current")
+      commands.run("/model openrouter:other --yes")
+
+      expect(commands.run("/model openrouter:current").output).to include(retry_line, "reads the whole conversation again")
+    end
+
+    it "doesn't say images turn into text lines when they already are, and doesn't list for the current model" do
+      session.messages = session.messages.first(1)
+      refuse("openrouter:current")
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return("text-only" => Samagotchi::ModelSettings.new(vision: false))
+
+      expect(commands.run("/model openrouter:text-only").confirm).to be_nil
+      commands.run("/model openrouter:text-only --yes")
+
+      expect(said.grep(/in this conversation/)).to be_empty
+      expect(a_request(:get, models_url)).not_to have_been_made
+    end
+
+    it "says the model can't see images, not that they go again, when it is known to be text-only" do
+      refuse("openrouter:text-only")
+
+      output = commands.run("/model openrouter:text-only").output
+
+      expect(output).to include("can't see images (host openrouter lists text-only as text-only)")
+      expect(output).not_to include("refused images at")
+    end
+
+    it "says and asks nothing without images in the conversation" do
+      session.messages = [{ role: "user", content: "hi" }, { role: "model", content: "hello" }]
+      refuse("openrouter:current")
+
+      expect(commands.run("/model openrouter:current").confirm).to be_nil
+      commands.run("/model openrouter:current --yes")
+      expect(said).to be_empty
+    end
+  end
+
   it "uses a configured no without network and skips a no-to-no switch" do
     add_images
     allow(Samagotchi::ModelSettings).to receive(:all).and_return(
