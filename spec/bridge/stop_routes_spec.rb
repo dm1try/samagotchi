@@ -27,11 +27,26 @@ RSpec.describe Samagotchi::Bridge::StopRoutes do
   it "answers a task's stop: 200, 409, 404 and 500, each as its result says" do
     record = Struct.new(:status, :stop_reason).new("stopped", "stopped_by_user")
     ended = Struct.new(:status).new("failed")
-    stop = ->(result) { answer(:handle_task_stop, :@running_tasks, result, { task_id: "t" }) }
+    stop = lambda do |result|
+      source = instance_double(Samagotchi::RunningNow::Tasks, stop: result)
+      host.new(:@running_tasks => source).send(:handle_task_stop, "s1", '{"task_id":"t"}').drop(1)
+    end
 
     expect(stop.call(result(:stopped, record: record))).to eq([200, { status: "stopped", stop_reason: "stopped_by_user", task_id: "t" }])
     expect(stop.call(result(:not_running, record: ended))).to eq([409, { error: "not_running", status: "failed", task_id: "t" }])
     expect(stop.call(result(:not_found))).to eq([404, { error: "task_not_found", task_id: "t" }])
     expect(stop.call(result(:failed, error: "Error: no"))).to eq([500, { error: "bridge_error", detail: "Error: no" }])
+  end
+
+  it "answers a command's stop: 202, 409, 400, and 501 before it reads the body" do
+    stop = lambda do |outcome, body, stoppable: true|
+      source = instance_double(Samagotchi::RunningNow::Shell, stoppable?: stoppable, stop: result(outcome))
+      host.new(:@running_shell => source).send(:handle_command_stop, "s1", body).drop(1)
+    end
+
+    expect(stop.call(:requested, '{"command_id":"c1"}')).to eq([202, { status: "stop_requested", command_id: "c1" }])
+    expect(stop.call(:not_running, '{"command_id":"c1"}')).to eq([409, { error: "not_running", command_id: "c1" }])
+    expect(stop.call(:requested, "{}")).to eq([400, { error: "missing_fields", detail: "command_id required" }])
+    expect(stop.call(:unavailable, "{}", stoppable: false)).to eq([501, { error: "commands_unavailable" }])
   end
 end

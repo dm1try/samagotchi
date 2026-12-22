@@ -53,6 +53,7 @@ require_relative "worker_link"
 require_relative "working_set"
 require_relative "reply_wait"
 require_relative "peer_mailbox"
+require_relative "running_now/shell"
 require_relative "running_now/tasks"
 
 module Samagotchi
@@ -184,13 +185,18 @@ module Samagotchi
     # @param on_activity [#call, nil] what the worker is busy with right now
     #   (Worker#activity_snapshot: the same signals WorkerIdleExit#hold reads)
     #   for GET /activity; without one that route answers 501
+    # @param on_command_stop [#call, nil] (command_id) stops the shell command
+    #   (`!cmd`) that runs when it is that one, for POST /command/stop;
+    #   without one that route answers 501
+    # @param command_stopping [#call, nil] (command_id) whether that stop was
+    #   asked for and the command still runs
     # @param audiences [Audiences, nil] what its audience routes serve (none by default)
     def initialize(engine:, event_log:, turn_state:, question_desk:, steer_cut:, state_dir:, session_id:, bind: DEFAULT_BIND,
                    port: 0, ring_capacity: DEFAULT_RING_CAPACITY,
                    heartbeat_interval: DEFAULT_HEARTBEAT_INTERVAL, input_format: nil, on_input: nil,
                    on_command: nil, on_exit_request: nil, exit_discards: nil, exit_stopped: nil,
                    on_holds: nil, on_holds_stop: nil, on_activity: nil, audiences: nil, private_wait: PrivateRun::WAIT,
-                   on_command_stop: nil)
+                   on_command_stop: nil, command_stopping: nil)
       # How long a held private command's asker waits (PrivateRun::WAIT).
       @private_wait = private_wait
       @engine = engine
@@ -200,7 +206,6 @@ module Samagotchi
       @steer_cut = steer_cut
       @on_input = on_input
       @on_command = on_command
-      @on_command_stop = on_command_stop
       @on_exit_request = on_exit_request
       @exit_discards = exit_discards
       @exit_stopped = exit_stopped
@@ -247,6 +252,8 @@ module Samagotchi
       @streams_served = 0
       @last_client_activity_at = monotonic_now
       @audiences = bind_audiences(audiences)
+      @running_shell = RunningNow::Shell.new(running: -> { @accumulator.running_command }, stop: on_command_stop,
+                                             stopping: command_stopping)
       @running_tasks = RunningNow::Tasks.new(own_ids: -> { own_task_ids })
     end
 
@@ -850,22 +857,6 @@ module Samagotchi
       else
         [{}, 409, { error: "not_running", detail: "no active turn to cancel", session_id: @session_id }]
       end
-    end
-
-    # POST /session/:id/command/stop {command_id}: stop the shell command
-    # (`!cmd`) that runs, only the one named. 202 stop_requested: its output
-    # so far comes with its command_ran; 409 not_running (it ended, waits, or
-    # is another command); 400 no id. Never a turn's (#handle_cancel).
-    def handle_command_stop(_session_id, body)
-      return [{}, 501, { error: "commands_unavailable" }] unless @on_command_stop
-
-      parsed = parse_json(body)
-      command_id = (fetched(parsed, "command_id") if parsed.is_a?(Hash)).to_s.strip
-      return [{ "Allow" => "POST" }, 400, { error: "missing_fields", detail: "command_id required" }] if command_id.empty?
-      return [{}, 409, { error: "not_running", command_id: command_id }] unless @on_command_stop.call(command_id)
-
-      Log.info(:bridge, "command_stop", command_id: command_id)
-      [{}, 202, { status: "stop_requested", command_id: command_id }]
     end
 
     # Queue a session command (/model, /models, !rollback, !cmd, /continue)

@@ -7,7 +7,7 @@ module Samagotchi
     # The routes that stop something that runs (Bridge::ROUTES). Each reads
     # the request and answers in its own words; the stop itself is its
     # RunningNow source's. Mixed into Bridge (#parse_json, #fetched, @engine,
-    # @accumulator, @running_tasks).
+    # @accumulator, @running_shell, @running_tasks).
     module StopRoutes
       private
 
@@ -32,6 +32,25 @@ module Samagotchi
         when :failed then [{}, 500, { error: "bridge_error", detail: result.error }]
         else [{}, 404, { error: "task_not_found", task_id: task_id }]
         end
+      end
+
+      # POST /session/:id/command/stop {command_id}: stop the shell command
+      # (`!cmd`) that runs, only the one named. 202 stop_requested: its output
+      # so far comes with its command_ran; 409 not_running (it ended, waits, or
+      # is another command); 400 no id; 501 for a worker with no such stop,
+      # whatever the body. Never a turn's (#handle_cancel).
+      def handle_command_stop(_session_id, body)
+        return [{}, 501, { error: "commands_unavailable" }] unless @running_shell.stoppable?
+
+        parsed = parse_json(body)
+        command_id = (fetched(parsed, "command_id") if parsed.is_a?(Hash)).to_s.strip
+        return [{ "Allow" => "POST" }, 400, { error: "missing_fields", detail: "command_id required" }] if command_id.empty?
+
+        unless @running_shell.stop(command_id).outcome == :requested
+          return [{}, 409, { error: "not_running", command_id: command_id }]
+        end
+
+        [{}, 202, { status: "stop_requested", command_id: command_id }]
       end
 
       # The tasks this session started: its history's (created_ids_in) and

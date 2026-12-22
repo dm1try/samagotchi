@@ -37,6 +37,11 @@ module Samagotchi
           true
         end
       end
+
+      # @return [Boolean] whether +command_id+ runs and its stop was asked for
+      def stopping?(command_id)
+        @mutex.synchronize { !@cancellation.nil? && @command_id == command_id && @cancellation.cancelled? }
+      end
     end
   end
 end
