@@ -22,9 +22,14 @@ module Samagotchi
     # new break makes a new list; only finished rows never opened come along.
     #
     # Everything runs under the Store's lock, reads the hub's projection and
-    # asks no worker. A failure is logged and answers no list: presence and
-    # the page's own actions never depend on it.
+    # asks no worker. A failure is logged. A report then answers no list and
+    # a send goes on: neither depends on it. An open or a Close raises
+    # Failed, so the page can say it again.
     class Away
+      # An open or a Close that isn't kept (the file was busy, or can't be
+      # written).
+      class Failed < StandardError; end
+
       # Seconds without a touch that make a break; a shorter one is only
       # counted in the log, from SHORT on.
       AFTER = 45 * 60
@@ -70,11 +75,14 @@ module Samagotchi
 
           now.touch(at, session: known?(body["session"]) ? body["session"] : nil, draft: body["draft"] == true, shows: body.key?("touched_ms"))
         end
+      rescue Failed
+        nil
       end
 
       # The owner opened +id+, or wrote there. +touch+ false: the page did
       # it for them (a Continue).
       # @return [Hash, nil] the list now
+      # @raise [Failed] not kept
       def open(id, touch: true)
         visit do |now|
           now.touch(now.time, session: id) if touch
@@ -84,6 +92,7 @@ module Samagotchi
 
       # The owner closed the list, on every device.
       # @return [nil]
+      # @raise [Failed] not kept
       def close
         visit do |now|
           now.touch(now.time)
@@ -96,6 +105,8 @@ module Samagotchi
       # break before its list was made).
       def touch
         visit { |now| now.touch(now.time) }
+        nil
+      rescue Failed
         nil
       end
 
@@ -123,7 +134,7 @@ module Samagotchi
         list
       rescue StandardError => e
         Log.warn(:web, "away_failed", error: e.class.name)
-        nil
+        raise Failed
       end
 
       def touched_at(body, time)

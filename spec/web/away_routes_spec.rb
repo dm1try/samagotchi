@@ -106,6 +106,25 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
     expect(logged.inspect + File.read(file)).not_to match(/Secret|#{Regexp.escape(root)}/)
   end
 
+  it "answers 503 for an open or a Close it couldn't keep, a report as ever" do
+    done = session("Receipt layout", ended_ago: 60)
+    left(7200)
+    look(touched_ms: 0)
+    lock = File.new(File.join(root, "samagotchi", "web_away.lock"), File::RDWR | File::CREAT)
+    lock.flock(File::LOCK_EX)
+    stub_const("Samagotchi::Web::Away::Store::LOCK_WAIT", 0.05)
+    [{ open: done.id }, { close: true }].each do |body|
+      status, answer = post("/api/away", body)
+      expect([status, answer["error"]]).to eq([503, "away_failed"])
+    end
+    expect(look).to eq([200, { "away" => nil }])
+    lock.close
+    expect(post("/api/away", { close: true })).to eq([200, { "away" => nil }])
+    expect(logged.map(&:first)).to eq(%w[away_shown away_ended])
+  ensure
+    lock&.close
+  end
+
   it "knows a session made a moment ago, before the hub's next scan, and takes an open without a touch" do
     hub.scan(tick: false)
     left(100)

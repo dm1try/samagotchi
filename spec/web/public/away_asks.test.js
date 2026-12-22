@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { AWAY_PATH, createAwayAsks } from "../../../lib/samagotchi/web/public/away_asks.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-const LIST = { fixed: false, rows: [{ id: "a", group: "finished" }] };
+const LIST = { since_s: 7200, fixed: false, rows: [{ id: "a", group: "finished" }] };
 const FIXED = { ...LIST, fixed: true };
 
 // The asks over a chi web the test answers: +posts+ is what went to
@@ -136,17 +136,65 @@ test("a refused open (a session gone meanwhile) isn't tried again", async () => 
   assert.deepEqual([a.posts.length, a.told], [1, [[null, { look: true, own: false }]]]);
 });
 
-test("Close drops the opens still waiting; one that failed is not repeated later", async () => {
+test("a chi web too busy to keep an open or a Close (503) is told again with the next report; no list shows meanwhile", async () => {
   const a = await known();
+  a.open("a");
+  a.posts[0].reject(refusal(503));
+  await settle();
+  assert.deepEqual([a.told, a.asking()], [[], true]);
+  a.report().resolve({ away: FIXED });
+  await settle();
+  assert.deepEqual([a.posts[1].body, a.told], [{ open: "a", touch: false }, []]);
+  a.posts[1].resolve({ away: FIXED });
+  await settle();
+  a.close();
+  a.posts[2].reject(refusal(503));
+  await settle();
+  a.told.length = 0;
+  assert.equal(a.asking(), true);
+  a.report().resolve({ away: FIXED });
+  await settle();
+  assert.deepEqual([a.posts[3].body, a.told], [{ close: true }, []]);
+  a.posts[3].resolve({ away: null });
+  await settle();
+  assert.deepEqual([a.told, a.asking()], [[[null, { look: false, own: true }]], false]);
+});
+
+test("Close drops the opens still waiting; one that failed twice is given up, and the list is back", async () => {
+  const a = await known();
+  a.report().resolve({ away: FIXED });
+  await settle();
+  a.told.length = 0;
   a.open("a");
   a.open("b");
   a.close();
   a.posts[0].resolve({ away: FIXED });
   await settle();
   assert.deepEqual([a.posts[1].body, a.told], [{ close: true }, []]);
-  a.posts[1].reject(new Error("offline"));
-  await settle();
-  a.report().resolve({ away: FIXED });
-  await settle();
-  assert.deepEqual([a.posts.length, a.told], [2, [[FIXED, { look: true, own: false }]]]);
+  for (const at of [1, 2]) {
+    a.posts[at].reject(new Error("offline"));
+    await settle();
+    a.report().resolve({ away: FIXED });
+    await settle();
+  }
+  assert.deepEqual([a.posts.length, a.told], [3, [[FIXED, { look: true, own: false }]]]);
+});
+
+test("an open or a Close that failed is said again for its own list only, not for the next break's", async () => {
+  const next = { ...LIST, since_s: 3000 };
+  for (const tell of [(a) => a.close(), (a) => a.open("a")]) {
+    for (const [answer, posts] of [[next, 1], [FIXED, 2], [null, 2]]) {
+      const a = await known();
+      a.report().resolve({ away: FIXED });
+      await settle();
+      tell(a);
+      a.posts[0].reject(new Error("offline"));
+      await settle();
+      a.told.length = 0;
+      a.report().resolve({ away: answer });
+      await settle();
+      assert.equal(a.posts.length, posts);
+      assert.deepEqual(a.told, posts === 1 ? [[next, { look: true, own: false }]] : []);
+    }
+  }
 });

@@ -17,7 +17,8 @@ module Samagotchi
 
       # {open: id} (that session was opened, or written to; touch: false when
       # the page did it for the owner, a Continue) or {close: true} → 200
-      # {away: the list now, or null}.
+      # {away: the list now, or null}; 503 when it wasn't kept (the file was
+      # busy): the page says it again.
       def handle_away(req)
         body = parse_json(request_body(req, BODY_LIMIT))
         return invalid_away unless body.is_a?(Hash)
@@ -29,6 +30,8 @@ module Samagotchi
         return session_not_found(id) unless @hub.nil? || @away.known?(id)
 
         json_response(200, { away: @away.open(id, touch: body.fetch("touch", true)) })
+      rescue Away::Failed
+        error_response(503, "away_failed", "couldn't keep it: say it again")
       end
 
       def invalid_away = error_response(400, "invalid_away", "give {open: id, touch?: true|false} or {close: true}")

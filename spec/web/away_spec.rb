@@ -500,12 +500,14 @@ RSpec.describe Samagotchi::Web::Away do
     expect(Samagotchi::Log).to have_received(:warn).with(:web, "away_failed", error: "ArgumentError")
   end
 
-  it "answers none without a hub, and none (never a failure) where nothing can be written" do
+  it "answers none without a hub, and where nothing can be written none for a report or a send, but says an open or a Close failed" do
     none = described_class.new(hub: nil, state_dir: state_dir)
-    expect([none.report({ "look" => true, "touched_ms" => 0 }), none.open(desk), none.close]).to eq([nil, nil, nil])
+    expect([none.report({ "look" => true, "touched_ms" => 0 }), none.open(desk), none.close, none.touch]).to eq([nil, nil, nil, nil])
     allow(Samagotchi::Log).to receive(:warn)
     FileUtils.mkdir_p(File.join(@tmp, "samagotchi", "web_away.lock"))
-    expect(touch(60)).to be_nil
-    expect(Samagotchi::Log).to have_received(:warn).with(:web, "away_failed", error: "Errno::EISDIR")
+    expect([touch(60), away.touch]).to eq([nil, nil])
+    expect(Samagotchi::Log).to have_received(:warn).with(:web, "away_failed", error: "Errno::EISDIR").twice
+    expect { away.open(desk) }.to raise_error(described_class::Failed)
+    expect { away.close }.to raise_error(described_class::Failed)
   end
 end

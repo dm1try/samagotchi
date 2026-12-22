@@ -1471,7 +1471,7 @@ away: the answer's fields); the page decides only how much of it is on the scree
 |---|---|
 | `away_wiring.js` | `wireAway`, made by app.js with `sessions`: makes and joins the rest, asks again a second after a listed session's event, opens a row's session (a finished one at the start of its last turn's answer, `reader_place.js`; one that failed or was stopped, or that a later turn follows, at the end) |
 | `page_presence.js` | says when the page was last touched, which session is on view and whether it has unsent text; each report's answer brings the list. It ticks on an untouched page too while a list shows |
-| `away_asks.js` | which answer counts: the newest, and an open's before a report's. A failed open goes again with the next report; null after a list is asked about once more (chi web answers it too when its file was busy); an older chi web (no `away` in the answer) is left alone |
+| `away_asks.js` | which answer counts: the newest, and an open's before a report's. A failed open goes again after the next report, a failed Close once, neither for another break's list; null after a list is asked about once more (chi web answers a report so too when its file was busy); an older chi web (no `away` in the answer) is left alone |
 | `away_model.js` | the words, ages, counts, which rows stay (pure) |
 | `away_view.js`, `away.css` | `#away`, first in `#stage`: the list (`.away`), the line (`.aw-line`), "all seen" |
 | `away_place.js` | the room for it |
