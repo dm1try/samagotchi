@@ -277,7 +277,7 @@ With push off the subscription writes and the test answer 409 `push_off`.
 ## Presence (`web/push/presence.rb`)
 
 "Don't push while I'm looking" is decided here, as the iPhone's service worker can't see the app in front. Every
-chi web page, a desk tab or the Home Screen app (`notifications.js`, whether or not it gets pushes itself), reports
+chi web page, a desk tab or the Home Screen app (`page_presence.js`, made by `notifications.js`, whether or not it gets pushes itself), reports
 `POST /api/push/presence {page, front}`: `page` a random id per page load, `front` = visible + `hasFocus()` +
 touched (pointerdown, keydown, touchstart) in the last 2 min (`TOUCH_FRESH_MS`; the load counts as a touch). It
 reports on visibilitychange, window focus and blur, the first touch that brings it to the front, every 30 s
