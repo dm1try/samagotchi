@@ -5066,12 +5066,15 @@ RSpec.describe Samagotchi::Web::App do
                                  "session_id" => "s1" }])
     end
 
-    it "keeps the worker's 404 task_not_found and 409 not_running apart from a stale worker's 404" do
+    it "keeps the worker's 404 task_not_found, 409 not_running and 409 not_verified apart from a stale worker's 404" do
       allow(bridge).to receive(:stop_task).and_return(reply(404, error: "task_not_found", task_id: task_id))
       expect(stop).to match([404, hash_including("error" => "task_not_found")])
 
       allow(bridge).to receive(:stop_task).and_return(reply(409, error: "not_running", status: "completed", task_id: task_id))
       expect(stop).to match([409, hash_including("error" => "not_running", "status" => "completed")])
+
+      allow(bridge).to receive(:stop_task).and_return(reply(409, error: "not_verified", status: "running", task_id: task_id))
+      expect(stop).to match([409, hash_including("error" => "not_verified", "status" => "running")])
 
       allow(bridge).to receive(:stop_task).and_return(reply(404, error: "not_found"))
       expect(stop).to match([501, hash_including("error" => "not_supported")])

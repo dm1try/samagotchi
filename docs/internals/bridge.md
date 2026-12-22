@@ -486,7 +486,8 @@ The Bridge exposes:
   web route `POST /api/sessions/:id/tasks/:task_id/stop`). Only a task this conversation's
   `task_create` started, or an `execute` handed over as a task at its limit (`TaskTranscript.created_ids_in` on the
   saved messages, or the running turn's accumulator); answers once the
-  task is gone: `200 {status, stop_reason, task_id}`, `404 task_not_found`, `409 not_running`.
+  task is gone: `200 {status, stop_reason, task_id}`, `404 task_not_found`, `409 not_running`, `409 not_verified` (chi
+  can't confirm that the process is the task's: nothing is signalled).
   The worker names it in its sidecar features (`task_stop`).
 - `POST /session/:id/command/stop` — `{command_id}`: stop the shell command (`!cmd`) that runs, only the one named
   (web route `POST /api/sessions/:id/command/stop`, `session_controls`: the Stop on its bubble; Ctrl-C in the attached
@@ -797,7 +798,8 @@ that a page and a terminal will show comes next.
   log record, so a list may ask every few seconds. `Tasks` therefore reads with `RunningTasks.read_task`, never
   `TaskRuntime.get_record`, whose refresh settles records and may stop leftover processes. It reads files and runs one
   `ps` per live task: call it with the event log **not** held.
-- **A task chi can't vouch for** (`:unverified`, `:unreadable`) has the state `:unknown`, no stop and no pid.
+- **A task chi can't vouch for** (`:unverified`, `:unreadable`) has the state `:unknown`, no stop and no pid, and
+  `Tasks#stop` refuses it (`:not_verified`): its pid may be another program's.
 - **Labels** go through `Redact` and then the cut, in `Job` itself, so no source can forget it. They still hold what
   the user and the model typed: for the owner only. A private command's line, values and answer never go in one.
 - **`#stop`** takes the raw id (the prefix is only on `Job#id`) and returns a `StopResult`: an outcome, with the task's

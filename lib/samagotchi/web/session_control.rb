@@ -533,7 +533,8 @@ module Samagotchi
 
       # The stop-task button: the worker stops the task as the user
       # (Bridge#handle_task_stop) and its task_wait returns. Its own 404
-      # (not this conversation's task) and 409 (already ended) pass through;
+      # (not this conversation's task) and 409 (already ended, or
+      # not_verified: chi can't confirm its process) pass through;
       # a 404 from a worker without the route is the stale worker's 501.
       def handle_task_stop(_req, id, task_id)
         return error_response(400, "invalid_task_id", "not a task id: #{task_id.to_s[0, 80]}") unless TASK_ID.match?(task_id)
@@ -545,7 +546,7 @@ module Samagotchi
           case reply.status
           when 200 then json_response(200, { status: body["status"], stop_reason: body["stop_reason"], task_id: task_id, session_id: id })
           when 404 then (error_response(404, "task_not_found", "no task #{task_id} in this conversation") if body["error"] == "task_not_found")
-          when 409 then json_response(409, { error: "not_running", status: body["status"], task_id: task_id, session_id: id })
+          when 409 then json_response(409, { error: body["error"] || "not_running", status: body["status"], task_id: task_id, session_id: id })
           end
         end
       end

@@ -40,10 +40,15 @@ module Samagotchi
 
       # Stop the task +id+ (raw) as the user. Answers once it is gone: up to
       # TaskRuntime::STOP_GRACE_SEC. :stopped carries the record as it ended
-      # ("stopped", or how it finished if that came first).
+      # ("stopped", or how it finished if that came first). A task chi can't
+      # confirm is still its own (unverified, unreadable) is refused before
+      # anything is written or signalled: its pid may be another program's.
       # @return [StopResult]
       def stop(id)
         return StopResult.new(outcome: :not_found) unless @own_ids.call.include?(id)
+
+        reading = SessionManager::RunningTasks.read_task(id, root: @root.call)
+        return StopResult.new(outcome: :not_verified, record: reading.record) if reading && reading.kind != :running
 
         record, error = Tools::TaskRuntime.get_record(id)
         return StopResult.new(outcome: :not_found, error: error) if error

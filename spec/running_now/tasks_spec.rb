@@ -94,6 +94,21 @@ RSpec.describe Samagotchi::RunningNow::Tasks do
       expect(source.jobs).to eq([])
     end
 
+    it "refuses a task chi can't confirm is still its own: nothing is signalled or written" do
+      live = start
+      ids.clear
+      # Its pid leads a group, but no start time says it is still chi's.
+      unverified = hand_record(pid: live.pid)
+      broken = hand_record(pid: live.pid)
+      File.write("tmp/tasks/#{broken}/task.json", "{")
+      before = record_files
+
+      expect(source.stop(unverified)).to have_attributes(outcome: :not_verified, record: have_attributes(status: "running"))
+      expect(source.stop(broken)).to have_attributes(outcome: :not_verified, record: nil)
+      expect(record_files).to eq(before)
+      expect(Samagotchi::ProcessGroup.leader?(live.pid)).to be(true)
+    end
+
     it "keeps not found, already ended and an error apart" do
       other = start
       ids.clear
