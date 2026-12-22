@@ -302,7 +302,7 @@ module Samagotchi
 
       (options[:json] ? @stderr : @stdout).puts("installing samagotchi #{latest.version}…")
       output, ok = @gem_update.install(latest)
-      return failed(row, output.lines.map(&:strip).reject(&:empty?).last.to_s) unless ok
+      return failed(row, GemUpdate.failure(output)) unless ok
 
       hand_over(options, row, latest.version)
     end

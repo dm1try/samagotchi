@@ -966,9 +966,17 @@ RSpec.describe Samagotchi::UpdateCommand do
     end
 
     it "reports a failed install and syncs on this version" do
-      allow(gem_runner).to receive(:run).and_return(["ERROR:  While executing gem ... (Gem::FilePermissionError)\n", false])
+      allow(gem_runner).to receive(:run).and_return([<<~TEXT, false])
+        ERROR:  While executing gem ... (Errno::ENOENT)
+            No such file or directory @ rb_check_realpath_internal - /g/gems/samagotchi-#{newer}
+        \t/rb/lib/rubygems/installer.rb:300:in 'File.realpath'
+        \t/rb/bin/gem:19:in '<main>'
+      TEXT
       expect(run).to eq(1)
-      expect(line("chi (gem)")).to end_with("failed (ERROR:  While executing gem ... (Gem::FilePermissionError))")
+      expect(line("chi (gem)")).to end_with(
+        "failed (ERROR:  While executing gem ... (Errno::ENOENT) " \
+        "No such file or directory @ rb_check_realpath_internal - /g/gems/samagotchi-#{newer})"
+      )
       expect(line("system bundle")).to end_with("installed")
       expect(execs).to be_empty
     end

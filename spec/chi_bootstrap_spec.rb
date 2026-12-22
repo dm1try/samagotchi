@@ -717,6 +717,16 @@ RSpec.describe "chi bootstrap" do
         expect(out).to match(/^ +chi web --web-markdown +# Markdown answers \(needs gem install commonmarker\)$/)
       end
 
+      it "says gem's own error, not the end of its backtrace" do
+        failing = fake_gem(["ERROR:  While executing gem ... (Errno::ENOENT)\n    No such file or directory - /g\n" \
+                            "\t/rb/bin/gem:19:in '<main>'\n", false])
+
+        _, out, = markdown("y\n", gem_present: false, gem_runner: failing)
+
+        expect(out).to include("commonmarker: install failed (ERROR:  While executing gem ... (Errno::ENOENT) " \
+                               "No such file or directory - /g); ")
+      end
+
       it "leaves it off on no, and on a closed stdin despite the default" do
         ["n\n", ""].each do |input|
           FileUtils.rm_f(config)
