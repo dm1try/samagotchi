@@ -2173,6 +2173,30 @@ test("a costly /reasoning-history asks first; the reply's Apply sends it, and th
   await expect(rh.locator("[aria-pressed=true]")).toHaveText(/^default \(/);
 });
 
+// Asked right after a turn, the question lands in the stage, which still holds that turn (the pointer over it keeps it
+// there): its button works there too, sends once, and stays used when the block moves into the history.
+test("a confirm drawn in the stage right after a turn applies on its one click", async ({ page, script }) => {
+  script("plain");
+  await send(page, "Say pong");
+  const stage = page.locator("#turnStage");
+  await stage.hover();
+  await expect(stage).toHaveAttribute("data-phase", "answered");
+  await expect(stage).toHaveClass(/\bin-use\b/);
+  await page.locator("#prompt").fill("/reasoning-history all");
+  await page.locator("#prompt").press("Enter");
+  const apply = stage.locator(".bubble.command.cache-confirm [data-confirm-line]");
+  await expect(apply).toBeVisible();
+
+  await apply.click();
+  await expect(apply).toBeDisabled();
+  await expect(page.locator("#infoBar .settings-chip")).toHaveText("⚙ reasoning all");
+  await page.mouse.move(0, 0);
+  const history = page.locator("#history");
+  await expect(history.locator(".turn-timing:not(.live)")).toHaveCount(1);
+  await expect(history.locator("[data-confirm-line]")).toBeDisabled();
+  await expect(history.locator(".bubble.command", { hasText: "reasoning history: all (session)" })).toHaveCount(1);
+});
+
 test("the info bar's ⚙ panel sets the session's own settings through its worker, a tap its field alone, and a reload keeps them", async ({ page, script, chi }) => {
   const listed = path.join(chi.dirs.fake, "models.json");
   fs.writeFileSync(listed, JSON.stringify({

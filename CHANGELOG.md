@@ -41,6 +41,7 @@ and commands may change between minor versions. How releases are made:
 - On chat hosts, the context estimate counts only the images the request sends: none of a trimmed output, none for a model that can't see images.
 - Gemini's and Copilot's messages for a too long prompt are recognized as such.
 - A model switch no longer says images "will be sent as text lines" when they already are, because the current model's provider refused them. When a host goes back by itself to a model that refused images, a line now says they go as text.
+- The web's "Switch model" button (and any other button that applies a costly change) works right after a turn too. Until the turn moved up into the conversation, a click did nothing.
 
 ## [0.218.0] - 2026-12-21
 
