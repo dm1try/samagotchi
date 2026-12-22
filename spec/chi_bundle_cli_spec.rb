@@ -276,6 +276,24 @@ RSpec.describe "chi bundle (CLI)" do
       expect(chi("build", "--help")).to eq([BUILD_USAGE, "", 0])
     end
 
+    it "prints for -h after a subcommand exactly what --help prints, for every one" do
+      subs = %w[install upgrade uninstall status diff list build trash new test check try]
+      expect(TOP_USAGE.lines.first).to include("<#{subs.join("|")}>")
+      subs.each do |sub|
+        help = chi(sub, "--help")
+        expect(help).to match([start_with("Usage: chi bundle #{sub}"), "", 0]), sub
+        expect(chi(sub, "-h")).to eq(help), sub
+        expect(chi(sub, "x", "-h")).to eq(help), sub
+      end
+    end
+
+    it "leaves an -h after test's -- to the test runner, and one that is a flag's value to the flag" do
+      cwd = File.realpath(File.join(@root, "cwd"))
+      expect(chi("test", "--", "-h"))
+        .to eq(["", "chi bundle test: no test/*_test.rb or spec/ in #{cwd} (chi bundle new NAME writes a test to copy)\n", 1])
+      expect(chi("try", "-p", "-h")).to eq(["", "Usage: chi bundle try PATH -p TEXT [options]\n", 2])
+    end
+
     it "refuses install without a source, an unknown flag and a trailing --scope (usage errors exit 2)" do
       expect(chi("install")).to eq(["", "Usage: chi bundle install <source> [--scope system|project] [--force]\n", 2])
       expect(chi("install", "--bogus")).to eq(["", "Unknown bundle install flag: --bogus\n", 2])
@@ -284,13 +302,13 @@ RSpec.describe "chi bundle (CLI)" do
     end
 
     # An unknown source fails like any other install ("Install failed: …",
-    # exit 1), no backtrace; install's help is --help only, so -h is taken
-    # as the source.
-    it "says the source doesn't exist, -h included" do
-      [["install", "bogus", "Install"], ["install", "-h", "Install"], ["upgrade", "bogus", "Upgrade"],
+    # exit 1), no backtrace. The bare word help is a source like any other,
+    # and so is a path to something named -h.
+    it "says the source doesn't exist, for help and ./-h too" do
+      [["install", "bogus", "Install"], ["install", "help", "Install"], ["install", "./-h", "Install"], ["upgrade", "bogus", "Upgrade"],
        ["upgrade", "bogus", "Upgrade", "--dry-run"]].each do |sub, source, word, *flags|
         expect(chi(sub, source, *flags))
-          .to eq(["", "#{word} failed: source does not exist: #{File.realpath(File.join(@root, "cwd"))}/#{source}\n", 1]), [sub, source].inspect
+          .to eq(["", "#{word} failed: source does not exist: #{File.realpath(File.join(@root, "cwd"))}/#{source.delete_prefix("./")}\n", 1]), [sub, source].inspect
       end
     end
 
@@ -944,11 +962,11 @@ Removed: hooks/guardrails.rb\n\z})
       expect(chi("status")).to eq(["No installed bundles.\n", "", 0])
       # A named bundle that isn't installed: stdout, exit 0.
       expect(chi("status", "nope")).to eq(["Bundle 'nope' not installed.\n", "", 0])
-      # quirk: status and diff only drop --args, so -h is a bundle name
-      expect(chi("status", "-h")).to eq(["Bundle '-h' not installed.\n", "", 0])
+      # The bare word help is a bundle's name.
+      expect(chi("status", "help")).to eq(["Bundle 'help' not installed.\n", "", 0])
       expect(chi("diff")).to eq(["", "Usage: chi bundle diff <bundle> [file]\n", 2])
       expect(chi("diff", "nope")).to eq(["", "Bundle 'nope' not installed\n", 1])
-      expect(chi("diff", "-h")).to eq(["", "Bundle '-h' not installed\n", 1])
+      expect(chi("diff", "help")).to eq(["", "Bundle 'help' not installed\n", 1])
     end
   end
 

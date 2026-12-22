@@ -31,7 +31,7 @@ module Samagotchi
             --json prints the experimental machine-readable trace.
             Exit status: child turn's status; 1 on install failure or timeout; 2 for usage; 130 on Ctrl-C.
         TEXT
-        FLAGS = CLI::Flags.new(help: %w[--help], flag_pattern: /\A-/) do |f|
+        FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A-/) do |f|
           f.value "-p", "--prompt", key: :prompt
           f.value "--model"
           f.value "--memory", repeat: true

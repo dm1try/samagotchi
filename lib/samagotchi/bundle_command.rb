@@ -70,8 +70,8 @@ module Samagotchi
           Run one non-interactive model turn with a bundle installed in an isolated sandbox.
     TEXT
 
-    # Each subcommand's --help (and only --help: -h and help are taken as
-    # the source or name).
+    # What each subcommand prints for -h or --help. The bare word help is
+    # taken as the source or name.
     INSTALL_HELP = <<~TEXT
       Usage: chi bundle install <source> [--scope system|project] [--force]
              chi bundle install --dev PATH
@@ -119,35 +119,36 @@ module Samagotchi
                      "unrecorded" => " (no sha256 recorded: not loaded; reinstall the bundle)",
                      "parts missing" => " (its manifest names plugin parts the install has none of: not loaded; reinstall the bundle)" }.freeze
 
-    # The subcommands' flags: --help only; a word not starting with -- is
-    # a positional (install's source, -h included). --scope takes whatever
-    # follows it; build's value flags not a --flag.
-    INSTALL_FLAGS = CLI::Flags.new(help: %w[--help], flag_pattern: /\A--/) do |f|
+    # The subcommands' flags: -h and --help print the help; any other word
+    # not starting with -- is a positional (install's source; ./-h for a
+    # path named -h). --scope takes whatever follows it (-h too); build's
+    # value flags not a --flag.
+    INSTALL_FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A--/) do |f|
       f.value "--scope"
       f.switch "--force"
       f.switch "--dev"
     end
-    UNINSTALL_FLAGS = CLI::Flags.new(help: %w[--help], flag_pattern: /\A--/) do |f|
+    UNINSTALL_FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A--/) do |f|
       f.value "--scope"
       f.switch "--force"
     end
-    UPGRADE_FLAGS = CLI::Flags.new(help: %w[--help], flag_pattern: /\A--/) do |f|
+    UPGRADE_FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A--/) do |f|
       f.value "--scope"
       f.switch "--force"
       f.switch "--dry-run"
       f.switch "--agent"
       f.switch "--no-agent", key: :agent, set: false
     end
-    BUILD_FLAGS = CLI::Flags.new(help: %w[--help], flag_pattern: /\A--/, dash_values: false) do |f|
+    BUILD_FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A--/, dash_values: false) do |f|
       %w[--scope --name --version --description --out].each { |name| f.value name }
     end
-    TRASH_FLAGS = CLI::Flags.new(help: %w[--help], flag_pattern: /\A--/) do |f|
+    TRASH_FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A--/) do |f|
       f.switch "--empty"
       f.switch "--dry-run"
       f.value "--older-than"
     end
-    # status, diff and list take no flag: --help, else an unknown one.
-    NO_FLAGS = CLI::Flags.new(help: %w[--help], flag_pattern: /\A--/)
+    # status, diff and list take no flag: -h or --help, else an unknown one.
+    NO_FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A--/)
 
     # @param argv [Array<String>] the arguments after "bundle"
     def initialize(argv, stdin: $stdin, stdout: $stdout, stderr: $stderr)
@@ -1063,7 +1064,7 @@ module Samagotchi
       end
     end
 
-    # +rest+ through +flags+, stopping at the first --help or error.
+    # +rest+ through +flags+, stopping at the first -h, --help or error.
     #
     # @return [CLI::Flags::Result, Integer] the result, or the exit status
     #   after the help or an unknown flag (a value flag without its value

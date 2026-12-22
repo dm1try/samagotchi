@@ -26,7 +26,7 @@ module Samagotchi
           The tests run the bundle's code as written, with your HOME (the kit's sandbox is per test): run code you'd install.
           Exit status: the tests'; 1 no tests; 2 usage, or minitest / rspec doesn't load.
       TEXT
-      FLAGS = CLI::Flags.new(help: %w[--help], flag_pattern: /\A-/)
+      FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A-/)
 
       LIB_DIR = File.expand_path("../..", __dir__)
 
