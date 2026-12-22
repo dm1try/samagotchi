@@ -307,6 +307,8 @@ test("another project's session says its folder and opens in its own page; a del
   const p = page({ foreign: { x: "labels" } });
   p.view.take(list([row("x"), row("d", "need", { parent: "Release notes" })]));
   assert.equal(p.el.querySelector('[data-id="x"] .tx').textContent.trim(), "labels · Text x.");
+  assert.deepEqual([...p.el.querySelectorAll('[data-id="x"] bdi')].map((b) => b.textContent), ["Session x", "labels", "Text x."],
+    "a name or text written right to left turns nothing around it");
   assert.ok(p.button("Release notes"));
   p.tap("Session x");
   assert.deepEqual(p.log, ["leave /?dir=/shop#/s/x"]);
