@@ -8,7 +8,10 @@ require "rack/mock"
 require "samagotchi/web/app"
 require "samagotchi/session"
 require "samagotchi/bridge_client"
+require "samagotchi/bridge"
 require "samagotchi/owner_lock"
+require "samagotchi/session_manager"
+require "samagotchi/worker_sidecar"
 require_relative "../support/task_dirs"
 require_relative "../support/worker_links"
 
@@ -141,6 +144,29 @@ RSpec.describe Samagotchi::Web::App, "Running now routes" do
       status, body = call("GET", "running", id: "0123abcd-0000-4000-8000-000000000000")
       expect([status, body["error"]]).to eq([404, "not_found"])
     end
+  end
+
+  # The page draws its chip from both: with one of them lacking it, the chip
+  # would change with whichever came last.
+  it "tells the page of the feature in the session's own payload and in the session cards alike" do
+    session = saved_session
+    dir = Samagotchi::Session.session_dir(session.id, state_dir: state_dir)
+    lock = Samagotchi::OwnerLock.acquire(dir, kind: "worker")
+    Samagotchi::WorkerSidecar.new(port: 1, features: Samagotchi::Bridge::FEATURES).write(dir)
+    hub = Samagotchi::Web::SessionHub.new(state_dir: state_dir)
+    hub.scan
+    app = described_class.new(manager: Samagotchi::SessionManager, state_dir: state_dir, bridge_wait_timeout: 0, hub: hub)
+    read = lambda do |path|
+      JSON.parse(app.call(Rack::MockRequest.env_for(path, "HTTP_HOST" => "127.0.0.1:4567"))[2].to_a.join)
+    end
+
+    shown = read.call("/api/sessions/#{session.id}")["session"]
+    card = read.call("/api/sessions").find { |row| row["id"] == session.id }
+
+    expect([shown, card].map { |payload| payload["worker_features"] }).to all(include("running_now"))
+  ensure
+    hub&.stop
+    lock&.release
   end
 
   # A turn may run there: "live: false" with an empty list would deny it.
