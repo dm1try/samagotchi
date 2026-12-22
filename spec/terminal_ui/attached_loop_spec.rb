@@ -563,6 +563,28 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
     expect(screen.lines).to include("could not send the prompt (409 owned_by_tui)")
   end
 
+  it "says the worker's reason for a refused prompt, not its code, when it gives one" do
+    body = JSON.generate(error: "bad_images", detail: "the image a.png is too big (12 MB)")
+    allow(client).to receive(:post_turn).and_return(Samagotchi::BridgeClient::Response.new(status: 400, body: body))
+
+    run_with(["hello"])
+
+    expect(screen.lines).to include("could not send the prompt (400 the image a.png is too big (12 MB))")
+  end
+
+  # The codes that have words of their own here stay matched, whatever the detail.
+  it "keeps its own words for a late or an unqueueable prompt that comes with a detail" do
+    replies = [[408, "deadline_passed"], [400, "delivery_unavailable"]].map do |status, error|
+      Samagotchi::BridgeClient::Response.new(status: status, body: JSON.generate(error: error, detail: "the worker's own words"))
+    end
+    allow(client).to receive(:post_turn).and_return(*replies)
+
+    run_with(%w[one two])
+
+    expect(screen.lines).to include("could not send the prompt (worker not answering in time)")
+    expect(screen.lines.join("\n")).not_to include("the worker's own words")
+  end
+
   describe "a worker that doesn't answer or can't be reached" do
     let(:timeout) { Errno::ETIMEDOUT.new("bridge turn: no reply within 30s") }
     let(:refused) { Errno::ECONNREFUSED.new('connect(2) for "127.0.0.1" port 1') }
