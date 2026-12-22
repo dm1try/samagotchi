@@ -1278,7 +1278,8 @@ bundle and codex-peer still need a session restart; reloading one bundle does no
 
 - **Pairing:** `/claude pair` in chi, or "pair with chi" in Claude, no id copied ([peers.md](peers.md#pairing)).
   `/claude pair` pairs the one Claude Code session open in this project, else waits 10 minutes and lists them
-  (a row each, its kitty window's title, folder and age, with Show and Pair); `/claude pair <id8>` pairs a row,
+  (a row each, its kitty window's title, folder and age, with Show and Pair), the ones open in other projects after
+  them (those pair only when you tap or type it); `/claude pair <id8>` pairs a row,
   `/claude show <id8>` brings its window to the front (only from your typing or tap), `/claude unpair` ends the
   pairing or the wait. `/claude start` opens Claude Code in kitty (the setting `start_command`, default
   `claude`), which pairs when it starts: by default a pane next to this session's chi terminal, in its tab (a split

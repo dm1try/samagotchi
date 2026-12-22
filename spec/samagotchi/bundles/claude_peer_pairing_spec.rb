@@ -250,6 +250,21 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
                                           { label: "Install skill", command: "/claude install-skill" }])
     end
 
+    it "shows one of another project, and reads kitty's windows once for the card" do
+      kitty_window(Process.pid, "✳ Coordinator")
+      far = claude(1, cwd: File.join(tmpdir, "other").tap { |d| FileUtils.mkdir_p(d) })
+      claude(2, pid: Process.ppid)
+      claude(3, pid: Process.ppid)
+      run("/claude")
+
+      log = File.join(tmpdir, "kitty.log")
+      expect(File.readlines(log).size).to eq(1)
+      expect(cards.last[:rows].last).to eq(title: "Coordinator", sub: "#{tilde(File.join(tmpdir, "other"))} · started 2 min ago")
+      expect(cards.last[:actions]).to include({ label: "Show", command: "/claude show #{far.session[0, 8]}", row: 3 })
+      expect(run("/claude show #{far.session[0, 8]}", typed: true)).to be_nil
+      expect(JSON.parse(File.readlines(log).last)["argv"]).to include("focus-window")
+    end
+
     it "shows a row's window only when the user typed or tapped it, never from a tool or chi send" do
       kitty_window(Process.pid, "✳ Daily review")
       a = claude(1)
@@ -259,6 +274,207 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
       expect(run("/claude show #{a.session[0, 8]}", typed: true)).to be_nil
       log = File.readlines(File.join(tmpdir, "kitty.log")).map { |line| JSON.parse(line)["argv"] }
       expect(log.last).to eq(["@", "--to", "unix:#{sock_dir}/kitty-1", "focus-window", "--match", "id:4"])
+    end
+  end
+
+  describe "Claudes of other projects" do
+    let(:other_dir) { File.join(tmpdir, "other").tap { |d| FileUtils.mkdir_p(d) } }
+    let(:heading) { { title: "", sub: "In other projects" } }
+
+    def other(n, **) = claude(n, cwd: other_dir, **)
+
+    def notes
+      dir = File.join(Samagotchi::Session.session_dir(session.id, state_dir: state_dir), "notes")
+      return [] unless Dir.exist?(dir)
+
+      Dir.children(dir).sort.filter_map { |name| JSON.parse(File.read(File.join(dir, name)))["text"] }
+    end
+
+    it "lists them under a quiet heading when none is here, Wait and Start on the first row" do
+      far = other(1)
+      run("/claude")
+
+      expect(cards.last).to include(title: "Claude", rows: [{ title: "No Claude Code session is open in this project",
+                                                              sub: "Start one yourself and it pairs, or let chi open one in kitty." },
+                                                            heading, { title: tilde(other_dir), sub: "started 2 min ago" }])
+      expect(cards.last[:actions]).to eq([{ label: "Wait for one", command: "/claude pair", row: 0, primary: true },
+                                          { label: "Start one in kitty", command: "/claude start", row: 0 },
+                                          { label: "Pair", command: "/claude pair #{far.session[0, 8]}", row: 2 },
+                                          { label: "Install skill", command: "/claude install-skill" }])
+    end
+
+    it "lists them after the ones here, whose card stays as it was above them" do
+      far = other(1)
+      near = claude(2)
+      run("/claude")
+
+      expect(cards.last).to include(title: "Claude Code sessions here", body: "")
+      expect(cards.last[:rows]).to eq([{ title: tilde(tmpdir), sub: "started 2 min ago" }, heading,
+                                       { title: tilde(other_dir), sub: "started 2 min ago" }])
+      expect(cards.last[:actions].first(2)).to eq([{ label: "Pair", command: "/claude pair #{near.session[0, 8]}", row: 0, primary: true },
+                                                   { label: "Pair", command: "/claude pair #{far.session[0, 8]}", row: 2 }])
+    end
+
+    it "lists them while it waits, this project's own before them" do
+      other(1)
+      claude(2)
+      presence.wait!("claude", session: session.id, project: project, state_dir: state_dir, now: now - 125)
+      run("/claude")
+
+      expect(cards.last).to include(title: "Claude")
+      expect(cards.last[:rows]).to eq([{ title: "Waiting for a Claude Code session",
+                                         sub: "Start one in this project and it pairs on its own · 8 min left" },
+                                       { title: tilde(tmpdir), sub: "started 2 min ago" }, heading,
+                                       { title: tilde(other_dir), sub: "started 2 min ago" }])
+      expect(cards.last[:actions].map { |action| action.values_at(:label, :row) })
+        .to eq([["Cancel", 0], ["Pair", 1], ["Pair", 3], ["Install skill", nil]])
+    end
+
+    it "keeps the waiting card as it was with none elsewhere, one here or not" do
+      claude(1)
+      presence.wait!("claude", session: session.id, project: project, state_dir: state_dir, now: now - 125)
+      run("/claude")
+
+      expect(cards.last[:rows].size).to eq(1)
+    end
+
+    it "with /claude pair and none here: waits, says so and draws the status card with them" do
+      other(1)
+
+      expect(run("/claude pair")).to eq("waiting for a Claude Code session: start one in this project (10 min)")
+      expect(link).to be_nil
+      expect(mark).not_to be_nil
+      expect(cards.last).to include(id: "claude", rows: [include(title: "Waiting for a Claude Code session"), heading,
+                                                         include(title: tilde(other_dir))])
+    end
+
+    it "with /claude pair and one here: pairs that one at once" do
+      other(1)
+      near = claude(2)
+
+      expect(run("/claude pair")).to start_with("paired with Claude Code in #{tilde(tmpdir)}")
+      expect(link.peer_session).to eq(near.session)
+      expect(cards).to eq([])
+    end
+
+    it "with /claude pair and several here: the wait's row stays with the ones here, before them" do
+      other(1)
+      claude(2)
+      claude(3)
+      run("/claude pair")
+
+      expect(cards.last[:rows].map { |row| row[:sub] })
+        .to eq(["started 2 min ago", "started 2 min ago", "Or say \"pair with chi\" in the Claude you mean · waiting 10 min",
+                "In other projects", "started 2 min ago"])
+      expect(cards.last[:actions].map { |action| action.values_at(:label, :row) }).to eq([["Pair", 0], ["Pair", 1], ["Cancel", 2], ["Pair", 4]])
+    end
+
+    it "never draws more than 8 rows, and counts the rest in the heading" do
+      (1..9).each { |n| other(n, started: now - (3600 * (10 - n))) }
+      run("/claude")
+
+      expect(cards.last[:rows].size).to eq(8)
+      expect(cards.last[:rows][1]).to eq(title: "", sub: "In other projects · 3 more not listed")
+    end
+
+    it "gives this project's Claudes the rows, only counting the others when none is left for them" do
+      (1..7).each { |n| claude(n) }
+      (8..9).each { |n| other(n) }
+      run("/claude")
+      expect(cards.last[:rows].size).to eq(7)
+      expect(cards.last[:body]).to eq("In other projects: 2 not listed")
+
+      run("/claude pair")
+      expect(cards.last[:rows].size).to eq(8)
+      expect(cards.last[:body]).to eq("In other projects: 2 not listed")
+    end
+
+    it "pairs one on the user's own tap, and says in the note it works in another project" do
+      far = other(1)
+
+      expect(run("/claude pair #{far.session[0, 8]}", typed: true)).to eq("paired with Claude Code in #{tilde(other_dir)}: chi sends to it now")
+      expect(link).to have_attributes(address: far.address, peer_session: far.session)
+      expect(notes).to eq(["Paired with a Claude Code session in another project (folder #{tilde(other_dir)}): give full paths. " \
+                           "claude_send reaches it; its answers arrive as notes."])
+    end
+
+    it "refuses to pair one that nobody tapped or typed (an agent's chi send), and leaves the wait" do
+      far = other(1)
+      run("/claude pair")
+
+      expect(run("/claude pair #{far.session[0, 8]}")).to eq("/claude pair: that Claude Code session is open in another project, so it pairs only " \
+                                                             "when you tap it or type it")
+      expect(link).to be_nil
+      expect(mark).not_to be_nil
+    end
+
+    it "refuses an id that matches two sessions here, never looking elsewhere for it" do
+      claude(1)
+      claude(2)
+      other(3)
+
+      expect(run("/claude pair c1aude0", typed: true)).to eq("/claude pair: no Claude Code session c1aude0 here (it ended?): /claude pair lists them")
+      expect(link).to be_nil
+    end
+
+    it "takes the one here when the id matches one here and one elsewhere" do
+      other(1)
+      near = claude(2)
+
+      expect(run("/claude pair c1aude0", typed: true)).to start_with("paired with Claude Code in #{tilde(tmpdir)}")
+      expect(link.peer_session).to eq(near.session)
+    end
+
+    it "pairs one Claude with two chi sessions of two projects, neither ending the other" do
+      far = other(1)
+      theirs = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: other_dir)
+                                  .tap { |s| s.save(state_dir: state_dir) }
+      Samagotchi::SessionAccess::Local.new(state_dir: state_dir)
+                                      .peer_pair(theirs.id, "claude", address: far.address, from: "x", peer_session: far.session)
+      run("/claude pair #{far.session[0, 8]}", typed: true)
+
+      expect(link.peer_session).to eq(far.session)
+      expect(Samagotchi::PeerMailbox.link(theirs.id, "claude", state_dir: state_dir).peer_session).to eq(far.session)
+      expect(presence.paired_sessions("claude", far.session, state_dir: state_dir)).to contain_exactly(session.id, theirs.id)
+    end
+
+    it "lists none for a session whose project can't be told" do
+      other(1)
+      allow(Samagotchi::MemoryPaths).to receive(:project_key).and_raise(Samagotchi::MemoryPaths::ProjectIdConflict, "x")
+      run("/claude")
+
+      expect(cards.last[:rows]).to eq([{ title: "No Claude Code session is open in this project",
+                                         sub: "Start one yourself and it pairs, or let chi open one in kitty." }])
+    end
+
+    describe "a send" do
+      # The Claude's inbox (its server is +servers+'s last): what one send posted.
+      def posted(&)
+        yield
+        conn = servers.last.accept
+        JSON.parse(conn.read).dig("message", "content")
+      ensure
+        conn&.close
+      end
+
+      it "names chi's folder under the ref line, only to a Claude of another project" do
+        far = other(1)
+        bundle.pair_peer("claude", address: far.address)
+        text = posted { bundle.tool("claude_send", kind: "validate", title: "Step", text: "check lib/a.rb") }
+
+        expect(text).to match(%r{\Achi #{session.id[0, 8]} · validate · Step\nref: s-\h{6}\nfolder: #{Regexp.escape(tmpdir)}\ncheck lib/a.rb\z})
+      end
+
+      it "keeps its bytes to a Claude of this project, and to one that isn't listed" do
+        near = claude(1)
+        bundle.pair_peer("claude", address: near.address)
+        text = posted { bundle.tool("claude_send", kind: "validate", title: "Step", text: "check") }
+        expect(text).to match(/\nref: s-\h{6}\ncheck\z/)
+
+        presence.here("claude", state_dir: state_dir).each { |entry| FileUtils.rm_f(File.join(presence.peer_dir("claude", state_dir: state_dir), "#{entry.session}.json")) }
+        text = posted { bundle.tool("claude_send", kind: "validate", title: "Step", text: "check") }
+        expect(text).to match(/\nref: s-\h{6}\ncheck\z/)
+      end
     end
   end
 

@@ -39,6 +39,17 @@ There are two ways in, and neither needs a session id copied by hand:
   Code session came in 10 min; /claude pair to wait again." On a session already paired, `/claude pair` refuses
   ("unpair first"), unless that Claude is gone (its inbox socket missing): then the pairing ends, the reply says so,
   and it pairs or waits as above. `/codex pair` only waits: Codex doesn't list itself, and its pairing is never gone.
+- **A Claude of another project.** When Claude Code sessions are open in other projects, the same cards list them
+  too, under **In other projects**, after this project's (at most 8 rows in all; the rest is counted), each with
+  **Show** and **Pair** (`/claude pair <id8>`). One of those pairs only when you tap it or type it: an agent's `chi
+  send "/claude pair …"` is refused, and everything that pairs by itself (one Claude here, the 10-minute wait, "pair
+  with chi" with no id, the start hook) stays in the project. One Claude may be paired with several chi sessions, in
+  one project or more; a new pairing ends none of the others. A Claude that is paired already takes no waiting session
+  by itself when it starts again. Worktrees of one repository are one project. When the two work in different
+  projects, chi's note says "Paired with a Claude Code session in another project (folder F): give full paths.", and
+  each message chi sends has a `folder:` line with chi's folder under its `ref:` line (Claude's chi-peer skill says
+  what it means: `/claude install-skill`, Replace, for an older copy). A Claude without the start hook isn't listed, so
+  it gets neither.
 - **In the peer: "pair with chi".** Its `chi-peer` skill (`/claude install-skill` or `/codex install-skill`
   installs it) runs its pair script with no id, `chi peer pair claude --here …`: it pairs with the session that
   waits in this project, else the chi session of this project that runs now and is paired with this peer already

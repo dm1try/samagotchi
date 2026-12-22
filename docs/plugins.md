@@ -2077,6 +2077,7 @@ ctx.peers.message("claude", 12)  # => #<data PeerMessage serial=12, text="…", 
 ctx.peers.message("claude", 3, box: "1a2b3c4d") # box: the note's box, or the continued session's id8 (its mailbox)
 ctx.peers.last_message("claude") # the newest message still in the mailbox, or nil
 ctx.peers.here("claude")         # the live Claude Code sessions of this project that announced themselves (PeerHere)
+ctx.peers.elsewhere("claude")    # the live ones of other projects (PeerHere, its cwd); [] when this session's project can't be told
 ctx.peers.pair("claude", address: "/tmp/…sock", from: "…", peer_session: "…") # => PeerPaired (status :paired, or a refusal)
 ctx.peers.unpair("claude")       # => PeerUnpaired (unpaired:, waited:): ends the pairing and the wait
 ctx.peers.outbox_add("vibe", address: "peer-id", ref: "s-ab12cd", kind: "question", title: "title", text: "text")
@@ -2103,7 +2104,7 @@ What a peer bundle reads of its peer's side of the session (the mailbox,
 the peer's messages. The peer says through `chi peer`, and the worker takes
 the messages; a pairing from chi's side goes through `pair` (the same writer
 as `chi peer pair`, its refusals), against the peers that announced
-themselves here (`here`, [internals/peers.md](internals/peers.md#who-is-here-peerpresence))
+themselves here (`here`, or in other projects, `elsewhere`: pair one of those only under `ctx.user_typed?`, [internals/peers.md](internals/peers.md#who-is-here-peerpresence))
 and the session's wait (`wait`, `claim`). `ctx.panes`
 ([internals/panes.md](internals/panes.md)) finds a pid's window; its `show`,
 `open` and `paste` act as the user on their screen, so they run only under

@@ -96,6 +96,16 @@ module Samagotchi
         PeerPresence.here(name.to_s, project: key, state_dir: state_dir)
       end
 
+      # The live +name+ sessions of other projects than this session's
+      # (PeerPresence.another_project?), oldest first; none when this
+      # session's project can't be told.
+      # @return [Array<PeerPresence::PeerHere>]
+      def elsewhere(name)
+        key = project or return []
+        PeerPresence.here(name.to_s, state_dir: state_dir)
+                    .select { |entry| PeerPresence.another_project?(entry, project: key, cwd: cwd) }
+      end
+
       # This session starts waiting for +name+ (10 minutes; again: anew);
       # +app+: the peer's product name ("Claude Code"), chi web's waiting chip's.
       # @return [PeerPresence::PeerWaiting]
@@ -146,8 +156,10 @@ module Samagotchi
 
       def session_id! = @host.session_id.call || raise(ArgumentError, "this session has no id yet")
 
+      def cwd = @host.cwd&.call || Dir.pwd
+
       def project
-        MemoryPaths.project_key(@host.cwd&.call || Dir.pwd)
+        MemoryPaths.project_key(cwd)
       rescue StandardError # degrade-ok: a folder whose project can't be told (a ProjectIdConflict) lists no peer
         nil
       end
