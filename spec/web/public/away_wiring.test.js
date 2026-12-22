@@ -9,12 +9,14 @@ const box = (top, bottom, extra = {}) => ({ clientTop: 1, clientHeight: bottom -
   getBoundingClientRect: () => ({ top, bottom }), ...extra });
 
 test("the room in a session: what is over the message box and what floats over it, less 160 px of conversation", () => {
-  const history = (reserve) => ({ clientHeight: 600, style: { getPropertyValue: () => reserve } });
-  const place = (reserve, away) => awayPlace({ el: { offsetHeight: away }, centerEl: box(0, 700), historyEl: history(reserve), dockEl: box(600, 684), inSession: true });
+  const tall = (height) => ({ getBoundingClientRect: () => ({ height }) });
+  const history = (reserve, height) => ({ ...tall(height), clientHeight: Math.round(height), style: { getPropertyValue: () => reserve } });
+  const place = (reserve, away, height = 600) => awayPlace({ el: { ...tall(away), offsetHeight: Math.round(away) }, centerEl: box(0, 700), historyEl: history(reserve, height), dockEl: box(600, 684), inSession: true });
   assert.deepEqual(place("84px", 0), { free: 324, most: 440, line: 404 });
   assert.deepEqual(place("84px", 100), { free: 424, most: 540, line: 504 }, "what the list takes now is its own");
   assert.deepEqual(place("384px", 0), { free: 24, most: 184, line: 104 }, "an open question: the one line leaves 80 px");
   assert.deepEqual(place("468px", 0), { free: -60, most: 100, line: 20 }, "a tall approval");
+  assert.deepEqual(place("361px", 267, 553.609375), place("361px", 267.390625, 553.21875), "by exact heights: rounded ones would make another list each frame");
 });
 
 test("the room on the start page: from the box's top to 12 px over the message box, or over a notice", () => {
@@ -34,6 +36,7 @@ async function wired({ web = { list: null }, scope = {}, sessions = [], atEnd = 
     <div id="dock"><textarea id="prompt"></textarea></div></section>`;
   const $ = (selector) => document.querySelector(selector);
   for (const [id, height] of [["#center", 800], ["#history", 700]]) Object.defineProperty($(id), "clientHeight", { value: height, configurable: true });
+  $("#history").getBoundingClientRect = () => ({ top: 0, bottom: 700, height: 700 });
   document.body.classList.add("has-session");
   if (following !== null) $("#history").dataset.following = following;
   const listeners = {};
@@ -136,8 +139,7 @@ function answers(historyEl, top, after = "") {
   let scrolled = 0;
   const rect = (y) => ({ top: y - scrolled, bottom: y - scrolled + 50 });
   Object.defineProperty(historyEl, "scrollTop", { get: () => scrolled, set: (v) => { scrolled = v; }, configurable: true });
-  historyEl.getBoundingClientRect = () => ({ top: 0, bottom: 700 });
-  [...historyEl.children].forEach((el, i) => { el.getBoundingClientRect = () => rect([0, top, top + 50, top + 100][i]); el.getClientRects = () => [rect(0)]; });
+    [...historyEl.children].forEach((el, i) => { el.getBoundingClientRect = () => rect([0, top, top + 50, top + 100][i]); el.getClientRects = () => [rect(0)]; });
   return () => scrolled;
 }
 
