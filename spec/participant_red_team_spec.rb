@@ -442,6 +442,7 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
     it "can't answer an approval or a question, or reach any owner route" do
       expect(post("/api/sessions/#{session.id}/answer", { id: "q1", selected: ["Yes"] })).to eq(not_permitted)
       expect(post("/api/sessions/#{session.id}/command", { line: "/toolkit full" })).to eq(not_permitted)
+      expect(post("/api/sessions/#{session.id}/command/stop", { command_id: "c1" })).to eq(not_permitted)
       expect(post("/api/sessions/#{session.id}/participants/#{grant.id}/cap", { cap: 1000 })).to eq(not_permitted)
     end
 
@@ -625,6 +626,7 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
                   { kind: "memory", key: "launch-secrets", state: "live" }],
           adds: [{ kind: "file", key: "#{project}/.env", label: ".env" }] },
         { type: :card, title: "MEMORY-CARD", body: "the launch date" },
+        { type: :command_started, command_id: "c1", line: "!echo SHELL-LINE", at: "T1" },
         { type: :command_ran, line: "/stats", output: "COMMAND-OUTPUT" },
         { type: :context_status, status: "[CONTEXT: GUIDANCE-LINE]", source: "COUNT-SOURCE",
           usage: { estimated_pct: 12.5, window_tokens: 2, source: "COUNT-SOURCE" } },
@@ -647,7 +649,7 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
       expect(out).to include("deploy with [redacted]")
       # The numbers and files a participant reads: the fill, the speed, the project's files.
       expect(out).to include(%("estimated_pct":12.5), %("decode_tps":40.0), %("key":"docs/plan.md"))
-      %w[sk-ant THINKING-SECRET id_rsa .ssh Allow KEYBYTES PRIVATE launch-secrets .env MEMORY-CARD COMMAND-OUTPUT HOOK-NOTICE
+      %w[sk-ant THINKING-SECRET id_rsa .ssh Allow KEYBYTES PRIVATE launch-secrets .env MEMORY-CARD SHELL-LINE COMMAND-OUTPUT HOOK-NOTICE
          NEW-EVENT-TEXT NESTED-SECRET SUMMARY 9.99 shot.png out.txt reply.md used_memories GUIDANCE-LINE COUNT-SOURCE
          7.65 SEGMENT-MODEL FIRST-ID
          OWNER-EID OWNER-TAB OWNER-QUEUED-PROMPT DELEGATE-CHILD DELEGATE-EID MERGED-TEXT].each do |leak|

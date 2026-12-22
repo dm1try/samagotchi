@@ -110,7 +110,7 @@ test("a block fix's word goes to block_fix.js, and nowhere when the page has non
 test("every stream event type has its handler", () => {
   const { handlers } = fakePage();
   assert.deepEqual(Object.keys(handlers).sort(), [
-    "answer_display", "block_fix", "card", "chips_updated", "command_queued", "command_ran", "context_added", "context_status", "continue_offered",
+    "answer_display", "block_fix", "card", "chips_updated", "command_queued", "command_ran", "command_started", "context_added", "context_status", "continue_offered",
     "continue_resolved", "empty_answer_retry", "generation_chunk", "generation_completed", "generation_retrying",
     "generation_started", "guardrail_warning", "hook_notice", "input_merged", "llm_context_edited", "merged_input", "objectives_updated",
     "participants_changed", "pending_input_merged", "plugin_init_finished", "plugin_init_started", "plugin_init_wait", "prompt_restored",
@@ -423,7 +423,7 @@ test("command_ran: a /model run sets the ref and alias and draws its bubble", as
   assert.equal(page.current.model, "box:gemma-small");
   assert.equal(page.current.modelAlias, "small");
   assert.equal(page.current.served, null);
-  assert.deepEqual(page.names(), ["updateInfoBar", "addCommandBubble"]);
+  assert.deepEqual(page.names(), ["updateInfoBar", "commandBubble", "addCommandBubble"]);
 });
 
 test("command_ran: switching aliases on one ref updates the bar and picker; /thinking keeps the alias", async () => {
@@ -541,13 +541,35 @@ test("command_ran: /reasoning-history refreshes the ⚙ panel, and a null (a nat
   assert.deepEqual(other.current.reasoningHistory, { level: "turn" });
 });
 
-test("command_ran: a !cmd the resync drew gets no second bubble", async () => {
+// The re-read history has a `!` line's saved bubble (its "!(ls)" message),
+// whatever the event's spelling and whatever ran after it: never a second one.
+test("command_ran: a !cmd the re-read drew gets no second bubble", async () => {
   const { page, deps } = fakePage();
-  const drawn = { querySelector: () => ({ textContent: "!ls" }) };
-  deps.findInTurnRoots = () => [drawn];
+  const drawn = (line) => ({ querySelector: () => ({ textContent: line }) });
+  deps.resync = async () => true;
+  for (const [line, history] of [["!ls", ["!ls"]], ["! sleep 15", ["!sleep 15"]], ["!  ls -l", ["!ls -l"]], ["!a", ["!a", "!b"]]]) {
+    deps.findInTurnRoots = () => history.map(drawn);
+    const handlers = createStreamHandlers(deps);
+    await handlers.command_ran({ line, output: "a", command_id: "c1", changed: ["messages"] });
+    assert.ok(!page.names().includes("addCommandBubble"), line);
+  }
+});
+
+test("command_ran: a !cmd whose re-read failed shows its output in its own bubble, and one that changed nothing too", async () => {
+  const { page, deps } = fakePage();
+  deps.resync = async () => false;
   const handlers = createStreamHandlers(deps);
-  await handlers.command_ran({ line: "!ls", output: "a", changed: ["messages"] });
-  assert.deepEqual(page.names(), ["resync"]);
+  await handlers.command_ran({ line: "! ls", output: "a", changed: ["messages"] });
+  await handlers.command_ran({ line: "! ls", output: "refused", status: "error" });
+  assert.deepEqual(page.calls.filter((c) => c[0] === "addCommandBubble").map((c) => c[1].text), ["a", "refused"]);
+});
+
+test("command_ran: !rollback's words are only on the page: drawn after its re-read", async () => {
+  const { page, deps } = fakePage();
+  deps.resync = async () => true;
+  const handlers = createStreamHandlers(deps);
+  await handlers.command_ran({ line: "!rollback", output: "salvaged turn discarded", changed: ["messages"] });
+  assert.deepEqual(page.calls.filter((c) => c[0] === "addCommandBubble").map((c) => c[1].text), ["salvaged turn discarded"]);
 });
 
 // A switch while the handler re-read the session: what it would draw is the

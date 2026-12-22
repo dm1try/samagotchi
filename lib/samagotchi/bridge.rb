@@ -188,7 +188,8 @@ module Samagotchi
                    port: 0, ring_capacity: DEFAULT_RING_CAPACITY,
                    heartbeat_interval: DEFAULT_HEARTBEAT_INTERVAL, input_format: nil, on_input: nil,
                    on_command: nil, on_exit_request: nil, exit_discards: nil, exit_stopped: nil,
-                   on_holds: nil, on_holds_stop: nil, on_activity: nil, audiences: nil, private_wait: PrivateRun::WAIT)
+                   on_holds: nil, on_holds_stop: nil, on_activity: nil, audiences: nil, private_wait: PrivateRun::WAIT,
+                   on_command_stop: nil)
       # How long a held private command's asker waits (PrivateRun::WAIT).
       @private_wait = private_wait
       @engine = engine
@@ -198,6 +199,7 @@ module Samagotchi
       @steer_cut = steer_cut
       @on_input = on_input
       @on_command = on_command
+      @on_command_stop = on_command_stop
       @on_exit_request = on_exit_request
       @exit_discards = exit_discards
       @exit_stopped = exit_stopped
@@ -411,7 +413,7 @@ module Samagotchi
     # rollback, an older worker's file).
     # objectives: the view this worker announces, computed with the running
     # conversation too; nil when there is no list, absent if reading it fails.
-    # @return [Hash] {messages:, current_turn:, working_set:, queued:, queued_commands:, recap:, saved_recap:, continue_offer:, pending_question:,
+    # @return [Hash] {messages:, current_turn:, working_set:, queued:, queued_commands:, running_command:, recap:, saved_recap:, continue_offer:, pending_question:,
     #   guardrail_warning:, plugin_warning:, init_tasks:, cards:, commands:, chi_version:, event_seq:, event_id:, last_turn_drawing:,
     #   objectives:, idle_working_set:}
     def snapshot
@@ -437,6 +439,7 @@ module Samagotchi
           working_set: @accumulator.working_set,
           queued: @accumulator.queued,
           queued_commands: @accumulator.queued_commands,
+          running_command: @accumulator.running_command,
           recap: @accumulator.recap,
           saved_recap: @engine.saved_recap,
           continue_offer: @accumulator.continue_offer,
@@ -781,6 +784,7 @@ module Samagotchi
       %w[POST relay] => :handle_relay,
       %w[POST relay/status] => :handle_relay_status,
       %w[POST tasks/stop] => :handle_task_stop,
+      %w[POST command/stop] => :handle_command_stop,
       %w[GET state] => :handle_state, %w[GET plugins] => :handle_plugins,
       %w[GET stats] => :handle_stats,
       %w[GET snapshot] => :handle_snapshot,
@@ -871,6 +875,22 @@ module Samagotchi
       [{}, 200, { status: record.status, stop_reason: record.stop_reason, task_id: task_id }]
     end
 
+    # POST /session/:id/command/stop {command_id}: stop the shell command
+    # (`!cmd`) that runs, only the one named. 202 stop_requested: its output
+    # so far comes with its command_ran; 409 not_running (it ended, waits, or
+    # is another command); 400 no id. Never a turn's (#handle_cancel).
+    def handle_command_stop(_session_id, body)
+      return [{}, 501, { error: "commands_unavailable" }] unless @on_command_stop
+
+      parsed = parse_json(body)
+      command_id = (fetched(parsed, "command_id") if parsed.is_a?(Hash)).to_s.strip
+      return [{ "Allow" => "POST" }, 400, { error: "missing_fields", detail: "command_id required" }] if command_id.empty?
+      return [{}, 409, { error: "not_running", command_id: command_id }] unless @on_command_stop.call(command_id)
+
+      Log.info(:bridge, "command_stop", command_id: command_id)
+      [{}, 202, { status: "stop_requested", command_id: command_id }]
+    end
+
     # The tasks this session started: its history's (created_ids_in) and
     # this turn's rows, a task_create's or an execute handed over at its
     # limit (only after its HANDED_OVER line: its output can print a
@@ -953,10 +973,12 @@ module Samagotchi
       policy = after_file ? @on_command.call(command, after_file: after_file) : @on_command.call(command)
       # An anytime command runs now, beside a turn (D8): the UIs show its
       # line here, so the cards it shows come after it. A queued one runs
-      # when the turn ends: the UIs show it waiting until its command_ran.
+      # when the turn ends: the UIs show it waiting until it starts or its
+      # command_ran. So does one sent idle while a shell command runs.
       marks = case policy
               when :anytime then { anytime: true }
               when :queue then { waits: "turn_end" }
+              when :loop then @accumulator.running_command ? { waits: "command_end" } : {}
               else {}
               end
       @event_log.announce(type: :command_queued, **command.event_fields, **marks)

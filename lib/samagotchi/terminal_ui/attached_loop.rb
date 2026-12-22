@@ -21,6 +21,7 @@ require_relative "attached_loop/questions"
 require_relative "attached_loop/queueing"
 require_relative "attached_loop/composer"
 require_relative "attached_loop/sending"
+require_relative "attached_loop/shell_commands"
 require_relative "reline_seam"
 require_relative "version_lines"
 require_relative "gap_clock"
@@ -59,6 +60,7 @@ module Samagotchi
       include ExitCommands
       include Questions
       include Queueing
+      include ShellCommands
       include Composer
       include Sending
 
@@ -155,6 +157,10 @@ module Samagotchi
         # Commands queued for after the running turn, any UI's: a /archive
         # typed during the turn waits for them too (#archive_due?).
         @queued_ids = Set.new
+        # The shell command that runs now (its id, any UI's), and the commands
+        # whose line this terminal has: no second one when they start or ran.
+        @shell_running = nil
+        @shown_command_ids = Set.new
         @archive_after_turn = false
         @reader = nil
         @first_prompt = first_prompt
@@ -321,6 +327,7 @@ module Samagotchi
         when :command_queued
           @screen.commit(prompt_line(event[:client_id], event[:line])) if event[:anytime] && !own?(event[:client_id]) && !event[:card]
           command_waits(event) if event[:waits] && !event[:card]
+        when :command_started then command_started(event)
         when :command_ran
           command_ran(event)
           return first_command_ran(event) if @first_command_id && event[:command_id] == @first_command_id
@@ -607,14 +614,7 @@ module Samagotchi
           @shown_enqueued << entry[:enqueued_id]
           @screen.commit("queued #{prompt_line(entry[:client_id], entry[:prompt], **author_of(entry[:author]))}")
         end
-        # Commands waiting for the turn's end (their command_ran prints no
-        # line); a resync prints only the ones it hadn't shown.
-        shown = @queued_ids.dup
-        @queued_ids.clear
-        Array(snapshot[:queued_commands]).each do |entry|
-          @queued_ids << entry[:command_id]
-          @screen.commit("queued #{prompt_line(entry[:client_id], entry[:line])}") unless shown.include?(entry[:command_id])
-        end
+        show_snapshot_commands(snapshot)
         return send_first_command unless @first_commands.empty?
 
         send_first_prompt

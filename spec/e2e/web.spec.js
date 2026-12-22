@@ -2656,6 +2656,33 @@ test("objectives: a tap edits the list with no message, at once idle and after t
   await expect(page.locator(`${H} .objectives-entry.change`)).toHaveCount(2);
 });
 
+test("a slow ! command shows running at once, survives a reload, and Stop ends it: one bubble is left", async ({ page, script }) => {
+  script("plain");
+  await send(page, "Say pong");
+  await turnEnded(page, 1);
+  // Long enough to be cut by the Stop only.
+  await page.locator("#prompt").fill("! echo E2E_BEGUN; sleep 100");
+  await page.locator("#actionBtn").click();
+  const bubble = page.locator(`${H} .bubble.command`);
+  const running = page.locator(`${H} .bubble.command.running`);
+  await expect(running).toHaveCount(1);
+  await expect(running.locator(".command-output")).toHaveText("running…");
+
+  await page.reload();
+  await expect(running).toHaveCount(1);
+  await expect(running.locator(".command-line")).toHaveText("! echo E2E_BEGUN; sleep 100");
+  // One sent meanwhile waits for it, and runs once it is stopped.
+  await page.locator("#prompt").fill("! echo E2E_NEXT");
+  await page.locator("#actionBtn").click();
+  await expect(page.locator(`${H} .bubble.command.queued .command-output`)).toHaveText("queued: runs after this command");
+
+  await running.locator("button.command-stop").click();
+  await expect(running).toHaveCount(0);
+  await expect(bubble).toHaveCount(2);
+  await expect(bubble.nth(0).locator(".command-output")).toContainText(/command stopped by the user after \d+s[\s\S]*E2E_BEGUN/);
+  await expect(bubble.nth(1).locator(".command-output")).toContainText("E2E_NEXT");
+});
+
 test("/model X sent mid-turn shows queued, survives a reload, and applies once the turn ends", async ({ page, script }) => {
   script("mid_turn_command");
   await send(page, "Take a moment");

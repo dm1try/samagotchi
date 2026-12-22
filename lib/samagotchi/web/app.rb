@@ -346,6 +346,7 @@ module Samagotchi
         ["POST", %r{\A/api/sessions/([^/]+)/answer\z}, :handle_question_answer, :answer_cards],
         ["POST", %r{\A/api/sessions/([^/]+)/question/dismiss\z}, :handle_question_dismiss, :answer_cards],
         ["POST", %r{\A/api/sessions/([^/]+)/command\z}, :handle_command, :session_controls, :session],
+        ["POST", %r{\A/api/sessions/([^/]+)/command/stop\z}, :handle_command_stop, :session_controls, :session],
         ["POST", %r{\A/api/sessions/([^/]+)/images\z}, :handle_image_upload, :images, :session],
         ["GET", %r{\A/api/sessions/([^/]+)/images/([^/]+)\z}, :handle_image, :images, :session],
         ["GET", %r{\A/api/sessions/([^/]+)/context\z}, :handle_context_list, :context, :session],

@@ -34,8 +34,8 @@ export function clearSession() {
 // cards (a question's card is placed from CardStore on both sides), unless
 // +questions+: question_cards.js wired as app.js wires it (the stage cuts).
 // +onStageCleared+: the stage's hook for "the stage just went empty"
-// (stage_missing.js); null: none.
-export function livePage({ questions = false, onStageCleared = null } = {}) {
+// (stage_missing.js); null: none. +resync+: the session's re-read (true: drawn).
+export function livePage({ questions = false, onStageCleared = null, resync = async () => {} } = {}) {
   document.body.innerHTML = '<div id="center"><div id="history"></div><div id="dock"><div id="composer"></div></div></div>';
   const historyEl = document.getElementById("history");
   const shownTexts = createShownTexts();
@@ -90,7 +90,7 @@ export function livePage({ questions = false, onStageCleared = null } = {}) {
     stream: { takeGuess: () => false, restart() {} },
     composer: { empty: () => true, refill() {}, setChips() {} },
     getSession: async () => ({ messages: [] }),
-    resync: async () => {}, setTurnRunning: (on) => { liveTurn.running = on; }, setLiveStatus() {}, endTurnView,
+    resync, setTurnRunning: (on) => { liveTurn.running = on; }, setLiveStatus() {}, endTurnView,
     readTurnEnd: async () => {}, refreshTimingFromSession() {}, setUsedMemories() {}, onInitEvent() {}, findInTurnRoots,
     applyFinalMarkdown() {},
     applyPromptOps: bubbles.applyPromptOps, showSteers: bubbles.showSteers, markRecapStale() {}, appendChunk: bubbles.appendChunk,

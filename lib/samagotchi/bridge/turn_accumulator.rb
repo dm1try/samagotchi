@@ -45,6 +45,7 @@ module Samagotchi
         @tool_started_at = {}
         @queued = []
         @queued_commands = []
+        @running_command = nil
         @merged_origins = []
         @recap = nil
         @continue_offer = nil
@@ -223,16 +224,17 @@ module Samagotchi
       # The page's unfold of a session view (chi web's show sends it as
       # `replay`): the turn in progress as #replay_events has it, its
       # turn_started with what the page also reads (its wall time `at`, the run's `cut_after`, and every
-      # author key, a pair turn's participant_mode too), then a turn_enqueued
-      # per prompt queued behind it and a command_queued per command waiting
-      # for its end (spec/shared/turn_snapshot.json pins both sides). The TUI
+      # author key, a pair turn's participant_mode too), then the shell
+      # command that runs, a turn_enqueued per prompt queued behind them and
+      # a command_queued per command waiting for its end (spec/shared/turn_snapshot.json pins both sides). The TUI
       # keeps #replay_events.
       # @param current_turn [Hash, nil] #current_turn's shape, symbol keys
       #   (a snapshot's: .from_wire)
       # @param queued [Array<Hash>] #queued's entries
       # @param queued_commands [Array<Hash>] #queued_commands' entries
+      # @param running_command [Hash, nil] #running_command
       # @return [Array<Hash>] symbol keys and types
-      def self.join_events(current_turn:, queued: [], queued_commands: [], started_at: nil)
+      def self.join_events(current_turn:, queued: [], queued_commands: [], started_at: nil, running_command: nil)
         events = replay_events(current_turn, started_at: started_at)
         if (started = events.first)
           started[:at] = current_turn[:at] if current_turn[:at].is_a?(String)
@@ -240,6 +242,7 @@ module Samagotchi
           Speaker::AUTHOR_KEYS.each { |key| started.delete(key) }
           Speaker::AUTHOR_KEYS.each { |key| started[key] = current_turn[key] if current_turn[key] } if current_turn[:author]
         end
+        events << { type: :command_started, **running_command } if running_command
         Array(queued).each do |entry|
           enqueued = { type: :turn_enqueued, enqueued_id: entry[:enqueued_id], client_id: entry[:client_id], prompt: entry[:prompt] }
           enqueued[:delivery] = entry[:delivery] if entry[:delivery]
@@ -248,7 +251,7 @@ module Samagotchi
         end
         Array(queued_commands).each do |entry|
           command = { type: :command_queued, command_id: entry[:command_id], client_id: entry[:client_id], line: entry[:line],
-                      waits: "turn_end" }
+                      waits: entry[:waits] || "turn_end" }
           command[:author] = entry[:author] if entry[:author]
           events << command
         end
@@ -326,24 +329,42 @@ module Samagotchi
         @mutex.synchronize { @queued.map(&:dup) }
       end
 
-      # @return [Array<Hash>] commands queued for after the running turn
-      #   (command_queued with waits, not a card's action) that haven't run
-      #   or been dropped yet:
-      #   {command_id:, client_id:, line:}, in arrival order
+      # @return [Array<Hash>] commands that wait for the running turn or shell
+      #   command (command_queued with waits, not a card's action) and haven't
+      #   started, run or been dropped yet:
+      #   {command_id:, client_id:, line:, waits:}, in arrival order
       def queued_commands
         @mutex.synchronize { @queued_commands.map(&:dup) }
       end
 
+      # @return [Hash, nil] the shell command (`!cmd`) that runs now, from its
+      #   command_started to its command_ran: {command_id:, client_id:, line:, at:}
+      def running_command
+        @mutex.synchronize { @running_command&.dup }
+      end
+
       private
+
+      # A waiting command's entry; announced again when what it waits for
+      # changes (a turn began before it ran), it keeps its place.
+      def queue_command(event)
+        entry = event.slice(:command_id, :client_id, :line, :author, :waits)
+        index = @queued_commands.index { |queued| queued[:command_id] == entry[:command_id] }
+        index ? @queued_commands[index] = entry : @queued_commands << entry
+      end
 
       def fold(event)
         type = event[:type]
         case type
         when :command_queued
           # A card's action shows as its card, never as a line (the UIs skip it live).
-          @queued_commands << event.slice(:command_id, :client_id, :line, :author) if event[:waits] && !event[:card]
+          queue_command(event) if event[:waits] && !event[:card]
+        when :command_started
+          @queued_commands.reject! { |entry| entry[:command_id] == event[:command_id] }
+          @running_command = event.slice(:command_id, :client_id, :line, :author, :at)
         when :command_ran
-          @queued_commands.reject! { |entry| entry[:command_id] == event[:command_id] } if event[:queued]
+          @queued_commands.reject! { |entry| entry[:command_id] == event[:command_id] }
+          @running_command = nil if @running_command && @running_command[:command_id] == event[:command_id]
         when :turn_enqueued
           queued = { enqueued_id: event[:enqueued_id], client_id: event[:client_id], prompt: event[:prompt] }
           queued[:images] = event[:images] if event[:images]

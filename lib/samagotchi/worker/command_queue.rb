@@ -3,6 +3,7 @@
 require_relative "../client_id"
 require_relative "../command_intake"
 require_relative "../log"
+require_relative "../message_time"
 require_relative "../session_commands"
 require_relative "../session_inbox"
 require_relative "../session_setting"
@@ -181,7 +182,7 @@ module Samagotchi
 
       def run_command(command)
         awaiting = @continue_offer.awaiting?
-        result, shown = run_command_line(command)
+        result, shown = shell_run?(command) ? run_shell_line(command) : run_command_line(command)
         resolved = @continue_offer.resolved?(awaiting, result)
         @event_log.synchronize do
           @continue_offer.announce_resolved(result, command) if resolved
@@ -195,17 +196,42 @@ module Samagotchi
         @continue_offer.run_continue_turn(command) if result.resume
       end
 
+      # Whether +command+ is a shell line (`!cmd`) that will run: not one its
+      # sender may not send, nor a lone `!`, nor a card's action (its line
+      # is shown nowhere).
+      def shell_run?(command)
+        !command.card && shell_command?(command) && !CommandIntake.refused?(command.line, command.client_id) &&
+          !command.line.strip.delete_prefix(SessionCommands::SHELL_BANG_PREFIX).strip.empty?
+      end
+
+      # A shell command, from its :command_started until it ended or a UI
+      # stopped it (POST command/stop: ShellStop).
+      def run_shell_line(command)
+        @shell_stop.run(command.command_id) do |cancellation|
+          announce_started(command)
+          run_command_line(command, cancelled: cancellation.method(:cancelled?))
+        end
+      end
+
+      # A shell command may take a while: the UIs show it running until its
+      # command_ran (Bridge#snapshot's running_command, for one that joins).
+      def announce_started(command)
+        event = { type: :command_started, **command.event_fields, at: MessageTime.iso(MessageTime.now) }
+        event[:queued] = true if command.waits_for_turn_end?
+        @event_log.announce(event)
+      end
+
       # @return [Array(SessionCommands::Result, Array<Hash>)] the result, and
       #   the cards and notices it showed, held: they follow its command_ran,
       #   as its output
       # +confirm+ and +user_ui+ come from the client id; only the line the
       # worker runs for the agent's approved plugin switch (PluginSwitchesPart)
       # passes them itself, with +asked_by+ :agent.
-      def run_command_line(command, confirm: confirm?(command), user_ui: user_ui?(command), asked_by: nil)
+      def run_command_line(command, confirm: confirm?(command), user_ui: user_ui?(command), asked_by: nil, cancelled: nil)
         @engine.holding_announcements do
           command_result(command) do
             @commands.run(command.run_line, confirm: confirm, as_parent: as_parent?(command), user_ui: user_ui,
-                                            yours: yours?(command), **(asked_by ? { asked_by: asked_by } : {}))
+                                            yours: yours?(command), **{ asked_by: asked_by, cancelled: cancelled }.compact)
           end
         end
       end

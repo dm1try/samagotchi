@@ -37,6 +37,7 @@ module Samagotchi
       STOPPED_BY_SIGNAL = ToolNames::Execute::STOPPED_BY_SIGNAL
       NOT_RUN_ON_SESSION_STOP = ToolNames::Execute::NOT_RUN_ON_SESSION_STOP
       STOPPED_BY_SESSION_STOP = ToolNames::Execute::STOPPED_BY_SESSION_STOP
+      NOT_RUN_ON_COMMAND_STOP = ToolNames::Execute::NOT_RUN_ON_COMMAND_STOP
       # The first words of a command killed at the limit in kill mode (hooks
       # match on it).
       TIMEOUT_PREFIX = "Error: command timed out after"

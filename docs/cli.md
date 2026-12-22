@@ -700,8 +700,8 @@ not to go ahead with what it asked about, or change anything else, and to wait.
 
 In an attached terminal:
 
-- Ctrl-C cancels the running turn (whoever started it) and leaves what you typed
-  in the prompt. At an idle prompt it clears the line; a second Ctrl-C within
+- Ctrl-C cancels the running turn or stops the running `!command` (whoever
+  started it) and leaves what you typed in the prompt. At an idle prompt it clears the line; a second Ctrl-C within
   2 s, Ctrl-D or `/detach` detaches. The worker keeps running; the detach line
   prints `chi --attach ID` to come back.
 - `/exit` (also `/quit`, `exit`) detaches and asks the worker to exit now, so it
@@ -755,6 +755,13 @@ In an attached terminal:
   answers (`/modle`) is not sent: the UI prints `Unknown command /modle. Did
   you mean /model? /help lists the commands.` (the "Did you mean" part only
   when a name is close).
+- A `!command` runs between turns, one at a time (killed after 120 s). Every UI
+  shows it as soon as it starts, the web with `running…` until its output is
+  there, a tab you open or reload meanwhile too. What you send during it waits:
+  another command says `(queued: runs after this command)`. Ctrl-C in a
+  terminal, or Stop on its bubble in the web, kills it: what it printed so far
+  stays in the conversation, under `Error: command stopped by the user after
+  4s`. A stopped session (`chi sessions stop`) still loses a running one's output.
 - `!commands` and the model's tools run in the session's directory (where it
   was started), whichever terminal you attach from.
 - `-p` sends its prompt once attached, `--model` switches the worker's model
@@ -1447,7 +1454,8 @@ The prompt stays open while a turn runs in an attached terminal:
 - Ctrl-D on an empty prompt mid-turn detaches at once and the turn goes on in
   the worker (`/exit` then says the worker stays up: a turn is running).
 - `/archive` mid-turn archives once the turn ends: `(archives after this
-  turn)`; it also waits for the commands queued behind the turn.
+  turn)`; it also waits for the commands queued behind the turn. While a
+  `!command` runs it waits for that one: `(archives after this command)`.
 
 ### Images
 

@@ -751,8 +751,9 @@ RSpec.describe "a participant's author on delivery" do
 
       expect(accumulator.queued).to eq([{ enqueued_id: "e1", client_id: "web:t", prompt: "x", author: "p:p_1" },
                                         { enqueued_id: "e2", client_id: "web:o", prompt: "y" }])
-      expect(accumulator.queued_commands).to eq([{ command_id: "c1", client_id: "web:t", line: "/model a", author: "p:p_1" },
-                                                 { command_id: "c2", client_id: "web:o", line: "/model b" }])
+      expect(accumulator.queued_commands).to eq([{ command_id: "c1", client_id: "web:t", line: "/model a", waits: "turn_end",
+                                                   author: "p:p_1" },
+                                                 { command_id: "c2", client_id: "web:o", line: "/model b", waits: "turn_end" }])
     end
   end
 

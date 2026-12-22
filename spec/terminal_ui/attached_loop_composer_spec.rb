@@ -190,6 +190,63 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "Ctrl-C and exit at an idle
     expect(screen.lines).to include("a new turn started; Ctrl-C again stops it")
   end
 
+  # A shell command runs (no turn): each entry of +presses+ is what the line
+  # held at a Ctrl-C, its answer +reply+.
+  def press_under_command(*presses, reply: nil)
+    allow(client).to receive(:stop_command).and_return(reply)
+    allow(client).to receive(:follow) do |&block|
+      block.call("type" => "snapshot", "snapshot" => { "messages" => [], "current_turn" => nil, "queued" => [], "event_seq" => 1,
+                                                       "running_command" => { "command_id" => "c1", "client_id" => "tui:1", "line" => "! sleep 9" } })
+      double("stream", close: nil)
+    end
+    handled = []
+    ended = attached.run(input: lambda do |_prompt, _prefill|
+      wait_for("the running command") { attached.instance_variable_get(:@shell_running) }
+      presses.each do |typed|
+        allow(Reline).to receive(:line_buffer).and_return(typed)
+        handled << Samagotchi::TerminalUI::RelineSeam.interrupt_handler.call
+      end
+      nil # then Ctrl-D, in the same read
+    end)
+    [handled, ended]
+  end
+
+  def answered(status, **body) = Samagotchi::BridgeClient::Response.new(status: status, body: JSON.generate(body))
+
+  it "stops the running shell command on Ctrl-C, by its id, and leaves the typed text (the read goes on)" do
+    handled, = press_under_command("half typed", reply: answered(202, status: "stop_requested"))
+
+    expect(handled).to eq([true])
+    expect(client).to have_received(:stop_command).once.with("c1")
+    expect(client).not_to have_received(:cancel)
+  end
+
+  it "never counts such a press as one that detaches: a second one, or one that comes as the command ends, says nothing" do
+    handled, = press_under_command("", "", reply: answered(409, error: "not_running"))
+
+    expect(handled).to eq([true, true])
+    expect(screen.lines).not_to include("Ctrl-D to detach, /exit stops the worker")
+    expect(screen.lines.grep(/could not|older/)).to eq([])
+  end
+
+  it "stops the command it was pressed for, never a turn that began meanwhile" do
+    allow(client).to receive(:stop_command).and_return(answered(409, error: "not_running"))
+    attached.handle_event("type" => "turn_started", "prompt" => "p", "turn_id" => "t8")
+    attached.send(:interrupt, { text: "", at: 1.0, command_id: "c1" })
+
+    expect(client).to have_received(:stop_command).with("c1")
+    expect(client).not_to have_received(:cancel)
+  end
+
+  it "says why a command couldn't be stopped: an older worker, or none that answers" do
+    press_under_command("", reply: answered(404, error: "not_found"))
+    expect(screen.lines).to include(a_string_including("runs an older chi and can't stop commands"))
+    attached.send(:interrupt, { text: "", at: 1.0, command_id: "c1" })
+    allow(client).to receive(:stop_command).and_raise(Errno::ECONNREFUSED)
+    attached.send(:interrupt, { text: "", at: 1.0, command_id: "c1" })
+    expect(screen.lines.last).to start_with("could not stop the command (")
+  end
+
   it "sets the running turn id when a turn starts and clears it when the turn ends" do
     attached.send(:start_turn, { turn_id: "t9" })
     expect(attached.instance_variable_get(:@running_turn_id)).to eq("t9")

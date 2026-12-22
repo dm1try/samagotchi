@@ -1721,6 +1721,7 @@ RSpec.describe Samagotchi::Web::App do
                               "pending_question" => { "id" => "q1", "status" => "pending" } },
           "queued" => [{ "enqueued_id" => "e1", "client_id" => "tui:1", "prompt" => "next" }],
           "queued_commands" => [{ "command_id" => "c1", "client_id" => "tui:1", "line" => "/model x" }],
+          "running_command" => { "command_id" => "c0", "client_id" => "tui:1", "line" => "! sleep 9", "at" => "T1" },
           "recap" => "We did things.",
           "saved_recap" => { "text" => "We did things.", "covered" => 4, "turns_since" => 0, "created_at" => "t" },
           "continue_offer" => { "context" => { "original_prompt" => "first" }, "no_interrupt" => false },
@@ -1750,10 +1751,12 @@ RSpec.describe Samagotchi::Web::App do
       expect(payload["current_turn"]["parts"]).to eq([{ "kind" => "text", "text" => "so far" }])
       expect(payload["queued"].map { |q| q["prompt"] }).to eq(["next"])
       expect(payload["queued_commands"]).to eq([{ "command_id" => "c1", "client_id" => "tui:1", "line" => "/model x" }])
+      expect(payload["running_command"]).to include("command_id" => "c0", "line" => "! sleep 9")
       # The page's join, unfolded here (TurnAccumulator.join_events).
       expect(payload["replay"]).to eq([
         { "type" => "turn_started", "prompt" => "second", "origin" => nil, "continue" => false },
         { "type" => "generation_chunk", "text" => "so far", "thinking" => "", "iteration" => nil },
+        { "type" => "command_started", "command_id" => "c0", "client_id" => "tui:1", "line" => "! sleep 9", "at" => "T1" },
         { "type" => "turn_enqueued", "enqueued_id" => "e1", "client_id" => "tui:1", "prompt" => "next" },
         { "type" => "command_queued", "command_id" => "c1", "client_id" => "tui:1", "line" => "/model x", "waits" => "turn_end" }
       ])
@@ -5011,6 +5014,33 @@ RSpec.describe Samagotchi::Web::App do
 
       expect(status).to eq(202)
       expect(JSON.parse(out.first)["reason"]).to eq("user")
+    end
+  end
+
+  describe "POST /api/sessions/:id/command/stop" do
+    let(:bridge) { instance_double(Samagotchi::BridgeClient) }
+    let(:app) do
+      build_app(state_dir: Dir.mktmpdir).tap { |app| allow(app).to receive(:bridge_client).with("s1").and_return(bridge) }
+    end
+
+    def stop(body)
+      status, _headers, out = app.call(env_for("/api/sessions/s1/command/stop", method: "POST", body: body))
+      [status, JSON.parse(out.first)]
+    end
+
+    def answers(status, body) = allow(bridge).to(receive(:stop_command).with("c1").and_return(Samagotchi::BridgeClient::Response.new(status: status, body: JSON.generate(body))))
+
+    it "relays the worker's 202 and 409, names an older worker (501), and wants an id" do
+      answers(202, status: "stop_requested", command_id: "c1")
+      expect(stop('{"command_id":"c1"}')).to eq([202, { "status" => "stop_requested", "command_id" => "c1", "session_id" => "s1" }])
+      answers(409, error: "not_running", command_id: "c1")
+      status, json = stop('{"command_id":"c1"}')
+      expect([status, json["error"]]).to eq([409, "not_running"])
+      answers(404, error: "not_found")
+      status, json = stop('{"command_id":"c1"}')
+      expect([status, json["error"]]).to eq([501, "not_supported"])
+      expect(json["detail"]).to include("can't stop commands")
+      expect(stop("{}").first).to eq(400)
     end
   end
 

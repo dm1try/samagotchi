@@ -7,6 +7,7 @@ require_relative "../bridge_client"
 require_relative "../delivery"
 require_relative "../log"
 require_relative "../worker_link"
+require_relative "contract"
 require_relative "http_transport"
 
 module Samagotchi
@@ -45,7 +46,7 @@ module Samagotchi
         module_function
 
         # @param route [Symbol] :turn, :command, :answer, :dismiss,
-        #   :dequeue, :cancel, :exit, :recap, :stats, :children, :records
+        #   :dequeue, :cancel, :command_stop, :exit, :recap, :stats, :children, :records
         # @param reply [HTTPTransport::Reply]
         # @param session_id [String]
         # @param remote [String] the remote's name
@@ -54,9 +55,12 @@ module Samagotchi
         #   and /command's for one builtin as its 400 unknown_command;
         #   the rest unchanged (202 acks, 409s, the route's own 404s,
         #   403 parent_answer_refused, 502 bridge_error)
-        # @raise [Unreachable] 503 not_live, or 404 not_found (the session)
+        # @raise [Unreachable] 503 not_live, or 404 not_found (the session;
+        #   for /command/stop, or a chi web without that route)
         def response(route, reply, session_id:, remote:)
           json = reply.json.is_a?(Hash) ? reply.json : {}
+          raise Unreachable, "chi web on #{remote} is too old to stop a command" if route == :command_stop && no_route?(reply.status, json)
+
           case [reply.status, json["error"]]
           in [503, "not_live"] | [404, "not_found"] then raise Unreachable, "#{unreachable_words(json, session_id)} on #{remote}"
           # A held private command that didn't answer in time: as the Bridge's.
@@ -67,6 +71,13 @@ module Samagotchi
           in [501, _] then bridge(404, error: "not_found", detail: json["detail"])
           else BridgeClient::Response.new(status: reply.status, body: reply.body)
           end
+        end
+
+        # chi web's 404 for a path it has no route for (Contract::NO_ROUTE;
+        # an older one's has only the words).
+        def no_route?(status, json)
+          status == 404 && json["error"] == "not_found" &&
+            (json["reason"] == Contract::NO_ROUTE || (json["reason"].nil? && json["detail"].to_s.start_with?("not found: /")))
         end
 
         def stream(sock, status, headers, session_id:, remote:)
@@ -155,6 +166,12 @@ module Samagotchi
       # @return [BridgeClient::Response]
       def cancel(reason:, turn_id: nil)
         post(:cancel, "cancel", { reason: reason, turn_id: turn_id }.compact)
+      end
+
+      # POST …/command/stop.
+      # @return [BridgeClient::Response]
+      def stop_command(command_id)
+        post(:command_stop, "command/stop", { command_id: command_id })
       end
 
       # POST …/exit: the worker asked to exit (chi web passes client_id on

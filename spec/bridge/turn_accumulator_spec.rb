@@ -487,14 +487,37 @@ exit: 0"
          { type: :command_queued, command_id: "c2", client_id: "tui:1", line: "!ls", waits: "turn_end" },
          { type: :command_queued, command_id: "c3", client_id: "tui:1", line: "/help", anytime: true },
          { type: :command_queued, command_id: "c4", client_id: "tui:1", line: "!rollback" })
-    expect(acc.queued_commands).to eq([{ command_id: "c1", client_id: "web:1", line: "/model x" },
-                                       { command_id: "c2", client_id: "tui:1", line: "!ls" }])
+    expect(acc.queued_commands).to eq([{ command_id: "c1", client_id: "web:1", line: "/model x", waits: "turn_end" },
+                                       { command_id: "c2", client_id: "tui:1", line: "!ls", waits: "turn_end" }])
 
     feed({ type: :command_ran, command_id: "c4", status: "busy" }, { type: :turn_canceled },
          { type: :command_ran, command_id: "c2", status: "dropped", queued: true })
     expect(acc.queued_commands.map { |c| c[:command_id] }).to eq(%w[c1])
     feed({ type: :command_ran, command_id: "c1", status: "ok", queued: true })
     expect(acc.queued_commands).to eq([])
+  end
+
+  it "has the shell command that runs from its :command_started to its :command_ran, out of the queued ones" do
+    expect(acc.running_command).to be_nil
+    feed({ type: :command_queued, command_id: "c1", client_id: "web:1", line: "! sleep 5", waits: "turn_end" },
+         { type: :command_started, command_id: "c1", client_id: "web:1", line: "! sleep 5", at: "T1", queued: true },
+         { type: :command_queued, command_id: "c2", client_id: "tui:1", line: "! b", waits: "command_end" })
+    expect(acc.running_command).to eq({ command_id: "c1", client_id: "web:1", line: "! sleep 5", at: "T1" })
+    expect(acc.queued_commands).to eq([{ command_id: "c2", client_id: "tui:1", line: "! b", waits: "command_end" }])
+
+    feed({ type: :command_ran, command_id: "c9", status: "ok" })
+    expect(acc.running_command).to include(command_id: "c1")
+    feed({ type: :command_ran, command_id: "c1", status: "ok" })
+    expect(acc.running_command).to be_nil
+  end
+
+  it "keeps a waiting command once when what it waits for changes, and drops it when it ran, marked queued or not" do
+    feed({ type: :command_queued, command_id: "c1", client_id: "web:1", line: "/model x", waits: "command_end" },
+         { type: :command_queued, command_id: "c2", client_id: "web:1", line: "/model y", waits: "command_end" },
+         { type: :command_queued, command_id: "c1", client_id: "web:1", line: "/model x", waits: "turn_end" })
+    expect(acc.queued_commands.map { |c| c.values_at(:command_id, :waits) }).to eq([%w[c1 turn_end], %w[c2 command_end]])
+    feed({ type: :command_ran, command_id: "c2", status: "ok" })
+    expect(acc.queued_commands.map { |c| c[:command_id] }).to eq(%w[c1])
   end
 
   it "leaves a card's action out of the queued commands: the card is its echo, live and after a reload" do
@@ -716,7 +739,7 @@ exit: 0"
     def join(snapshot)
       wire = described_class.from_wire(snapshot)
       described_class.join_events(current_turn: wire[:current_turn], queued: wire[:queued], queued_commands: wire[:queued_commands],
-                                  started_at: wire[:started_at])
+                                  running_command: wire[:running_command], started_at: wire[:started_at])
     end
 
     # Through JSON, as chi web sends them: the page reads strings.
@@ -724,6 +747,10 @@ exit: 0"
 
     it "is the turn's live events, then the queued prompts and commands, as the page replays them" do
       expect(wire(join(fixture["snapshot"]))).to eq(fixture["events"])
+    end
+
+    it "is, with no turn, the shell command that runs, then what waits behind it with its own waits" do
+      expect(wire(join(fixture.dig("command", "snapshot")))).to eq(fixture.dig("command", "events"))
     end
 
     it "names a pair participant's turn with every author key, its mode too" do

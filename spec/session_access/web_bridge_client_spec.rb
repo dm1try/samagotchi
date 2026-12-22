@@ -116,6 +116,23 @@ RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
       expect(response.json["detail"]).to include("can't remove queued messages")
     end
 
+    it "stops a command, and names a chi web too old for the route, not an unreachable worker" do
+      allow(bridge).to receive(:stop_command).with("c1").and_return(reply(202, { status: "stop_requested", command_id: "c1" }))
+      expect(client.stop_command("c1")).to have_attributes(status: 202)
+      allow(bridge).to receive(:stop_command).and_return(reply(404, { error: "not_found" }))
+      expect(client.stop_command("c1")).to have_attributes(status: 404)
+
+      map = lambda do |body|
+        described_class::Mapping.response(:command_stop, Samagotchi::SessionAccess::HTTPTransport::Reply.of(404, JSON.generate(body)),
+                                          session_id: "s1", remote: "studio")
+      end
+      [{ error: "not_found", detail: "not found: /api/sessions/s1/command/stop", reason: "no_route" },
+       { error: "not_found", detail: "not found: /api/sessions/s1/command/stop" }].each do |body|
+        expect { map.call(body) }.to raise_error(described_class::Unreachable, "chi web on studio is too old to stop a command")
+      end
+      expect { map.call({ error: "not_found", detail: "session not found: s1" }) }.to raise_error(described_class::Unreachable, /no live worker/)
+    end
+
     it "passes everything else through: the route's own 404, a 409, a 403 parent_answer_refused" do
       allow(bridge).to receive(:dequeue).and_return(reply(404, { error: "unknown_enqueued_id" }))
       allow(bridge).to receive(:cancel).and_return(reply(409, { error: "not_running" }))

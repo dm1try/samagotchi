@@ -12,7 +12,7 @@ module Samagotchi
       # Input composition and Ctrl-C handling for the attached loop.
       # Reads @client, @clock, @command_registry, @continue_offer, @exit_ask,
       # @gaps, @link, @prefilled, @question, @queue, @queued_ids, @reader,
-      # @running, @running_turn_id, @scratch, @screen; writes @prefilled, @last_idle_interrupt_at.
+      # @running, @running_turn_id, @scratch, @screen, @shell_running; writes @prefilled, @last_idle_interrupt_at.
       # Calls the loop helpers #answer_continue, #answer_exit_ask, #answer_question,
       # #archive_after_turn, #command_registry, #detach, #echo_answer, #exit_and_archive,
       # #end_scratch, #exit_and_delete, #exit_worker, #refuse_scratch_archive, #gap_divider,
@@ -113,7 +113,7 @@ module Samagotchi
           return end_scratch if local == :exit && @scratch
           return refuse_scratch_archive if local == :archive && @scratch
           return SessionCommandCatalog.delete_on_exit?(text) ? exit_and_delete : exit_worker if local == :exit
-          return archive_after_turn if local == :archive && (@running || !@queued_ids.empty?)
+          return archive_after_turn if local == :archive && (@running || @shell_running || !@queued_ids.empty?)
           return exit_and_archive if local == :archive
 
           if @continue_offer
@@ -173,13 +173,18 @@ module Samagotchi
         # old to name them. An unknown /foo is a prompt.
         def command_registry = @command_registry || SessionCommandCatalog.builtin_registry
 
-        # Ctrl-C cancels the running turn (whoever started it). At an idle
+        # Ctrl-C cancels the running turn or stops the running shell command
+        # (whoever started it). At an idle
         # prompt it clears the line; on an empty one it says how to detach, and
         # a second press within DETACH_WINDOW detaches (D4).
-        # @param pressed [Hash, nil] {text:, at:} from the read the press ended
-        #   (nil: pressed with no read open)
+        # @param pressed [Hash, nil] {text:, at:, command_id:} from the read the
+        #   press ended (nil: pressed with no read open); +command_id+: the shell
+        #   command that ran at the press, all that press stops
         # @return [Symbol, nil] :detach
         def interrupt(pressed = nil)
+          command_id = pressed ? pressed[:command_id] : (@shell_running unless @running)
+          return stop_shell_command(command_id) if command_id
+
           typed = pressed&.fetch(:text, nil).to_s
           if @running
             begin
@@ -206,14 +211,15 @@ module Samagotchi
         end
 
         # On the reader thread, from Reline's Ctrl-C: what the line held, and
-        # when. During a turn the press goes to the loop (it cancels the turn)
+        # when. During a turn or a shell command the press goes to the loop (it stops that)
         # and the read goes on with the typed text still in it;
         # otherwise it is noted for the Interrupt the LineReader queues next.
         # @return [Boolean] true: handled, the read goes on; false: Reline ends
         #   the read with Interrupt
         def note_interrupted_line
           pressed = { text: Reline.line_buffer.to_s, at: @clock.call }
-          if @running
+          pressed[:command_id] = @shell_running if @shell_running && !@running
+          if @running || pressed[:command_id]
             @queue << [:interrupt, pressed]
             return true
           end

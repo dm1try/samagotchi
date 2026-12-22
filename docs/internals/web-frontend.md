@@ -213,6 +213,13 @@ quiet centred divider, `bubbles.js hookNoticeTemplate`), the same live and after
 (`quiet_notes.js QUIET` leaves it out). A failed `/model`'s notice (level `warn`) is the same divider with the `warn`
 class: its text in `--warn-text`.
 
+**A shell command's bubble** (`command_running.js` has its words): `command_started` draws a `!cmd` as
+`.bubble.command.running`, `command_ran` ends it. Its output is a saved message, so after a re-read that worked the page
+never adds a bubble for it (`session_sync.js resync` answers true once drawn); without one the running bubble is filled
+in place. Bubbles are found by `command_id`, never by the line: the saved message draws `! ls` as `!ls`. A running one
+sits in the stage's queued slot (`stage_model.js QUEUED_ROWS`) when it starts before the stage let its turn go. Its
+Stop (`command_stop.js`) posts that id to `…/command/stop` and stays off once tapped; the `command_ran` redraws the bubble.
+
 **A cache confirm's warning block** (`confirm_block.js`): this tab's own `command_ran` with a `confirm` that has the
 worker's `title`/`body`/`button` is drawn by `commands.js drawCommandBubble` as a `.bubble.command.cache-confirm`, so the
 kept-bubble walkers (`keptCommandBubbles`, `restoreCommandBubbles`, `historyAnchors`) find it as any command bubble;
