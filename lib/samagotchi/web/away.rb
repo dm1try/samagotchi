@@ -98,7 +98,7 @@ module Samagotchi
 
       # Whether the hub has +id+, a session made a moment ago too.
       def known?(id)
-        return false unless @hub && id.is_a?(String) && Session.valid_id?(id)
+        return false unless @hub && id.is_a?(String) && id.valid_encoding? && Session.valid_id?(id)
 
         @hub.touch(id) unless @hub.summary(id)
         !@hub.summary(id).nil?

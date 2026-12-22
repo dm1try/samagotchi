@@ -125,6 +125,14 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
     expect(post("/api/away", { open: "../../etc" }).first).to eq(404)
   end
 
+  it "answers 400 for an id that isn't UTF-8, and takes a page's report with one" do
+    session("desk")
+    left(7200)
+    status, answer = post("/api/away", "{\"open\":\"\xFF\"}".b)
+    expect([status, answer["error"]]).to eq([400, "invalid_away"])
+    expect(post("/api/push/presence", "{\"page\":\"p\",\"front\":true,\"look\":true,\"touched_ms\":0,\"session\":\"\xFF\"}".b).first).to eq(200)
+  end
+
   it "refuses a participant on both (403), and keeps nothing of theirs" do
     token = Samagotchi::Participants.invite(grants, session_id: session("shared").id, name: "Alex", state_dir: state_dir).token
     [["/api/push/presence", { page: "p", front: true, look: true, touched_ms: 0 }], ["/api/away", { close: true }]].each do |path, body|
@@ -143,14 +151,6 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
     expect(Samagotchi::PromptHistory).to have_received(:append).with("go on")
   end
 
-  it "answers null with no hub" do
-    app = described_class.new(state_dir: state_dir, bridge_wait_timeout: 0)
-    [{ close: true }, { open: "x" }].each do |body|
-      env = Rack::MockRequest.env_for("/api/away", method: "POST", input: JSON.generate(body), "HTTP_HOST" => "127.0.0.1:4567",
-                                                   "REMOTE_ADDR" => "127.0.0.1")
-      expect(app.call(env).then { |status, _, chunks| [status, chunks.each.to_a.join] }).to eq([200, '{"away":null}'])
-    end
-  end
   it "takes no line of an agent's as the owner's touch" do
     session("done", ended_ago: 60)
     left(7200)
@@ -161,4 +161,12 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
     expect(JSON.parse(File.read(file))["list"]).not_to be_nil
   end
 
+  it "answers null with no hub" do
+    app = described_class.new(state_dir: state_dir, bridge_wait_timeout: 0)
+    [{ close: true }, { open: "x" }].each do |body|
+      env = Rack::MockRequest.env_for("/api/away", method: "POST", input: JSON.generate(body), "HTTP_HOST" => "127.0.0.1:4567",
+                                                   "REMOTE_ADDR" => "127.0.0.1")
+      expect(app.call(env).then { |status, _, chunks| [status, chunks.each.to_a.join] }).to eq([200, '{"away":null}'])
+    end
+  end
 end

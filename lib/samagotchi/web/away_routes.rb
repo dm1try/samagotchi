@@ -24,7 +24,8 @@ module Samagotchi
 
         id, close = body.values_at("open", "close")
         return json_response(200, { away: @away.close }) if close == true && !body.key?("open")
-        return invalid_away unless id.is_a?(String) && !body.key?("close") && [true, false].include?(body.fetch("touch", true))
+        return invalid_away unless id.is_a?(String) && id.valid_encoding? && !body.key?("close") &&
+                                   [true, false].include?(body.fetch("touch", true))
         return session_not_found(id) unless @hub.nil? || @away.known?(id)
 
         json_response(200, { away: @away.open(id, touch: body.fetch("touch", true)) })
