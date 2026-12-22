@@ -4,6 +4,7 @@
 // the web server, every session worker and the fake, then removes the dirs,
 // and throws if a process under the temp root survives.
 import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -430,17 +431,86 @@ export function seedDelegate(env, parentId, { tag = "Delegate" } = {}) {
   };
 }
 
+// A stand-in worker that makes session +id+ live, which an open question or
+// a running turn needs to count (Session#waiting_question,
+// SessionLifecycle::Reading): a ruby holding its owner lock as kind
+// "worker" (OwnerLock) that then writes its Bridge sidecar (bridge.json,
+// WorkerSidecar) naming its own pid, so WorkerLink.resolve reads it Live, not
+// Starting. The sidecar's port is 1, where nothing listens: a stray request
+// is refused at once. It stops when its stdin ends.
+async function standInWorker(env, id) {
+  const lockDir = path.join(env.dirs.state, "samagotchi", "sessions", id);
+  const holder = spawn("ruby", ["-I", path.join(CHECKOUT, "lib"), "-rsamagotchi/owner_lock", "-rsamagotchi/worker_sidecar", "-e",
+    "lock = Samagotchi::OwnerLock.acquire(ARGV[0], kind: 'worker') or abort('locked'); " +
+      "Samagotchi::WorkerSidecar.new(port: 1, pid: Process.pid).write(ARGV[0]); " +
+      "$stdout.puts('held'); $stdout.flush; $stdin.read",
+    lockDir], { stdio: ["pipe", "pipe", "ignore"] });
+  env.procs.push(holder);
+  await new Promise((resolve, reject) => {
+    holder.stdout.once("data", resolve);
+    holder.once("exit", (code) => reject(new Error(`the worker stand-in exited (${code})`)));
+  });
+  return holder;
+}
+
+// A session of finished turns written straight into the state dir, as a
+// worker saves it, that chi web lists as the owner's own.
+// @param turns [{prompt, answer, at}]: +at+ a Date, when it ended
+// @param extra fields over the file's (title, pending_question, status…)
+// @param live a stand-in worker holds it (standInWorker)
+// @param now its now.json (Bridge::NowLine); default: the last answer
+// Returns its id, write(extra) (saves it again) and remove().
+export async function seedSession(env, { id = randomUUID(), turns = [], extra = {}, live = false, now = null } = {}) {
+  const dir = path.join(env.dirs.state, "samagotchi", "sessions");
+  const file = path.join(dir, `${id}.json`);
+  const messages = turns.flatMap(({ prompt, answer, at }) => {
+    const turn_id = randomUUID();
+    return [{ role: "user", content: prompt, turn_id, client_id: "web:seed", at: new Date(at - 60_000).toISOString() },
+      { role: "assistant", content: answer, turn_id }];
+  });
+  const last = turns.at(-1);
+  const ended = last && last.at.toISOString();
+  const session = {
+    metadata_version: 3, id, mode: "assist", model_name: "fake-script", model_typed: null, working_directory: env.dirs.project,
+    messages, created_at: ended, updated_at: ended, status: "idle", last_prompt: last?.prompt, first_preview: turns[0]?.prompt,
+    title: null, test_run: false, pending_question: null, used_memory_names: [], project_root: env.dirs.project,
+    preloaded_memory_names: [], muted_memory_names: [], parent_id: null, scratch: false, delegate: false,
+    last_turn: last ? { outcome: "completed", ended_at: ended, seconds: 60, origin: "client" } : null,
+  };
+  const write = (more = {}) => {
+    Object.assign(session, more);
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(session, null, 2));
+    fs.renameSync(`${file}.tmp`, file);
+  };
+  fs.mkdirSync(path.join(dir, id), { recursive: true });
+  if (last) fs.writeFileSync(path.join(dir, id, "now.json"), JSON.stringify(now || { phase: "done", text: last.answer.split("\n")[0], ended_at: ended }));
+  const holder = live ? await standInWorker(env, id) : null;
+  write(extra);
+  return {
+    id, write,
+    remove() {
+      if (holder && holder.exitCode === null) holder.stdin.end();
+      fs.rmSync(file, { force: true });
+      fs.rmSync(path.join(dir, id), { recursive: true, force: true });
+    },
+  };
+}
+
+// When the owner was last at a chi page, as chi web keeps it (Web::Away::Store),
+// with no list yet; null: no file (nobody was ever away).
+export function leaveSince(env, here, { session = null, draft = false } = {}) {
+  const file = path.join(env.dirs.state, "samagotchi", "web_away.json");
+  if (here === null) return fs.rmSync(file, { force: true });
+  fs.rmSync(path.join(env.dirs.state, "samagotchi", "history.json"), { force: true });
+  return fs.writeFileSync(file, JSON.stringify({ v: 1, here: here.toISOString(), session, draft, list: null }));
+}
+
 // A parent and two delegates (delegate: true, parent_id) written straight
 // into the state dir, as a worker saves them (tmp + rename): chi web's hub
 // lists them within its next scan. No worker runs them, except with
 // +waiting+: the second delegate has an open question, and a stand-in
-// worker makes it live, which a question needs to count as open
-// (Session#waiting_question; chi web shows it only while the session reads
-// :live, SessionLifecycle::Reading): a ruby holding its owner lock as kind
-// "worker" (OwnerLock) that then writes its Bridge sidecar (bridge.json,
-// WorkerSidecar) naming its own pid, so WorkerLink.resolve reads it Live, not
-// Starting. The sidecar's port is 1, where nothing listens: nothing in the
-// scenario talks to that Bridge, and a stray request is refused at once.
+// worker makes it live (standInWorker): nothing in the scenario talks to its
+// Bridge.
 // +parentMemories+ become the parent's used_memory_names.
 // Returns their ids; remove() stops the stand-in and deletes the files (the
 // hub drops them), so later scenarios of this worker don't see them.
@@ -466,20 +536,7 @@ export async function seedFamily(env, { waiting = false, tag = "Family", parentM
       ...(waiting ? { pending_question: { id: `q-${stamp}`, kind: "question", question: "Which one?" } } : {}),
     }),
   ];
-  let holder = null;
-  if (waiting) {
-    const lockDir = path.join(dir, ids.children[1]);
-    holder = spawn("ruby", ["-I", path.join(CHECKOUT, "lib"), "-rsamagotchi/owner_lock", "-rsamagotchi/worker_sidecar", "-e",
-      "lock = Samagotchi::OwnerLock.acquire(ARGV[0], kind: 'worker') or abort('locked'); " +
-        "Samagotchi::WorkerSidecar.new(port: 1, pid: Process.pid).write(ARGV[0]); " +
-        "$stdout.puts('held'); $stdout.flush; $stdin.read",
-      lockDir], { stdio: ["pipe", "pipe", "ignore"] });
-    env.procs.push(holder);
-    await new Promise((resolve, reject) => {
-      holder.stdout.once("data", resolve);
-      holder.once("exit", (code) => reject(new Error(`the worker stand-in exited (${code})`)));
-    });
-  }
+  const holder = waiting ? await standInWorker(env, ids.children[1]) : null;
   for (const s of files) {
     const file = path.join(dir, `${s.id}.json`);
     fs.writeFileSync(`${file}.tmp`, JSON.stringify(s, null, 2));
