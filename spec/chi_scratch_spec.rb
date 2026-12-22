@@ -19,11 +19,12 @@ RSpec.describe "chi scratch" do
       env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1",
                                   "SAMAGOTCHI_SERVER_PORT" => (server&.port || 9).to_s)
       out, err, status = run_or_fork_chi(*args, spawn: spawn, env: env, chdir: dir)
-      sessions = File.join(dir, "state", "samagotchi", "sessions")
-      left = Dir.exist?(sessions) ? Dir.children(sessions).reject { |name| name.start_with?(".") } : []
       log = File.join(dir, "state", "samagotchi", Samagotchi::LogPath::FILENAME)
       read_log = -> { File.exist?(log) ? File.read(log) : "" }
       wait_for("the log to match #{log_until.inspect}", seen: -> { read_log.call.lines.last(3).join }) { read_log.call.match?(log_until) } if log_until
+      # After the log: what a worker leaves counts, not only what chi left.
+      sessions = File.join(dir, "state", "samagotchi", "sessions")
+      left = Dir.exist?(sessions) ? Dir.children(sessions).reject { |name| name.start_with?(".") } : []
       [out, err, status, left, read_log.call]
     end
   end
@@ -56,8 +57,10 @@ RSpec.describe "chi scratch" do
     # The worker's last lines: chi's own delete (stop: true) waits only for
     # the worker's lock, which it frees before it logs its stop and
     # deletes the session too, so chi may exit first, and whichever
-    # deletes it second finds it gone (scratch_kept, NotFound).
-    gone = /scratch_deleted|scratch_kept.*NotFound/
+    # deletes it second finds it gone (scratch_kept, NotFound), or the
+    # other still at it (DeleteRefused: the deleting lock held, which the
+    # refusal words as a running worker). Nothing is left either way (+left+).
+    gone = /scratch_deleted|scratch_kept.*(NotFound|DeleteRefused.*worker is running)/
     out, err, status, left, log = chi_scratch("scratch", "-p", "Reply with exactly: PONG", server: server, spawn: true,
                                                                                            log_until: gone)
 
