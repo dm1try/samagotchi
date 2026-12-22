@@ -92,10 +92,10 @@ test("back after two hours: one list moves nothing, a tap opens the answer, and 
     await expect(page.locator(LINE)).toHaveText(/:\s*1 needs you$/);
     await expect(phone.locator(LINE)).toHaveText(/:\s*1 needs you$/);
 
-    // Answered (here: its worker says it no longer waits): over in both.
+    // Answered (here: its worker says it no longer waits): the line goes in both.
     await page.locator(`#topStrip .card[data-id="${asks.id}"]`).click();
     asks.write({ pending_question: null, updated_at: new Date().toISOString() });
-    await expect(page.locator("#away .op")).toHaveText(/all seen$/);
+    await expect(page.locator("#away")).toBeHidden();
     await expect(phone.locator("#away")).toBeHidden();
   } finally {
     await phone?.context().close();
