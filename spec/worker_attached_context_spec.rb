@@ -235,7 +235,8 @@ RSpec.describe Samagotchi::Worker, "attached context" do
     end
 
     it "keeps a pushed wake unseen during start grace and wakes it after grace" do
-      stub_const("Samagotchi::Worker::WAKE_START_GRACE", 0.5)
+      grace_left = 30 # the example ends the grace itself: a real one can run out first on a loaded runner
+      allow_any_instance_of(Samagotchi::WorkerWakes).to receive(:grace_left) { grace_left }
       start_worker(poll_interval: 0.01)
       own.add(Samagotchi::ContextSources::Source.new(name: "claude-outbox", cmd: nil, every_seconds: nil, why: nil,
                                                      hint: nil, scope: "session", added_by: "cli", created_at: nil))
@@ -245,6 +246,7 @@ RSpec.describe Samagotchi::Worker, "attached context" do
       expect(saved_context_notes).to be_empty
       expect(own.subscription("claude-outbox").seen).to be_nil
 
+      grace_left = 0
       prompt, kwargs, = pop!(wake_turns, "the wake after start grace")
       expect(prompt).to be_nil
       expect(kwargs[:origin]).to have_attributes(client_id: "context:claude-outbox")
