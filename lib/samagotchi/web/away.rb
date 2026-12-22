@@ -172,7 +172,7 @@ module Samagotchi
           @list = @list.with(rows: rows)
           written = written_in(rows.map(&:first))
           written.each { |id| opened(id) }
-          finish("seen") if counted.zero? && (had.positive? || written.any?)
+          finish("seen") if rows.empty? || (counted.zero? && (had.positive? || written.any?))
         end
 
         # A touch at +at+: ignored when a newer one is known, else it is the

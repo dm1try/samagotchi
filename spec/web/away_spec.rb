@@ -94,6 +94,8 @@ RSpec.describe Samagotchi::Web::Away do
     id
   end
 
+  def archive(id) = change(id) { Samagotchi::ArchiveStore.archive(id, state_dir: state_dir) }
+
   def answer(id) = change(id) { |s| s.pending_question = nil }
 
   # A page's report at +minutes+: touched +ago+ minutes before (nil: never).
@@ -401,6 +403,15 @@ RSpec.describe Samagotchi::Web::Away do
       hub.scan(tick: false)
       expect(rows(look(61))).to contain_exactly(%w[desk middle], ["one again", "finished"])
       expect(away.open(child)).to be_nil
+    end
+
+    it "is over once its last row is gone, counted or not" do
+      touch(0, session: desk)
+      touch(200)
+      expect(rows(touch(201))).to eq([%w[desk middle]])
+      archive(desk)
+      expect(touch(202)).to be_nil
+      expect(saved["list"]).to be_nil
     end
 
     it "loses nothing when chi web starts again and its hub has read no session yet" do

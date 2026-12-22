@@ -297,7 +297,8 @@ asks for it yet (the page's side is a later part). It works without push.
 **Here** is the later of the last touch on a chi page and the time of `history.json` (the last prompt typed at any chi
 prompt); one in the future is now. **Looking changes nothing**: a page looked at after a break gets the list its first
 touch would fix, written nowhere (`fixed: false`). **The first touch fixes it**: `Away` stores it and logs `away_shown`,
-and from then on rows only leave. A row to a continued session means its newest link; an archived or deleted one's goes.
+and from then on rows only leave. A row to a session that a list no longer shows (archived by its continue) means its newest link; an archived or deleted one's
+goes, and a list with no row left is over.
 `need` and `finished` are counted: when neither is left after an open, a send or an answer, or on Close, the list is over
 on every device (`away_ended`). A new break makes a new list; only `finished` rows never opened come along.
 
@@ -322,7 +323,7 @@ opened). 400 `invalid_away`, 404 for an id the hub doesn't know. Both routes are
 | `opened` | how many sessions were opened or written to since the break; above 0 a page starts folded |
 | `counts` | `{need, finished}`: the folded line's numbers; `finished` includes `more` |
 | `more` | the finished ones over 50, which have no row |
-| `rows` | in order: `need` (longest wait first), `middle` (0 or 1), `finished` (newest first), `running` |
+| `rows` | never empty; in order: `need` (longest wait first), `middle` (0 or 1), `finished` (newest first), `running` |
 
 A row: `id`; `group` (`need`, `middle`, `finished`, `running`: its place, which never changes); `name`; `parent` (a
 delegate's parent's name, else null); `project` (the folder's name); `dir` (the project's root, null outside one); `url`
