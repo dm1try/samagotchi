@@ -125,6 +125,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - chi web behind an auth proxy (`web.public_url`, `Web::ProxyGate`, identity header + token, Bridges refusing proxy
   traces) → `docs/configuration.md` (Behind an auth proxy); the gate → `docs/internals/participants.md` (The gate)
 - Web Push (`Web::Push`, the Notifier, the service worker, the Home Screen app's bell) → `docs/internals/web-push.md`; the user side → `docs/configuration.md` (Phone notifications)
+- While you were away (the list over the conversation, `Web::Away`, `away_*.js`, page presence) → `docs/internals/web-push.md` (While you were away); the page's side → `docs/internals/web-frontend.md` (While you were away)
 - Participants (`chi share`, `Grants`, the participant gate and routes, their turns, `participants.json`) → `docs/internals/participants.md`; their boundary → `docs/guardrails.md`
 - chi run by another agent (`chi send --wait`, `chi answer`) → `docs/sub-agent.md`
 - chi as an MCP server (`chi mcp serve`, `POST /api/mcp`, `McpServer::Protocol`/`Tools`/`Stdio`/`Http`) → `docs/mcp-server.md`

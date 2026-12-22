@@ -8,7 +8,8 @@
 // answer), EventSource records its URL and never opens. Prints one JSON
 // line: {requests: ["GET /api/…"], streams: ["/api/…"], controls: {name:
 // "absent" | "hidden" | "shown"}, placeholder: the composer's, barWords: the
-// participant bar's right-hand lines, errors: [...]}. A bundle declares a
+// participant bar's right-hand lines, pages: how many presences reported,
+// errors: [...]}. A bundle declares a
 // text panel on the session bar (GET …/context's panels) and a participant
 // bar line (a grant's show's panels: chi web serves them only there); the
 // participants bundle's view panel is the Participants chip.
@@ -21,6 +22,7 @@ const PUBLIC = fileURLToPath(new URL("../../../lib/samagotchi/web/public/", impo
 const SID = "11111111-1111-4111-8111-111111111111";
 const errors = [];
 const requests = [];
+const pages = new Set(); // the ids presence was reported under
 const streams = [];
 
 const window = new Window({
@@ -140,6 +142,7 @@ function answer(path) {
 globalThis.fetch = window.fetch = async (input, init = {}) => {
   const url = new URL(String(input?.url || input), "http://127.0.0.1:4567");
   requests.push(`${(init.method || "GET").toUpperCase()} ${url.pathname}`);
+  if (url.pathname === "/api/push/presence") pages.add(JSON.parse(init.body).page);
   const json = answer(url.pathname);
   return new window.Response(JSON.stringify(json), { status: 200, headers: { "Content-Type": "application/json" } });
 };
@@ -191,5 +194,5 @@ const CONTROLS = {
 const controls = Object.fromEntries(Object.entries(CONTROLS).map(([name, selector]) => [name, state(selector)]));
 const placeholder = doc.querySelector("#prompt")?.placeholder ?? null;
 const barWords = [...doc.querySelectorAll("#participantBar .pb-rules")].map((el) => el.textContent);
-process.stdout.write(`${JSON.stringify({ requests: [...new Set(requests)].sort(), streams: [...new Set(streams)].sort(), controls, placeholder, barWords, errors })}\n`);
+process.stdout.write(`${JSON.stringify({ requests: [...new Set(requests)].sort(), streams: [...new Set(streams)].sort(), controls, placeholder, barWords, pages: pages.size, errors })}\n`);
 process.exit(0);

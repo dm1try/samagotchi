@@ -105,8 +105,9 @@ The service worker is the only reader of the payload (JSON, at most `Notifier::O
   TTL 10 min (`EVENT_TTL`), `Urgency: normal`; an available chi update uses a 24 h TTL (`UPDATE_TTL`) and
   `Urgency: normal`. `open` only while the whole list fits the limit; the test push
   (`chi:test`) has neither `open` nor `badge`. URL (`Notifier.session_url`) is the session in its own project's
-  view, `/?dir=<project root>#/s/<id>` (the folder URL-encoded, its slashes kept), or `/?scope=all#/s/<id>` for a
-  session in no repo: never the bare `/`, which is chi web's start project (except the update show, which names no
+  view, `/?dir=<project root>#/s/<id>?from=push` (the folder URL-encoded, its slashes kept), or
+  `/?scope=all#/s/<id>?from=push` for a session in no repo; `from` tells the page that this load opens the session (While
+  you were away, below), and the page takes it out of the address: never the bare `/`, which is chi web's start project (except the update show, which names no
   session: `/`).
 
 `badge` and `open` are the waiting keys still open in the Notifier's summaries (`Attention.open_keys`: a pending
@@ -267,7 +268,7 @@ public URL, or `web.push.enabled: false`):
   `participant_gate_spec`'s `path_for` fills only those), 400 `invalid_prefs`; logs `push_prefs`. ROUTES' first
   PATCH row.
 - `POST /api/push/presence {page, front}` → 204 (also with push off: a desk tab has nothing to be told), 400
-  `invalid_presence`.
+  `invalid_presence`; with `look` in the body → 200 `{away}` (While you were away, below).
 - `POST /api/push/test {endpoint?}` → a test push to that device or every one on this origin, answered per device
   (`{devices: [{id, label, status, code, ms}]}`); the bell sends one after subscribing. The payload is
   `Push::TEST_PAYLOAD` (TTL `TEST_TTL`), shared with `chi web push test`.
@@ -277,9 +278,9 @@ With push off the subscription writes and the test answer 409 `push_off`.
 ## Presence (`web/push/presence.rb`)
 
 "Don't push while I'm looking" is decided here, as the iPhone's service worker can't see the app in front. Every
-chi web page, a desk tab or the Home Screen app (`notifications.js`, whether or not it gets pushes itself), reports
+chi web page, a desk tab or the Home Screen app (`page_presence.js`, made by `away_wiring.js`, or by `notifications.js` on a page without the sessions; whether or not it gets pushes itself), reports
 `POST /api/push/presence {page, front}`: `page` a random id per page load, `front` = visible + `hasFocus()` +
-touched (pointerdown, keydown, touchstart) in the last 2 min (`TOUCH_FRESH_MS`; the load counts as a touch). It
+touched (pointerdown, keydown, touchstart, wheel) in the last 2 min (`TOUCH_FRESH_MS`; the load counts as a touch). It
 reports on visibilitychange, window focus and blur, the first touch that brings it to the front, every 30 s
 (`PRESENCE_EVERY_MS`) while front and once more when 2 min pass untouched; a hide or `pagehide` sends `front: false`
 as a beacon (`presenceSender`: `navigator.sendBeacon` with a JSON Blob, same origin so the cookie goes; else the
@@ -287,6 +288,77 @@ api's fetch; errors swallowed). `Push::Presence` keeps each page's last report i
 `MAX_PAGES` 64, the longest unheard dropped); `present?` is any `front: true` younger than `TTL` 45 s. It is part of
 `Push::Runtime` (`presence`), so the route writes and the Notifier (built in `Server.start` from the Runtime) reads
 the same one. A page left in front untouched quiets the phone at most ~2 min after the last touch.
+
+## While you were away (`web/away.rb`, `web/away/`, `web/away_routes.rb`)
+
+When the owner comes back to a chi page after 45 minutes (`Away::AFTER`), one list says what needs them, what they were
+in the middle of, what finished and what still runs. chi web decides it, so phone and desktop show the same; the page's side is
+in [web-frontend.md](web-frontend.md) (While you were away). It works without push.
+
+**Here** is the later of the last touch on a chi page and the time of `history.json` (the last prompt typed at any chi
+prompt); one in the future is now. **Looking changes nothing**: a page looked at after a break gets the list its first
+touch would fix, written nowhere (`fixed: false`). **The first touch fixes it**: `Away` stores it and logs `away_shown`,
+and from then on rows only leave. A row to a session that no list shows any more (archived by its continue) means its newest
+link; an archived or deleted one's goes, and a list with no row left is over.
+`need` and `finished` are counted: when neither is left after an open, a send or an answer, or on Close, the list is over
+on every device (`away_ended`). A new break makes a new list; only `finished` rows never opened come along.
+
+**What a page sends.** `POST /api/push/presence {page, front, look, touched_ms, session, draft}` → 200 `{away: LIST or null}`:
+
+- `look`: visible and focused. Its presence in the body is what asks for the answer; false gets the stored list only.
+- `touched_ms`: how long ago the page was last touched, in ms; null when never (a load is no touch). A bad value is no touch.
+  A body without the key (an older page) and `front: true` is a touch now, which makes no list: that page can't show one. It still
+  ends the break, so an old tab touched first leaves the other pages without a list too.
+  A touch older than the newest known changes nothing.
+- `session`, `draft`: the session on view and whether it has unsent text; taken only with the newest touch. null or an id
+  the hub doesn't know keeps what was there.
+
+`POST /api/away` → 200 `{away: LIST or null}`: `{open: id}` when the owner opened that session or wrote there (also a session
+made just now), `{close: true}` for Close. Both count as a touch; `{open: id, touch: false}` doesn't (a session a Continue
+opened). 400 `invalid_away`, 404 for an id the hub doesn't know, 503 `away_failed` when it couldn't be
+kept (the page says it again after its next report: an open until it is taken, a Close once). Both routes are the owner's: a participant gets 403.
+
+**LIST:**
+
+| Field | |
+|---|---|
+| `since_s` | seconds since the owner left (every age is in seconds, so a device's wrong clock doesn't matter) |
+| `fixed` | false: what the first touch would fix; true: stored, rows only leave |
+| `opened` | how many sessions were opened or written to since the break; above 0 a page starts folded |
+| `counts` | `{need, finished}`: the folded line's numbers; `finished` includes `more` |
+| `more` | the finished ones over 50, which have no row |
+| `rows` | never empty; in order: `need` (longest wait first), `middle` (0 or 1), `finished` (newest first), `running` |
+
+A row: `id`; `group` (`need`, `middle`, `finished`, `running`: its place, which never changes); `name`; `parent` (a
+delegate's parent's name, else null); `project` (the folder's name); `dir` (the project's root, null outside one); `url`
+(`Notifier.session_url` with `?from=away`, and `&at=answer` for a finished one that neither failed nor was stopped: a session of another project opens there); `state`, `kind`, `text`, `age_s`; `draft` (true on the
+row of the session they left with unsent text, `middle` or `need`); `wrote` (only on `middle`: `{text, age_s}` of the owner's
+last line there, else null).
+
+| `state` | `text` | `age_s` since |
+|---|---|---|
+| `waiting` (`kind`: `question`, `approval`, `hook`, `continue`, `card`) | the question's line, `approve: …`; null for a card | it was asked; null for a card |
+| `running` | the step; null before the first | the step began, or null |
+| `finished` | the answer's first sentence, or null | the turn ended |
+| `failed` | the error kind in words, or null | the turn ended |
+| `stopped` | the hook that stopped it, or null | the turn ended |
+| `idle` | null | null (no turn ended there) |
+
+A `middle` or `running` row's `state` is where its session stands now: a running one that ends stays in its group, says so, and
+isn't counted. A `finished` row keeps its turn's ending while the next one runs.
+
+**Kept** in `web_away.json` beside the sessions folder (`Away::Store`; 0600, under `web_away.lock`): ids, times and flags, never a
+name or a text. Written when the list, the session or its draft flag changed, and for time alone at most every 30 s. A broken
+file is none; a lock held for a second (`Store::LOCK_WAIT`) is given up: `away_failed` in the log; a report's answer
+is then null (the page asks again at its next tick), an open's or a Close's 503, and a send goes on. **Log**, counts only: `away_shown` (away_s, need, middle, finished, running, joined: rows kept from the list
+before), `away_ended` (how: closed or seen; after_s, opened, left_need, left_finished), `away_short` (a break of 20 to 45
+minutes: away_s, finished).
+
+A sent line of the owner's (never an agent's, `ClientId.parent_line?`) touches before it joins the prompt history
+(`App#record_history`): the history's time would end the break first. `history.json` doesn't say who typed a line, so an
+agent's line that lands there still moves "here".
+A reply from a terminal is seen by the owner's last line in a row's session (`Away::OwnLine`), read only when a prompt was
+typed and that session changed since the list was fixed.
 
 ## The page (`public/push.js`, `public/notifications.js`)
 

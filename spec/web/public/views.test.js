@@ -58,11 +58,12 @@ function harness({ hash = "", pinnedSession = null, canSessions = true, selected
     eventsLive: () => events,
     refresh: () => calls.push(["refresh"]),
     updateSessionTitle: () => calls.push(["title"]),
-    select: (id) => calls.push(["select", id]),
+    select: async (id) => { calls.push(["select", id]); store.selected = id; },
     clearSelection: () => calls.push(["clear"]),
     ownerClaim: () => claims,
     pages: pageView,
     pagesList,
+    opened: (id) => calls.push(["opened", id]), showAnswer: (id) => calls.push(["answer", id]),
   });
   return { views, calls, location, listeners, store, lists, pageCalls, listCalls };
 }
@@ -159,6 +160,48 @@ test("a hash change applies the view and selects the session it names", () => {
   listeners.hashchange();
   assert.ok(calls.some((c) => c[0] === "title"));
   assert.deepEqual(calls.filter((c) => c[0] === "select"), [["select", ID]]);
+});
+
+test("an address that changed opens its session, the page's own as it loads opens nothing anew", () => {
+  const opens = (calls) => calls.filter(([name]) => name === "opened" || name === "select");
+  const load = harness({ hash: `#/s/${ID}` });
+  load.views.selectFromHash({ load: true });
+  assert.deepEqual(opens(load.calls), [["select", ID]]);
+  const later = harness({ hash: `#/s/${ID}`, selected: OTHER });
+  later.listeners.hashchange();
+  assert.deepEqual(opens(later.calls), [["opened", ID], ["select", ID]]);
+  const same = harness({ hash: `#/s/${ID}`, selected: ID });
+  same.listeners.hashchange();
+  assert.deepEqual(opens(same.calls), []);
+});
+
+test("an address from a push or the away list is an open, on a load too; it is read once and leaves the address", async () => {
+  const seen = (calls) => calls.filter(([name]) => ["opened", "select", "answer", "replace"].includes(name));
+  const load = harness({ hash: `#/s/${ID}?from=push` });
+  load.views.selectFromHash({ load: true });
+  assert.deepEqual(seen(load.calls), [["replace", `/?dir=x#/s/${ID}`], ["opened", ID], ["select", ID]]);
+  load.views.selectFromHash({ load: true });
+  assert.equal(seen(load.calls).length, 3, "a reload is no open");
+
+  const answer = harness({ hash: `#/s/${ID}?from=away&at=answer` });
+  answer.views.selectFromHash({ load: true });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(seen(answer.calls).slice(1), [["opened", ID], ["select", ID], ["answer", ID]]);
+
+  const same = harness({ hash: `#/s/${ID}?from=push`, selected: ID });
+  same.listeners.hashchange();
+  assert.deepEqual(seen(same.calls), [["replace", `/?dir=x#/s/${ID}`], ["opened", ID]], "on view already: said, not loaded again");
+
+  const own = harness({ hash: `#/s/${ID}?from=push`, pinnedSession: ID, canSessions: false });
+  own.views.selectFromHash({ load: true });
+  assert.deepEqual(seen(own.calls), [["select", ID]], "a participant's page has no list");
+});
+
+test("a claim link keeps its own words", () => {
+  const link = harness({ hash: `#/s/${ID}?t=1a2b3c4d&q=x` });
+  link.views.selectFromHash({ load: true });
+  assert.ok(!link.calls.some(([name]) => name === "replace"));
+  assert.ok(link.calls.some(([name]) => name === "claim.pending"));
 });
 
 test("the start page's hash with a session open clears it; a pinned page keeps its one session", () => {

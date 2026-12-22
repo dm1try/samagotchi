@@ -119,13 +119,19 @@ module Samagotchi
       end
 
       # {page, front} → 204: whether the user is at this page (visible,
-      # focused, touched lately; notifications.js reports it). Also with
-      # push off: a desk tab has nothing to be told.
+      # focused, touched lately; page_presence.js reports it). Also with
+      # push off: a desk tab has nothing to be told. Away gets every report;
+      # one with +look+ (and touched_ms, session, draft: Away#report) is
+      # answered 200 {away: the list or null}.
       def handle_push_presence(req)
-        page, front = Push::Presence.parse(push_body(req))
+        body = push_body(req)
+        page, front = Push::Presence.parse(body)
         return error_response(400, "invalid_presence", "give {page: id, front: true|false}") unless page
 
         @push&.presence&.report(page, front)
+        away = @away.report(body)
+        return json_response(200, { away: away }) if body.key?("look")
+
         [204, { "Cache-Control" => "no-store" }, []]
       end
 

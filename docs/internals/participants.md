@@ -869,6 +869,10 @@ message's `author_name`, `turn_started`'s, or the feed's list (`participant_name
 
 ## The owner's routes
 
+The owner's page also has "While you were away" ([web-push.md](web-push.md)): its list names every session, so its two routes,
+`POST /api/away` and `POST /api/push/presence`, answer a participant 403 like the owner's other routes, and a participant's
+page never asks. A participant's line in a shared session is no touch of the owner's.
+
 `Web::ParticipantsAdmin` (`web/participants_admin.rb`, mixed into `App` beside `ParticipantAccess`, the participant's own
 gate and routes) answers these, a thin caller of `ParticipantGrants` ([below](#the-owners-operations-participantgrants)).
 

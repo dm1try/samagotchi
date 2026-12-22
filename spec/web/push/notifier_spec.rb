@@ -169,7 +169,7 @@ RSpec.describe Samagotchi::Web::Push::Notifier do
           [24 * 3600, "normal", { v: 1, kind: "show", tag: "chi:schedule_disabled:a1b2c3d4e5f60718:2026-11-22T09:00:00Z",
                                   title: "Schedule disabled: Heartbeat",
                                   body: "skipped 12 times: the session is running a turn\nchi schedule enable a1b2c3d4",
-                                  url: "/?dir=/Users/me/app#/s/s1", badge: 0, open: [] }]
+                                  url: "/?dir=/Users/me/app#/s/s1?from=push", badge: 0, open: [] }]
         ])
         expect(store.sent_keys.keys).to eq(["chi:schedule_disabled:a1b2c3d4e5f60718:2026-11-22T09:00:00Z"])
       end
@@ -294,7 +294,7 @@ RSpec.describe Samagotchi::Web::Push::Notifier do
 
       expect(client.calls).to eq([{ sub: phone.id, ttl: 12 * 3600, urgency: "high",
                                     payload: { v: 1, kind: "show", tag: "s1:q1", title: "fix the build",
-                                               body: "needs approval", url: "/?scope=all#/s/s1", badge: 1, open: ["s1:q1"] } }])
+                                               body: "needs approval", url: "/?scope=all#/s/s1?from=push", badge: 1, open: ["s1:q1"] } }])
       expect(store.find(phone.id).last_ok_at).not_to be_nil
     end
 
@@ -302,7 +302,7 @@ RSpec.describe Samagotchi::Web::Push::Notifier do
       session(id: "r1", question: { id: "q1", kind: "question" }, project_root: "/Users/me/my app&co")
       advance(5)
 
-      expect(client.calls.map { |c| c[:payload][:url] }).to eq(["/?dir=/Users/me/my+app%26co#/s/r1"])
+      expect(client.calls.map { |c| c[:payload][:url] }).to eq(["/?dir=/Users/me/my+app%26co#/s/r1?from=push"])
     end
 
     context "with a chi web page in front (presence)" do
@@ -450,7 +450,7 @@ RSpec.describe Samagotchi::Web::Push::Notifier do
       expect(client.calls.map { |c| c.values_at(:sub, :ttl, :urgency) })
         .to eq([[phone.id, 600, "normal"], [done_device.id, 600, "normal"]])
       expect(client.calls.first[:payload]).to include(tag: "f:2026-10-25T09:05:12.345+02:00", body: "turn failed",
-                                                      url: "/?scope=all#/s/f", badge: 1, open: ["w:q1"])
+                                                      url: "/?scope=all#/s/f?from=push", badge: 1, open: ["w:q1"])
     end
 
     it "pushes a done turn only to a device that asked for done turns" do

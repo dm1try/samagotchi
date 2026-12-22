@@ -175,6 +175,7 @@ module Samagotchi
         @wakeup = Queue.new # stop wakes the tick thread out of its sleep
         @thread = nil
         @stopped = false
+        @scanned = false
       end
 
       # Spawn the tick thread (idempotent). Logs nothing: Server.start's
@@ -215,6 +216,7 @@ module Samagotchi
           scan_files
           check_pages
           @sessions.each_key { |id| refresh(id, probe: full) }
+          @scanned = true
           if full
             check_installed
           end
@@ -229,6 +231,10 @@ module Samagotchi
         schedule_tick if tick
         nil
       end
+
+      # Whether the files were read once: before that a session missing here
+      # may only be one not read yet (#touch adds single ones).
+      def scanned? = @monitor.synchronize { @scanned }
 
       # Launch at most one sweep; neither projection readers nor requests
       # wait for its per-session task stops.
@@ -358,15 +364,28 @@ module Samagotchi
       # +project_root+'s sessions when one is given (nil: every session, as
       # outside a repo).
       # @return [Array<Hash>] summaries
-      def snapshot(project_root: nil, sort: "updated_at", order: "desc")
+      def snapshot(**) = entries(**).map(&:first)
+
+      # The same rows for a reader on this side that needs what a summary
+      # leaves out (driver, first_turn_client_id): each summary with the
+      # Session it was built from (messages-less; read only).
+      # @return [Array<Array(Hash, Session)>] taken in one step
+      def entries(project_root: nil, sort: "updated_at", order: "desc")
         @monitor.synchronize do
           entries = @sessions.values.reject { |e| e.summary.nil? }
           entries = entries.select { |e| e.summary[:project_root] == project_root } if project_root
           key = sort.to_s == "created_at" ? :created_at : :updated_at
           sorted = entries.sort_by { |e| Session.sort_time(e.summary[key]) }
           sorted.reverse! unless order.to_s == "asc"
-          sorted.map(&:summary)
+          sorted.map { |e| [e.summary, e.session] }
         end
+      end
+
+      # One session's summary as the projection holds it; nil for one the hub
+      # hasn't seen.
+      # @return [Hash, nil]
+      def summary(id)
+        @monitor.synchronize { @sessions[id]&.summary }
       end
 
       # A session's folder as the projection holds it (its file's, read at

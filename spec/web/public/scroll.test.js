@@ -68,6 +68,26 @@ test("easeScrollTo: eases to the target, marked data-following until it is there
   assert.equal(el.dataset.following, undefined);
 });
 
+test("easeScrollTo: a follow moved on its way (hold_screen.js) goes on from there, with no step back", () => {
+  const el = { scrollTop: 100, dataset: {} };
+  let clock = 0;
+  let end = 200;
+  const frames = [];
+  easeScrollTo(el, () => end, { ms: 100, raf: (fn) => frames.push(fn), now: () => clock });
+  clock = 50;
+  frames.shift()();
+  const before = el.scrollTop;
+  // A list above took 40 px: the place, the end and the mark move by as much.
+  el.scrollTop += 40;
+  end += 40;
+  el.dataset.following = "40";
+  frames.shift()();
+  assert.equal(el.scrollTop, before + 40);
+  clock = 100;
+  frames.shift()();
+  assert.equal(el.scrollTop, 240);
+});
+
 test("easeScrollTo: a moving target is read each frame; reduce jumps; a newer call takes over", async () => {
   const el = { scrollTop: 0, dataset: {} };
   let clock = 0;

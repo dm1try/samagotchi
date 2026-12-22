@@ -72,6 +72,17 @@ RSpec.describe Samagotchi::Web::Push::Attention do
     end
   end
 
+  describe ".session_name" do
+    it "is the session's name whole: title, auto title, recap, first message, last prompt, else chi session" do
+      expect(described_class.session_name({ title: " fix it ", auto_title: "Login fix" })).to eq("fix it")
+      expect(described_class.session_name({ title: " ", auto_title: "Login fix", recap: "We fixed it." })).to eq("Login fix")
+      expect(described_class.session_name({ recap: "We fixed it.", first_preview: "x" })).to eq("We fixed it.")
+      expect(described_class.session_name({ first_preview: "a" * 80, last_prompt: "later" })).to eq("a" * 80)
+      expect(described_class.session_name({ last_prompt: "later" })).to eq("later")
+      expect([described_class.session_name({}), described_class.session_name(nil)]).to eq(["chi session", "chi session"])
+    end
+  end
+
   describe ".text" do
     it "is the session's name clipped to 61 and the reason's words, never the question" do
       expect(described_class.text({ title: "fix it", first_preview: "x" }, "approval")).to eq(["fix it", "needs approval"])

@@ -116,10 +116,14 @@ module Samagotchi
         # (?scope=all) for a session in no repo, never chi web's bare page
         # (its start folder's project). The service worker navigates an open
         # window to it, query and all.
-        def self.session_url(summary)
+        # @param from [String] what is tapped: "push", or "away" (a row of
+        #   the page's list, Away::Rows): the page takes it for an open of
+        #   the session, which a plain load isn't (public/open_address.js)
+        # @param at [String, nil] "answer": at the last answer's start
+        def self.session_url(summary, from: "push", at: nil)
           root = summary[:project_root]
           scope = root ? "dir=#{URI.encode_www_form_component(root).gsub("%2F", "/")}" : "scope=all"
-          "/?#{scope}#/s/#{summary[:id]}"
+          "/?#{scope}#/s/#{summary[:id]}?from=#{from}#{"&at=#{at}" if at}"
         end
 
         # @param store [Store] the devices (and the key the client signs with)

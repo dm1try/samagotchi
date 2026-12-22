@@ -2404,6 +2404,24 @@ Tailnet Lock is off: a device Tailscale's servers add to your tailnet could reac
   [chi web on your phone](cli.md#chi-web-on-your-phone)): token only, plain http in the browser (WireGuard encrypts
   the path) so no `Secure` cookie and no notifications, and no identity.
 
+### While you were away
+
+Come back to chi web after 45 minutes without a touch, a key or a scroll on any chi page, on any device, and one list over the
+conversation says what happened: which sessions need you, what you were in the middle of (your last message, and any text
+you left unsent), what finished and what still runs. A tap on a row opens that session, a finished one at the start of its
+answer. Your phone and your desktop show the same list.
+
+- It folds to one line ("While you were away: 2 need you · 3 finished") when you type, send or open a session. A tap on the
+  line opens the list again.
+- A finished session leaves the list when you open it or write in it, a question when it is answered, on any device and in the
+  terminal too. When none is left the list is over. **Close** ends it at once, everywhere.
+- Sessions that a schedule or another agent started are listed only when they need you or failed.
+- A prompt you type in a terminal counts as being here; only looking at a page doesn't.
+- With nothing finished and no question it comes only after 3 hours, or when you left text unsent.
+
+There is nothing to set. chi web keeps when you were last here and the list's session ids in
+`$XDG_STATE_HOME/samagotchi/web_away.json`: no names and no text. Deleting the file only forgets the current list.
+
 ### Phone notifications (Web Push)
 
 chi web as an app on your iPhone's Home Screen that buzzes (the Watch too) when a session needs you: an

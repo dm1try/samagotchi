@@ -51,6 +51,8 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   };
   const log = [];
   const calls = [];
+  // The lines chi web took, as the page's away list is told of them.
+  const taken = [];
   const toasts = [];
   const bubbles = [];
   const historyEl = document.createElement("div");
@@ -125,6 +127,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     refreshHistory: () => log.push("refreshHistory"),
     leaveGoneSession: (id, why) => log.push(`gone ${id} ${why}`),
     // +commands+ false: a viewer without session commands (viewer.js), as app.js passes it.
+    sent: (id) => taken.push(`${id}, ${realDrafts.has(id) ? "with a draft" : "no draft"}`),
     runCommand: commands ? (command) => log.push(["command", command]) : null,
     toast: (text, action, options) => toasts.push({ text, options }),
     alert: (text) => log.push(["alert", text]),
@@ -132,7 +135,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   // The keys the drafts were written by (setText, putChips, clear, move).
   const writes = () => drafts.filter(([op]) => !["text", "chips", "sending", "settle"].includes(op));
   return { send: sendTurnApi.send, world, log, calls, toasts, bubbles, promptEl, button, sentIds, earlyRestores,
-           cleared: () => cleared, verify: () => verify, revise: () => revise, drafts, writes, realDrafts, seq };
+           cleared: () => cleared, verify: () => verify, revise: () => revise, drafts, writes, realDrafts, seq, taken };
 }
 
 test("a line in a session: the echo, POST /turn with the tab's id, the composer emptied at the ack, the stream followed", async () => {
@@ -588,4 +591,21 @@ test("a switch while the fresh link's pick is in flight: the line and chips are 
   assert.deepEqual(h.realDrafts.chips("s1"), []);
   assert.equal(h.promptEl.value, "typed in s2");
   assert.ok(h.drafts.filter(([op]) => op === "text" || op === "chips").every(([, key]) => key === "s1"));
+});
+
+test("a line chi web took is told of once its draft is empty: into the open session, a new one, as a command; a refused one isn't", async () => {
+  const h = harness({ text: "hello" });
+  await h.send();
+  assert.deepEqual(h.taken, ["s1, no draft"]);
+  const first = harness({ open: null, text: "hello" });
+  await first.send();
+  assert.deepEqual(first.taken, ["new1, no draft"]);
+
+  const command = harness({ text: "hello", sendTurn: async () => ({ command_id: "c1" }) });
+  await command.send();
+  assert.deepEqual(command.taken, ["s1, no draft"]);
+
+  const refused = harness({ text: "hello", sendTurn: async () => { throw new Error("no"); } });
+  await refused.send();
+  assert.deepEqual(refused.taken, []);
 });
