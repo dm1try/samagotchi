@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- A message sent after a waiting one is shown below it, not above.
+
 ## [0.220.0] - 2026-12-23
 
 ### Added

@@ -243,6 +243,36 @@ test("two queued lines: the next turn takes the first as its prompt, the second 
   }
 });
 
+test("two plain messages wait in the history: the turn of the first takes the second below its card, not above it", () => {
+  const { historyEl, view } = page();
+  const plain = (text, delivery = null) => {
+    const el = queuedBubble(text);
+    delete el.dataset.delivery;
+    if (delivery) el.dataset.delivery = delivery;
+    return el;
+  };
+  const done = document.createElement("div");
+  done.className = "bubble command";
+  const [a, b, c, later] = [plain("A"), plain("B"), plain("C", "next_step"), queuedBubble("LATER")];
+  historyEl.append(done, a, b, c, later);
+  a.classList.remove("queued");
+  view.turnStarted({ promptBubble: a });
+  const extras = view.root.querySelector(".ts-extras");
+  assert.deepEqual([...extras.children].map((el) => el.textContent), ["B", "C"]);
+  assert.equal(extras.hidden, false);
+  assert.deepEqual([...view.root.querySelector(".ts-queued").children].map((el) => el.textContent), ["LATER"]);
+  assert.deepEqual([...historyEl.children].map((el) => el.className), ["bubble command"], "nothing of the queue stays above the turn");
+  // The turn ends before it read them: they go under it, in their order.
+  view.generationStarted({ iteration: 1 });
+  view.chunk({ iteration: 1, text: "Done." });
+  view.generationCompleted();
+  view.turnEnded({ kind: "completed" });
+  view.answerReady();
+  view.handOff({ immediate: true });
+  const order = [...historyEl.querySelectorAll(":scope > .bubble.user")].map((el) => el.textContent);
+  assert.deepEqual(order, ["A", "B", "C", "LATER"]);
+});
+
 function twoQueued(historyEl, view, append) {
   const prompt = document.createElement("div");
   prompt.className = "bubble user";
