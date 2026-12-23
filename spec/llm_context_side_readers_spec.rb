@@ -17,6 +17,7 @@ require "samagotchi/plugin/context"
 require "samagotchi/broadcast/scope_card"
 require "samagotchi/broadcast/recipients"
 require "samagotchi/turn_excerpts"
+require "samagotchi/follow_ups"
 require "support/thinking_off"
 require "support/test_kernel"
 require_relative "support/fake_chat_adapter"
@@ -27,7 +28,7 @@ require_relative "support/edit_cases"
 # session with a masked message, a dropped answer and a dropped step, each
 # with its own marker (the answer's in its thinking, saved blocks and display
 # too; the step's in its command and its output); each reader of the side
-# requests runs on it. The list is the ten places of the plan's P2b; a new
+# requests runs on it. The list is the ten places of the plan's P2b and what came after; a new
 # reader is a review point (docs/internals/llm-context-forget.md).
 RSpec.describe "Hidden and masked text and the side requests" do
   include_context "thinking off"
@@ -289,6 +290,28 @@ RSpec.describe "Hidden and masked text and the side requests" do
 
         expect(result.excerpts.size).to eq(2)
         expect_no_marks(result.excerpts.map(&:to_h))
+      end
+    end
+  end
+
+  it "11. a page's follow-ups (runtime.follow_ups): the masked message and the dropped answer as the model reads them" do
+    Dir.mktmpdir("side-follow-ups") do |tmp|
+      with_env("XDG_STATE_HOME" => File.join(tmp, "state")) do
+        id = "33333333-aaaa-4aaa-8aaa-000000000002"
+        now = Time.now
+        messages = JSON.parse(JSON.generate(chat))
+        messages.each { |m| m["at"] = now.iso8601(3) if m["role"] == "user" }
+        messages << { "role" => "user", "content" => "And who calls it?", "at" => now.iso8601(3) }
+        dir = Samagotchi::SessionPaths.default_state_dir
+        FileUtils.mkdir_p(File.join(dir, id))
+        File.write(File.join(dir, "#{id}.json"),
+                   JSON.generate("id" => id, "mode" => "assist", "model_name" => "m", "working_directory" => tmp,
+                                 "created_at" => now.iso8601, "updated_at" => now.iso8601, "messages" => messages))
+
+        result = Samagotchi::FollowUps.read(project: :all)
+
+        expect(result.pairs.map(&:message)).to match([include("My key is [redacted]"), "And who calls it?"])
+        expect_no_marks(result.to_h)
       end
     end
   end

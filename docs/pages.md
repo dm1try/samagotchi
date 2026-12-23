@@ -142,8 +142,8 @@ it. On an older chi `runtime` is a `NameError`, and the run fails with it (the l
     remove it before changing schedules`). The read takes no lock and writes nothing, though chi's debug log may get a
     line for an entry that doesn't read.
 
-The next four are **experimental** (from the chi after 0.194.0): their members may change while the first page that
-uses them (the reflect bundle's) settles.
+The next ones are **experimental** (from the chi after 0.194.0; `runtime.follow_ups` from the chi after 0.222.0): their
+members may change while the first page that uses them (the reflect bundle's) settles.
 
 - **`runtime.sessions(project: nil, days: 14)`**: one project's sessions, or every project's, over the
   last days, as counts (a `SessionStats::Listing`). Read-only and local: it reads the session files, `analytics.json`
@@ -217,6 +217,22 @@ uses them (the reflect bundle's) settles.
   redacted and your home as `~`, and all of them together stay within about 4k tokens (14,000 characters), filled
   in the order given. A turn whose calls can't be matched to its messages exactly (a continue turn, a raw-prompt
   batch) is `paired: false`: its calls with tool and status only, never a guess.
+- **`runtime.follow_ups(project: nil, days: 7)`**: what you wrote after an answer: for each turn you opened in the
+  window, the end of the answer before it and the start of your message. **Text from your sessions**, which reaches
+  whatever reads the page. `project:` as `runtime.sessions` takes it. `days:` counts whole days before today, and
+  today is read too, so two runs on one day start at the same midnight. A `FollowUps::Result`:
+  - `pairs`, oldest first, each with `session_id`, `project` (its folder, `~` for your home; nil for none), `at`,
+    `answer` (its last 650 characters), `message` (its first 450, a quoted block cut at 120) and `via_send` (it came
+    through `chi send`, so a script may have sent it). A text keeps its line breaks and says how much was cut; key
+    shapes are redacted and control characters taken out before the cut.
+  - **Only your own words**: no message of a schedule, a delegate, an agent, another session, a plugin or a
+    participant, no steer or line typed into a running turn, no `!` output, no Verify button's text. A turn a fork
+    copied counts once. What you hid or masked with `/edits` reads as the model reads it.
+  - `left_out`, as counts: `continued` (first messages of a continued session: their answer is in the session
+    before), `unanswered` (the turn before left no answer), `card_texts` (texts you typed on a question's card; at
+    least, as a session's cards keep only the last 20) and `reflect_sessions` (sessions with a turn that asked for a
+    `skill_reflect…` skill, skipped whole).
+  - `project`, `picked_by`, `days`, `since`, `sessions_capped`, `unreadable`: as `runtime.sessions` gives them.
 - **`runtime.launch_dir`**: the folder `chi page run` was typed in, an absolute path; nil when chi web's Refresh ran
   the page, or when the folder is gone. The run itself still happens in the pages folder
   ([Where a run happens](#where-a-run-happens)).
