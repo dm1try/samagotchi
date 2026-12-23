@@ -70,7 +70,7 @@ module Samagotchi
         host = backend(model)
         staged = @tool_loads.take
         added = ToolLoads.added(turn.messages)
-        unless host.respond_to?(:tool_changes?) && host.tool_changes?(model.bare)
+        unless host.tool_changes?(model.bare)
           Log.info(:plugins, "tool_loads_not_sent", tools: staged.values.flatten.join(","),
                                                     **AnsweredModel.of(asked: model.bare, configured: model.name).to_fields)
           return

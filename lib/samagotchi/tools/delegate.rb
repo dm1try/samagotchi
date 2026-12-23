@@ -288,7 +288,7 @@ module Samagotchi
       # when it knows it, none was given, or the peers can't tell (a bare
       # kernel: the child's worker resolves it, full when it can't).
       def self.unknown_toolkit(toolkit, peers)
-        return nil if toolkit.empty? || !peers.respond_to?(:toolkit_names)
+        return nil if toolkit.empty?
 
         names = peers.toolkit_names
         return nil if names.nil? || names.include?(toolkit)

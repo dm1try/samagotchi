@@ -170,13 +170,13 @@ module Samagotchi
       # Whether the adapter takes tools it doesn't declare up front for
       # +model+ (AnthropicMessages#loads_tools?); OpenAIChat doesn't.
       def loads_tools?(model)
-        @adapter.respond_to?(:loads_tools?) && @adapter.loads_tools?(model.to_s)
+        @adapter&.loads_tools?(model.to_s)
       end
 
       # Whether the adapter takes a mid-conversation tool change for +model+
       # (AnthropicMessages#tool_changes?: a plugin's ctx.load_tools, ToolLoads).
       def tool_changes?(model)
-        @adapter.respond_to?(:tool_changes?) && @adapter.tool_changes?(model.to_s)
+        @adapter&.tool_changes?(model.to_s)
       end
 
       # The kernel's tools.
@@ -244,7 +244,7 @@ module Samagotchi
 
       # Whether the adapter sends a model entry's saved blocks back verbatim
       # (AnthropicMessages); the OpenAI wire doesn't.
-      def replays_content? = @adapter.respond_to?(:replays_content?) && @adapter.replays_content?
+      def replays_content? = @adapter&.replays_content?
 
       # The host refused +model+'s reasoning sent back: send none from now on
       # (this worker's lifetime, as #thinking_refused!).
@@ -308,7 +308,7 @@ module Samagotchi
       end
 
       # The kernel's generation guard for the turn (KernelLoop#guard_generation).
-      def guard_generation = @kernel.respond_to?(:guard_generation) ? @kernel.guard_generation(turn_context) : nil
+      def guard_generation = @kernel.guard_generation(turn_context)
 
       # A hook failing must not break the turn (as in ToolRunner).
       def fire_hook(name, event)
@@ -624,7 +624,7 @@ module Samagotchi
         # The host a failure is blamed on: the adapter's own name, the model
         # when the adapter has none.
         def host_label
-          name = @loop.adapter.host_name if @loop.adapter.respond_to?(:host_name)
+          name = @loop.adapter.host_name
           name.to_s.strip.empty? ? @model_name.to_s : name.to_s
         end
 

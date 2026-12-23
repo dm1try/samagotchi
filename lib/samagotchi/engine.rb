@@ -988,7 +988,7 @@ module Samagotchi
       origin = TurnOrigin.of(origin)
       # A participant's Verify fresh child: every turn is theirs (their
       # author, boundary and cap), whoever started it.
-      origin = session.verify_fresh.origin_for(origin) if session.respond_to?(:verify_fresh) && session.verify_fresh
+      origin = session.verify_fresh.origin_for(origin) if session.verify_fresh
       verify = @verify_anchors.verified(session, VerifyAnchor.from(verify), state_dir: session_state_dir)
       # Track the active session for recap and status snapshot.
       @session = session
@@ -1025,7 +1025,7 @@ module Samagotchi
       start = @guardrail_wiring.begin_turn(origin, session: session)
       TurnContext.new(id: id, session: session, origin: origin, author: origin.participant_author,
                       participant_mode: start.mode, participant: start.participant, controller: controller,
-                      cwd: (session.working_directory if session.respond_to?(:working_directory)), session_dir: turn_session_dir(session),
+                      cwd: session.working_directory, session_dir: turn_session_dir(session),
                       state_dir: session_state_dir, git: start.git, settings: nil, model_key: nil,
                       fallback_model_key: nil, model_name: nil, surface: nil)
     end
@@ -1222,7 +1222,7 @@ module Samagotchi
       model_backend = backend(model)
       # A host that loads tools runs a direct call of one the session
       # reaches but doesn't declare (ToolRunner, KernelLoop#dispatch).
-      loads_tools = model_backend.respond_to?(:loads_tools?) && model_backend.loads_tools?(bare_for_backend)
+      loads_tools = model_backend.loads_tools?(bare_for_backend)
       settings = turn.prepared_settings.with(model_name: bare_for_backend, window_setting: model.window_setting,
                                              llm_context: explained&.resolved, price: model.price,
                                              loads_tools: loads_tools)

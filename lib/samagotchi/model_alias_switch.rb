@@ -54,12 +54,10 @@ module Samagotchi
       end
 
       adapter = model.registry.adapter_for(model.entry)
-      if adapter.respond_to?(:settled_efforts) && adapter.respond_to?(:models_if_fresh)
-        settled = adapter.settled_efforts(model.bare)
-        if settled || adapter.models_if_fresh
-          efforts = settled ? settled.efforts : adapter.efforts(model: model.bare)
-          level = Thinking.sent_level(level, efforts)
-        end
+      settled = adapter.settled_efforts(model.bare)
+      if settled || adapter.models_if_fresh
+        efforts = settled ? settled.efforts : adapter.efforts(model: model.bare)
+        level = Thinking.sent_level(level, efforts)
       end
       fields = adapter.thinking_fields(level)
       keys = model.entry.api.to_s == "anthropic" ? %i[thinking output_config] : %i[reasoning_effort chat_template_kwargs]

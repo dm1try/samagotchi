@@ -169,16 +169,11 @@ module Samagotchi
     # config.yml are known independently. The read never raises into the
     # command.
     def prime_target_list(engine, model)
-      registry = registry_for(engine, model)
-      return :unprimed unless registry.respond_to?(:adapter_for) && registry.respond_to?(:probe_models)
-      return :unprimed unless model.respond_to?(:entry) && model.respond_to?(:bare)
       # A native host has no adapter: nothing to list its models' levels with.
-      return :unprimed if model.respond_to?(:chat?) && !model.chat?
+      return :unprimed unless model.chat?
 
+      registry = engine.host_registry
       adapter = registry.adapter_for(model.entry)
-      return :unprimed unless adapter.respond_to?(:models_if_fresh) && adapter.respond_to?(:model_list_probe_needed?) &&
-                              adapter.respond_to?(:store_models!) && adapter.respond_to?(:record_model_list_failure!)
-
       fresh = adapter.models_if_fresh
       return :unavailable if fresh && fresh.empty?
       return :ready if fresh
@@ -193,13 +188,13 @@ module Samagotchi
         :ready
       end
     rescue StandardError # degrade-ok: a failed probe keeps the send-time safety net
-      adapter.record_model_list_failure! if adapter && adapter.respond_to?(:record_model_list_failure!)
+      adapter&.record_model_list_failure! # nil when adapter_for raised
       :unavailable
     end
     private_class_method :prime_target_list
 
     def conversation_image_count(engine)
-      return 0 unless engine.respond_to?(:session) && engine.session
+      return 0 unless engine.session
 
       engine.session.messages.sum do |message|
         ImagePlan::ROLES.include?(message[:role].to_s) ? Array(message[:images]).size : 0
@@ -230,7 +225,7 @@ module Samagotchi
 
     def current_known_no?(engine, current, probe)
       current = current.call if current.respond_to?(:call)
-      current ||= engine.effective_model if engine.respond_to?(:effective_model)
+      current ||= engine.effective_model
       return false unless current.is_a?(EffectiveModel)
       return true if engine.image_refusal(current)
 
@@ -247,8 +242,8 @@ module Samagotchi
     def fresh_list?(model)
       return false unless model.chat?
 
-      adapter = model.vision_adapter
-      adapter.respond_to?(:models_if_fresh) && !adapter.models_if_fresh.nil?
+      models = model.vision_adapter&.models_if_fresh
+      !models.nil?
     end
     private_class_method :fresh_list?
 
@@ -271,18 +266,8 @@ module Samagotchi
     end
     private_class_method :label_for
 
-    def registry_for(engine, model)
-      return engine.host_registry if engine.respond_to?(:host_registry)
-      return model.registry if model.respond_to?(:registry)
-
-      nil
-    end
-    private_class_method :registry_for
-
     def alias_change(model, engine, own, label, alias_level: ALIAS_LEVEL_UNSET)
-      registry = registry_for(engine, model)
-      return nil unless registry
-
+      registry = engine.host_registry
       alias_name = model.typed.to_s.empty? ? label_for(model, nil, label) : model.typed
       level = if alias_level.equal?(ALIAS_LEVEL_UNSET)
                 SessionModelName.alias_thinking(alias_name, env: registry.env, hosts: registry.entries)
@@ -291,21 +276,17 @@ module Samagotchi
               end
       return nil unless level
 
-      explained = if model.respond_to?(:thinking_explained)
-                    begin
-                      model.thinking_explained(own: nil)
-                    rescue StandardError # degrade-ok: an unreadable explanation only omits the override suffix
-                      nil
-                    end
-                  end
+      explained = begin
+        model.thinking_explained(own: nil)
+      rescue StandardError # degrade-ok: an unreadable explanation only omits the override suffix
+        nil
+      end
       line = SessionModelName.thinking_cleared_note(old: own, name: alias_name, level: level, explained: explained)
       Change.new(line: line, thinking: :clear, alias_level: level)
     end
     private_class_method :alias_change
 
     def thinking_change(model, own, label)
-      return unless model.respond_to?(:thinking_effort_answer)
-
       answer = model.thinking_effort_answer
       levels = Thinking.model_levels(model, answer)
       return unless levels
@@ -350,9 +331,8 @@ module Samagotchi
     # +model+'s window when it is known and smaller than +own_budget+, else nil.
     def window_under(model, own_budget)
       return unless positive_budget?(own_budget)
-      return unless model.respond_to?(:switch_context_window) || model.respond_to?(:context_window)
 
-      window = model.respond_to?(:switch_context_window) ? model.switch_context_window : model.context_window
+      window = model.switch_context_window
       tokens = window.respond_to?(:tokens) ? window.tokens : window
       tokens if positive_budget?(tokens) && own_budget > tokens
     end

@@ -996,7 +996,9 @@ RSpec.describe "GuardrailWiring: a participant's boundary by the turn's mode" do
   let(:project) { File.join(base, "proj") }
   let(:author) { "p:p_0123abcd" }
   let(:working) { Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: project) }
-  let(:review) { Struct.new(:id, :working_directory) { def review? = true; def delegate? = false }.new("s1", project) }
+  let(:review) do
+    Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: project, review: { subjects: ["plan.md"] })
+  end
   # A participant invited to act (their grant's mode), or one from before pair (none).
   let(:pair_entry) { participant_entry("Sam") }
   # The wiring and its participant turn's TurnContext (#begin_turn's mode).

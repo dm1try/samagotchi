@@ -101,6 +101,16 @@ RSpec.describe Samagotchi::EffectiveModel do
     expect(adapter).to have_received(:list_models).once
   end
 
+  it "knows a switch's window from the adapter's fresh list, else from the config, without a request" do
+    adapter = registry.adapter_for(registry.find_entry("oai"))
+    allow(adapter).to receive(:list_models).and_raise("unexpected model-list GET")
+    effective = described_class.of(registry, choice("oai:gpt-x"))
+
+    expect(effective.switch_context_window).to eq(effective.window_setting)
+    adapter.store_models!([Samagotchi::LLM::ModelInfo.new(id: "GPT-X", context_window: 77_000, supports_tools: nil, raw: {})])
+    expect(effective.switch_context_window).to eq(77_000)
+  end
+
   it "lets a server window settle unknown over the adapter's fresh list" do
     entry = registry.find_entry("oai")
     adapter = registry.adapter_for(entry)

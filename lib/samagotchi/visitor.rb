@@ -30,7 +30,7 @@ module Samagotchi
     end
 
     def driver_of(session)
-      session.respond_to?(:driver) ? session.driver.to_s : ""
+      session&.driver.to_s
     end
     private_class_method :driver_of
   end

@@ -172,8 +172,6 @@ module Samagotchi
       return unless %i[openai anthropic].include?(entry&.api&.to_sym)
 
       adapter = registry.adapter_for(entry)
-      return unless %i[settled_efforts models_if_fresh list_failed?].all? { |method| adapter.respond_to?(method) }
-
       settled = adapter.settled_efforts(bare)
       return settled if settled
 
@@ -276,13 +274,9 @@ module Samagotchi
     # answer first, then models:/hosts: window_tokens. A model switch uses this
     # so inspecting a budget never makes a /props request.
     def switch_context_window
-      if registry && entry && respond_to?(:bare)
-        adapter = registry.adapter_for(entry)
-        if adapter.respond_to?(:models_if_fresh)
-          models = adapter.models_if_fresh
-          info = models&.find { |candidate| candidate.id.to_s.casecmp?(bare.to_s) }
-          return info.context_window if info&.context_window
-        end
+      if registry && entry
+        info = registry.adapter_for(entry).models_if_fresh&.find { |candidate| candidate.id.to_s.casecmp?(bare.to_s) }
+        return info.context_window if info&.context_window
       end
       window_setting
     rescue StandardError

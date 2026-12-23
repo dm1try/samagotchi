@@ -14,6 +14,7 @@ require "samagotchi/tools/task_stop"
 require "samagotchi/tools/task_wait"
 require "tmpdir"
 require "support/task_dirs"
+require_relative "../support/test_kernel"
 
 RSpec.describe "task tools" do
   include TaskDirs
@@ -127,7 +128,7 @@ RSpec.describe "task tools" do
     end
 
     it "doesn't start a task once the turn is stopped" do
-      kctx = Struct.new(:peers).new(Struct.new(:cancelled?).new(true))
+      kctx = tool_kctx(Samagotchi::Tools::Peers.new(cancelled: true))
 
       result = Samagotchi::Tools::Builtins::HANDLERS.fetch("task_create").call({ content: "true" }, kctx)
 
@@ -137,7 +138,7 @@ RSpec.describe "task tools" do
 
     # A chi run by the task answers as a parent agent (ParentApprovals).
     it "exports SAMAGOTCHI_PARENT_SESSION from the builtin handler, which the model's env can't set" do
-      kctx = Struct.new(:peers).new(Struct.new(:cancelled?, :session_id).new(false, "sess-1"))
+      kctx = tool_kctx(Samagotchi::Tools::Peers.new(session_id: "sess-1", cancelled: false))
       created = Samagotchi::Tools::Builtins::HANDLERS.fetch("task_create")
                                                      .call({ content: "printenv SAMAGOTCHI_PARENT_SESSION" }, kctx)
       result = wait_for_task(extract_field(created, "task_id"))
@@ -151,7 +152,7 @@ RSpec.describe "task tools" do
       peers = Samagotchi::Tools::Peers.new(session_id: "sess-1", model_ref: "main:ornith", cancelled: false)
       created = Samagotchi::Tools::Builtins::HANDLERS.fetch("task_create")
                                                      .call({ content: "printenv SAMAGOTCHI_SESSION_MODEL" },
-                                                           Struct.new(:peers).new(peers))
+                                                           tool_kctx(peers))
       result = wait_for_task(extract_field(created, "task_id"))
       expect(File.read(extract_field(result, "output_path"))).to eq("main:ornith\n")
 
@@ -165,7 +166,7 @@ RSpec.describe "task tools" do
     # XDG dir the model set in its env stays its own.
     it "passes a relative XDG_STATE_HOME / XDG_CONFIG_HOME on made absolute, unless the model's env sets one" do
       cwd = Dir.pwd
-      kctx = Struct.new(:peers).new(nil)
+      kctx = tool_kctx
       task_create = Samagotchi::Tools::Builtins::HANDLERS.fetch("task_create")
       with_env("XDG_STATE_HOME" => "rel/state", "XDG_CONFIG_HOME" => "rel/config") do
         created = task_create.call({ content: 'echo "[$XDG_STATE_HOME|$XDG_CONFIG_HOME]"', cwd: Dir.tmpdir }, kctx)
@@ -182,7 +183,7 @@ RSpec.describe "task tools" do
     # its own run (SessionManager.spawn_options); a chi its commands run
     # must not take X for the default.
     describe "a --model the worker was spawned with" do
-      let(:kctx) { Struct.new(:peers).new(Samagotchi::Tools::Peers.new(session_id: "sess-1", model_ref: "main:x", cancelled: false)) }
+      let(:kctx) { tool_kctx(Samagotchi::Tools::Peers.new(session_id: "sess-1", model_ref: "main:x", cancelled: false)) }
       let(:execute) { ->(cmd) { Samagotchi::Tools::Builtins::HANDLERS.fetch("execute").call({ content: cmd }, kctx) } }
 
       it "is not passed on to execute or task_create commands" do
@@ -782,8 +783,8 @@ RSpec.describe "task tools" do
     it "sees Stop through the kernel's peers in the built-in handler" do
       create_result = Samagotchi::Tools::TaskCreate.call("sleep 30")
       task_id = extract_field(create_result, "task_id")
-      peers = Struct.new(:cancelled?).new(true)
-      kctx = Struct.new(:peers).new(peers)
+      peers = Samagotchi::Tools::Peers.new(cancelled: true)
+      kctx = tool_kctx(peers)
 
       result = Samagotchi::Tools::Builtins::HANDLERS.fetch("task_wait").call({ content: task_id }, kctx)
 
@@ -857,15 +858,14 @@ RSpec.describe "task tools" do
         Samagotchi::Tools::TaskStop.call(task_id) if task_id
       end
 
-      it "is seen through the kernel's peers in the built-in handler, never when they can't tell" do
+      it "is seen through the kernel's peers in the built-in handler, never without a message or without peers" do
         task_id = extract_field(Samagotchi::Tools::TaskCreate.call("sleep 30"), "task_id")
         handler = Samagotchi::Tools::Builtins::HANDLERS.fetch("task_wait")
-        telling = Struct.new(:peers).new(Struct.new(:cancelled?, :input_waiting?).new(false, true))
-        mute = Struct.new(:peers).new(Struct.new(:cancelled?).new(false))
-        plain = Struct.new(:peers).new(Samagotchi::Tools::Peers.new(cancelled: false))
+        telling = tool_kctx(Samagotchi::Tools::Peers.new(cancelled: false).tap { |peers| peers.define_singleton_method(:input_waiting?) { true } })
+        plain = tool_kctx(Samagotchi::Tools::Peers.new(cancelled: false))
 
         expect(handler.call({ content: task_id }, telling)).to include("wait_result: message_waiting")
-        expect(handler.call({ content: task_id, timeout: 0 }, mute)).to include("wait_result: timeout")
+        expect(handler.call({ content: task_id, timeout: 0 }, tool_kctx)).to include("wait_result: timeout")
         expect(handler.call({ content: task_id, timeout: 0 }, plain)).to include("wait_result: timeout")
       ensure
         Samagotchi::Tools::TaskStop.call(task_id) if task_id

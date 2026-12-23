@@ -28,9 +28,7 @@ RSpec.describe "ChatLoop's deferred tools" do
   end
 
   def adapter(*steps, loads: true)
-    FakeChatAdapter.new(*steps).tap do |a|
-      a.define_singleton_method(:loads_tools?) { |_model| loads } unless loads.nil?
-    end
+    FakeChatAdapter.new(*steps).tap { |a| a.define_singleton_method(:loads_tools?) { |_model| loads } }
   end
 
   def run(chat, messages = [{ role: "user", content: "go" }])
@@ -52,12 +50,10 @@ RSpec.describe "ChatLoop's deferred tools" do
     expect(tools.last).to include(type: "function", defer_loading: true)
   end
 
-  it "sends none to an adapter that doesn't load tools, or doesn't say" do
-    [false, nil].each do |loads|
-      chat = adapter(FakeChatAdapter.text("ok"), loads: loads)
-      run(chat)
-      expect(deferred_names(chat.requests.first)).to eq([])
-    end
+  it "sends none to an adapter that doesn't load tools" do
+    chat = adapter(FakeChatAdapter.text("ok"), loads: false)
+    run(chat)
+    expect(deferred_names(chat.requests.first)).to eq([])
   end
 
   it "sends none on Fireworks' dialect, nor for a model whose host refused them" do
@@ -116,7 +112,7 @@ RSpec.describe "ChatLoop's deferred tools" do
       loop = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: taking)
       expect(loop.wire_messages(history).last).to eq(role: "system", content: change[:content], tool_change: change[:tool_change])
 
-      [adapter(FakeChatAdapter.text("ok")), adapter(FakeChatAdapter.text("ok"), loads: nil)].each do |other|
+      [adapter(FakeChatAdapter.text("ok")), adapter(FakeChatAdapter.text("ok"), loads: false)].each do |other|
         wire = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: other).wire_messages(history)
         expect(wire.map { |m| m[:role] }).to eq(%w[system user])
       end

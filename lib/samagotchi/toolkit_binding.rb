@@ -299,9 +299,7 @@ module Samagotchi
     # Read once per (folder, muted names): a call before the session exists
     # (no project folder yet) never hides the project's kits afterwards.
     def memory_kits_for(session)
-      cwd = session.respond_to?(:working_directory) ? session.working_directory : nil
-      muted = session.respond_to?(:muted_memory_names) ? session.muted_memory_names : nil
-      key = [cwd, MutedMemories.normalize_list(muted)]
+      key = [session&.working_directory, MutedMemories.normalize_list(session&.muted_memory_names)]
       @memory_kits = { key => load_memory_kits(*key) } unless @memory_kits&.key?(key)
       @memory_kits[key]
     end

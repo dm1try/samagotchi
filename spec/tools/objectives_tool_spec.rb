@@ -6,6 +6,7 @@ require "samagotchi/tools/builtin_calls"
 require "samagotchi/toolkit"
 require "samagotchi/tool_activity"
 require "samagotchi/objectives_edit"
+require_relative "../support/test_kernel"
 
 RSpec.describe Samagotchi::Tools::ObjectivesTool do
   let(:list) do
@@ -235,7 +236,7 @@ RSpec.describe Samagotchi::Tools::ObjectivesTool do
     end
 
     it "runs through the built-in handler with the kernel's peers" do
-      kctx = Struct.new(:peers).new(peers)
+      kctx = tool_kctx(peers)
       answer = Samagotchi::Tools::Builtins.registry["objectives"].handler.call({ action: "move", id: "O1", note: "n" }, kctx)
 
       expect(answer).to start_with("Recorded a move on O1.")

@@ -41,7 +41,7 @@ module Samagotchi
       # The conversation goes through the kernel's LLMContextView first,
       # as the native prompt does (it keeps every entry in place).
       #
-      # On an adapter that loads tools (#loads_tools?), a find result's
+      # On the Messages wire (#replays_content?), a find result's
       # tool message carries its loaded: names (AnthropicWire renders the
       # load); no other wire sees them. A plugin's tool change
       # (ToolLoads) goes only to an adapter that takes tool changes.
@@ -90,8 +90,10 @@ module Samagotchi
             id = entry[:tool_call_id]
             if id && paired.include?(id)
               message = { role: "tool", content: with_placeholders(entry[:content].to_s, items), tool_call_id: id }
-              # A find result's loads, for a wire that loads tools (AnthropicWire).
-              message[:loaded] = entry[:loaded] if entry[:loaded].is_a?(Array) && @adapter.respond_to?(:loads_tools?)
+              # A find result's loads, only on the Messages wire (AnthropicWire
+              # renders the names the request defers); OpenAIChat would send the
+              # key as it is.
+              message[:loaded] = entry[:loaded] if entry[:loaded].is_a?(Array) && replays_content?
               wire << message
               tool_images.concat(image_parts(items))
             else

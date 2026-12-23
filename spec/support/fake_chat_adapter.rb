@@ -36,6 +36,18 @@ class FakeChatAdapter
   # Its one delta per step carries no tool call (OpenAIChat#tool_call_delta?).
   def tool_call_delta?(_payload) = false
 
+  # No name, so a failure is blamed on the model.
+  def host_name = nil
+
+  # The OpenAI wire's answers (OpenAIChat); a spec that wants the Messages
+  # wire's overrides them.
+  def replays_content? = false
+  def loads_tools?(_model) = false
+  def tool_changes?(_model) = false
+
+  # Nothing is known of the efforts it offers (ModelListing#settle_efforts).
+  def settle_efforts(_model, server:) = nil
+
   # The OpenAI wire's thinking fields, as OpenAIChat#thinking_fields.
   def thinking_fields(level) = Samagotchi::Thinking.chat_fields(level)
 

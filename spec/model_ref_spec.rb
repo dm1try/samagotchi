@@ -8,6 +8,7 @@ require "samagotchi/session_commands"
 require "samagotchi/session_manager"
 require "samagotchi/self_report"
 require "samagotchi/turn_flow"
+require_relative "support/test_kernel"
 
 RSpec.describe Samagotchi::ModelRef do
   describe ".split" do
@@ -152,7 +153,7 @@ RSpec.describe Samagotchi::ModelRef do
     it "exports the effective ref to execute children, live after /model" do
       require "samagotchi/tools/builtins"
       e = engine
-      execute = ->(cmd) { Samagotchi::Tools::Builtins::HANDLERS.fetch("execute").call({ content: cmd }, Struct.new(:peers).new(Samagotchi::Engine::PeerView.new(e))) }
+      execute = ->(cmd) { Samagotchi::Tools::Builtins::HANDLERS.fetch("execute").call({ content: cmd }, tool_kctx(Samagotchi::Engine::PeerView.new(e))) }
       expect(execute.call("printenv SAMAGOTCHI_SESSION_MODEL")).to include("spec-model")
       e.switch_model!("tiny")
       expect(execute.call("printenv SAMAGOTCHI_SESSION_MODEL")).to include("box:gemma-small")

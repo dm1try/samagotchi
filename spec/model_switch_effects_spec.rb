@@ -1,22 +1,28 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "samagotchi/engine"
 require "samagotchi/model_switch_effects"
 require "samagotchi/context_window"
 require "samagotchi/llm_context_override"
 
 RSpec.describe Samagotchi::ModelSwitchEffects do
-  let(:registry) { double(env: ENV, entries: []) }
+  let(:adapter) { instance_double(Samagotchi::LLM::OpenAIChat, models_if_fresh: [:listed]) }
+  let(:registry) { instance_double(Samagotchi::HostRegistry, env: ENV, entries: {}, adapter_for: adapter) }
   let(:own_thinking) { nil }
   let(:own_context) { nil }
-  let(:engine) { double(thinking_override: own_thinking, llm_context_override: own_context, host_registry: registry) }
+  let(:engine) do
+    instance_double(Samagotchi::Engine, thinking_override: own_thinking, llm_context_override: own_context,
+                                        host_registry: registry, session: nil)
+  end
   let(:answer) { Samagotchi::Thinking::EffortAnswer.new(efforts: %i[low high], why: :not_offered) }
   let(:window) { Samagotchi::ContextWindow::Resolved.new(tokens: 128_000, source: :model_list) }
-  let(:client) { double(cached_server_props: nil) }
-  let(:entry) { double(api: :openai) }
+  let(:client) { instance_double(Samagotchi::Client, cached_server_props: nil) }
+  let(:entry) { instance_double(Samagotchi::HostRegistry::HostEntry, api: :openai) }
   let(:target) do
-    double(
-      entry: entry, sampling: {}, client: client, bare: "target", thinking_effort_answer: answer,
+    instance_double(
+      Samagotchi::EffectiveModel,
+      entry: entry, chat?: true, sampling: {}, client: client, bare: "target", thinking_effort_answer: answer,
       switch_context_window: window, thinking_explained: nil, typed: "target", name: "host:target", registry: registry
     )
   end

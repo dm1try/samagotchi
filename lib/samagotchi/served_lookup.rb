@@ -193,8 +193,7 @@ module Samagotchi
     # The adapter's list when it is fresh, else nil (never a GET).
     def fresh_adapter_ids(entry)
       adapter = @adapter.call(entry)
-      models = adapter.respond_to?(:models_if_fresh) ? adapter.models_if_fresh : nil
-      models&.map { |model| model.id.to_s }&.reject(&:empty?)
+      adapter&.models_if_fresh&.map { |model| model.id.to_s }&.reject(&:empty?)
     end
 
     def saved_id(entry)
@@ -212,7 +211,7 @@ module Samagotchi
     # old. A host that lists nothing keeps its saved ids (ModelListStore).
     def save(entry, models, ids)
       adapter = @adapter.call(entry)
-      adapter.store_models!(models) if adapter.respond_to?(:store_models!)
+      adapter&.store_models!(models)
       saved = ModelListStore.find(entry.name, env: @env)
       return if saved && saved.ids == ids && saved.age(now: @now.call) < SAVE_REFRESH
 

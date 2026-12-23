@@ -60,6 +60,9 @@ module ModelSettingLadders
     def context_window(model: nil) = window
     def image_input(model: nil) = nil
     def list_models = []
+    def settled_efforts(_model) = nil
+    def models_if_fresh = nil
+    def list_failed? = false
   end
 
   # A native client whose /props gives +n_ctx+ (nil: no answer).

@@ -32,9 +32,7 @@ module Samagotchi
       # Keep this turn's answer even when a failed list is not pinned by
       # the adapter and can be retried on a later turn.
       def settle_efforts(model, window)
-        @turn_efforts = if adapter.respond_to?(:settle_efforts)
-                          adapter.settle_efforts(model, server: window&.source == :server)
-                        end
+        @turn_efforts = adapter.settle_efforts(model, server: window&.source == :server)
       end
 
       # Announce only a mapped effort actually sent on this wire, not one
@@ -44,7 +42,7 @@ module Samagotchi
         return if sent == thinking
 
         api = replays_content? ? :anthropic : :openai
-        props = client.cached_server_props(model: model) if client.respond_to?(:cached_server_props)
+        props = client&.cached_server_props(model: model)
         return if Thinking.level_silent?(api: api, sampling: sampling, props: props)
 
         options = request_options(retry_generation: retry_generation, model: model)
@@ -55,7 +53,7 @@ module Samagotchi
         else
           return unless options[:reasoning_effort] == sent.to_s
         end
-        host = adapter.respond_to?(:host_name) ? adapter.host_name : nil
+        host = adapter.host_name
         host = model if host.to_s.empty?
         { type: :thinking_mapped, level: thinking, sent: sent, model: model, host: host.to_s,
           why: @turn_efforts&.why || :unknown, messages: messages }

@@ -44,6 +44,13 @@ RSpec.describe Samagotchi::LLM::Adapters do
     expect(adapter.instance_variable_get(:@http).instance_variable_get(:@api_key).scheme).to eq(:bearer)
   end
 
+  it "loads tools and takes tool changes on the Messages wire only" do
+    openai, messages = %w[oai msg].map { |name| described_class.for(registry.entries[name]) }
+
+    expect([openai.loads_tools?("m"), openai.tool_changes?("m")]).to eq([false, false])
+    expect([messages.loads_tools?("m"), messages.tool_changes?("m")]).to eq([true, true])
+  end
+
   it "refuses an entry whose api has no chat adapter" do
     expect { described_class.for(registry.entries["raw"]) }.to raise_error(ArgumentError, /no chat adapter/)
   end
