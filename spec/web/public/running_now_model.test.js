@@ -32,6 +32,8 @@ test("the rows: their dot, their place, a time that goes on from the answer, and
   assert.deepEqual(brief(rows("an unknown task")), [
     ["npm run dev", "unknown", false, "6 d 2 h", null], ["task 9c0d1e2f", "unknown", false, "", null]]);
   assert.deepEqual(brief(rows("no worker")), [["npm run build", "run", false, "4:20", null]]);
+  assert.deepEqual(brief(runningRows({ jobs: answers["a service beside a task"].services }, { at: 0, now: 1000 })), [
+    ["chrome", "service", false, "1 h 12 min", null]]);
 });
 
 test("a Stop is off while it is asked for, by the worker's word or the page's own, and while the list can't be read", () => {

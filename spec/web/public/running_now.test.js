@@ -74,6 +74,30 @@ test("nothing runs, and a failed read: over the last rows with their Stops off, 
   h.done();
 });
 
+test("services: a part of their own under the rows, with no Stop and out of the list's number", () => {
+  const h = list();
+  const beside = answers["a service beside a task"];
+  h.chip.click();
+  h.answer(beside);
+  const parts = () => [...h.ctl.pop.children].map((el) => [el.className, el.querySelector("b")?.textContent ?? el.textContent]);
+  assert.deepEqual(parts(), [["rn-head", "Running now1"], ["rn-row run", "npm run build"], ["rn-sec", "Services"], ["rn-row service", "chrome"],
+    ["rn-fold", "▸ 2 other chi threads"]]);
+  const chrome = h.ctl.pop.querySelectorAll(".rn-row")[1];
+  assert.deepEqual([chrome.querySelector("small").textContent, chrome.querySelector(".rn-time").textContent], ["service, started by the mcp bundle", "1 h 12 min"]);
+  assert.ok(chrome.querySelector(".rn-stop") === null);
+  h.answer(beside, { failed: true });
+  assert.deepEqual(parts().map(([name]) => name), ["rn-head", "rn-say", "rn-row run", "rn-sec", "rn-row service", "rn-fold"]);
+
+  h.answer({ ...beside, jobs: [] });
+  assert.deepEqual([h.text(".rn-say"), h.text(".rn-count"), h.text(".rn-row b")], ["Nothing is running.", "0", "chrome"]);
+  const placed = h.page.places;
+  const { services: _none, ...older } = { ...beside, jobs: [] };
+  h.answer(older);
+  assert.deepEqual(parts().map(([name]) => name), ["rn-head", "rn-say", "rn-fold"], "a worker from before services");
+  assert.equal(h.page.places, placed + 1, "a service that goes places the list again");
+  h.done();
+});
+
 test("a focused Stop stays the same job's when a row above leaves; it is placed again only when the rows or the fold change", () => {
   const h = list();
   h.chip.click();

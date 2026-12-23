@@ -10,12 +10,14 @@
 .rn-row.in{padding-left:20px}
 .rn-dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
 .rn-row.wait .rn-dot{background:var(--warn)}
+.rn-row.service .rn-dot{background:var(--accent)}
 .rn-row.unknown .rn-dot{background:var(--text-faint)}
 .rn-what{min-width:0}
 .rn-row b{display:block;font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rn-row b.code{font:500 13.5px/1.5 ui-monospace,Menlo,monospace}
 .rn-row small{display:block;font-size:13px;line-height:1.35;color:var(--text-3)}
 .rn-row small a{color:var(--accent)}
+.rn-sec{flex:none;padding:12px 0 6px;font-size:13px;color:var(--text-3)}
 .rn-time{font-size:13px;color:var(--text-3);font-variant-numeric:tabular-nums;white-space:nowrap}
 button.rn-stop{padding:4px 10px;border:1px solid color-mix(in srgb,var(--danger) 45%,transparent);border-radius:7px;background:none;color:var(--danger-text);font-size:13px;white-space:nowrap}
 button.rn-stop:disabled{opacity:.55;cursor:default}

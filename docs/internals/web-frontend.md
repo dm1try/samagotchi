@@ -714,7 +714,9 @@ words, `running_now_data.js` the two routes, `running_now.css`; the design: `~/.
 the contract both sides read: `spec/shared/running_now.json`): what the status chip opens, a popover at the chip, a
 bottom sheet on a phone. A row per job of `GET /api/sessions/:id/running` (the turn and its step, the `!` command, the
 background tasks and setup), its label and sub line the worker's, its time ticking on the page between two reads, a Stop
-where the job has one, and chi's own threads behind a fold, closed at each opening.
+where the job has one, and chi's own threads behind a fold, closed at each opening. Between them, only when there are
+any, the answer's `services` (a bundle's servers) in a part titled Services: the same rows with a blue dot and no Stop,
+not in the list's number, the chip's count or its "Nothing is running.".
 - **When it reads.** Open: at once, then 2 s after each answer. Closed, for the chip's "idle · N": once the session's
   payload is drawn, when its worker comes or goes (`store.on("infoBar")`), at a turn's end (`observe`, around the stream's
   handlers), when the page is in view again, and every 15 s while tasks run and a worker answered (with none, each read
