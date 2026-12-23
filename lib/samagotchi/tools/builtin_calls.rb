@@ -236,15 +236,24 @@ module Samagotchi
       end
 
       def content_value(row, args)
-        found = row.content_keys.lazy.map { |key| value(row, args, key) }.find { |v| !v.nil? }
-        found.nil? ? "" : found.to_s
+        row.content_keys.each do |key|
+          found = value(row, args, key)
+          return found.to_s unless found.nil?
+        end
+        ""
       end
 
       # The first given value among +key+ and its aliases, stripped unless
-      # verbatim; nil when none is given.
+      # verbatim; nil when none is given. A plain loop, not a lazy chain:
+      # this runs for every tool call in the history, several times a request.
       def value(row, args, key)
-        found = row.keys_for(key).lazy.map { |k| args[k] }.find { |v| !v.nil? }
-        found.is_a?(String) && !row.verbatim.include?(key) ? found.strip : found
+        row.keys_for(key).each do |k|
+          found = args[k]
+          next if found.nil?
+
+          return found.is_a?(String) && !row.verbatim.include?(key) ? found.strip : found
+        end
+        nil
       end
 
       # Normalized when they read as options, else as given (the question
