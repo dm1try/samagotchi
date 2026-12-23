@@ -399,6 +399,8 @@ One lib cop sits beside them: `Samagotchi/SilentRescue` (a `rescue` of StandardE
 files that had such rescues when it came are excluded in `.rubocop.yml`: that list only shrinks. Beside it is
 `Samagotchi/RawThread` (a `Thread.new` in core lib: use `BackgroundThread.start`, or tag a thread that ends inside its
 method `# thread-ok: why`; [internals/threads.md](internals/threads.md)), which excludes no core file.
+`Samagotchi/BothKeyRead` flags `x[:k] || x["k"]` in lib: read the key type the hash has, or tag one that really comes
+both ways `# both-keys: who writes which` (a session's messages have symbol keys; [sessions.md](sessions.md), `messages`).
 
 ### File size
 
