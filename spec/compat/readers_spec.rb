@@ -279,7 +279,9 @@ RSpec.describe "the recorded compatibility corpus" do
     expect(record.qualifies?(threshold: 0.9, min_record: 1)).to be(false)
     expect(record.summary).to include(asks: 3, labelled: 3, allow_once: 2, deny: 1, no_label: 0)
     expect(Samagotchi::SystemOne::Record.new(entries, rule: "git-push", repo: "/compat-fixture/.git").summary[:asks]).to eq(3)
-    expect(Samagotchi::GuardrailsCommand::Judged.of(entries).question_ids).to eq("compat-question" => "live")
+    judge = Samagotchi::AnsweredModel.of(asked: "compat:model")
+    expect(Samagotchi::SystemOne::Record.new(entries, rule: "git-push", judge: judge).summary).to eq(record.summary)
+    expect(Samagotchi::GuardrailsCommand::Judged.of(entries, judge: "compat:model").question_ids).to eq("compat-question" => "live")
   end
 
   def expect_session_stores_read(root, sessions_dir, session_dir, version)

@@ -24,8 +24,7 @@ RSpec.describe Samagotchi::SystemOne::JudgmentSettings do
     expect(of("b.x", { "b.x" => { "mode" => "on", "host" => " h ", "model" => "" } })).to have_attributes(host: "h", model: nil)
   end
 
-  # D2: Record and Similar are model-blind, so a model swapped for approvals
-  # alone would inherit a clean record and could auto-allow.
+  # One judge does all of core's judgments.
   it "gives core's judgments no settings, whatever the file says" do
     %w[approvals.allow toolkit.suggest context.candidate guardrails.x].each do |name|
       entry = { name => { "mode" => "on", "host" => "other", "model" => "swapped" } }

@@ -37,8 +37,9 @@ module Samagotchi
           (their cards, $XDG_STATE_HOME/samagotchi/sessions/<id>/cards.json)
           through System 1 and write the judgment and the user's answer to
           guardrails/judgments.jsonl, so a rule's record starts with the asks
-          the user really decided on. Asks with no approval card, unanswered
-          ones, and question ids a previous replay already logged are skipped.
+          the user really decided on. Each judge (model) has its own record:
+          an ask is skipped only when this judge has judged it already. Asks
+          with no approval card and unanswered ones are skipped too.
           A parent agent's answer is not the user's: only its deny is logged,
           and only when the parent could have allowed (the session's
           guardrails.parent_answers allows "permit" and the ask is not
@@ -90,14 +91,19 @@ module Samagotchi
     # and when the user was asked.
     Ask = Data.define(:question_id, :session_id, :approval, :label, :asked_at)
 
-    # What the judgments log already holds, so no ask is judged twice: the
-    # question ids its judgments name, with their origin (a replay's own, a
+    # What the judgments log already holds of one judge, so it judges no ask
+    # twice: the question ids its judgments name, with their origin (a replay's own, a
     # live one's through its label), and, for live judgments with none (an ask that was
     # cancelled, or a line older than the id), how many each (session, call
     # digest) has. A card with no id match takes one of those (#take_live).
     Judged = Data.define(:question_ids, :live_calls) do
+      # Only lines whose asked id is +judge+'s (a host may reply with another
+      # name, and comparing that would judge everything again each run), and
+      # only with a p: an ask that got no judgment can be tried again.
       # @param entries [Array<Hash>] SystemOne::Log#entries
-      def self.of(entries)
+      # @param judge [String, nil] the id this run asks
+      def self.of(entries, judge:)
+        entries = entries.select { |entry| !entry["p"].nil? && (entry["model_asked"] || entry["model"]) == judge }
         ids = entries.filter_map { |entry| [entry["question_id"], entry["origin"]] if entry["question_id"] }.to_h
         live = Hash.new(0)
         entries.each do |entry|
@@ -136,7 +142,7 @@ module Samagotchi
       @log = log
     end
 
-    # @return [Integer] exit status: 0 done, 2 a usage error or no System 1
+    # @return [Integer] exit status: 0 done, 1 no model id to ask, 2 a usage error or no System 1
     #   client to judge with
     def run
       @sub = @argv[0]
@@ -192,7 +198,12 @@ module Samagotchi
       threshold = threshold(options[:threshold])
       return usage_error(threshold) if threshold.is_a?(String)
 
-      client = @client || SystemOne::Client.from_config(host_registry: HostRegistry.current, mode: Config.get("guardrails.system_one.mode"), model: options[:model])
+      client = begin
+        @client || pinned_client(options[:model])
+      rescue SystemOne::UnsupportedHost, SystemOne::BackendError => e
+        error_line("chi guardrails replay: #{e.message}; nothing was judged")
+        return CLI::Exit::FAILED
+      end
       if client.nil?
         error_line("chi guardrails replay: no System 1 client — set guardrails.system_one.mode to audit or on " \
                    "and system_one.host in config.yml")
@@ -201,7 +212,7 @@ module Samagotchi
 
       sessions_dir = @sessions_dir || Session.default_state_dir
       log = @log || SystemOne::Log.new(dir: Guardrails::Approvals.dir_for(sessions_dir))
-      judged = Judged.of(File.exist?(log.path) ? log.entries : [])
+      judged = Judged.of(File.exist?(log.path) ? log.entries : [], judge: client.model)
       @dry_run = options[:dry_run] ? true : false
 
       asks = []
@@ -230,6 +241,19 @@ module Samagotchi
       stats = asks.map { |ask| judge(ask, client, log, threshold, sessions_dir) }
       print_table(stats, threshold, client, skipped, malformed)
       CLI::Exit::OK
+    end
+
+    # config.yml's client, or +model+'s, with the id it asks fixed for the
+    # whole run: a `served` host that loads another model in the middle then
+    # refuses the ask instead of being a second judge.
+    # @return [SystemOne::Client, nil] nil when config names no client
+    # @raise [SystemOne::UnsupportedHost, SystemOne::BackendError] no id to ask
+    def pinned_client(model)
+      build = lambda do |id|
+        SystemOne::Client.from_config(host_registry: HostRegistry.current, mode: Config.get("guardrails.system_one.mode"), model: id)
+      end
+      client = build.call(model)
+      client && build.call(client.backend.resolve_model)
     end
 
     # The asks of one session's cards file, or nil when it isn't one: a

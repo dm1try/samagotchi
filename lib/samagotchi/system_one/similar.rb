@@ -25,9 +25,18 @@ module Samagotchi
       #   the log has nothing labelled to offer
       def select(entries:, rule:, repo_name:, call_text:)
         words = tokens(call_text)
-        ranked = Array(entries).each_with_index.select { |entry, _index| labelled?(entry) }
+        ranked = one_per_card(Array(entries).each_with_index.select { |entry, _index| labelled?(entry) })
         ranked = ranked.sort_by { |entry, index| [tier(entry, rule, repo_name), -overlap(entry["call"], words), -index] }
         ranked.first(MAX).map { |entry, _index| example(entry) }
+      end
+
+      # Several judges may each have a line for one card (chi guardrails
+      # replay): the newest stands for it, or the examples could be one ask
+      # five times. Lines with no card's id all stay.
+      # @param ranked [Array(Hash, Integer)] entries with their file places
+      def one_per_card(ranked)
+        newest = ranked.to_h { |entry, index| [entry["question_id"], index] }
+        ranked.select { |entry, index| entry["question_id"].nil? || newest[entry["question_id"]] == index }
       end
 
       # A judgment teaches something only when the user answered it: no label

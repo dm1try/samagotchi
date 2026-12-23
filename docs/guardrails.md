@@ -131,7 +131,9 @@ A file that doesn't parse, or a versioned store whose `approvals` isn't a list, 
 approval N. When System 1 is enabled or has judgments, it also shows this
 session's recent auto-allows and each rule's record summary, and its heading says
 when the settings mean nothing can be judged (`System 1 (on, but nothing is judged:
-system_one.host is not set):`; no request is made to check). In System 1 `on`
+system_one.host is not set):`; no request is made to check). The heading names the judge, the records are that judge's
+own, and each says whether the rule is answered for you (`clean 3 of 5: asks you`). While the judge isn't known
+(`served`, and its host has listed nothing yet) the records are every judge's. In System 1 `on`
 mode, `/guardrails wrong [N]` flags the Nth newest auto-allowed call in this
 session as one System 1 should have asked about (default 1). The flag is
 appended to the judgments log; the rule asks again until its record is rebuilt.
@@ -1187,9 +1189,10 @@ as `host:served` does for a session: [configuration.md](configuration.md#the-mod
 `HttpBackend#target` and `/guardrails` read the id last listed, with no request; an ask lists again when that is
 older than 30 s, within `timeout_ms`. A host that swapped models answers the ask `422 model X is not served by
 this endpoint`: the ask re-lists and is asked again once with the new id while 300 ms of `timeout_ms` are left.
-A host listing none or several models is no judgment, and `/guardrails` says why. The clean record stays
-model-blind (as a hand edit of `system_one.model` keeps it): each change of the judge logs
-`system_one_model_changed` (warn, once per change per process), and each saved run names the id that answered.
+A host listing none or several models is no judgment, and `/guardrails` says why. Each model
+has its own clean record (gate 6 below), so after a swap the user is asked until the new judge has earned one. Each
+change of the judge logs `system_one_model_changed` (warn, once per change per process), and each saved run and
+judgment names the id that answered.
 Unset still means the host's first declared model.
 
 `SystemOne::Client.from_config(host_registry:, mode:)` reads these on every
@@ -1366,14 +1369,28 @@ ask](#approvals) on the call, is judged and logged but always goes to the user):
    or above the threshold that the user allowed, and none of its **last 20
    labelled** asks judged at the threshold that the user denied or later
    flagged as one System 1 should have asked about. Asks with no label, no
-   probability, or a `none` label count for neither side. A rule in
+   probability, or a `none` label count for neither side and take no place
+   among the 20, which go by when the user was asked (`asked_at`, else `at`).
+
+   The record is **the judge's own**, by exact id: another model, or another
+   quantisation of the same one (`…:Q4` and `…:Q8`), starts from none and asks
+   until it has its own clean allows; going back to an earlier judge brings its
+   record back. A line counts when both its names are the judge's: the id that
+   answered (`model`) and the one asked (`model_asked`, when it differs). A line
+   that names no model (`served` from chi 0.220.0 and before, `model_unknown`)
+   gives no trust to anyone, but its false allow blocks every judge while it is
+   among the last 20 of that judge's and the unknown asks. A known other judge's
+   false allow doesn't block. When nothing says which model answered, the user
+   is asked. A local name can't show that the file behind it was replaced.
+
+   A rule in
    `guardrails.system_one.repo_rules` (default `git-merge`) counts only this
    repository's asks (the judgment's `repo`, its common git dir, so a repository's
    worktrees share it): a clean record at home doesn't let a merge pass in an
    unknown project. Outside a repository such a rule never qualifies, and lines
    written before `repo` was recorded, or by `chi guardrails replay`, are in no
-   repository's record. `/guardrails` shows the rule's whole record, labelled
-   `git-merge (per repo)`.
+   repository's record. `/guardrails` shows the judge's record of the rule from
+   all repositories, labelled `git-merge (per repo)`.
 
 Then the judgment's `decision` is `auto`, the verdict settles as
 `settle!(:allow, decided_by: "system one")` with scope `once`, and nothing is
@@ -1417,8 +1434,9 @@ whose `pending_question.approval` is there and that have an `answer` or were
 `cancelled`. A label is the scope the user took — `allow_once` for "Allow once",
 `allow_wide` for a wider one, `deny` for anything else, `none` for a cancelled
 ask. Skipped: a question no one answered, a relay card, which carries no
-approval of its own, a question id a previous replay already logged — so
-running it twice adds nothing — and an ask already judged live (audit or on
+approval of its own, a question id a previous replay with the same judge
+already logged — so running it twice adds nothing, but an ask that got no
+judgment is tried again — and an ask this judge already judged live (audit or on
 mode): by the `question_id` its label carries, or, for a live judgment with
 none (a cancelled ask, an older line), by its session and `call_digest`, one
 card per such line. A parent agent's answer is not the user's: its
@@ -1438,8 +1456,24 @@ allows), and how many got no judgment. `--threshold` overrides
 for this run; `--dry-run` judges and prints without writing a line. Without a
 client (`mode: off`, or no `host`) it exits 2 saying what to set.
 
-A limit on what the replay can see: `CardStore` keeps only the last 20
-questions per session, so older asks are not replayable.
+The judge is fixed at the start: `--model`, else the configured one, and for
+`served` the id the host lists then. When there is none to name, it exits 1 with
+the reason and writes nothing. If the host loads another model in the middle, the
+rest of the asks get no judgment, not a second judge's. So
+`chi guardrails replay --model M` builds M's own record from your past answers.
+**Restart your sessions (`chi sessions restart`) before you replay with a second
+judge:** a worker of chi 0.220.0 or before adds up every judge's lines.
+
+Limits of a replayed record:
+
+- `CardStore` keeps only the last 20 questions per session, so older asks are not
+  replayable.
+- A replay sends no earlier examples, as a live ask does, so its `p` isn't exactly
+  the live one.
+- Only asks that reached you have a card. Calls that were auto-allowed are missing,
+  also the ones you flagged as **should have asked**: a new judge isn't tested on them.
+- A replay writes no `repo`, so a rule that goes by repository (`git-merge`) can't
+  be seeded.
 
 ## The guardrails bundle
 

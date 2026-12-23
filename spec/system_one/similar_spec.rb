@@ -29,6 +29,13 @@ RSpec.describe Samagotchi::SystemOne::Similar do
     expect(select(nil)).to eq([])
   end
 
+  it "takes one example per card, its newest line, when several judges have judged it; lines without a card's id all stay" do
+    card = ask(call: "git push a").merge("question_id" => "q-1")
+    entries = [card, card.merge("call" => "git push b"), card.merge("call" => "git push c"),
+               ask(call: "git push d"), ask(call: "git push d")]
+    expect(select(entries).map { |example| example["call"] }).to eq(["git push d", "git push d", "git push c"])
+  end
+
   it "skips an ask with no label and one labelled none" do
     entries = [ask(answer: nil), ask(answer: "none"), ask(answer: "deny", call: "git push other")]
     expect(select(entries).map { |example| example["answer"] }).to eq(["deny"])

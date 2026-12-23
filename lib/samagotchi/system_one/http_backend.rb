@@ -40,8 +40,8 @@ module Samagotchi
       RETRY_MIN_MS = 300
 
       # host => the served id System 1 last asked with, in this process: a
-      # change logs system_one_model_changed once (the clean record stays
-      # model-blind; the log says when the judge changed).
+      # change logs system_one_model_changed once (each judge has its own
+      # clean record, Record; the log says when the judge changed).
       @served_seen = {}
       @served_seen_mutex = Mutex.new
 
@@ -51,7 +51,7 @@ module Samagotchi
         return if was.nil? || was == id
 
         Samagotchi::Log.warn(:guardrails, "system_one_model_changed", host: host, was: was, now: id,
-                                                                      echo: "[samagotchi:guardrails] system one: host #{host} now serves #{id} (was #{was})")
+                                                                      echo: "[samagotchi:guardrails] system one: host #{host} now serves #{id} (was #{was}); its own record counts now")
       end
 
       # Forget what note_served saw (specs).
@@ -141,6 +141,15 @@ module Samagotchi
 
         # Nothing known yet: the word, and the ask lists.
         [entry, @host_registry.cached_served_id(SERVED, host: @host) || model]
+      end
+
+      # The id an ask would go to now, `served` listed (one bounded request):
+      # what chi guardrails replay pins for its whole run.
+      # @return [String]
+      # @raise [UnsupportedHost, BackendError] as #ask
+      def resolve_model
+        id = target.last
+        served? ? served_model(now, nil) : id
       end
 
       private

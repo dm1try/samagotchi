@@ -1251,7 +1251,7 @@ RSpec.describe Samagotchi::SessionCommands do
     end
 
     def auto_allow(rule, call, p: 0.97, session_id: session.id)
-      system_one_log.judgment(session_id: session_id, rule: rule, tool: "execute", call: call, p: p, decision: "auto")
+      system_one_log.judgment(session_id: session_id, rule: rule, tool: "execute", call: call, p: p, decision: "auto", model: "judge")
     end
 
     it "lists the rules, the core checks and no approvals" do
@@ -1269,10 +1269,11 @@ RSpec.describe Samagotchi::SessionCommands do
 
     it "labels a rule whose record goes by repository, its summary still whole" do
       allow(Samagotchi::Config).to receive(:get).and_call_original
+      allow(Samagotchi::Config).to receive(:get).with("system_one.model").and_return("judge")
       allow(Samagotchi::Config).to receive(:get).with("guardrails.system_one.mode").and_return("on")
       allow(Samagotchi::Config).to receive(:get).with("system_one.host").and_return("chat")
-      system_one_log.judgment(session_id: session.id, rule: "git-merge", call: "git merge y", p: 0.97, decision: "asked", repo: "/a/.git")
-      system_one_log.judgment(session_id: session.id, rule: "git-merge", call: "git merge z", p: 0.97, decision: "asked", repo: "/b/.git")
+      system_one_log.judgment(session_id: session.id, rule: "git-merge", call: "git merge y", p: 0.97, decision: "asked", repo: "/a/.git", model: "judge")
+      system_one_log.judgment(session_id: session.id, rule: "git-merge", call: "git merge z", p: 0.97, decision: "asked", repo: "/b/.git", model: "judge")
       expect(commands.run("/guardrails").output).to include("    git-merge (per repo): asks=2,")
     end
 
@@ -1282,7 +1283,7 @@ RSpec.describe Samagotchi::SessionCommands do
       allow(Samagotchi::Config).to receive(:get).with("system_one.host").and_return("chat")
       allow(Samagotchi::Config).to receive(:get).with("system_one.model").and_return("judge")
       log = system_one_log
-      accepted = log.judgment(session_id: session.id, rule: "git-push", call: "git push", p: 0.97, decision: "asked")
+      accepted = log.judgment(session_id: session.id, rule: "git-push", call: "git push", p: 0.97, decision: "asked", model: "judge")
       log.label(accepted, "allow_once")
       auto_allow("git-push", "git push origin main")
       auto_allow("git-rebase", "git rebase main")
@@ -1290,13 +1291,13 @@ RSpec.describe Samagotchi::SessionCommands do
 
       out = commands.run("/guardrails").output
 
-      expect(out).to include("System 1 (on):",
+      expect(out).to include("System 1 (on), judge judge:",
                              "  auto-allows (this session, newest first; /guardrails wrong N):",
                              "    1. git-rebase: git rebase main (p=0.97)",
                              "    2. git-push: git push origin main (p=0.97)",
-                             "  records:",
-                             "    git-push: asks=3, labelled=1, allow_once=1, allow_wide=0, deny=0, should_have_asked=0, none=0, no_label=2, no_p=0",
-                             "    git-rebase: asks=1, labelled=0, allow_once=0, allow_wide=0, deny=0, should_have_asked=0, none=0, no_label=1, no_p=0")
+                             "  records (this judge's; another model starts its own):",
+                             "    git-push: asks=3, labelled=1, allow_once=1, allow_wide=0, deny=0, should_have_asked=0, none=0, no_label=2, no_p=0, clean 1 of 5: asks you",
+                             "    git-rebase: asks=1, labelled=0, allow_once=0, allow_wide=0, deny=0, should_have_asked=0, none=0, no_label=1, no_p=0, clean 0 of 5: asks you")
       expect(out).not_to include("another session")
     end
 
@@ -1321,7 +1322,47 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(commands.run("/guardrails").output).to include("nothing is judged: host chat names no model for System One):")
 
       model = "judge"
-      expect(commands.run("/guardrails").output).to include("System 1 (on):")
+      expect(commands.run("/guardrails").output).to include("System 1 (on), judge judge:")
+    end
+
+    describe "the judge's own record" do
+      let(:settings) { { "guardrails.system_one.mode" => "on", "system_one.host" => "chat", "system_one.model" => "q8" } }
+
+      before do
+        allow(Samagotchi::Config).to receive(:get).and_call_original
+        settings.each { |key, value| allow(Samagotchi::Config).to receive(:get).with(key).and_return(value) }
+        allow(Samagotchi::Config).to receive(:get).with("guardrails.system_one.rules").and_return("git-push|git-tag")
+      end
+
+      def judged(rule, count, model:, answer: "allow_once")
+        count.times { system_one_log.label(system_one_log.judgment(session_id: session.id, rule: rule, p: 0.97, model: model), answer) }
+      end
+
+      it "counts this judge's asks and says whether the rule is answered for you, and why not" do
+        judged("git-push", 5, model: "q8")
+        judged("git-push", 9, model: "q4")
+        judged("git-tag", 5, model: "q8")
+        judged("git-tag", 1, model: "q8", answer: "deny")
+        judged("git-reset", 5, model: "q8")
+        judged("git-rebase", 1, model: "q4")
+
+        out = commands.run("/guardrails").output
+        expect(out).to include("System 1 (on), judge q8:")
+        expect(out).to match(/^    git-push: asks=5, .*, clean 5 of 5: allowed for you$/)
+        expect(out).to match(/^    git-tag: asks=6, .*, clean 5 of 5, but a recent false allow: asks you$/)
+        expect(out).to match(/^    git-reset: asks=5, .*, clean 5 of 5, but not in guardrails.system_one.rules: asks you$/)
+        expect(out).to include("    git-rebase: no asks by this judge (other judges: 1)")
+      end
+
+      it "shows the whole record while the judge isn't known, with no request" do
+        settings["system_one.model"] = "served"
+        allow(Samagotchi::Config).to receive(:get).with("system_one.model").and_return("served")
+        judged("git-push", 2, model: "q4")
+
+        out = commands.run("/guardrails").output
+        expect(out).to include("System 1 (on), judge not known yet (served):", "  records:\n    git-push: asks=2,")
+        expect(out).not_to include("clean ")
+      end
     end
 
     it "shows System 1 history in off mode when entries exist, but hides an empty off-mode section" do

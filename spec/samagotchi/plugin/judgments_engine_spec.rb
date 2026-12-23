@@ -194,9 +194,7 @@ RSpec.describe "Bundles' judgments on the Engine" do
     expect(notices.first.to_s).to include("system_one.judgments.probe.typo", "no loaded bundle declares it")
   end
 
-  # D2: Record and Similar are model-blind (Record#initialize filters by rule
-  # only), so a per-judgment model swap would let a new model inherit approvals'
-  # clean record and auto-allow. Overrides are for bundles only.
+  # One judge does all of core's judgments. Overrides are for bundles only.
   describe "core's judgments have no host, model or mode of their own" do
     let(:swapped) { { "mode" => "on", "host" => "other-host", "model" => "swapped-model" } }
 

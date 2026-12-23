@@ -10,9 +10,9 @@ module Samagotchi
     # system_one.host and .model.
     #
     # Core's judgments have none, whatever the file says (Config::
-    # RESERVED_JUDGMENTS): Record and Similar are model-blind, so a model
-    # swapped for approvals alone would inherit a clean record and could
-    # auto-allow.
+    # RESERVED_JUDGMENTS): one judge for all of core. An approvals judge of
+    # its own would only start its own record (Record goes by judge); nobody
+    # has needed one.
     JudgmentSettings = Data.define(:mode, :host, :model) do
       def initialize(mode: "off", host: nil, model: nil) = super
 
