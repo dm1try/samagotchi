@@ -58,6 +58,52 @@ RSpec.describe Samagotchi::Guardrails::ShellLex, "Lexer#spans" do
     expect(slices('echo "abc')).to eq([[:word, "echo", "echo"], [:word, "abc", '"abc']])
   end
 
+  describe "runs of ordinary characters, read at once" do
+    # The four outputs for odd commands, recorded from the lexer that read
+    # one character at a time.
+    edge = JSON.parse(File.read(File.expand_path("../fixtures/guardrails/shell_lex_edge.json", __dir__)))
+    subst = described_class::SUBST
+
+    def outputs(text)
+      lexer = described_class::Lexer.new(text)
+      { tokens: lexer.tokens, spans: lexer.spans, heredoc_spans: lexer.heredoc_spans, unterminated: lexer.unterminated? }
+    end
+
+    edge.each do |row|
+      it "reads #{row["text"].inspect} as before" do
+        expect(outputs(row["text"])).to eq(
+          tokens: row["tokens"].map { |kind, *rest| [kind.to_sym, *rest] },
+          spans: row["spans"].map { |from, to| from...to },
+          heredoc_spans: row["heredoc_spans"].map { |tag, from, to| { tag: tag, span: from...to } },
+          unterminated: row["unterminated"]
+        )
+      end
+    end
+
+    it "counts spans in characters of a non-ASCII text" do
+      expect(outputs("echo жук \"ключ $дом é\" $(эхо \"é)\" 日本) 😀x>é # я\nls é\\")).to eq(
+        tokens: [[:word, "echo", ""], [:word, "жук", ""], [:word, "ключ $дом é", "$"], [:word, subst, ""],
+                 [:word, "😀x>é", ">"], [:op, "\n"], [:word, "ls", ""], [:word, "é", ""]],
+        spans: [0...4, 5...8, 9...22, 23...37, 38...42, 46...47, 47...49, 50...52],
+        heredoc_spans: [], unterminated: false
+      )
+    end
+
+    it "reads a badly encoded text without raising" do
+      expect(outputs("echo caf\xe9_\xff \"a\xffb\\\"c$x\" 'd\xfe' $(f \"\xff)\" \xfe) z\xff\\")).to eq(
+        tokens: [[:word, "echo", ""], [:word, "caf\xe9_\xff", ""], [:word, "a\xffb\"c$x", "$"], [:word, "d\xfe", ""],
+                 [:word, subst, ""], [:word, "z\xff", ""]],
+        spans: [0...4, 5...11, 12...22, 23...27, 28...39, 40...43],
+        heredoc_spans: [], unterminated: false
+      )
+    end
+
+    it "reads a UTF-16 text as one word, as it knows none of its characters" do
+      text = "ls; x".encode("UTF-16LE")
+      expect(outputs(text)).to eq(tokens: [[:word, text, ""]], spans: [0...5], heredoc_spans: [], unterminated: false)
+    end
+  end
+
   describe "Lexer#unterminated? and #heredoc_spans" do
     def lexer(text) = described_class::Lexer.new(text).tap(&:tokens)
 

@@ -275,8 +275,21 @@ module Samagotchi
       # backticks (an opaque marker inside the word), redirections kept in
       # their word (2>&1 doesn't split on &), operators.
       class Lexer
+        # The characters each reader acts on; what lies between two of them is
+        # read as one run (#next_stop). A character missing here would be
+        # read as ordinary: every one #step, #operator_or_char and OPERATORS
+        # name must be in STOPS.
+        STOPS = /[\\'"`$#<> \t\n&|;(){}]/
+        DOUBLE_QUOTE_STOPS = /["\\`$]/
+        SUBSTITUTION_STOPS = /['"()<]/
+        QUOTE_END_STOPS = { "'" => /'/, '"' => /["\\]/ }.freeze
+        private_constant :STOPS, :DOUBLE_QUOTE_STOPS, :SUBSTITUTION_STOPS, :QUOTE_END_STOPS
+
         def initialize(text)
           @s = text
+          # A regexp search raises on a badly encoded or a UTF-16 text, which
+          # reading by character does not.
+          @searchable = text.is_a?(String) && text.valid_encoding? && text.encoding.ascii_compatible?
           @i = 0
           @tokens = []
           @spans = []
@@ -308,6 +321,19 @@ module Samagotchi
         def unterminated? = @unterminated
 
         private
+
+        # Where the run of ordinary characters going on at +from+ ends: the
+        # next of +stops+, or the text's end. In a text that can't be
+        # searched every character is a stop, so its runs are one long.
+        def next_stop(stops, from)
+          return from unless @searchable
+
+          @s.index(stops, from) || @s.size
+        end
+
+        # The run from here up to +stop+. One character is read as #step reads
+        # it, so a text given as an Array of characters works too.
+        def run_to(stop) = stop == @i + 1 ? @s[@i] : @s[@i...stop]
 
         def step
           c = @s[@i]
@@ -367,8 +393,9 @@ module Samagotchi
             elsif @s[@i] == "$" && @s[@i + 1] == "(" then substitution
             elsif @s[@i] == "$" then special("$")
             else
-              @word << @s[@i]
-              @i += 1
+              stop = next_stop(DOUBLE_QUOTE_STOPS, @i + 1)
+              @word << run_to(stop)
+              @i = stop
             end
           end
           @unterminated = true if @i >= @s.size
@@ -404,7 +431,7 @@ module Samagotchi
             elsif @s[j, 2] == "<<"
               j = substitution_heredoc(j)
             else
-              j += 1
+              j = next_stop(SUBSTITUTION_STOPS, j + 1)
             end
           end
           @unterminated = true unless depth.zero?
@@ -416,11 +443,12 @@ module Samagotchi
         # closed.
         def quote_end(j)
           quote = @s[j]
+          stops = QUOTE_END_STOPS.fetch(quote)
           k = j + 1
           while k < @s.size
             if quote == '"' && @s[k] == "\\" then k += 2
             elsif @s[k] == quote then return k + 1
-            else k += 1
+            else k = next_stop(stops, k + 1)
             end
           end
           k
@@ -469,7 +497,7 @@ module Samagotchi
         def operator_or_char(char)
           op = OPERATORS.find { |o| @s[@i, o.size] == o }
           return special(char) if ["{", "}"].include?(char)
-          return add(char, 1) unless op
+          return ordinary_run unless op
 
           if op == "&" && @word.match?(/\d*>\z/)
             add(op, 1)
@@ -480,6 +508,11 @@ module Samagotchi
             @i += op.size
             bodies if op == "\n" && !@heredocs.empty?
           end
+        end
+
+        def ordinary_run
+          stop = next_stop(STOPS, @i + 1)
+          add(run_to(stop), stop - @i)
         end
 
         # <<TAG, <<-TAG, <<'TAG', << "TAG": its own word, the body noted to
