@@ -95,6 +95,10 @@
   constant: Samagotchi::Config*
   reason: config.rb (Config, ConfigFile) requires config/restart_watch.rb.
 - rule: 1
+  file: lib/samagotchi/config/file_writing.rb
+  constant: Samagotchi::Config*
+  reason: config.rb (Config, ConfigFile) requires config/file_writing.rb.
+- rule: 1
   file: lib/samagotchi/objectives_edit.rb
   constant: Samagotchi::Objectives::[A-Z][A-Z_]*
   reason: objectives.rb requires objectives_edit.rb.

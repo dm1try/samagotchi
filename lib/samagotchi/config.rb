@@ -1,13 +1,11 @@
 # frozen_string_literal: true
 
 require "yaml"
-require "fileutils"
 require "uri"
-require_relative "atomic_file"
-require_relative "config_text_edit"
 require_relative "log"
 require_relative "model_ref"
 require_relative "paths"
+require_relative "config/file_problem"
 require_relative "config/restart_watch"
 
 module Samagotchi
@@ -1359,50 +1357,14 @@ module Samagotchi
       {}
     end
 
-    # Sets default.model in config.yml; the rest of the file, comments
-    # included, stays as written (ConfigTextEdit).
-    def write_default_model!(model_name, env: ENV, path: global_path(env: env))
-      resolved = model_name.to_s.strip
-      raise ArgumentError, "model name is required" if resolved.empty?
-
-      expected = deep_copy(read_yaml(env: env, path: path) || {})
-      expected["default"] = {} unless expected["default"].is_a?(Hash)
-      expected["default"]["model"] = resolved
-      write_config_key(path, "default", "model", resolved, expected)
-      Samagotchi::Config.reload!(cli_overrides: Samagotchi::Config.cli_overrides)
-      true
-    end
-
-    # Sets one registry key (a Config::Entry with a section.key yaml_path,
-    # e.g. "web.markdown") in config.yml, its value typed as the entry
-    # reads it (true is written bare); the rest of the file, comments
-    # included, stays as written (ConfigTextEdit). No Config.reload!: a
-    # caller reading Config.get afterwards reloads itself.
-    # @raise [ArgumentError] an unknown key, or one config.yml doesn't hold
-    #   as section.key
-    # @raise [SessionConfig::Error] a value the entry's type doesn't take
-    def write_setting!(key, value, env: ENV, path: global_path(env: env))
-      entry = Config.find_by_key(key)
-      raise ArgumentError, "unknown config key: #{key}" unless entry
-      raise ArgumentError, "#{key} isn't a section.key setting of config.yml" unless entry.config_exposed? && entry.yaml_path.size == 2
-
-      typed = Config.coerce!(entry, value)
-      raise ArgumentError, "#{key} needs a value" if typed.nil?
-
-      section, leaf = entry.yaml_path
-      expected = deep_copy(read_yaml(env: env, path: path) || {})
-      expected[section] = {} unless expected[section].is_a?(Hash)
-      expected[section][leaf] = typed
-      write_config_key(path, section, leaf, typed, expected)
-      typed
-    end
-
     def model_aliases(env: ENV, path: global_path(env: env))
-      data = read_yaml(env: env, path: path)
-      return {} unless data.is_a?(Hash)
+      aliases_in(read_yaml(env: env, path: path))
+    rescue StandardError # degrade-ok: Config↔Log: Log resolves its file and level through Config
+      {}
+    end
 
-      raw = data[MODEL_ALIASES_KEY]
-      return {} if raw.nil?
+    def aliases_in(data)
+      raw = data[MODEL_ALIASES_KEY] if data.is_a?(Hash)
       return {} unless raw.is_a?(Hash)
 
       raw.each_with_object({}) do |(k, v), result|
@@ -1415,9 +1377,8 @@ module Samagotchi
 
         result[key.downcase] = val
       end
-    rescue StandardError # degrade-ok: Config↔Log: Log resolves its file and level through Config
-      {}
     end
+    private_class_method :aliases_in
 
     # Words /model takes as arguments (clear/default/none/off reset the
     # runtime model), so no alias may be named after one.
@@ -1443,39 +1404,6 @@ module Samagotchi
       nil
     end
 
-    def write_model_alias!(alias_name, model_name, env: ENV, path: global_path(env: env))
-      error = model_alias_error(alias_name, model_name)
-      raise ArgumentError, error if error
-      raise ArgumentError, "model name is required" if model_name.to_s.strip.empty?
-
-      lowered_key = alias_name.to_s.strip.downcase
-      resolved_model = model_name.to_s.strip
-
-      previous = model_aliases(env: env, path: path)[lowered_key]
-      expected = deep_copy(read_yaml(env: env, path: path) || {})
-      aliases = expected[MODEL_ALIASES_KEY].is_a?(Hash) ? expected[MODEL_ALIASES_KEY] : {}
-      aliases.delete_if { |k, _| k.to_s.strip.downcase == lowered_key }
-      aliases[lowered_key] = resolved_model
-      expected[MODEL_ALIASES_KEY] = aliases
-      write_config_key(path, MODEL_ALIASES_KEY, lowered_key, resolved_model, expected)
-      previous
-    end
-
-    # Write +section+.+key+ = +value+ into config.yml (+expected+: the whole
-    # file's data after it), through a symlink, keeping the file's mode.
-    def write_config_key(path, section, key, value, expected)
-      target = File.exist?(path) ? File.realpath(path) : path
-      text = File.file?(target) ? File.read(target, encoding: "UTF-8") : nil
-      FileUtils.mkdir_p(File.dirname(target))
-      perm = File.stat(target).mode & 0o7777 if text
-      AtomicFile.write(target, ConfigTextEdit.set(text, section: section, key: key, value: value, expected: expected), perm: perm)
-      clear_yaml_cache!(path)
-    end
-    private_class_method :write_config_key
-
-    def deep_copy(data) = Marshal.load(Marshal.dump(data))
-    private_class_method :deep_copy
-
     def nonempty_str(value)
       str = value.to_s.strip
       str.empty? ? nil : str
@@ -1483,3 +1411,5 @@ module Samagotchi
     private_class_method :nonempty_str
   end
 end
+
+require_relative "config/file_writing"

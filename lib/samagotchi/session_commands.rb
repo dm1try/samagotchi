@@ -711,6 +711,9 @@ module Samagotchi
     rescue ModelProfile::MissingModel => e
       # A model qualified with an unknown host: nothing switched.
       reply(e.message, status: :error)
+    rescue ConfigFile::Broken => e
+      # --default or --alias with a config.yml chi won't write into.
+      reply("nothing changed: #{e.message}", status: :error)
     end
 
     # @param input [String] the /model line, --yes taken out
@@ -772,6 +775,7 @@ module Samagotchi
         invalid = ConfigFile.model_alias_error(alias_name, arg)
         return ["invalid alias: #{invalid}", false] if invalid
 
+        ConfigFile.check_writable!
         ask = confirm && model_ask(arg, input, explicit: true)
         return ask if ask
 
@@ -804,6 +808,7 @@ module Samagotchi
           return ["runtime model reset to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
         end
 
+        ConfigFile.check_writable! if persist_default
         ask = confirm && model_ask(arg, input, explicit: true)
         return ask if ask
 

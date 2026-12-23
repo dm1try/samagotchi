@@ -499,6 +499,27 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(engine.effective_model_name).to eq("beta:Qwen3-14B")
     end
 
+    it "switches nothing and leaves the file alone when --default or --alias can't be written: config.yml doesn't parse" do
+      Dir.mktmpdir("chi-broken-config") do |dir|
+        path = File.join(dir, "samagotchi", "config.yml")
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, "default:\n  model: a\n  oops: [\n")
+        with_config_home(dir) do
+          session.messages << { role: "model", content: "hi" }
+          ["--default", "--alias big", "--alias big --default", "--default --yes"].each do |flags|
+            result = commands.run("/model alpha:gemma-small #{flags}")
+
+            expect([result.status, result.changed, result.confirm]).to eq([:error, [], nil])
+            expect(result.output).to eq("nothing changed: #{path} doesn't parse near line 3 (did not find expected node content), " \
+                                        "so chi won't change it. Fix it in an editor, then try again")
+          end
+        end
+        expect(File.read(path)).to eq("default:\n  model: a\n  oops: [\n")
+      end
+      expect(engine.effective_model_name).to eq("beta:Qwen3-14B")
+      expect(saved).to eq([])
+    end
+
     # CacheConfirm: once the session has a model reply, a switch to another
     # model asks a person first (cost :full); --yes applies it.
     describe "the confirm step once the session has a reply" do
