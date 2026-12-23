@@ -1,12 +1,12 @@
 ---
 name: codex-peer
-version: 0.9.0
+version: 0.9.1
 scope: system
 description: "Pair this session with an OpenAI Codex CLI session you work with: the codex_send tool and /codex send it a part of the work (a plan step, a diff, a finding) to validate or as context, with codex queue, and Codex's answer comes back as a message with its text (chi peer say); /codex install-skill installs Codex's chi-peer skill, which pairs"
 trust_level: reviewed
 files:
   skill_codex_peer.md:
-    sha256: sha256:d619a225a5567f07a1e8f9f6e947f542fe37360fb27828f049d00ff83969564b
+    sha256: sha256:121dc761946562193d9b8dab73e2fef68f3f0702f9ad1e94b4e3134cf4c173b4
     description: "Send a part of the work to the paired Codex CLI session (codex_send): only when the user asks, or to reply to its answer in a peer turn; validate, context or question; Codex's answer comes as a message with its text"
 plugin:
   file: plugin.rb

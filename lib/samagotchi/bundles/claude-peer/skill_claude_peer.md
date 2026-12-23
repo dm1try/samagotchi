@@ -58,6 +58,11 @@ woke you (step 5), and you may reply to it with `claude_send`.
 
 - "that Claude session is gone": Claude restarted or closed. Tell the user to
   pair again from Claude.
+- "its session may be cold" and "Claude is still paired": the pairing is only
+  quiet. Never ask the user to pair again, and don't count Claude as
+  unavailable. Don't send again in this turn. Say in your answer what you
+  would send, that this check is still missing, and that
+  `/claude validate <text>` sends it.
 - No answer to a validate after a while (the user asks where it is): say so
   plainly. Claude may be holding the message for approval (its
   `crossSessionInbound` setting, or a session that bypasses permissions), or a
