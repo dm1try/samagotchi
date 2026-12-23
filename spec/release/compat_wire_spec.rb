@@ -73,6 +73,24 @@ RSpec.describe CompatWire do
     end
   end
 
+  # The log is the process's, shared with threads of earlier examples: one
+  # left open in the temp home makes that folder again under its removal.
+  describe ".without_log_file" do
+    it "keeps the process's log out of the recording's homes, during the block and after it" do
+      own = Samagotchi::Log.path
+      inside = :unset
+      described_class.with_isolated_env(tmp) do
+        Samagotchi::Log.warn(:worker, "compat_recording")
+        inside = Samagotchi::Log.path
+      end
+      Samagotchi::Log.warn(:worker, "late_record")
+
+      expect([inside, Samagotchi::Log.path, File.exist?(File.join(tmp, "state"))]).to eq([nil, own, false])
+      expect(File.read(own)).to include("late_record")
+      expect(File.read(own)).not_to include("compat_recording")
+    end
+  end
+
   describe ".record!" do
     it "names no path of the recording's machine in any sample" do
       described_class.record!(tmp, version: "1.2.3")
