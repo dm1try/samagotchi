@@ -119,10 +119,14 @@ owner event log ──notify (under its lock)──► the owner's observers and
   Continue's second range of the same turn), the same id a backfill gives it, so a poisoning's backfill rebuilds the
   same fold. That costs one `TurnRanges.of` over the messages per settle. A turn is read from its opening when that
   sits before the range (a wake turn's note, which `TurnRanges` keeps outside), so `turn_items` sees how it opened.
-  - When the end says `display_pending`, the settle waits for the next `answer_display` (and uses its messages, which
-    hold the display). If none comes, it runs at the next turn's start or end. An `answer_display` with nothing owed
-    (the instance attached or poisoned between the end and the display) settles the last turn of the messages it
-    carries: the display always goes on the last message.
+  - The items and the drawing are made first, then the end event and the settle go into the log and the fold in one
+    hold of the audience log: a snapshot that shows the turn ended has its settled items and its drawing. Nothing
+    announces a drawing that comes later (`turn_settled` is about the items), so a page loaded in between would draw
+    the turn as plain rows until its next read.
+  - An end that says `display_pending` is settled at once too, and again at its `answer_display` when that carries
+    other messages (the answer with its display). An `answer_display` after no such end (the instance attached or
+    poisoned between the end and the display) settles the last turn of the messages it carries: the display always
+    goes on the last message.
   - The streamed items stay, with one debug line, when the end names no kept range or when `turn_items` is empty,
     raises or doesn't fit.
 - **No time budget.** A call into the audience's code that raises poisons the instance (or, for `turn_items` and the

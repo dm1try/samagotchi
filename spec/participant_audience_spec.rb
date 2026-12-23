@@ -398,11 +398,12 @@ RSpec.describe "the participant audience" do
       end
     end
 
-    def settled_view(events)
-      last = events.reverse.find { |event| Samagotchi::Events::TURN_END.include?(event["type"].to_sym) }
-      wait_for("#{last["turn_id"]} ended in the view") { get("snapshot", grant.id).last.dig("state", "status") == "idle" }
-      # Settles run on the instance's thread right after the end event.
-      sleep 0.05 # sleep-ok: the last settle follows its end at once; nothing else to wait on
+    # The view once +live+ (a stream open before +events+ were fed) had
+    # every turn's end: each settle comes in one step with its end.
+    def settled_view(live, events)
+      ended = ->(types) { types.count { |type| Samagotchi::Events::TURN_END.include?(type.to_sym) } }
+      ends = ended.call(events.map { |event| event["type"] })
+      wait_for("#{ends} turns ended in the view", seen: -> { live.frames.map(&:event) }) { ended.call(live.frames.map(&:event)) == ends }
       get("snapshot", grant.id).last
     end
 
@@ -416,9 +417,10 @@ RSpec.describe "the participant audience" do
         # The turns before its events' first (wake_turn's, reminder_only's turn-0) are history: backfilled.
         first_from = data["events"].filter_map { |event| event["kept_from"] }.min || messages.size
         start(messages: messages[0...first_from])
-        expect(get("snapshot", grant.id).first).to eq(200)
+        live = stream(grant.id)
+        live.wait_frames(1)
         feed_scenario(data["events"], messages)
-        view = settled_view(data["events"])
+        view = settled_view(live, data["events"])
         expect(comparable(view["items"])).to eq(comparable(show_items(messages))), name
         # Each turn a person's prompt opens has its drawing, made in the
         # worker (its start's prompt the item's), and the view on disk has the same.
@@ -427,6 +429,34 @@ RSpec.describe "the participant audience" do
           expect(view.dig("drawings", item["turn_id"], "events", 0)).to include("type" => "turn_started", "prompt" => item["content"]), name
         end
         wait_for("the drawings on disk") { Samagotchi::AudienceViewStore.read(session_dir, "participant", grant.id)&.drawings == view["drawings"] }
+      end
+    end
+
+    # No event tells a page of a drawing that came after the end, so a page
+    # loaded between the two would keep plain rows.
+    [false, true].each do |pending|
+      it "never shows a turn as ended without its drawing#{" (its answer's display still pending)" if pending}" do
+        drawing = Queue.new
+        release = Queue.new
+        allow_any_instance_of(ParticipantsBundle.projector_class).to receive(:turn_drawing).and_wrap_original do |original, *args|
+          drawing << true
+          release.pop
+          original.call(*args)
+        end
+        start
+        expect(get("snapshot", grant.id).first).to eq(200)
+        log.notify({ type: :turn_started, turn_id: "t1", prompt: "go", origin: { client_id: "web:tab" } })
+        log.notify({ type: :generation_chunk, iteration: 1, text: "Fine.\n" })
+        end_turn({ type: :turn_completed, turn_id: "t1", display_pending: pending },
+                 [{ role: "user", content: "go", turn_id: "t1" }, { role: "model", content: "Fine." }])
+        expect(drawing.pop(timeout: 5)).to be(true)
+        view = get("snapshot", grant.id).last
+        expect([view.dig("state", "status"), view["items"]]).to eq(["running", []])
+        release << true
+        wait_for("t1 ended in the view") { (view = get("snapshot", grant.id).last).dig("state", "status") == "idle" }
+        expect(view.dig("drawings", "t1", "events", 0)).to include("type" => "turn_started", "prompt" => "go")
+      ensure
+        release&.close
       end
     end
 
