@@ -125,5 +125,30 @@ RSpec.describe Samagotchi::LLM::ChatLoop, "#plain's saved keys (a turn's user me
       expect(JSON.generate(first)).to include("[From the agent codex, sent with chi send").and include("[Reply for this message")
       expect(second[0, first.size]).to eq(first), "turn 2's request doesn't extend turn 1's on #{wire}: the prefix broke"
     end
+
+    # A `!` line that became a background task (SessionCommands#shell): its
+    # message comes between turns, and its task is the session's by the field.
+    it "keeps a ! line's task_id through the turns after it, and never sends it (#{wire})" do
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: spec[:model], working_directory: project)
+      engine = Samagotchi::Engine.new(host_registry: Samagotchi::HostRegistry.new, model_name: spec[:model])
+      engine.interface = :worker
+      engine.session_state_dir = state_dir
+      engine.store_model!(session)
+      engine.session = session
+      engine.append_messages([{ role: "user", content: "!(npm run dev)\nstill running", task_id: "20261223101500-3f9a2c1d" }])
+
+      ["look at this", "and again"].each do |prompt|
+        server.enqueue(spec[:path], sse: reply_events(wire, "an answer"))
+        engine.run_turn(session, prompt)
+      end
+
+      expect(Samagotchi::TaskTranscript.created_ids_in(engine.messages_checkpoint)).to eq(["20261223101500-3f9a2c1d"])
+      session.save(state_dir: state_dir)
+      expect(Samagotchi::TaskTranscript.created_ids_in(Samagotchi::Session.load(session.id, state_dir: state_dir).messages))
+        .to eq(["20261223101500-3f9a2c1d"])
+      bodies = server.requests.select { |r| (r[:path] || r["path"]).to_s.start_with?(spec[:path]) }.map { |r| (r[:body] || r["body"]).to_s }
+      expect(bodies.size).to eq(2)
+      expect(bodies).to all(include("npm run dev").and(satisfy { |body| !body.include?("3f9a2c1d") }))
+    end
   end
 end

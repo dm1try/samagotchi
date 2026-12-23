@@ -147,6 +147,8 @@ A Stop (TurnState#cancel!: the Bridge's POST cancel, Engine#cancel_current_turn!
 A worker's TERM, HUP or INT (WorkerSignals, a spawned worker only):
   → a Stop with reason :signal (Worker#signalled, off the trap, retried until the loop leaves); saved as after any
     turn; Worker#run returns :signal (:stopped with the stop marker) and takes no new work
+  → a shell command (`!cmd`) that runs is cancelled too (Worker::ShellStop#cancel_running, reason :signal or
+    :session_stopped), killed, and its output so far saved; it gets SIGNAL_GRACE also after a session stop
   → not ended within Worker::SignalGracePart::SIGNAL_GRACE (a turn already in its after_turn hooks gets SIGNAL_HARD_EXIT more,
     uncanceled): the session saved as it is, SignalException raised in the loop's thread, only while the loop runs
     (never into start, serve or the teardown, which runs whole)

@@ -20,6 +20,9 @@ module Samagotchi
       :output_path, :stderr_path, :exit_code_path, :handed_over_by, :stop_requested_by, :leftovers
     ) do
       self::METADATA_VERSION = 1
+      # +handed_over_by+ of the user's own `!` line (SessionCommands#shell);
+      # else it is "execute".
+      self::BY_SHELL = "shell"
       self::OPTIONAL = %i[stderr_path handed_over_by stop_requested_by leftovers].freeze
 
       # A record for a task that just started (task_create), or that an
@@ -56,6 +59,9 @@ module Samagotchi
       end
 
       def running? = status == "running"
+
+      # Whether the user started it: a `!` line past its limit.
+      def from_shell? = handed_over_by == self.class::BY_SHELL
 
       def stopped_by_user? = stop_reason == "stopped_by_user"
     end

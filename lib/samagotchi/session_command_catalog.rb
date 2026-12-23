@@ -119,8 +119,9 @@ module Samagotchi
       # at a UI (#run's user_ui:).
       registry.register(DRIVER_COMMAND, "show or name the agent that drives this session (NAME|none)",
                         id: :driver, anytime: true, match: ->(text) { text.match?(%r{\A/driver(?:\s+.*)?\z}) }) { |text| driver(text) }
-      # It only reads, and is asked while something runs: beside it.
-      registry.register(RUNNING_COMMAND, "list what this session is running now",
+      # Asked while something runs: beside it. Stopping a task is the user's
+      # own line's (#run's yours:).
+      registry.register(RUNNING_COMMAND, "list what this session is running now (stop PID ends a task)",
                         id: :running, anytime: true, match: ->(text) { text.match?(%r{\A/running(?:\s+.*)?\z}) }) { |text| running(text) }
       # Switches a bundle's plugin on the worker loop with no turn running:
       # typed during a turn it runs at the turn's end (the turn ends on the

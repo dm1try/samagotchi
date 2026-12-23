@@ -52,6 +52,10 @@ module Samagotchi
     include SessionCommandCatalog
     include SessionCommandCatalog::Help
 
+    # The third line of a `!cmd`'s hand-over, in place of a model's words on
+    # task_wait. "On its own": a task the user stops leaves no note.
+    HAND_OVER_NOTE = "chi adds a note here when it ends on its own, while this session runs."
+
     ALIAS_USAGE = "usage /model <model> --alias <name> [--default]"
 
     # Commands that may ask before a change that restarts the prompt cache
@@ -87,8 +91,11 @@ module Samagotchi
     #   model is this run's only, no command but /model saves it
     # @param running [#call] → the worker's RunningNow for /running, nil
     #   without a worker (a one-shot run)
+    # @param hand_over_shell [Boolean] a `!cmd` past its limit goes on as a
+    #   background task (#shell): a worker's, which watches it; false: killed
     def initialize(engine:, turn_flow:, default_model:, save: ->(session) { session.save },
-                   registry: SessionCommandCatalog.builtin_registry, model_for_run: false, running: -> {})
+                   registry: SessionCommandCatalog.builtin_registry, model_for_run: false, running: -> {},
+                   hand_over_shell: false)
       @engine = engine
       @turn_flow = turn_flow
       @default_model = default_model
@@ -96,6 +103,7 @@ module Samagotchi
       @registry = registry
       @model_for_run = model_for_run
       @running = running
+      @hand_over_shell = hand_over_shell
     end
 
     # @return [Commands::Registry]
@@ -134,16 +142,18 @@ module Samagotchi
     #   approved plugin switch (plan D), passed to ReloadCommand#run
     # @param yours [Boolean] the line is the user's own (Worker::CommandQueuePart
     #   #yours?, never an agent's): only such a line changes /edits
-    # @param cancelled [#call, nil] true once a `!cmd` is to stop (#shell)
+    #   or stops a task (/running stop)
+    # @param cancellation [CancellationController, nil] cancelled once a
+    #   `!cmd` is to stop, with why (#shell)
     # @return [Result, nil] nil when +line+ is not one of these commands
-    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil, asked_by: nil, yours: false, cancelled: nil)
+    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil, asked_by: nil, yours: false, cancellation: nil)
       text = line.to_s.strip
       entry = @registry.lookup(text)
       return nil unless entry&.handler
 
       # A card it shows names it (Engine#running_command).
       @engine.running_command(entry.name) do
-        dispatch(entry, text, confirm:, as_parent:, user_ui:, values:, asked_by:, yours:, cancelled:)
+        dispatch(entry, text, confirm:, as_parent:, user_ui:, values:, asked_by:, yours:, cancellation:)
       end
     end
 
@@ -185,7 +195,7 @@ module Samagotchi
 
     private
 
-    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil, asked_by: nil, yours: false, cancelled: nil)
+    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil, asked_by: nil, yours: false, cancellation: nil)
       return run_bundle_command(entry, text, confirm: confirm, user_ui: user_ui, values: values) unless entry.source == "core"
       # A fallback (Entry#fallback) answers its words, with values too.
       return reply("#{entry.name} takes no fields", status: :error) unless values.nil? || entry.fallback
@@ -200,7 +210,8 @@ module Samagotchi
       return reload(text, confirm: confirm, user_ui: user_ui, asked_by: asked_by) if entry.id == :reload
       return callback(text, as_parent: as_parent) if entry.id == :callback
       return edits(text, yours: yours) if entry.id == :edits
-      return shell(text, cancelled: cancelled) if entry.id == :shell
+      return shell(text, cancellation: cancellation) if entry.id == :shell
+      return running(text, yours: yours) if entry.id == :running
 
       instance_exec(text, &entry.handler)
     end
@@ -289,20 +300,30 @@ module Samagotchi
     # No parent-session marker: the user runs this, not the model. A worker's
     # `chi --model X` default is unset (Tools::Builtins.cli_model_unset). It
     # runs in the session's project env, as the model's execute does, until
-    # +cancelled+ answers true (the user stopped it: Worker::ShellStop).
-    def shell(text, cancelled: nil)
+    # +cancellation+ is cancelled (the user or a signal stopped it:
+    # Worker::ShellStop).
+    def shell(text, cancellation: nil)
       command = text.delete_prefix(SHELL_BANG_PREFIX).strip
       return reply("!: please provide a shell command after '!'", status: :error) if command.empty?
 
-      # Killed at the limit, never handed over: the output goes in a user
-      # message, which no one reads a task id from (created_ids_in).
       env = Samagotchi::ProjectEnv.tools_env.merge(Samagotchi::Tools::Builtins.cli_model_unset)
-      stop = cancelled ? { cancelled: cancelled, stop_reason: -> { :command_stopped } } : {}
-      output = Samagotchi::Tools::Execute.call(command, env: env, on_timeout: :kill, **stop)
-      @engine.append_messages([{ role: "user", content: "!(#{command})\n#{output}" }])
+      stop = cancellation ? { cancelled: cancellation.method(:cancelled?), stop_reason: -> { cancellation.reason } } : {}
+      output = Samagotchi::Tools::Execute.call(command, env: env, **shell_limit, **stop)
+      # One that went on as a task is the session's by this field.
+      @engine.append_messages([{ role: "user", content: "!(#{command})\n#{output}",
+                                 TaskTranscript::SHELL_KEY => TaskTranscript.handed_over_id(output) }.compact])
       # Rolling back past this would silently drop the command output.
       @turn_flow.note_conversation_changed
       Result.new(status: :ok, output: output, changed: [:messages], model_name: model_name, resume: false, shell: true)
+    end
+
+    # What Execute does with a `!cmd` still running at its limit: a worker
+    # follows execute.on_timeout, and says a note comes only when one will.
+    def shell_limit
+      return { on_timeout: :kill } unless @hand_over_shell
+
+      require_relative "task_watch"
+      { handed_over_by: Samagotchi::Tools::TaskRecord::BY_SHELL, hand_over_note: TaskWatch.mode == "off" ? "" : HAND_OVER_NOTE }
     end
 
     # /guardrails: the rules (by source), what failed to load, the stored
@@ -563,9 +584,10 @@ module Samagotchi
       reply(output, status: status, changed: changed ? [:driver] : [])
     end
 
-    # /running (RunningCommand): it changes nothing.
-    def running(text)
-      output, status = RunningCommand.new(running: @running).run(text.delete_prefix(RUNNING_COMMAND))
+    # /running (RunningCommand): it changes nothing in the session, also
+    # with stop PID, the user's own line only (#run's yours:).
+    def running(text, yours: false)
+      output, status = RunningCommand.new(running: @running).run(text.delete_prefix(RUNNING_COMMAND), yours: yours)
       reply(output, status: status)
     end
 

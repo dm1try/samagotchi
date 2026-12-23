@@ -62,7 +62,10 @@ RSpec.describe Samagotchi::SessionCommands do
       commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: nil, running: -> { list })
 
       expect(commands.run("/running")).to have_attributes(status: :ok, output: "Nothing is running.\n\n  1 other chi thread", changed: [])
-      expect(commands.run("/running x")).to have_attributes(status: :error, output: "usage: /running")
+      expect(commands.run("/running x")).to have_attributes(status: :error, output: "usage: /running [stop PID]")
+      # Whose line it is comes from the worker (yours:), nobody's unless it says so.
+      expect(commands.run("/running stop 7").output).to eq("Only you can stop it: type it yourself.")
+      expect(commands.run("/running stop 7", yours: true).output).to eq("No background task with pid 7.")
     end
 
     it "says it needs a worker in a one-shot run" do
@@ -741,18 +744,37 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(saved).to be_empty
     end
 
-    it "is stopped by its own flag (cancelled:), in words that name the command, not a turn" do
-      stopped = false
+    it "is stopped by its own controller (cancellation:), in words that name the command and what stopped it, not a turn" do
+      stopped = Samagotchi::CancellationController.new
       result = nil
       Dir.mktmpdir do |dir|
         ready = File.join(dir, "ready")
-        result = commands.run("!echo before; touch #{ready}; sleep 31.79", cancelled: -> { stopped ||= File.exist?(ready) })
+        allow(stopped).to(receive(:cancelled?).and_wrap_original { |original| (File.exist?(ready) && stopped.cancel!(:command_stopped)) || original.call })
+        result = commands.run("!echo before; touch #{ready}; sleep 31.79", cancellation: stopped)
       end
 
       expect(result).to have_attributes(status: :ok, shell: true, changed: [:messages])
       expect(result.output).to match(/\AError: command stopped by the user after \d+s \(killed; rerun it if still needed\)\n/).and include("before")
       expect(session.messages.last[:content]).to start_with("!(echo before;").and end_with(result.output)
-      expect(commands.run("!true", cancelled: -> { true }).output).to eq("Error: not run, the user stopped the command")
+      expect(commands.run("!true", cancellation: cancelled(:command_stopped)).output).to eq("Error: not run, the user stopped the command")
+      expect(commands.run("!true", cancellation: cancelled(:session_stopped)).output).to eq("Error: not run, the session was stopped")
+    end
+
+    def cancelled(reason) = Samagotchi::CancellationController.new.tap { |controller| controller.cancel!(reason) }
+
+    it "hands a slow one over as a task with hand_over_shell: (a worker's): the message names it in its field" do
+      worker = described_class.new(engine: engine, turn_flow: turn_flow, default_model: nil, hand_over_shell: true)
+      text = "#{Samagotchi::Tools::Execute.handed_over_line(120)}\ntask_id: 20261223101500-3f9a2c1d\n"
+      allow(Samagotchi::Tools::Execute).to receive(:call).and_return(text, "stdout:\n#{text}")
+
+      expect(worker.run("!npm run dev")).to have_attributes(status: :ok, output: text, shell: true)
+      expect(Samagotchi::Tools::Execute).to have_received(:call)
+        .with("npm run dev", env: {}, handed_over_by: "shell",
+                             hand_over_note: "chi adds a note here when it ends on its own, while this session runs.")
+      expect(session.messages.last).to eq(role: "user", content: "!(npm run dev)\n#{text}", task_id: "20261223101500-3f9a2c1d")
+      # The same words, printed by a command, are only its output.
+      worker.run("!cat log")
+      expect(session.messages.last.keys).to eq(%i[role content])
     end
 
     it "runs in the session's project env (ProjectEnv), as the model's execute does" do

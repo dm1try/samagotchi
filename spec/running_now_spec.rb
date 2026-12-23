@@ -69,9 +69,9 @@ RSpec.describe Samagotchi::RunningNow do
                        **Samagotchi::ToolRowFields.for(name, call, cwd: Dir.pwd))
     end
 
-    def task(id, command, ms, pid: nil, kind: :running)
+    def task(id, command, ms, pid: nil, kind: :running, by: nil)
       record = command && Samagotchi::Tools::TaskRecord.from_file("id" => id, "command" => command, "status" => "running", "pid" => pid,
-                                                                  "started_at" => ago(ms))
+                                                                  "started_at" => ago(ms), "handed_over_by" => by)
       records[id] = Samagotchi::SessionManager::RunningTasks::Reading.new(kind: kind, record: record)
     end
 
@@ -109,6 +109,13 @@ RSpec.describe Samagotchi::RunningNow do
       background("bridge-accept", "idle_scheduler")
 
       expect_answer("a ! command is stopping", **running_now.list)
+    end
+
+    it "a ! command that moved to a task" do
+      task("20261223101500-3f9a2c1d", "bundle install", 150_000, pid: 48_377, by: "shell")
+      background("bridge-accept", "idle_scheduler")
+
+      expect_answer("a ! command that moved to a task", **running_now.list)
     end
 
     it "an unknown task" do

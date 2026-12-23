@@ -758,13 +758,27 @@ In an attached terminal:
   answers (`/modle`) is not sent: the UI prints `Unknown command /modle. Did
   you mean /model? /help lists the commands.` (the "Did you mean" part only
   when a name is close).
-- A `!command` runs between turns, one at a time (killed after 120 s). Every UI
+- A `!command` runs between turns, one at a time (at 120 s it moves to a background task, below). Every UI
   shows it as soon as it starts, the web with `running…` until its output is
   there, a tab you open or reload meanwhile too. What you send during it waits:
   another command says `(queued: runs after this command)`. Ctrl-C in a
   terminal, or Stop on its bubble in the web, kills it: what it printed so far
   stays in the conversation, under `Error: command stopped by the user after
-  4s`. A stopped session (`chi sessions stop`) still loses a running one's output.
+  4s`. So does a running one's when the session is stopped (`chi sessions stop`).
+- A `!command` still running at the limit (`execute.timeout_sec`, 120 s) isn't
+  killed: it goes on as a background task, what waited for it runs, and the
+  model can read that it still runs. Its line then says:
+
+  ```
+  Still running at the 120s limit: moved to a background task, not killed.
+  task_id: 20261223101500-3f9a2c1d
+  chi adds a note here when it ends on its own, while this session runs.
+  stdout (so far, tail):
+  ```
+
+  Ctrl-C no longer reaches it: `/running` shows it, and `/running stop PID` or
+  Stop in chi web's list ends it. With `execute.on_timeout: kill` in the config it is killed at the
+  limit instead, and so is one in a `chi -p --non-interactive` run.
 - `!commands` and the model's tools run in the session's directory (where it
   was started), whichever terminal you attach from.
 - `-p` sends its prompt once attached, `--model` switches the worker's model
@@ -1188,7 +1202,7 @@ See [An agent's messages](sub-agent.md#an-agents-messages-driver-and-visitor).
 runs for more than 2 s, your `!` command, the background tasks and the bundles' setups, each with its time. chi web
 shows the same list from the status in the session bar, with a Stop. The MCP servers the session has started are under
 Services, with no Stop: the next call starts one again ([The mcp bundle](bundles.md#the-mcp-bundle)). It answers at once, also while a turn or a `!`
-command runs, and it changes nothing. The last line counts chi's own threads.
+command runs. The last line counts chi's own threads.
 
 ```
   Turn: Run the tests and…         3:12   waits for task npm test
@@ -1200,6 +1214,10 @@ command runs, and it changes nothing. The last line counts chi's own threads.
 
   3 other chi threads
 ```
+
+`/running stop 48377` ends the background task with that pid, the model's or your own moved `!` command, and says
+`Stopped: npm run build`. Only a line you type does: an agent's (`chi send` from one) is refused. Ctrl-C stops the turn
+and a `!` command, which have no pid in the list.
 
 With no job it says `Nothing is running.`, then the services if there are any. It needs a worker, so `chi -p --non-interactive "/running"` says so.
 

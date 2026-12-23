@@ -40,7 +40,8 @@ module Samagotchi
     def headline(record, limit_sec, early_sec = nil)
       seconds = duration(record)
       outcome = record.exit_code.nil? ? record.status.to_s : "exit #{record.exit_code}"
-      handed = " (handed over by execute at its #{limit_sec}s limit)" if limit_sec
+      handed = " (your user's ! command, moved to a background task at its #{limit_sec}s limit)" if limit_sec && record.from_shell?
+      handed ||= " (handed over by execute at its #{limit_sec}s limit)" if limit_sec
       handed ||= " (handed over by execute after #{early_sec}s: a message from the user was waiting)" if early_sec
       "Background task #{short_id(record.id)} finished: #{outcome}#{" after #{duration_text(seconds)}" if seconds}#{handed}."
     end

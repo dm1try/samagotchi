@@ -24,7 +24,8 @@ module Samagotchi
     # (nil for task_create's); +early_sec+, the seconds an execute had run
     # when a message from the user handed it over early (nil otherwise);
     # +note_only+, the user stopped the turn that
-    # started or waited on it (M5): its finish is a plain note, no wake;
+    # started or waited on it (M5), or it is their own `!` line: its finish
+    # is a plain note, no wake;
     # +failures+, how often its note couldn't be written (#put_back) or the
     # look for it failed (#look_failed).
     Entry = Data.define(:id, :limit_sec, :early_sec, :note_only, :failures) do
@@ -89,9 +90,9 @@ module Samagotchi
       end
     end
 
-    def add(id, limit_sec: nil, early_sec: nil)
+    def add(id, limit_sec: nil, early_sec: nil, note_only: false)
       @mutex.synchronize do
-        @entries[id] = Entry.new(id: id, limit_sec: limit_sec, early_sec: early_sec)
+        @entries[id] = Entry.new(id: id, limit_sec: limit_sec, early_sec: early_sec, note_only: note_only)
         @turn_ids << id
       end
     end

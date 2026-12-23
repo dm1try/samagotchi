@@ -9,10 +9,10 @@ RSpec.describe Samagotchi::RunningCommand do
   let(:list) { { jobs: [], services: [], other_threads: [] } }
   let(:running_now) { instance_double(Samagotchi::RunningNow, list: list) }
 
-  def run(args = "", running: -> { running_now }) = described_class.new(running: running).run(args)
+  def run(args = "", running: -> { running_now }, yours: true) = described_class.new(running: running).run(args, yours: yours)
 
-  def row(label, detail, elapsed_ms, parent: nil, pid: nil)
-    { id: "x:1", parent: parent, label: label, detail: detail, elapsed_ms: elapsed_ms, pid: pid }
+  def row(label, detail, elapsed_ms, parent: nil, pid: nil, id: "x:1")
+    { id: id, parent: parent, label: label, detail: detail, elapsed_ms: elapsed_ms, pid: pid }
   end
 
   it "is the catalogue's name" do
@@ -73,8 +73,43 @@ RSpec.describe Samagotchi::RunningCommand do
     expect(running_now).to have_received(:list).with(except: Thread.current)
   end
 
-  it "needs a worker, and takes no words" do
+  it "needs a worker, and takes only a stop with a pid" do
     expect(run(running: -> {})).to eq(["/running works in a session with a worker", :error])
-    expect(run(" x")).to eq(["usage: /running", :error])
+    expect(run(" stop 7", running: -> {})).to eq(["/running works in a session with a worker", :error])
+    [" x", "stop", "stop x", "stop 0", "stop -7", "stop 7 8"].each { |args| expect(run(args)).to eq(["usage: /running [stop PID]", :error]) }
+  end
+
+  describe "stop PID" do
+    before do
+      list[:jobs] = [row("Turn: hi", "", 1000, id: "turn:t-1"), row("bundle install", "task, started by you", 150_000, pid: 48_377, id: "task:a"),
+                     row("npm run dev", "task, started by the model", 1000, pid: 4837, id: "task:b")]
+    end
+
+    def stopping(outcome, error: nil)
+      allow(running_now).to receive(:stop).and_return(Samagotchi::RunningNow::StopResult.new(outcome: outcome, error: error))
+      run(" stop 48377")
+    end
+
+    it "stops the task the list prints with that pid, by its row's id" do
+      expect(stopping(:requested)).to eq(["Stopped: bundle install", :ok])
+      expect(running_now).to have_received(:stop).once.with("task:a")
+    end
+
+    it "says why when it didn't" do
+      expect(stopping(:not_running)).to eq(["It has already ended.", :ok])
+      expect(stopping(:failed, error: "Error: no")).to eq(["Not stopped: Error: no", :error])
+      expect(stopping(:not_stoppable)).to eq(["Not stopped: chi can't tell if that process is still this task", :error])
+    end
+
+    it "stops nothing for a pid the list doesn't have" do
+      expect(running_now).not_to receive(:stop)
+      expect(run("stop 48213")).to eq(["No background task with pid 48213.", :error])
+    end
+
+    it "is only the user's own to type: an agent's line stops nothing" do
+      expect(running_now).not_to receive(:stop)
+      expect(run("stop 48377", yours: false)).to eq(["Only you can stop it: type it yourself.", :error])
+      expect(run(yours: false).last).to eq(:ok)
+    end
   end
 end

@@ -71,16 +71,17 @@ RSpec.describe Samagotchi::RunningNow::Words do
   end
 
   it "keeps a task chi can't vouch for apart from one that runs" do
-    task = job(id: "task:20261223093000-9c0d1e2f", label: "npm run dev", pid: 7, stop: true)
+    task = job(id: "task:20261223093000-9c0d1e2f", actor: "model", label: "npm run dev", pid: 7, stop: true)
 
     expect(row(task)).to include(code: true, detail: "task, started by the model", state: "running", stop: true, pid: 7)
+    expect(row(task.with(actor: "client"))[:detail]).to eq("task, started by you")
     expect(row(task.with(state: :unknown))).to include(code: true, detail: "task, may still be running", state: "unknown")
     expect(row(task.with(state: :unknown, unreadable: true, label: "task 9c0d1e2f")))
       .to include(label: "task 9c0d1e2f", code: false, detail: "task, record unreadable")
   end
 
   it "gives no stop without a worker, and says how to get one on what surely runs" do
-    task = job(id: "task:20261223093000-9c0d1e2f", label: "npm run dev", stop: true)
+    task = job(id: "task:20261223093000-9c0d1e2f", actor: "model", label: "npm run dev", stop: true)
 
     expect(row(task, live: false)).to include(stop: false, detail: "task, started by the model; start the session to stop it")
     expect(row(task.with(state: :unknown), live: false)).to include(stop: false, detail: "task, may still be running")

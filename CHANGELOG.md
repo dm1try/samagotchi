@@ -17,12 +17,13 @@ and commands may change between minor versions. How releases are made:
 - github-pr 0.6.8: the log names a `git` or `gh` command that took 1 s or more, and says whether it worked, failed or was stopped at the 20 s limit.
 - The log says why the model server read a conversation again. `prompt_changed` names what chi changed in the prompt and why, before the request goes out. `cache_miss` says after the answer whether chi or the server caused it ([docs/internals/prompt-caching.md](docs/internals/prompt-caching.md#reading-the-numbers)).
 - `/stats`, in a terminal and chi web, and `chi sessions stats` of a running session, show the last cache miss: when it was, whether chi or the server caused it, and how much was read again ([docs/cli.md](docs/cli.md#session-commands)).
-- The status in the session bar opens Running now: the turn, your `!` command and background tasks, with a Stop. `/running` lists the same.
+- The status in the session bar opens Running now: the turn, your `!` command and background tasks, with a Stop. `/running` lists the same, and `/running stop PID` ends a background task from the terminal.
 - Running now and `/running` show the MCP servers a session has started, in a Services part, with how long each has run.
 - `/stats` works in chi web: the same text as in the terminal, on desktop and phone. With no worker running it shows the saved numbers and says so.
 
 ### Changed
 
+- A `!` command still running at the 120 s limit is no longer killed: it goes on as a background task and what waited for it runs. The status in the session bar counts it, Running now stops it, and chi adds a note when it ends. `execute.on_timeout: kill` now counts for `!` too and brings the kill back ([docs/cli.md](docs/cli.md)).
 - A wrong `chi send` command line prints one line with `(see chi send --help)`, not the whole help.
 
 ### Fixed
@@ -35,6 +36,7 @@ and commands may change between minor versions. How releases are made:
 - When the gem install fails, `chi update` shows gem's own error, not the last line of a backtrace. `chi bootstrap` too.
 - chi web: a session with long answers or code, opened from another one, now stands at its very end instead of a few lines above it.
 - chi web on a phone: a tap outside an open sheet (⋯, settings, working set and the others) only closes it. Before, the tap also pressed what was under it, for example `+`, which left the session.
+- Stopping a session while a `!` command runs keeps the line and what it printed so far in the conversation. Before, both were lost.
 
 ## [0.219.0] - 2026-12-22
 

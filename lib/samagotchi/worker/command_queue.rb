@@ -7,6 +7,9 @@ require_relative "../message_time"
 require_relative "../session_commands"
 require_relative "../session_inbox"
 require_relative "../session_setting"
+require_relative "../task_transcript"
+require_relative "../task_watch"
+require_relative "../tools/task_runtime"
 require_relative "../turn_checkpoint"
 require_relative "../private_run"
 require_relative "../asker_link"
@@ -24,7 +27,7 @@ module Samagotchi
     # #nothing_queued?, #start's next_turn_waiting lambda) are benign by
     # design. Writes @command_queue's contents (created in #initialize).
     # Reads @engine, @event_log, @turn_state, @session_dir, @commands (built in #start),
-    # @continue_offer, @turn_end_seq, @turn_end_type (#start's observer),
+    # @continue_offer, @shell_stop, @task_wakes, @turn_end_seq, @turn_end_type (#start's observer),
     # @turn_flow and @waker.
     module CommandQueuePart
       # How much of a command's output goes into its :command_ran, in chars.
@@ -205,12 +208,33 @@ module Samagotchi
       end
 
       # A shell command, from its :command_started until it ended or a UI
-      # stopped it (POST command/stop: ShellStop).
+      # or a signal stopped it (ShellStop).
       def run_shell_line(command)
-        @shell_stop.run(command.command_id) do |cancellation|
+        stop = nil
+        ran = @shell_stop.run(command.command_id) do |cancellation|
+          stop = cancellation
           announce_started(command)
-          run_command_line(command, cancelled: cancellation.method(:cancelled?))
+          run_command_line(command, cancellation: cancellation)
         end
+        settle_shell_task(ran.first.output, stop)
+        ran
+      end
+
+      # A shell command that went on as a background task at its limit. The
+      # session is saved first: it owns the task by that message alone. A
+      # Stop that came during the hand-over (answered 202, +stop+'s reason)
+      # ends the task here; a signal's leaves it running, as a session's stop
+      # leaves every task.
+      def settle_shell_task(output, stop)
+        id = TaskTranscript.handed_over_id(output) or return
+        save_or_log(:command) { save_session }
+        if stop.reason == :command_stopped
+          record, error = Tools::TaskRuntime.stop_task(id, by: "user")
+          return unless error || record.running?
+
+          Log.warn(:worker, "shell_task_not_stopped", task_id: id, error: error)
+        end
+        @task_wakes.watch_shell(id, limit_sec: output[TaskWatch::HANDED_OVER_LIMIT, 1]&.to_i)
       end
 
       # A shell command may take a while: the UIs show it running until its
@@ -227,11 +251,11 @@ module Samagotchi
       # +confirm+ and +user_ui+ come from the client id; only the line the
       # worker runs for the agent's approved plugin switch (PluginSwitchesPart)
       # passes them itself, with +asked_by+ :agent.
-      def run_command_line(command, confirm: confirm?(command), user_ui: user_ui?(command), asked_by: nil, cancelled: nil)
+      def run_command_line(command, confirm: confirm?(command), user_ui: user_ui?(command), asked_by: nil, cancellation: nil)
         @engine.holding_announcements do
           command_result(command) do
             @commands.run(command.run_line, confirm: confirm, as_parent: as_parent?(command), user_ui: user_ui,
-                                            yours: yours?(command), **{ asked_by: asked_by, cancelled: cancelled }.compact)
+                                            yours: yours?(command), **{ asked_by: asked_by, cancellation: cancellation }.compact)
           end
         end
       end
