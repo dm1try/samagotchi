@@ -3161,6 +3161,31 @@ test("stop asks about the background task still running: the sheet, then Stop al
   await expect(page.locator("#infoStopBtn")).toBeHidden();
 });
 
+// Running now (running_now.js): the status chip counts the task a finished
+// turn left running and opens the list; its Stop asks, the worker ends the
+// task, the row leaves and the chip is a plain "idle" again.
+test("the status chip lists the background task still running, and its Stop ends it", async ({ page, script }) => {
+  script("stop_sheet");
+  await send(page, "Start a background task");
+  await turnEnded(page, 1);
+  const chip = page.locator("#infoText button.status");
+  await expect(chip).toHaveText("idle · 1");
+  await chip.click();
+  const list = page.locator("#runningNow");
+  await expect(list).toBeVisible();
+  const row = list.locator(".rn-row");
+  await expect(row).toHaveCount(1);
+  await expect(row.locator("b")).toHaveText("sleep 120; echo E2E_TASK_DONE");
+  await expect(row.locator("small")).toHaveText("task, started by the model");
+  const asked = [];
+  page.once("dialog", (dialog) => { asked.push(dialog.message()); return dialog.accept(); });
+  await row.getByRole("button", { name: /^Stop / }).click();
+  await expect(row).toHaveCount(0);
+  expect(asked).toEqual(["Stop task sleep 120; echo E2E_TASK_DONE?"]);
+  await expect(list).toContainText("Nothing is running.");
+  await expect(chip).toHaveText("idle");
+});
+
 // A notice marked fallback_for: display (here the e2e-fallback-notice test
 // bundle's, after the answer) stands in for the answer's links, which the
 // page renders (web.markdown on): it is never drawn, not even for a moment
