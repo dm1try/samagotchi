@@ -20,7 +20,7 @@ module Samagotchi
     def stamps(message)
       return [] unless message.is_a?(Hash)
 
-      list = message[STAMP] || message[STAMP.to_s]
+      list = message[STAMP]
       Array(list).filter_map do |entry|
         next unless entry.is_a?(Hash)
 

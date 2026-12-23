@@ -644,6 +644,17 @@ RSpec.describe Samagotchi::SessionCommands do
           .to eq(["gw (gw.example:443):", "  RR/A (config, loaded)", "  rr/b (config)", "  … plus 1 :batch variant; /models :batch lists them"])
       end
 
+      # llama.cpp's router names a model's state in a hash (the server's JSON: string keys).
+      it "reads a status the server gives as a hash, by its value or its status" do
+        info = ->(id, status) { Samagotchi::LLM::ModelInfo.new(id: id, context_window: nil, supports_tools: nil, raw: { "status" => status }) }
+        catalog["gw"] = Samagotchi::HostRegistry::HostListing.new(host: "gw.example", port: 443,
+                                                                  models: [info.call("rr/a", { "value" => "loaded" }),
+                                                                           info.call("rr/b", { "status" => "unloaded" })])
+
+        expect(commands.run("/models rr/").output.lines(chomp: true).first(3))
+          .to eq(["gw (gw.example:443):", "  rr/a (config, loaded)", "  rr/b (config, unloaded)"])
+      end
+
       it "lists a down host's declared ids as (config, host down) under its unreachable line" do
         catalog["gw"] = Samagotchi::HostRegistry::HostListing.new(host: "gw.example", port: 443, error: "connection refused")
         allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return({ "rr" => "gw:rr/a" })

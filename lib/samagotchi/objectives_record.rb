@@ -72,10 +72,10 @@ module Samagotchi
     private_class_method :run_part
 
     def said_part(entry)
-      text = text_of(entry[:content] || entry["content"])
+      text = text_of(entry[:content])
       return nil if text.strip.empty?
 
-      case (entry[:role] || entry["role"]).to_s
+      case entry[:role].to_s
       when "model"
         words = AnswerText.visible(text)
         "#{OWN_WORDS}\n#{cut(words, OUTPUT_CHARS)}" unless words.empty?
@@ -93,6 +93,7 @@ module Samagotchi
     def text_of(content)
       return content.to_s.scrub if content.is_a?(String)
 
+      # both-keys: a content part, symbols when made and strings after a reload
       Array(content).filter_map { |part| part[:text] || part["text"] if part.is_a?(Hash) }.join("\n").scrub
     end
     private_class_method :text_of

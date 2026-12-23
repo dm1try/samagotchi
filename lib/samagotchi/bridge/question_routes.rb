@@ -183,6 +183,7 @@ module Samagotchi
       def relay_closed(qid, relay_id, reason)
         pending = @question_desk.pending
         relay = pending&.relayed_to
+        # both-keys: a nested hash, symbols when made and strings after a reload
         unless pending && pending.id.to_s == qid && relay && (relay[:relay_id] || relay["relay_id"]).to_s == relay_id
           return [{}, 409, { error: "question_not_pending", detail: "no question #{qid} relayed by #{relay_id}" }]
         end

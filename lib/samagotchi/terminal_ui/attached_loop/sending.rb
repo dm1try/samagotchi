@@ -129,7 +129,7 @@ module Samagotchi
           return unless own?(event[:client_id])
 
           confirm = event[:confirm]
-          line = confirm.is_a?(Hash) ? confirm[:line] || confirm["line"] : nil
+          line = confirm.is_a?(Hash) ? confirm[:line] : nil
           @reader&.prefill(line.to_s) if line
         end
 

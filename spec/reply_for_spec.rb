@@ -121,7 +121,7 @@ RSpec.describe Samagotchi::ReplyFor do
     it "looks past a wake's note, a report, a steer, merged input, a !shell line and a Stop's reason to the turn before them" do
       between = [
         { role: "system", content: "[CONTEXT NOTE]", turn_start: true, turn_id: "w1" },
-        { role: "user", kind: "input", content: "[Delegate report] done", turn_start: true },
+        { role: "user", kind: "input", content: "[Delegate report] done", turn_start: true, turn_id: "w2" },
         { role: "user", kind: "steer", source: "user", content: "and also" },
         { role: "user", content: "!(ls)\na.rb" },
         # A step-limit Stop's reason (TurnFlow#abort_continue!): it opens no turn.
@@ -132,8 +132,8 @@ RSpec.describe Samagotchi::ReplyFor do
       expect(described_class.opener_fields(history, nil)).to eq(reply_line: described_class::RETURN_LINE)
     end
 
-    it "reads a reloaded session's string-keyed opener the same" do
-      expect(described_class.opener_fields([JSON.parse(JSON.generate(voice_opener))], nil))
+    it "reads a reloaded session's opener the same (its reply_for has string keys inside)" do
+      expect(described_class.opener_fields([Samagotchi::SessionMessages.symbolize(JSON.parse(JSON.generate(voice_opener)))], nil))
         .to eq(reply_line: described_class::RETURN_LINE)
     end
 

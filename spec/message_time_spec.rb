@@ -46,9 +46,8 @@ RSpec.describe Samagotchi::MessageTime do
   end
 
   describe ".of" do
-    it "reads a stamp under either key type, nil for none" do
+    it "reads a stamp, nil for none" do
       expect(described_class.of({ at: "a" })).to eq("a")
-      expect(described_class.of({ "at" => "b" })).to eq("b")
       expect(described_class.of({ role: "user" })).to be_nil
       expect(described_class.of(nil)).to be_nil
     end

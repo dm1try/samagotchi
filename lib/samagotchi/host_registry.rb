@@ -620,7 +620,7 @@ module Samagotchi
     def raw_infos(list)
       Array(list).map do |raw|
         if raw.is_a?(Hash)
-          id = raw["id"] || raw[:id] || raw["model"] || raw["name"]
+          id = raw["id"] || raw["model"] || raw["name"]
           LLM::ModelInfo.new(id: id.to_s, context_window: nil, supports_tools: nil, raw: raw)
         else
           LLM::ModelInfo.new(id: raw.to_s, context_window: nil, supports_tools: nil, raw: {})

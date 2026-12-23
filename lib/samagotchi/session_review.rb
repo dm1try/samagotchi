@@ -16,6 +16,7 @@ module Samagotchi
     def self.of(value)
       case value
       when SessionReview then value
+      # both-keys: the session file has strings, a caller's hash may have symbols
       when Hash then new(subjects: value["subjects"] || value[:subjects], from: value["from"] || value[:from])
       end
     end

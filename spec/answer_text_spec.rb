@@ -43,8 +43,8 @@ RSpec.describe Samagotchi::AnswerText do
       end
     end
 
-    it "reads a saved session's string keys, and has nothing with no answer" do
-      messages.replace([{ "role" => "user", "content" => "q" }, { "role" => "model", "content" => "<think>t</think>Hi" }])
+    it "reads a saved session's messages, and has nothing with no answer" do
+      messages.replace([{ role: "user", content: "q" }, { role: "model", content: "<think>t</think>Hi" }])
       expect(ctx.last_answer).to eq("Hi")
       messages.replace([{ role: "user", content: "q" }])
       expect(ctx.last_answer).to be_nil

@@ -605,6 +605,16 @@ Samagotchi/SilentRescue:
     - lib/samagotchi/web/session_hub.rb
     - lib/samagotchi/web/session_summary.rb
 
+# x[:k] || x["k"]: a session's messages have symbol keys (SessionMessages.restore),
+# a body or a config section strings. A hash that really comes both ways
+# carries "# both-keys: who writes which".
+Samagotchi/BothKeyRead:
+  Enabled: true
+  Include:
+    - lib/**/*.rb
+  Exclude:
+    - lib/samagotchi/bundles/*/spec/**/*
+
 # A thread that can outlive the method starting it goes through
 # BackgroundThread.start (it can be listed and named in a snapshot); one that
 # ends inside its method carries "# thread-ok: why" (docs/internals/threads.md).

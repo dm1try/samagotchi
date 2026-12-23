@@ -396,9 +396,11 @@ module Samagotchi
     def self.from_file(value)
       case value
       when Hash
+        # both-keys: the session file has strings, a caller's hash may have symbols
         name = value["name"] || value[:name]
         return nil if name.to_s.strip.empty?
 
+        # both-keys: the session file has strings, a caller's hash may have symbols
         new(name: name, add: value["add"] || value[:add], remove: value["remove"] || value[:remove])
       when String, Symbol
         value.to_s.strip.empty? ? nil : new(name: value)

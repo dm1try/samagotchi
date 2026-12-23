@@ -185,6 +185,7 @@ module Samagotchi
         # @return [Line]
         def memoized(session_id, messages, range, record: nil, tools: [], entries: [], cwd: nil)
           list = Array(messages)
+          # both-keys: analytics records, symbols from the live metrics and strings from the file
           own = record && Array(tools).select { |t| t.is_a?(Hash) && (t[:turn_id] || t["turn_id"]) == (record[:id] || record["id"]) }
           mine = own_entries(entries, range).map { |e| e.except(*LISTING_KEYS) }
           body = Digest::SHA1.hexdigest(list[range.from...range.to].to_a.map { |m| TurnDrawings.digest(m) }.join)
@@ -519,7 +520,7 @@ module Samagotchi
           # The empty steps' thinking the empty answer's marker kept, in order.
           def marker_steps
             empty = marker
-            Array(empty && empty[:steps]).map { |s| (s.is_a?(Hash) ? (s[:thinking] || s["thinking"]) : nil).to_s }
+            Array(empty && empty[:steps]).map { |s| (s.is_a?(Hash) ? s[:thinking] : nil).to_s }
           end
 
           def marker

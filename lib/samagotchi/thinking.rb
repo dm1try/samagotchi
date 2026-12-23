@@ -88,11 +88,13 @@ module Samagotchi
       when :openai
         sampling.key?(:reasoning_effort) || sampling.key?("reasoning_effort")
       when :anthropic
+        # both-keys: config.yml's sampling has strings, a caller's may have symbols
         output = sampling[:output_config] || sampling["output_config"]
         return true if output.is_a?(Hash) && (output.key?(:effort) || output.key?("effort"))
 
+        # both-keys: config.yml's sampling has strings, a caller's may have symbols
         thinking = sampling[:thinking] || sampling["thinking"]
-        thinking.is_a?(Hash) && (thinking[:type] || thinking["type"]).to_s != "adaptive"
+        thinking.is_a?(Hash) && (thinking[:type] || thinking["type"]).to_s != "adaptive" # both-keys: as above
       else
         false
       end

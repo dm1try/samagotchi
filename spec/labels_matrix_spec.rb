@@ -76,7 +76,8 @@ RSpec.describe "Shared labels matrix (TUI side)" do
 
   cases(matrix, "empty_answer_lines").each do |entry|
     it "words the no-answer notice after #{entry["retries"]} retries#{" (refused)" if entry["refusal"]}" do
-      expect(fmt.format_empty_answer_line(entry["retries"], entry["refusal"])).to eq(expected(entry))
+      # The terminal has its events with symbol keys (EventRenderer.symbolize).
+      expect(fmt.format_empty_answer_line(entry["retries"], entry["refusal"]&.transform_keys(&:to_sym))).to eq(expected(entry))
     end
   end
 

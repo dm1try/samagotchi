@@ -431,7 +431,7 @@ class Plugin
       when :discover, :modern
         headers["MCP-Protocol-Version"] = MODERN
         headers["Mcp-Method"] = method
-        name = params.is_a?(Hash) ? (params[:name] || params["name"]) : nil
+        name = params.is_a?(Hash) ? params[:name] : nil
         headers["Mcp-Name"] = name.to_s if method == "tools/call" && name
       when :legacy
         headers["MCP-Protocol-Version"] = state.protocol

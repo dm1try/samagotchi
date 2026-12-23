@@ -99,7 +99,7 @@ module Samagotchi
         begin
           JSON.generate(scrubbed(body))
         rescue JSON::GeneratorError, EncodingError => e
-          id = body.is_a?(Hash) ? body[:id] || body["id"] : nil
+          id = body.is_a?(Hash) ? body[:id] : nil
           JSON.generate(error_body(scrubbed(id), INTERNAL_ERROR, "Internal error: the answer could not be written (#{e.class})"))
         end
       end
@@ -246,7 +246,7 @@ module Samagotchi
         result(id, @tools.call(name, arguments), era)
       end
 
-      def tool_names = @tools.list.map { |tool| (tool[:name] || tool["name"]).to_s }
+      def tool_names = @tools.list.map { |tool| tool[:name].to_s }
 
       # The one place a result is stamped: a modern one carries resultType
       # and the server's info in _meta.

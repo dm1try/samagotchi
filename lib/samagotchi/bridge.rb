@@ -498,8 +498,8 @@ module Samagotchi
     # for none or one with no id (a `!cmd`'s record, a line from before
     # turn ids).
     def last_prompt_turn_id(messages)
-      prompt = messages.reverse_each.find { |m| m.is_a?(Hash) && (m[:role] || m["role"]).to_s == "user" && Speaker.turn_prompt?(m) }
-      id = prompt && (prompt[:turn_id] || prompt["turn_id"])
+      prompt = messages.reverse_each.find { |m| m.is_a?(Hash) && m[:role].to_s == "user" && Speaker.turn_prompt?(m) }
+      id = prompt && prompt[:turn_id]
       id.is_a?(String) && !id.empty? ? id : nil
     end
     private :last_prompt_turn_id

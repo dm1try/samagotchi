@@ -49,8 +49,9 @@ module Samagotchi
       # @return [Array<String>]
       def loaded_names(conversation)
         Array(conversation).flat_map do |entry|
-          names = entry[:loaded] || entry["loaded"]
-          change = entry[:tool_change] || entry["tool_change"]
+          names = entry[:loaded]
+          change = entry[:tool_change]
+          # both-keys: a nested hash, symbols when made and strings after a reload
           names = change[:add] || change["add"] if change.is_a?(Hash)
           Array(names).map(&:to_s)
         end.uniq

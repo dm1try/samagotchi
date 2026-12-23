@@ -602,6 +602,22 @@ RSpec.describe Samagotchi::Web::App, "working set" do
       expect(body).not_to have_key("rebuild")
     end
 
+    # The snapshot names no working_directory: a fetched part's source needs the session file's.
+    it "reads the session's folder for &now=1 when the worker's snapshot names none, and no file otherwise" do
+      session = built_session
+      preload = keys[@built.prompt_parts.index(part_of("preloads"))]
+      allow(app).to receive(:bridge_get_json).with(session.id, "snapshot").and_return(
+        "snapshot" => { "messages" => JSON.parse(JSON.generate(session.messages)), "current_turn" => nil, "chi_version" => Samagotchi::VERSION },
+        "session_state_snapshot" => { "prompt_parts" => JSON.parse(JSON.generate(session.prompt_parts.map(&:to_h))) }
+      )
+      allow(Samagotchi::Session).to receive(:load).and_call_original
+
+      part_call(session, preload)
+      expect(Samagotchi::Session).not_to have_received(:load)
+      expect(call("/api/sessions/#{session.id}/working_set/part?key=#{URI.encode_www_form_component(preload)}&now=1").last).to have_key("now")
+      expect(Samagotchi::Session).to have_received(:load).once
+    end
+
     it "keeps a changed head's answer on &now=1: the source now, no diff (nothing sent to diff against)" do
       session = built_session(head: "an older head")
       body = call("/api/sessions/#{session.id}/working_set/part?key=identity:identity@system&now=1").last

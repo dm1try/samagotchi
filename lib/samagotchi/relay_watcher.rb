@@ -41,6 +41,7 @@ module Samagotchi
       relay = pending&.relayed_to
       return false unless relay.is_a?(Hash) && pending.id.to_s == question_id.to_s
 
+      # both-keys: a nested hash, symbols when made and strings after a reload
       (relay[:relay_id] || relay["relay_id"]).to_s == relay_id.to_s
     end
   end

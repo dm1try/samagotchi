@@ -42,11 +42,10 @@ module Samagotchi
     # call left as text).
     def visible(messages)
       Array(messages).map do |message|
-        next message unless message.is_a?(Hash) && MODEL_ROLES.include?((message[:role] || message["role"]).to_s)
+        next message unless message.is_a?(Hash) && MODEL_ROLES.include?(message[:role].to_s)
 
-        key = message.key?(:content) ? :content : "content"
-        content = message[key]
-        content.is_a?(String) ? message.merge(key => Web::NonOwnerReads.visible_raw(content)) : message
+        content = message[:content]
+        content.is_a?(String) ? message.merge(content: Web::NonOwnerReads.visible_raw(content)) : message
       end
     end
 
@@ -75,10 +74,10 @@ module Samagotchi
     # person's sent.
     def automatic_prompts(messages)
       Array(messages).filter_map do |message|
-        next unless message.is_a?(Hash) && (message[:role] || message["role"]).to_s == "user"
+        next unless message.is_a?(Hash) && message[:role].to_s == "user"
 
-        turn_id = message[:turn_id] || message["turn_id"]
-        client_id = message[:client_id] || message["client_id"]
+        turn_id = message[:turn_id]
+        client_id = message[:client_id]
         turn_id.to_s if turn_id && client_id && !ClientId.human?(client_id.to_s)
       end
     end
@@ -91,9 +90,9 @@ module Samagotchi
     # The session's first prompt's turn id (a delegate child's task).
     def first_turn_id(messages)
       first = Array(messages).find do |message|
-        message.is_a?(Hash) && (message[:role] || message["role"]).to_s == "user" && (message[:turn_id] || message["turn_id"])
+        message.is_a?(Hash) && message[:role].to_s == "user" && message[:turn_id]
       end
-      first && (first[:turn_id] || first["turn_id"]).to_s
+      first && first[:turn_id].to_s
     end
   end
 end

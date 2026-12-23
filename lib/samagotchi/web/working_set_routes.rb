@@ -158,7 +158,7 @@ module Samagotchi
         return unless state.is_a?(Hash) && state["prompt_parts"].is_a?(Array) &&
                       snapshot.is_a?(Hash) && snapshot["messages"].is_a?(Array)
 
-        [state["prompt_parts"], snapshot["messages"]]
+        [state["prompt_parts"], restored_messages(snapshot["messages"])]
       end
 
       def prompt_part_needs_cwd?(parts, messages, key, now)
@@ -168,14 +168,14 @@ module Samagotchi
         return false unless part && part.at && WorkingSet::Locator::FETCHED.include?(part.kind)
 
         head = Array(messages).first
-        text = head.is_a?(Hash) && ContextNote.system_head?(head) ? (head[:content] || head["content"]) : nil
+        text = head.is_a?(Hash) && ContextNote.system_head?(head) ? head[:content] : nil
         text.is_a?(String) && (now || PromptPart.digest_of(text, 16) != part.head)
       end
 
       # Prompt data for the working-set list route, which already loads the session.
       def prompt_source(live, session)
         state = live.is_a?(Hash) ? live["session_state_snapshot"] : nil
-        return [state["prompt_parts"], Array(live.dig("snapshot", "messages"))] if state.is_a?(Hash) && state["prompt_parts"].is_a?(Array)
+        return [state["prompt_parts"], restored_messages(live.dig("snapshot", "messages"))] if state.is_a?(Hash) && state["prompt_parts"].is_a?(Array)
 
         [session.prompt_parts, session.messages]
       end
@@ -200,9 +200,7 @@ module Samagotchi
       # the worker's llm_context summary names, else the saved chip's.
       # @return [Source]
       def working_set_source(live, session)
-        messages = live_or_saved(live && live["snapshot"], "messages") { session.messages }
-        # A snapshot's entries have string keys (paired_runs reads symbols).
-        messages = WorkingSetPart.symbolized(messages)
+        messages = live_or_saved_messages(live && live["snapshot"], session)
         llm_context = SessionSetting::LLM_CONTEXT.snapshot_value(live && live["session_state_snapshot"]) do
           SessionSetting::LLM_CONTEXT.saved_summary(session, registry: host_registry)
         end
@@ -232,6 +230,7 @@ module Samagotchi
       # The strategy an llm_context summary names ("none", "stale,forget"), as
       # LLMContextView takes it; none when there is no chip.
       def working_set_strategy(llm_context)
+        # both-keys: the worker's JSON has strings, chi web's own summary symbols
         named = llm_context.is_a?(Hash) ? (llm_context[:strategy] || llm_context["strategy"]).to_s : ""
         layers = named.split(",").map(&:strip).reject { |layer| layer.empty? || layer == "none" }
         layers.empty? ? LLMContextView::NONE : layers.map(&:to_sym)

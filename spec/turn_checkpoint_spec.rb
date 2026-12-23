@@ -53,7 +53,7 @@ RSpec.describe Samagotchi::TurnCheckpoint do
     checkpoint.begin_turn(prompt: "task", turn_id: "t1", client_id: "system:schedule:s1")
     session.save(state_dir: tmpdir)
     expect(on_disk_messages.last).to include("content" => "task", "client_id" => "system:schedule:s1")
-    expect(Samagotchi::Speaker.agent_opening?(on_disk_messages.last)).to be(true)
+    expect(Samagotchi::Speaker.agent_opening?(Samagotchi::SessionMessages.symbolize(on_disk_messages.last))).to be(true)
     checkpoint.begin_turn(prompt: "mine", turn_id: "t2")
     session.save(state_dir: tmpdir)
     expect(on_disk_messages.last).not_to have_key("client_id")

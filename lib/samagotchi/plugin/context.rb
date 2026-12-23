@@ -429,9 +429,14 @@ module Samagotchi
 
       # Who wrote +message+ (an entry of #messages or ctx.sessions.read):
       # :owner, :participant, :chi, :sender, :plugin, :model or :tool; nil
-      # for a non-Hash (Speaker.of). The message's keys stay chi's own.
+      # for a non-Hash (Speaker.of). The message's keys stay chi's own; a
+      # copy a plugin kept as JSON (string keys) reads the same.
       # @return [Symbol, nil]
-      def speaker(message) = Speaker.of(message)
+      def speaker(message)
+        # On use: the testing kit has no other need of it (its file budget).
+        require_relative "../session_messages"
+        Speaker.of(message.is_a?(Hash) ? SessionMessages.symbolize(message) : message)
+      end
 
       # The newest answer's text as the user saw it (AnswerText.visible): the
       # newest bubble of #messages, its thoughts (a cut-off one too) and call
@@ -439,7 +444,7 @@ module Samagotchi
       # @return [String, nil] nil when there is none, or it was a thought alone
       def last_answer
         found = AnswerTail.find(messages)
-        content = found && (found[:content] || found["content"])
+        content = found && found[:content]
         text = content.is_a?(String) ? AnswerText.visible(content) : ""
         text.empty? ? nil : text
       end

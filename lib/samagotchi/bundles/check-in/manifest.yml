@@ -1,12 +1,12 @@
 ---
 name: check-in
-version: 0.3.3
+version: 0.3.4
 scope: system
 description: "Checks on a long turn: after N tool calls with no answer, a card asks the user (Nudge / Keep going / Stop), or the model is nudged to say what it has found"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:6580d6d19ac9beda871d88d3955abc5a319dd8b5aea225a06dee90b6daeeddce
+  sha256: sha256:92aa6289a5453bdb2279b5253671988773b31c68a77c12052d47e17fbb0c3efd
 # check-in.progress asks System 1 (chi.judgment, new in 0.142.0);
 # ctx.session_dir is new in 0.143.0
 requires_chi: ">= 0.144.0"

@@ -23,7 +23,8 @@ RSpec.describe Samagotchi::AnswerTail do
     app.send(:messages_for_display, [described_class.find(msgs)].compact)
   end
 
-  def stringify(msgs) = JSON.parse(JSON.generate(msgs))
+  # As a load or a Bridge answer has them: nested hashes keep string keys.
+  def reloaded(msgs) = Samagotchi::SessionMessages.restore(JSON.parse(JSON.generate(msgs)))
 
   fixtures = {
     "a plain answer" => [{ role: "user", content: "q" }, { role: "assistant", content: "the answer" }],
@@ -76,8 +77,8 @@ RSpec.describe Samagotchi::AnswerTail do
   }
 
   fixtures.each do |name, msgs|
-    it "finds the answer today's walk shows: #{name} (symbol and string keys)" do
-      [msgs, msgs && stringify(msgs)].each do |list|
+    it "finds the answer today's walk shows: #{name} (as made and reloaded)" do
+      [msgs, msgs && reloaded(msgs)].each do |list|
         expect(new_walk(list)).to eq(old_walk(list))
         expect(new_walk(list).map { |m| m[:content] }).to eq([shown[name]].compact)
       end
@@ -97,9 +98,9 @@ RSpec.describe Samagotchi::AnswerTail do
       { role: "user", content: "third", turn_id: "tC" }
     ]
 
-    it "is that turn's last answer (merged input and steers are the turn's); symbol and string keys" do
-      [msgs, stringify(msgs)].each do |list|
-        found = ->(id) { described_class.find(list, turn_id: id).then { |m| m && (m[:content] || m["content"]) } }
+    it "is that turn's last answer (merged input and steers are the turn's); as made and reloaded" do
+      [msgs, reloaded(msgs)].each do |list|
+        found = ->(id) { described_class.find(list, turn_id: id).then { |m| m && m[:content] } }
         expect(found.call("tA")).to eq("answer A, steered")
         expect(found.call("tB")).to eq("answer B")
         # A turn with no answer (yet): none, not an earlier turn's.

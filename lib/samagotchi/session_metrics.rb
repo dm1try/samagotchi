@@ -1222,7 +1222,7 @@ module Samagotchi
     end
 
     def payload_content(payload, event = nil)
-      content = payload["content"] || payload[:content]
+      content = payload["content"]
       return content if content.is_a?(String)
 
       event_content = event && event[:content]

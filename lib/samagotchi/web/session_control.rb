@@ -312,7 +312,7 @@ module Samagotchi
       # owner's script that names none: named here, never a nil sender
       # (deliver_turn refuses it; CommandIntake would read it as a person's).
       def owner_sender(body)
-        client_id = (body["client_id"] || body[:client_id]).to_s
+        client_id = body["client_id"].to_s
         client_id.empty? ? ClientId::WEB_UNNAMED : client_id
       end
 
@@ -334,7 +334,7 @@ module Samagotchi
         # body only the prompt (ParticipantAccess#handle_participant_turn).
         return handle_participant_turn(req, id, body) if principal(req).grant
 
-        prompt = body["prompt"] || body[:prompt]
+        prompt = body["prompt"]
         client_id = owner_sender(body)
         if prompt.to_s.strip.empty?
           return error_response(400, "missing_fields", "prompt is required")
@@ -349,7 +349,7 @@ module Samagotchi
         images = turn_images(id, body["images"])
         return error_response(400, "bad_images", images) if images.is_a?(String)
 
-        delivery = body["delivery"] || body[:delivery]
+        delivery = body["delivery"]
         if (refused = Delivery.refusal(delivery))
           return error_response(400, refused[:error], refused[:detail])
         end

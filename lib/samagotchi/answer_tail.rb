@@ -13,8 +13,7 @@ module Samagotchi
   module AnswerTail
     module_function
 
-    # @param messages [Array<Hash>] a session's messages (symbol keys from
-    #   disk or the Engine, string keys from a Bridge snapshot)
+    # @param messages [Array<Hash>] a session's messages (symbol keys)
     # @param turn_id [String, nil] that turn's answer: the last one between
     #   the prompt carrying this turn id and the next prompt (a queued turn's
     #   page re-reads after the next turn ran). An unknown or missing id:
@@ -31,7 +30,7 @@ module Samagotchi
     # prompt up to the next prompt (merged input and steers stay in it), or
     # nil when no prompt carries it.
     def turn_slice(list, turn_id)
-      start = list.rindex { |m| Speaker.turn_prompt?(m) && (m[:turn_id] || m["turn_id"]).to_s == turn_id }
+      start = list.rindex { |m| Speaker.turn_prompt?(m) && m[:turn_id].to_s == turn_id }
       return nil unless start
 
       stop = list.each_index.find { |i| i > start && Speaker.turn_prompt?(list[i]) } || list.size
@@ -44,9 +43,9 @@ module Samagotchi
     def answer?(message)
       return false unless message.is_a?(Hash)
       return false if ContextNote.note?(message) || Speaker.steer?(message) || TurnNote.empty_answer(message)
-      return false unless %w[assistant model].include?((message[:role] || message["role"]).to_s)
+      return false unless %w[assistant model].include?(message[:role].to_s)
 
-      !OutputFormatter.strip_markup((message[:content] || message["content"]).to_s.scrub).empty?
+      !OutputFormatter.strip_markup(message[:content].to_s.scrub).empty?
     end
   end
 end

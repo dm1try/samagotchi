@@ -101,6 +101,7 @@ module Samagotchi
 
         content = entry[:content]
         chars = if content.is_a?(Array)
+                  # both-keys: a content part, symbols when made and strings after a reload
                   content.sum { |part| part.is_a?(Hash) ? (part[:text] || part["text"]).to_s.length : 0 }
                 else
                   content.to_s.length

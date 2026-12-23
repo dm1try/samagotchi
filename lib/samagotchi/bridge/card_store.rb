@@ -95,6 +95,7 @@ module Samagotchi
       def self.cap_class(entry)
         return :model if ModelSwitchMark.mark?(entry)
 
+        # both-keys: the store's entries have symbols, SessionStats' read of its file may have strings
         type = (entry[:type] || entry["type"]).to_s.to_sym
         return :llm_context if LLM_CONTEXT_TYPES.include?(type)
 

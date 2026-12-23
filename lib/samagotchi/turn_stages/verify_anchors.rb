@@ -41,7 +41,7 @@ module Samagotchi
         return reject_verify(anchor, :reply_missing) unless reply
 
         quote_text = comparison_text(anchor.quote)
-        quoted = !quote_text.empty? && quote_in?(quote_text, (reply[:content] || reply["content"]).to_s, source)
+        quoted = !quote_text.empty? && quote_in?(quote_text, reply[:content].to_s, source)
         return reject_verify(anchor, :quote_missing) unless quoted
 
         anchor
@@ -61,7 +61,7 @@ module Samagotchi
         return if fields.empty?
 
         opening = messages.reverse.find do |message|
-          Speaker.turn_prompt?(message) && (message[:turn_id] || message["turn_id"]).to_s == turn.id
+          Speaker.turn_prompt?(message) && message[:turn_id].to_s == turn.id
         end
         return unless opening
 
@@ -75,7 +75,7 @@ module Samagotchi
         return unless outcome == "completed" && turn.verify
 
         answer = AnswerTail.find(turn.session.messages, turn_id: turn.id)
-        parsed = Verdict.parse(answer && (answer[:content] || answer["content"]))
+        parsed = Verdict.parse(answer && answer[:content])
         return unless parsed
 
         record = { anchor: turn.verify.to_h, verdict: parsed.verdict, reason: parsed.reason,
@@ -116,11 +116,11 @@ module Samagotchi
 
           seen << target
           newer = messages.reverse.find do |message|
-            Speaker.turn_prompt?(message) && ReviseAnchor.from(message[:revises] || message["revises"])&.turn_id == target
+            Speaker.turn_prompt?(message) && ReviseAnchor.from(message[:revises])&.turn_id == target
           end
           return ReviseAnchor.new(turn_id: target) unless newer
 
-          target = (newer[:turn_id] || newer["turn_id"]).to_s
+          target = newer[:turn_id].to_s
         end
         reject_revise(turn.revises, :cycle)
       end

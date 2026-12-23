@@ -84,7 +84,7 @@ module Samagotchi
       # prompt.
       def steer_step(list, index)
         list[0...index].reverse_each.take_while { |m| !Samagotchi::Speaker.turn_prompt?(m) }
-                       .count { |m| %w[model assistant].include?((m[:role] || m["role"]).to_s) } + 1
+                       .count { |m| %w[model assistant].include?(m[:role].to_s) } + 1
       end
 
       def read_history(id)
@@ -94,8 +94,7 @@ module Samagotchi
         []
       end
 
-      # @param msgs [Array<Hash>] a session's messages; symbol keys from disk,
-      #   string keys from a Bridge snapshot
+      # @param msgs [Array<Hash>] a session's messages (symbol keys)
       # @param parts [Boolean] the participant review's: each assistant
       #   message also carries what it did (MessageParts: thinking, tool
       #   calls with params and output), and a message with nothing to show
@@ -131,8 +130,8 @@ module Samagotchi
         objectives = nil
         list.each_with_index do |m, index|
           origins.fill(index - 1, origins.size...filtered.size)
-          role = (m[:role] || m["role"]).to_s
-          content = (m[:content] || m["content"]).to_s
+          role = m[:role].to_s
+          content = m[:content].to_s
           if Samagotchi::ContextNote.note?(m)
             note = { role: "note", content: Samagotchi::ContextNote.text_of(m), label: Samagotchi::ContextNote.label_of(m), **time_of(m) }
             # The chip it is about and, for a peer's answer, whose (as the
@@ -153,7 +152,7 @@ module Samagotchi
             # the page opens the turn with it and pairs it with its record.
             if Samagotchi::Speaker.turn_prompt?(m)
               note[:turn_start] = true
-              note[:turn_id] = (m[:turn_id] || m["turn_id"]).to_s
+              note[:turn_id] = m[:turn_id].to_s
               note.merge!(revises_of(m))
             end
             filtered << note
@@ -162,7 +161,7 @@ module Samagotchi
           # A plugin's steer: a row of the step that answered it, which the
           # page finds by `step`.
           if Samagotchi::Speaker.steer?(m)
-            filtered << { role: "steer", content: content, source: (m[:source] || m["source"]).to_s, step: steer_step(list, index), **time_of(m) }
+            filtered << { role: "steer", content: content, source: m[:source].to_s, step: steer_step(list, index), **time_of(m) }
             next
           end
           # A turn that ended with no answer (TurnNote.empty's marker): its
@@ -190,7 +189,7 @@ module Samagotchi
           next unless %w[user assistant].include?(norm_role)
 
           message = { role: norm_role, content: stripped, **time_of(m) }
-          client_id = m[:client_id] || m["client_id"]
+          client_id = m[:client_id]
           message[:client_id] = client_id.to_s if norm_role == "user" && client_id
           # Merged into the running turn (Speaker::INPUT_KIND): part of it,
           # read by step +step+; a wake turn's report starts its turn
@@ -198,7 +197,7 @@ module Samagotchi
           # the page's label.
           if norm_role == "user" && Samagotchi::Speaker.input?(m)
             message.merge!(merged: true, step: steer_step(list, index)) unless Samagotchi::Speaker.turn_prompt?(m)
-            source = (m[:source] || m["source"]).to_s
+            source = m[:source].to_s
             message[:source] = source unless source.empty?
             # A delegate report is the child's markdown: rendered as an
             # answer is (its copy source stays the text). Another user line
@@ -209,11 +208,11 @@ module Samagotchi
           end
           # The turn it started (Engine): the page pairs it with that turn's
           # record by this, not by its place.
-          turn_id = m[:turn_id] || m["turn_id"]
+          turn_id = m[:turn_id]
           message[:turn_id] = turn_id.to_s if norm_role == "user" && turn_id
           # An opening no turn ran (TurnFlow#abort_continue!'s reason): its own
           # id, which a card's stamp names (Bridge::CardPlaces#opening_of).
-          opening_id = m[:opening_id] || m["opening_id"]
+          opening_id = m[:opening_id]
           message[:opening_id] = opening_id.to_s if norm_role == "user" && opening_id && !turn_id && !message[:merged]
           # The turn it revised (a Revise stack, TurnStages::VerifyAnchors#stamp_opening), and
           # whether it was a Verify turn (the page offers no Revise on its
@@ -224,22 +223,22 @@ module Samagotchi
             # send): the page draws it closed, as a delegate report.
             message[:agent] = true if Samagotchi::Speaker.agent_opening?(m)
             message.merge!(revises_of(m))
-            message[:verify] = true if Samagotchi::VerifyAnchor.from(m[:verify] || m["verify"])
+            message[:verify] = true if Samagotchi::VerifyAnchor.from(m[:verify])
           end
           # A participant's message names them (the page's author badge).
           if norm_role == "user"
-            message.merge!(Samagotchi::Steer.author_fields(m[:author] || m["author"], m[:author_name] || m["author_name"]))
+            message.merge!(Samagotchi::Steer.author_fields(m[:author], m[:author_name]))
             # Its turn's mode (review or pair: the badge, Apply under a review turn only).
-            mode = m[:participant_mode] || m["participant_mode"]
+            mode = m[:participant_mode]
             message[:participant_mode] = mode.to_s if mode && message[:author]
           end
-          images = m[:images] || m["images"]
+          images = m[:images]
           message[:images] = Array(images).map { |ref| ImageStore.symbolize(ref).slice(:file, :name, :width, :height) } if norm_role == "user" && images.is_a?(Array) && !images.empty?
           if norm_role == "assistant"
             # What an after_turn hook presented (AnswerDisplay): rendered and
             # copied in place of the answer, sanitised the same way; content
             # stays the model's text, which the page finds the bubble by.
-            display = m[:display] || m["display"]
+            display = m[:display]
             shown = display.is_a?(String) ? Samagotchi::OutputFormatter.strip_markup(display) : ""
             message[:display] = shown unless shown.strip.empty?
             rendered = message[:display] || stripped
@@ -250,7 +249,7 @@ module Samagotchi
             message[:block_fixed] = true if fixes.any? { |entry| entry[:state] == "fixed" }
             # The refs after_turn hooks attached (AnswerRefs), checked again:
             # a stored file is never trusted. Never raises.
-            refs = Samagotchi::AnswerRefs.for_display(m[:display_refs] || m["display_refs"], cwd: cwd)
+            refs = Samagotchi::AnswerRefs.for_display(m[:display_refs], cwd: cwd)
             message[:display_refs] = refs unless refs.empty?
           end
           message[:parts] = did if did
@@ -272,22 +271,21 @@ module Samagotchi
       # "step:t41" (messages-edit P4c: on every item, so the page's pill names
       # any entry), and its Model's view form (+forms+, LLMContextForms:
       # messages-edit P4b), only in a session that holds an edit (its rows'
-      # forms, by output id, merged into its marks as +llm+). A ref is made on the whole conversation (symbol keys at the
-      # top, as LLMContextRefs reads them), so it resolves on it. Anything
+      # forms, by output id, merged into its marks as +llm+). A ref is made on the whole conversation, so it resolves on
+      # it. Anything
       # that fails leaves the items as they were: no edit data, never a
       # blank history.
       def with_forms(items, origins, list, forms)
-        entries = WorkingSetPart.symbolized(list)
         items.each_with_index.map do |item, i|
           index = origins[i]
-          entry = entries[index]
+          entry = list[index]
           roles = FORM_ROLES.fetch(item[:role], [])
           next item unless entry.is_a?(Hash) && (roles.nil? || roles.include?(entry[:role].to_s))
 
           step = LLMContextView.step?(entry)
-          ref = step ? LLMContextRefs.step_ref(entries, index) : LLMContextRefs.entry_ref(entries, index)
+          ref = step ? LLMContextRefs.step_ref(list, index) : LLMContextRefs.entry_ref(list, index)
           out = ref ? item.merge(ref: ref) : item
-          next with_output_forms(out, entries, index, forms) if step
+          next with_output_forms(out, list, index, forms) if step
 
           forms.entries[index] ? out.merge(llm: forms.entries[index]) : out
         end
@@ -313,6 +311,7 @@ module Samagotchi
       # answer is: the bubble draws it at once (peer_note.js), so a history
       # read asks for no render per bubble. nil without a block or a renderer.
       def peer_text_html(peer, content)
+        # both-keys: a nested hash, symbols when made and strings after a reload
         return nil unless peer.is_a?(Hash) && (peer["inline"] || peer[:inline]) && @markdown_renderer.available?
 
         text = Samagotchi::PeerNote.text_of(content)
@@ -326,8 +325,8 @@ module Samagotchi
       def output_marks(list, index, cwd, marks)
         return {} if marks.empty?
 
-        responses = list.drop(index + 1).take_while { |r| (r[:role] || r["role"]).to_s == "tool_response" }
-        return {} unless responses.any? { |r| Array(r[:tool_ids] || r["tool_ids"]).any? { |id| marks.key?(id.to_s) } }
+        responses = list.drop(index + 1).take_while { |r| r[:role].to_s == "tool_response" }
+        return {} unless responses.any? { |r| Array(r[:tool_ids]).any? { |id| marks.key?(id.to_s) } }
 
         tools = Array(message_parts(list, index, cwd, marks)&.dig(:tools))
         tools.filter_map { |tool| [tool[:tool_id], tool[:edit]] if tool[:tool_id] && tool[:edit] }.to_h
@@ -361,7 +360,7 @@ module Samagotchi
       # A turn opening's Revise stamp as {revises: {turn_id:}}, checked again
       # (a stored file is never trusted), or nothing.
       def revises_of(message)
-        anchor = Samagotchi::ReviseAnchor.from(message[:revises] || message["revises"])
+        anchor = Samagotchi::ReviseAnchor.from(message[:revises])
         anchor ? { revises: anchor.to_h } : {}
       end
 
@@ -377,13 +376,12 @@ module Samagotchi
       # (only with +parts+ or +steps+, as other text-less steps; its parts
       # with +parts+), then { role: "empty_answer", retries: }.
       def empty_answer_items(marker, parts:, steps:, cwd:)
-        saved = parts || steps ? Array(marker[:steps] || marker["steps"]) : []
+        saved = parts || steps ? Array(marker[:steps]) : []
         items = saved.filter_map do |step|
           did = step.is_a?(Hash) ? MessageParts.for_message(step, [], cwd: cwd) : nil
           { role: "assistant", content: "", **(parts ? { parts: did } : {}) } if did
         end
-        refusal = marker[:refusal] || marker["refusal"]
-        items << { role: "empty_answer", content: "", retries: (marker[:retries] || marker["retries"]).to_i, refusal: refusal }.compact
+        items << { role: "empty_answer", content: "", retries: marker[:retries].to_i, refusal: marker[:refusal] }.compact
       end
 
       # The last turn failed and its prompt went back to the user: the
@@ -401,7 +399,7 @@ module Samagotchi
       # messages right after it; +marks+: the session's ✂ marks
       # (MessageParts.edit_marks).
       def message_parts(list, index, cwd = nil, marks = {})
-        responses = list.drop(index + 1).take_while { |r| (r[:role] || r["role"]).to_s == "tool_response" }
+        responses = list.drop(index + 1).take_while { |r| r[:role].to_s == "tool_response" }
         MessageParts.for_message(list[index], responses, cwd: cwd, marks: marks)
       end
 
@@ -418,8 +416,11 @@ module Samagotchi
       def without_file_refs(answer)
         return answer unless answer.is_a?(Hash)
 
-        key = [AnswerRefs::KEY.to_s, AnswerRefs::KEY].find { |name| answer[name].is_a?(Array) } or return answer
-        answer.merge(key => answer[key].reject { |ref| ref.is_a?(Hash) && (ref["kind"] || ref[:kind]).to_s == Ref::FILE })
+        refs = answer[AnswerRefs::KEY]
+        return answer unless refs.is_a?(Array)
+
+        # The live tail's answer alone: its refs are JSON (a nested hash keeps its string keys, SessionMessages.symbolize).
+        answer.merge(AnswerRefs::KEY => refs.reject { |ref| ref.is_a?(Hash) && ref["kind"].to_s == Ref::FILE })
       end
 
       # The worker's last cards and between-turns notices (Bridge

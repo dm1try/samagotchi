@@ -20,8 +20,8 @@ RSpec.describe Samagotchi::RecapPlace do
     expect(described_class.opening_id([], 0)).to be_nil
   end
 
-  it "takes a wake note's turn_id and a /continue no reason line's opening_id, with string keys too" do
-    wake = { "role" => "system", "kind" => "note", "turn_start" => true, "turn_id" => "wake-1", "content" => "done" }
+  it "takes a wake note's turn_id and a /continue no reason line's opening_id" do
+    wake = { role: "system", kind: "note", turn_start: true, turn_id: "wake-1", content: "done" }
     expect(described_class.opening_id([prompt("one", "t1"), answer("a"), wake, answer("b")], 4)).to eq("wake-1")
     # TurnFlow#abort_continue!'s line: a user message with its own id, no turn_id.
     reason = { role: "user", content: "Not continued: too slow", opening_id: "op-1" }

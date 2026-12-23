@@ -51,6 +51,7 @@ module Samagotchi
 
     def data_uri(ref)
       data = base64(ref)
+      # both-keys: an image ref, symbols from a restored message and strings from a request's JSON
       data && "data:#{ref[:mime] || ref["mime"]};base64,#{data}"
     end
 

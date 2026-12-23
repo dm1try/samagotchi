@@ -1,6 +1,6 @@
 ---
 name: mcp
-version: 0.9.7
+version: 0.9.8
 scope: system
 description: "Tools from MCP servers (stdio or HTTP): each server in config.yml bundles: mcp: servers: runs for the session; their tools go into chi's tool index: the model searches them with find_tools and calls one with call_tool (<server>/<tool>); /mcp lists them"
 trust_level: reviewed
@@ -11,7 +11,7 @@ plugin:
   # Loaded in this order, before plugin.rb (HttpClient's errors subclass Client's, OAuth's HttpClient's).
   parts:
     client.rb: sha256:c08bea4a20b9dbec45f1e5be5bc48925ee328ad7aa595dc9d39c0d8e46a7f34e
-    http_client.rb: sha256:7d3f7b47f20f020ed68846a41f79a2b5f51f7d959ee23432eba244f5d79dfb70
+    http_client.rb: sha256:45ffc3f01ba68ffb92d4b24f9e40405787bd4e9553d783270a7e4df41c3c4dbe
     oauth.rb: sha256:c779e8e7971715c15494b8e755f4a1cff1b4358b96a3ef8db6b330f066c0f152
     sign_in.rb: sha256:f69d359a060632f775a701ab033e53a966ea451251d59e2ba7fd89cfadd4bc90
     server_config.rb: sha256:e09b1ad2a7373589f3fdb606f173f8a17595c613e5b2a8cacb5083c8138e330f

@@ -24,7 +24,7 @@ module Samagotchi
       def initialize(turn_log, messages)
         positions = turn_log.each_with_index.to_h
         openings = Array(messages).select { |message| Speaker.turn_opening?(message) }
-        @ids = openings.map { |message| message[:turn_id] || message["turn_id"] }
+        @ids = openings.map { |message| message[:turn_id] }
         @stamps = openings.map { |message| stamp_of(message) }
         @openings = @ids.size
         @opened = @ids.compact.to_set

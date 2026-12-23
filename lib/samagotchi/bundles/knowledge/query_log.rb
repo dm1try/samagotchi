@@ -56,7 +56,7 @@ class Plugin
     def self.arg(call, keys: ARG_KEYS)
       return nil unless call.is_a?(Hash)
 
-      args = call[:args] || call["args"]
+      args = call[:args]
       candidates = args.is_a?(Hash) ? keys.map { |key| args[key] || args[key.to_sym] } : [call[:path], call[:content]]
       value = candidates.find { |candidate| candidate.is_a?(String) && !candidate.empty? }
       value&.[](0, ARG_CHARS)

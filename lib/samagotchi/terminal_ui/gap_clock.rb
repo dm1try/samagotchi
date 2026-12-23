@@ -45,7 +45,7 @@ module Samagotchi
       def touch = divider(quiet: true)
 
       # Start from the session's last activity (the join, a resume): the
-      # newest stamp in +messages+ (Symbol- or String-keyed), else
+      # newest stamp in +messages+, else
       # +fallback+ (a saved recap's created_at). Nothing known: nothing set.
       # @return [String, nil] the time it started from
       def seed(messages, fallback: nil)

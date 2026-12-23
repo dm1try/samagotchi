@@ -89,7 +89,7 @@ module Samagotchi
         .merge(FAILED_KEY => one_line(summary), KEPT_KEY => steps)
     end
 
-    # A failed-turn note's marker (#failed, #failed_after: either key type)
+    # A failed-turn note's marker (#failed, #failed_after)
     # as {summary:, kept:} (kept: the steps its work kept, nil for one that
     # kept nothing), or nil: not a note, or one an older chi wrote without
     # the marker (its words are the fallback, #failure_summary).
@@ -97,10 +97,10 @@ module Samagotchi
     def failure(entry)
       return nil unless note?(entry)
 
-      summary = entry[FAILED_KEY] || entry[FAILED_KEY.to_s]
+      summary = entry[FAILED_KEY]
       return nil unless summary.is_a?(String)
 
-      kept = entry[KEPT_KEY] || entry[KEPT_KEY.to_s]
+      kept = entry[KEPT_KEY]
       { summary: summary, kept: kept.is_a?(Integer) ? kept : nil }
     end
 
@@ -116,7 +116,7 @@ module Samagotchi
       marked = failure(list[index])
       return marked[:summary] if marked
 
-      text = (list[index][:content] || list[index]["content"]).to_s
+      text = list[index][:content].to_s
       if text.start_with?("#{OPEN}#{FAILED}")
         text["#{OPEN}#{FAILED}".length..].sub(/\. [^.]*\.\]\z/, "")
       elsif text.start_with?("#{OPEN}#{FAILED_AFTER}") && text.include?(KEPT_WORK)
@@ -184,9 +184,9 @@ module Samagotchi
         .merge(EMPTY_ANSWER => marker)
     end
 
-    # " (cyber)" for a refusal that names its category (either key type), else "".
+    # " (cyber)" for a refusal that names its category, else "".
     def refusal_category(refusal)
-      category = (refusal[:category] || refusal["category"] if refusal.is_a?(Hash)).to_s.strip
+      category = (refusal[:category] if refusal.is_a?(Hash)).to_s.strip
       category.empty? ? "" : " (#{one_line(category)})"
     end
 
@@ -205,11 +205,11 @@ module Samagotchi
       "#{open}[… #{text.length - STEP_CHARS} earlier characters cut]\n#{text[-STEP_CHARS..]}"
     end
 
-    # The empty-answer marker of +entry+ (either key type), or nil.
+    # The empty-answer marker of +entry+, or nil.
     def empty_answer(entry)
       return nil unless note?(entry)
 
-      marker = entry[EMPTY_ANSWER] || entry[EMPTY_ANSWER.to_s]
+      marker = entry[EMPTY_ANSWER]
       marker.is_a?(Hash) ? marker : nil
     end
 
@@ -262,13 +262,13 @@ module Samagotchi
     end
 
     def retry_nudge?(entry)
-      entry.respond_to?(:[]) && (entry[RETRY_NUDGE] || entry[RETRY_NUDGE.to_s]) == true
+      entry.respond_to?(:[]) && entry[RETRY_NUDGE] == true
     end
 
     def note?(entry)
       return false unless entry.respond_to?(:[])
 
-      (entry[:kind] || entry["kind"]).to_s == KIND
+      entry[:kind].to_s == KIND
     end
 
     # The step-limit offer answered Stop (no reason): the partial turn
@@ -311,7 +311,7 @@ module Samagotchi
     # most), or nil.
     def trailing_index(list)
       index = list.length - 1
-      index -= 1 while index >= 0 && (list[index][:role] || list[index]["role"]).to_s == "system" && !note?(list[index])
+      index -= 1 while index >= 0 && list[index][:role].to_s == "system" && !note?(list[index])
       index >= 0 && note?(list[index]) ? index : nil
     end
 
@@ -333,7 +333,7 @@ module Samagotchi
         return nil
       end
 
-      text = (entry[:content] || entry["content"]).to_s
+      text = entry[:content].to_s
       prefix = "#{OPEN}#{FAILED}"
       suffix = ". #{RESTORED}#{CLOSE}"
       return nil unless text.start_with?(prefix) && text.end_with?(suffix)
@@ -344,7 +344,7 @@ module Samagotchi
     # The last message is a reply cut short (`[interrupted]`).
     def interrupted_tail?(messages)
       last = Array(messages).last
-      !!(last && (last[:interrupted] || last["interrupted"]))
+      !!(last && last[:interrupted])
     end
 
     def one_line(text)

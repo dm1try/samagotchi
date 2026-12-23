@@ -660,8 +660,7 @@ write may not be in them, and "changed again" could name chi's own change. A row
 read `✎ edited` in a later step of the same turn, so the lag seems to be the writing step only (inferred, not traced in
 the worker), and the hand-off's GET settles it either way. Guard: only the Locator's files are read (`binread`, `stat`); no path a call
 or an output names is read, and an overlay key is `[a-z0-9-]+`. Cost: nothing new for a GET with no stale part; with one,
-one `paired_runs` walk (about 3 ms at 600–750 messages on the Studio, about twice on the laptop), the messages'
-top-level keys symbolized (`WorkingSetPart.symbolized`, shared with `working_set_source`), and at most two reads or
+one `paired_runs` walk (about 3 ms at 600–750 messages on the Studio, about twice on the laptop), and at most two reads or
 stats per stale part. A stale part stays stale for the worker's life, so each GET of such a session pays it.
 
 The carrier is chi web's `GET …/working_set` alone: `handle_working_set` adds `parts:` for the owner whichever of its

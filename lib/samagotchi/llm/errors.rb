@@ -813,7 +813,7 @@ module Samagotchi
       def self.kept_steps(error) = error.is_a?(self) && keeps_work?(error) ? error.kept_steps : nil
 
       def self.count(messages, roles)
-        Array(messages).count { |m| roles.include?((m[:role] || m["role"]).to_s) }
+        Array(messages).count { |m| roles.include?(m[:role].to_s) }
       end
       private_class_method :count
     end

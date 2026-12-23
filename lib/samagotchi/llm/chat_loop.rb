@@ -595,7 +595,7 @@ module Samagotchi
           return nil unless reason == REFUSAL || (reason == FILTERED && text.strip.empty?)
 
           details = response.stop_details
-          category = details["category"] || details[:category] if details.is_a?(Hash)
+          category = details["category"] if details.is_a?(Hash)
           category.to_s.strip.empty? ? {} : { category: category.to_s }
         end
 

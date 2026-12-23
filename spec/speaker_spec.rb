@@ -12,7 +12,7 @@ RSpec.describe Samagotchi::Speaker do
     "not a hash" => nil,
     # A participant's by author, any kind; by a participant source.
     "participant prompt" => :participant,
-    "participant prompt, no name (string keys)" => :participant,
+    "participant prompt, no name (reloaded)" => :participant,
     "participant input" => :participant,
     "participant steer" => :participant,
     "participant source, no author" => :participant,
@@ -24,7 +24,7 @@ RSpec.describe Samagotchi::Speaker do
     # A steer: no source, "" or "user" the owner's; a named sender's; any other a plugin's.
     "steer, no source" => :owner,
     "steer, empty source" => :owner,
-    "steer, user source (string keys)" => :owner,
+    "steer, user source (reloaded)" => :owner,
     "steer, parent agent" => :sender,
     "steer, chi send" => :sender,
     "steer, agent" => :sender,
@@ -40,18 +40,18 @@ RSpec.describe Samagotchi::Speaker do
     "input, plugin_send" => :plugin,
     "input, delegate report" => :sender,
     "input, chi send" => :sender,
-    "input, agent (string keys)" => :sender,
+    "input, agent (reloaded)" => :sender,
     "input, automatic" => :sender,
     "input, unknown source" => :sender,
     # No kind: the same, by source.
     "owner prompt" => :owner,
-    "owner prompt (string keys)" => :owner,
+    "owner prompt (reloaded)" => :owner,
     "owner prompt, author owner" => :owner,
     "owner prompt, reply line" => :owner,
     "shell-looking prompt with a turn id" => :owner,
     "opener, plugin_send" => :plugin,
     "opener, agent" => :sender,
-    "opener, session (string keys)" => :sender,
+    "opener, session (reloaded)" => :sender,
     # Any other kind of user line: chi's.
     "user note" => :chi,
     "user reminder" => :chi,
@@ -60,9 +60,9 @@ RSpec.describe Samagotchi::Speaker do
     "system note" => :chi,
     "system turn start" => :chi,
     "model answer" => :model,
-    "assistant answer (string keys)" => :model,
+    "assistant answer (reloaded)" => :model,
     "tool response" => :tool,
-    "tool (string keys)" => :tool,
+    "tool (reloaded)" => :tool,
     "unknown role" => :chi,
     "no role" => :chi
   }.freeze
@@ -79,8 +79,14 @@ RSpec.describe Samagotchi::Speaker do
 
   it "takes an author over a sender's source" do
     expect(described_class.of({ role: "user", kind: "input", source: "chi_send", author: "p:x" })).to eq(:participant)
-    expect(described_class.of({ "role" => "user", "kind" => "steer", "source" => "check-in", "author" => "owner" }))
+    expect(described_class.of({ role: "user", kind: "steer", source: "check-in", author: "owner" }))
       .to eq(:plugin)
+  end
+
+  it "takes a kind-less line with an opening_id for chi's only when it has no turn_id" do
+    line = { role: "user", content: "x", opening_id: "o-1" }
+    expect(described_class.of(line)).to eq(:chi)
+    expect(described_class.of(line.merge(turn_id: "t-1"))).to eq(:owner)
   end
 
   describe ".closed_sender?" do
@@ -99,8 +105,8 @@ RSpec.describe Samagotchi::Speaker do
   describe ".agent_opening?" do
     it "is a turn's opening from a closed sender, by its client id, not its merged lines" do
       expect(described_class.agent_opening?({ role: "user", content: "x", turn_id: "t", client_id: "agent:claude" })).to be(true)
-      expect(described_class.agent_opening?({ "role" => "user", "content" => "x", "turn_id" => "t",
-                                              "client_id" => "system:schedule:s1" })).to be(true)
+      expect(described_class.agent_opening?({ role: "user", content: "x", turn_id: "t",
+                                              client_id: "system:schedule:s1" })).to be(true)
       merged = described_class.agent_opening?({ role: "user", content: "x", kind: "input", source: "agent:codex",
                                                 client_id: "agent:codex" })
       expect(merged).to be(false)
@@ -110,7 +116,7 @@ RSpec.describe Samagotchi::Speaker do
     end
 
     it "never reads a saved source: an opening saved without a client id is open" do
-      [{ "role" => "user", "content" => "x", "turn_id" => "t", "source" => "session:ab" },
+      [{ role: "user", content: "x", turn_id: "t", source: "session:ab" },
        { role: "user", content: "x", turn_id: "t", source: "participant", author: "p:g1" },
        { role: "user", content: "x", turn_id: "t", source: "chi_send" }].each do |message|
         expect(described_class.agent_opening?(message)).to be(false), message.inspect
@@ -128,10 +134,10 @@ RSpec.describe Samagotchi::Speaker do
   # Speaker reads of the messages Steer makes (Steer.merge, Steer.message)
   # and of saved lines; they were Steer's names until Steer stopped
   # forwarding them.
-  it ".person? is a steer from the user or the parent agent, with either key kind" do
+  it ".person? is a steer from the user or the parent agent" do
     expect(described_class.person?({ kind: "steer", source: "user" })).to be(true)
-    expect(described_class.person?({ "kind" => "steer", "source" => "parent_agent" })).to be(true)
-    expect(described_class.person?({ "kind" => "steer", "source" => "check-in" })).to be(false)
+    expect(described_class.person?({ kind: "steer", source: "parent_agent" })).to be(true)
+    expect(described_class.person?({ kind: "steer", source: "check-in" })).to be(false)
     expect(described_class.person?({ kind: "steer", source: "" })).to be(false)
   end
 
@@ -140,7 +146,7 @@ RSpec.describe Samagotchi::Speaker do
     expect(described_class.input?(merged)).to be(true)
     expect(described_class.prompt?(merged)).to be(true)
     expect(described_class.turn_prompt?(merged)).to be(false)
-    expect(described_class.turn_prompt?({ "role" => "user", "kind" => "input" })).to be(false)
+    expect(described_class.turn_prompt?({ role: "user", kind: "input" })).to be(false)
     expect(described_class.turn_prompt?({ role: "user", content: "x" })).to be(true)
     expect(described_class.turn_prompt?(Samagotchi::Steer.message(text: "x", source: "s"))).to be(false)
   end
@@ -148,16 +154,15 @@ RSpec.describe Samagotchi::Speaker do
   it ".turn_prompt? is also a context wake turn's note (system, turn_start), not any other note" do
     note = { role: "system", kind: "note", content: "[CONTEXT NOTE …]" }
     expect(described_class.turn_prompt?(note.merge(turn_start: true, turn_id: "t1"))).to be(true)
-    expect(described_class.turn_prompt?({ "role" => "system", "kind" => "note", "turn_start" => true })).to be(true)
+    expect(described_class.turn_prompt?({ role: "system", kind: "note", turn_start: true })).to be(true)
     expect(described_class.turn_prompt?(note)).to be(false)
     expect(described_class.turn_prompt?({ role: "system", content: "sys" })).to be(false)
   end
 
-  it ".shell_line? is a stored `!cmd` record: no turn id, with either key kind" do
+  it ".shell_line? is a stored `!cmd` record: no turn id" do
     expect(described_class.shell_line?({ role: "user", content: "!(ls)\nfile" })).to be(true)
-    expect(described_class.shell_line?({ "role" => "user", "content" => "!(ls)\nfile" })).to be(true)
     expect(described_class.shell_line?({ role: "user", content: "!(ls)\nfile", turn_id: "t1" })).to be(false)
-    expect(described_class.shell_line?({ "role" => "user", "content" => "!(ls)", "turn_id" => "t1" })).to be(false)
+    expect(described_class.shell_line?({ role: "user", content: "!(ls)", turn_id: "t1" })).to be(false)
     expect(described_class.shell_line?({ role: "user", content: "hello" })).to be(false)
     expect(described_class.shell_line?({ role: "user", content: [{ type: "text" }] })).to be(false)
     expect(described_class.shell_line?(nil)).to be(false)
@@ -176,14 +181,13 @@ RSpec.describe Samagotchi::Speaker do
 
   it ".opening_stamp is an opening's turn_id, else its opening_id; nil for neither (an older chi's line)" do
     expect(described_class.opening_stamp({ role: "user", content: "hi", turn_id: "t1", opening_id: "o1" })).to eq("t1")
-    expect(described_class.opening_stamp({ "role" => "user", "opening_id" => "o1" })).to eq("o1")
+    expect(described_class.opening_stamp({ role: "user", opening_id: "o1" })).to eq("o1")
     expect(described_class.opening_stamp({ role: "user", content: "hi", turn_id: "" })).to be_nil
   end
 
   it ".recovery? is KernelLoop's mid-turn line: a user line that opens no turn" do
     line = { role: "user", kind: Samagotchi::Speaker::RECOVERY_KIND, content: "Continue the previous assistant message" }
     expect(described_class.recovery?(line)).to be(true)
-    expect(described_class.recovery?(line.transform_keys(&:to_s))).to be(true)
     expect(described_class.recovery?({ role: "user", content: "hi" })).to be(false)
     expect(described_class.turn_prompt?(line)).to be(false)
     expect(described_class.turn_opening?(line)).to be(false)
@@ -191,11 +195,10 @@ RSpec.describe Samagotchi::Speaker do
     expect(Samagotchi::Steer.header(line)).to be_nil
   end
 
-  it ".prompt? is a user message that is not a steer, with either key kind" do
+  it ".prompt? is a user message that is not a steer" do
     expect(described_class.prompt?({ role: "user", content: "x" })).to be(true)
-    expect(described_class.prompt?({ "role" => "user", "content" => "x" })).to be(true)
     expect(described_class.prompt?(Samagotchi::Steer.message(text: "x", source: "s"))).to be(false)
-    expect(described_class.prompt?({ "role" => "user", "kind" => "steer" })).to be(false)
+    expect(described_class.prompt?({ role: "user", kind: "steer" })).to be(false)
     expect(described_class.prompt?({ role: "model", content: "x" })).to be(false)
   end
 

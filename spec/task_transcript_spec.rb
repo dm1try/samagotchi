@@ -12,10 +12,10 @@ RSpec.describe Samagotchi::TaskTranscript do
     end
 
     # A `!` line past its limit: its message names the task in a field.
-    it "reads the task a user's ! line became from its field, live and as saved, in order" do
+    it "reads the task a user's ! line became from its field, in order" do
       messages = [{ role: "tool_response", content: "[task_create]\ntask_id: t-1" },
                   { role: "user", content: "!(npm run dev)\n…", described_class::SHELL_KEY => "t-2" },
-                  { "role" => "user", "content" => "!(ls)", "task_id" => "t-3" }]
+                  { role: "user", content: "!(ls)", task_id: "t-3" }]
 
       expect(described_class.created_ids_in(messages)).to eq(%w[t-1 t-2 t-3])
     end

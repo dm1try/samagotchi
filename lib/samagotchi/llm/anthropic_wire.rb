@@ -104,8 +104,8 @@ module Samagotchi
       # @param tools [Array<Hash>] {type: "function", function: {name:, description:, parameters:}}
       def tools(tools)
         Array(tools).map do |tool|
-          function = (tool[:function] || tool["function"] || tool).to_h.transform_keys(&:to_sym)
-          deferred = tool[:defer_loading] || tool["defer_loading"]
+          function = (tool[:function] || tool).to_h.transform_keys(&:to_sym)
+          deferred = tool[:defer_loading]
           { name: function[:name].to_s, description: function[:description],
             input_schema: function[:parameters] || { type: "object", properties: {} },
             defer_loading: (true if deferred == true) }.compact
@@ -123,12 +123,15 @@ module Samagotchi
 
         case type_of(block)
         when "thinking"
+          # both-keys: chi builds a block with symbols, a saved provider block has strings
           signature = (block["signature"] || block[:signature]).to_s
           return signature unless signature.empty?
 
+          # both-keys: chi builds a block with symbols, a saved provider block has strings
           text = (block["thinking"] || block[:thinking]).to_s
           text.empty? ? nil : "text:#{Digest::SHA256.hexdigest(text)}"
         when "redacted_thinking"
+          # both-keys: chi builds a block with symbols, a saved provider block has strings
           data = (block["data"] || block[:data]).to_s
           data.empty? ? nil : data
         end
@@ -301,7 +304,7 @@ module Samagotchi
       end
 
       def image_block(image_url)
-        url = image_url.is_a?(Hash) ? (image_url[:url] || image_url["url"]).to_s : image_url.to_s
+        url = image_url.is_a?(Hash) ? image_url[:url].to_s : image_url.to_s
         if (match = url.match(/\Adata:([^;,]+);base64,(.*)\z/m))
           { type: "image", source: { type: "base64", media_type: match[1], data: match[2] } }
         elsif url.match?(%r{\Ahttps?://}i)
@@ -329,6 +332,7 @@ module Samagotchi
         block.merge(content: refs)
       end
 
+      # both-keys: chi builds a block with symbols, a saved provider block has strings
       def type_of(block) = (block[:type] || block["type"]).to_s
 
       def text_block(text) = { type: "text", text: text }

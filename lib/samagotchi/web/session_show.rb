@@ -17,6 +17,7 @@ require_relative "../llm_context_refs"
 require_relative "../working_set_part"
 require_relative "../session_command_catalog"
 require_relative "../session_inbox"
+require_relative "../session_messages"
 require_relative "../session_metrics"
 require_relative "../session_setting"
 require_relative "../system_one/log"
@@ -98,7 +99,7 @@ module Samagotchi
           # The stream cursor `<seq>-<epoch>`: a later worker resets it
           # instead of taking the seq as its own. Only the snapshot has it.
           event_id: turn_snapshot && turn_snapshot["event_id"],
-          raw_messages: live_or_saved(turn_snapshot, "messages") { session.messages },
+          raw_messages: live_or_saved_messages(turn_snapshot, session),
           live_read: live_read
         )
       end
@@ -216,8 +217,7 @@ module Samagotchi
       def show_forms(reads)
         live = reads.state && { "session_state_snapshot" => reads.state }
         source = working_set_source(live, reads.session)
-        messages = WorkingSetPart.symbolized(reads.raw_messages)
-        LLMContextForms.build(messages, strategy: source.strategy, cwd: source.cwd)
+        LLMContextForms.build(reads.raw_messages, strategy: source.strategy, cwd: source.cwd)
       rescue StandardError => e
         Log.debug(:web, "show_forms_failed", sid: reads.id, error: e.class.name)
         LLMContextForms.empty
@@ -229,13 +229,9 @@ module Samagotchi
       end
 
       # The session's list (the page's strip), and no key with no list: a
-      # session without one reads as it always did. A snapshot's entries have
-      # string keys (paired_runs reads symbols).
+      # session without one reads as it always did.
       def objectives_field(id, messages, live)
-        view = live_key_or_saved(live, "objectives") do
-          symbols = Array(messages).map { |message| message.is_a?(Hash) ? message.transform_keys(&:to_sym) : message }
-          Samagotchi::Objectives.view(id, symbols, state_dir: default_state_dir)
-        end
+        view = live_key_or_saved(live, "objectives") { Samagotchi::Objectives.view(id, messages, state_dir: default_state_dir) }
         view ? { objectives: view } : {}
       end
 
@@ -321,6 +317,18 @@ module Samagotchi
       def live_or_saved(live, key)
         live ? live[key] : yield
       end
+
+      # The conversation: the messages of a live worker's turn +snapshot+,
+      # whose JSON has string keys, as a session holds them
+      # (SessionMessages.restore: the one place chi web converts them), else
+      # (+snapshot+ nil) the saved session's.
+      # @return [Array<Hash>] symbol keys
+      def live_or_saved_messages(snapshot, session)
+        snapshot ? restored_messages(snapshot["messages"]) : session.messages
+      end
+
+      # +wire+ (a Bridge answer's messages, string keys) with symbol keys.
+      def restored_messages(wire) = SessionMessages.restore(Array(wire).grep(Hash))
 
       # Use the worker's value when its snapshot has the key (nil included);
       # a key missing from an older worker falls back to the saved session.
@@ -492,7 +500,7 @@ module Samagotchi
 
       # The saved session's turn refs (LLMContextRefs.tail_refs), nil without.
       def saved_turn_refs(session, turn_id)
-        LLMContextRefs.tail_refs(WorkingSetPart.symbolized(session.messages), turn_id)[:refs]
+        LLMContextRefs.tail_refs(session.messages, turn_id)[:refs]
       end
 
       # The folder the live tail's answer's file refs must stay under: the
@@ -507,7 +515,7 @@ module Samagotchi
         cwd = tail["working_directory"]
         cwd = @hub&.working_directory(id) unless known.call(cwd)
         return cwd if known.call(cwd)
-        return nil unless answer.is_a?(Hash) && (answer[AnswerRefs::KEY.to_s] || answer[AnswerRefs::KEY])
+        return nil unless answer.is_a?(Hash) && answer[AnswerRefs::KEY]
 
         cwd = @session_class.load(id, state_dir: default_state_dir).working_directory
         known.call(cwd) ? cwd : nil
@@ -534,13 +542,17 @@ module Samagotchi
       # The worker's light read (Bridge GET tail): {"session_state_snapshot",
       # "working_directory", "answer", "cards", "event_seq", "event_id"}. A
       # worker from before the route answers 404 not_found: its GET snapshot,
-      # in the same shape (the answer by AnswerTail; no working_directory). Anything else (no worker, a refused connect, a
+      # in the same shape (the answer by AnswerTail; no working_directory). Either's answer has symbol keys, as a session
+      # holds a message (SessionMessages.symbolize). Anything else (no worker, a refused connect, a
       # 500, a timeout) is nil: the caller reads the disk, with no second
       # try at a worker that failed once.
       # @return [Hash, nil]
       def live_tail(id, turn_id: nil)
         status, body = bridge_get(id, turn_id ? "tail?turn_id=#{URI.encode_www_form_component(turn_id)}" : "tail")
-        return body if status == 200 && body.is_a?(Hash)
+        if status == 200 && body.is_a?(Hash)
+          answer = body["answer"]
+          return body.merge("answer" => answer.is_a?(Hash) ? SessionMessages.symbolize(answer) : nil)
+        end
         return nil unless status == 404 && body.is_a?(Hash) && body["error"] == "not_found"
 
         status, live = bridge_get(id, "snapshot")
@@ -548,7 +560,7 @@ module Samagotchi
 
         snap = live["snapshot"]
         { "session_state_snapshot" => live["session_state_snapshot"],
-          "answer" => AnswerTail.find(snap["messages"], turn_id: turn_id),
+          "answer" => AnswerTail.find(restored_messages(snap["messages"]), turn_id: turn_id),
           "cards" => snap["cards"], "event_seq" => snap["event_seq"], "event_id" => snap["event_id"] }
       end
 
@@ -694,17 +706,17 @@ module Samagotchi
       # running_turn), which is only true once the worker is gone.
       def without_running_turn(records, live_metrics)
         active = live_metrics["active_turn"]
-        id = active.is_a?(Hash) ? active["id"] || active[:id] : nil
+        id = active.is_a?(Hash) ? active["id"] : nil
         return records if id.nil?
 
-        Array(records).reject { |record| record.is_a?(Hash) && (record["id"] || record[:id]) == id }
+        Array(records).reject { |record| record.is_a?(Hash) && record["id"] == id }
       end
 
       def merge_timing_records(persisted, live)
         (Array(persisted) + Array(live)).each_with_object({}) do |record, records|
           next unless record.is_a?(Hash)
 
-          id = record["id"] || record[:id]
+          id = record["id"]
           records[id] = record if id
         end.values
       end

@@ -44,7 +44,8 @@ module Samagotchi
     # recap of a long session, or a long stretch since the last one.
     MAX_NEW_CHARS = 16_000
 
-    # Build a cleaned recap transcript + the prompt text from a JSON snapshot.
+    # Build a cleaned recap transcript + the prompt text from a session's
+    # messages (symbol keys, values as JSON has them).
     # Drops the system prompt and tool internals (call markup with its
     # arguments, tool outputs), keeps user turns and model prose (thoughts
     # stripped), and collects the tool names for the prompt.
@@ -67,7 +68,7 @@ module Samagotchi
         Array(messages).filter_map do |message|
           next unless message.is_a?(Hash)
 
-          case message["role"]
+          case message[:role]
           when "user"
             # A plugin's steer is a prod to the model, not what the user said;
             # a continue steer from the user or the parent agent is an
@@ -76,16 +77,16 @@ module Samagotchi
 
             # An image is a line naming it (refs only, never its bytes), unless
             # the text is only the web's placeholder naming it already.
-            content = message["content"].to_s
+            content = message[:content].to_s
             # A delegate child's report (ChildReports) is chi's news, not
             # what the user said.
-            content = "#{DELEGATE_REPORT_LINE}\n#{content}" if message["source"].to_s == Speaker::DELEGATE_REPORT
+            content = "#{DELEGATE_REPORT_LINE}\n#{content}" if message[:source].to_s == Speaker::DELEGATE_REPORT
             # A participant's is theirs, by the name it was saved with.
             content = "#{participant_line(message)}\n#{content}" if Speaker.participant_message?(message)
-            images = ImageRef.placeholder_only?(content) ? [] : image_lines(message["images"])
+            images = ImageRef.placeholder_only?(content) ? [] : image_lines(message[:images])
             [content, *images].reject(&:empty?).join("\n")
           when "model", "assistant"
-            strip_thought(message["content"].to_s.gsub(TOOL_CALL_RE, ""))
+            strip_thought(message[:content].to_s.gsub(TOOL_CALL_RE, ""))
           else
             # Drop system prompt + tool_response contents + anything else.
             nil
@@ -96,21 +97,21 @@ module Samagotchi
       # @return [Array<String>] one tool name per dispatched call, in order
       def tool_names(messages)
         Array(messages).flat_map do |message|
-          next [] unless message.is_a?(Hash) && message["role"] == "tool_response"
+          next [] unless message.is_a?(Hash) && message[:role] == "tool_response"
 
-          message["content"].to_s.split(TOOL_OUTPUT_SEPARATOR).filter_map do |chunk|
+          message[:content].to_s.split(TOOL_OUTPUT_SEPARATOR).filter_map do |chunk|
             chunk[TOOL_OUTPUT_HEADER_RE, 1]
           end
         end
       end
 
       def participant_line(message)
-        name = ParticipantName.clean(message["author_name"])
+        name = ParticipantName.clean(message[:author_name])
         format(PARTICIPANT_LINE, name.empty? ? "a participant" : name)
       end
 
       def image_lines(images)
-        Array(images).filter_map { |ref| "[image #{ref["name"] || File.basename(ref["file"].to_s)}]" if ref.is_a?(Hash) }
+        Array(images).filter_map { |ref| "[image #{ref[:name] || File.basename(ref[:file].to_s)}]" if ref.is_a?(Hash) }
       end
 
       def strip_thought(text)
@@ -495,9 +496,9 @@ module Samagotchi
     def self.digest(message)
       return nil unless message.is_a?(Hash)
 
-      text = message["content"].to_s
-      text = TranscriptFilter.strip_thought(text) if %w[model assistant].include?(message["role"])
-      Digest::SHA1.hexdigest("#{message["role"]}\0#{text}")
+      text = message[:content].to_s
+      text = TranscriptFilter.strip_thought(text) if %w[model assistant].include?(message[:role])
+      Digest::SHA1.hexdigest("#{message[:role]}\0#{text}")
     end
 
     private
@@ -702,8 +703,13 @@ module Samagotchi
       nil
     end
 
+    # The conversation the engine serialized, with a session's symbol keys;
+    # nil for no list.
     def safe_parse(json)
-      JSON.parse(json)
+      # In the call: the testing kit loads this file and counts its requires.
+      require_relative "session_messages"
+      parsed = JSON.parse(json)
+      parsed.is_a?(Array) ? SessionMessages.restore(parsed.grep(Hash)) : nil
     rescue StandardError
       []
     end

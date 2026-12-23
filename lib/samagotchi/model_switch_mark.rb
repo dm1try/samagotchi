@@ -53,6 +53,7 @@ module Samagotchi
     def mark?(entry)
       return false unless entry.is_a?(Hash)
 
+      # both-keys: the store's entries have symbols, its saved file's strings
       type = entry[:type] || entry["type"]
       hook = entry.key?(:hook) ? entry[:hook] : entry["hook"]
       in_turn = entry.key?(:in_turn) ? entry[:in_turn] : entry["in_turn"]

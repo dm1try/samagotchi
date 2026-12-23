@@ -181,11 +181,11 @@ module Samagotchi
     def header(message)
       return review_header(message) if Speaker.participant_message?(message)
 
-      kind = (message[:kind] || message["kind"]).to_s
+      kind = message[:kind].to_s
       return opener_header(message) if kind.empty?
       return unless [Speaker::KIND, Speaker::INPUT_KIND].include?(kind)
 
-      source = (message[:source] || message["source"]).to_s
+      source = message[:source].to_s
       return HEADERS[source] if HEADERS.key?(source)
       return format(AGENT_STEER_HEADER, ClientId.agent_name(source)) if ClientId.agent?(source)
       return format(SESSION_QUESTION_HEADER, ClientId.session_name(source)) if ClientId.session?(source)
@@ -199,10 +199,10 @@ module Samagotchi
     # The header above a turn's opener saved with a source (OPENER_HEADERS),
     # else nil: a user message with no kind.
     def opener_header(message)
-      return nil unless message.is_a?(Hash) && (message[:role] || message["role"]).to_s == "user"
-      return nil unless (message[:kind] || message["kind"]).to_s.empty?
+      return nil unless message.is_a?(Hash) && message[:role].to_s == "user"
+      return nil unless message[:kind].to_s.empty?
 
-      source = (message[:source] || message["source"]).to_s
+      source = message[:source].to_s
       return nil if source.empty?
 
       _prefix, header = OPENER_HEADERS.find { |prefix, _| source.start_with?(prefix) }
@@ -216,9 +216,9 @@ module Samagotchi
     # The header above a participant's message: its saved name, cleaned
     # again (ParticipantName), or the participant's id when it has none.
     def review_header(message)
-      name = ParticipantName.clean(message[:author_name] || message["author_name"])
-      name = ParticipantName.clean(Speaker.participant_id(message[:author] || message["author"])) if name.empty?
-      mode = (message[:participant_mode] || message["participant_mode"] || "review").to_s
+      name = ParticipantName.clean(message[:author_name])
+      name = ParticipantName.clean(Speaker.participant_id(message[:author])) if name.empty?
+      mode = (message[:participant_mode] || "review").to_s
       format(PARTICIPANT_HEADERS.fetch(mode, REVIEW_HEADER), name.empty? ? "a participant" : name)
     end
 
@@ -235,7 +235,7 @@ module Samagotchi
     # then +text+ (the message's content by default); an opener's reply
     # line (#reply_line) goes between the two, chi's own (never quoted),
     # each on its own line. Other messages: +text+.
-    def wire_text(message, text = (message[:content] || message["content"]).to_s)
+    def wire_text(message, text = message[:content].to_s)
       header = header(message)
       line = reply_line(message)
       text = if Speaker.participant_message?(message) || opener_header(message) || line then quote_forged_headers(text)
@@ -249,10 +249,10 @@ module Samagotchi
     # message with no kind. The wire reads the line as it was baked, never
     # the values, so a later wording leaves an old turn's bytes.
     def reply_line(message)
-      return nil unless message.is_a?(Hash) && (message[:role] || message["role"]).to_s == "user"
-      return nil unless (message[:kind] || message["kind"]).to_s.empty?
+      return nil unless message.is_a?(Hash) && message[:role].to_s == "user"
+      return nil unless message[:kind].to_s.empty?
 
-      line = message[REPLY_LINE_KEY] || message[REPLY_LINE_KEY.to_s]
+      line = message[REPLY_LINE_KEY]
       line.is_a?(String) && !line.empty? ? line : nil
     end
 
@@ -260,7 +260,7 @@ module Samagotchi
     # kind (a note, a report, a steer) but the real objectives note, known by
     # its payload key, never by its text.
     def outside_text?(message)
-      !(message[:kind] || message["kind"]).to_s.empty? && (message[:objectives] || message["objectives"]).nil?
+      !message[:kind].to_s.empty? && message[:objectives].nil?
     end
 
     # Where a line starts for the forged-frame match: after \n, \r and the
@@ -377,8 +377,9 @@ module Samagotchi
       items = Array(items)
       lines = items.grep_v(Hash)
       steers = items.grep(Hash).filter_map do |item|
+        # both-keys: a plugin's or a drained item, either key type
         text = (item[:text] || item["text"]).to_s.strip
-        { source: (item[:source] || item["source"]).to_s, text: text } unless text.empty?
+        { source: (item[:source] || item["source"]).to_s, text: text } unless text.empty? # both-keys: as above
       end
       inputs = input_groups(lines)
       content = inputs.map { |input| input[:content] }.join("\n\n")

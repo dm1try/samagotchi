@@ -129,14 +129,13 @@ RSpec.describe Samagotchi::BlockFix do
   end
 
   describe "the stamp" do
-    it "reads string or symbol keys and adds an entry to a fresh list" do
-      message = { role: "model", content: "x", "block_fixes" => [{ "key" => "k1", "state" => "failed" }] }
+    it "reads a reloaded stamp's string keys and adds an entry to a fresh list" do
+      message = { role: "model", content: "x", block_fixes: [{ "key" => "k1", "state" => "failed" }] }
       expect(described_class.stamps(message)).to eq([{ key: "k1", state: "failed" }])
       entry = described_class.entry(key: "k2", fixed_key: "k3", state: "fixed")
       copy = described_class.with_stamp(message, entry)
       expect(copy[:block_fixes].map { |e| e[:key] }).to eq(%w[k1 k2])
-      expect(copy).not_to have_key("block_fixes")
-      expect(message["block_fixes"].size).to eq(1)
+      expect(message[:block_fixes].size).to eq(1)
       expect(described_class.stamp_for(copy, "k3")[:key]).to eq("k2")
     end
   end

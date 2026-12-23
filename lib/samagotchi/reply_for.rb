@@ -128,7 +128,7 @@ module Samagotchi
         return { MESSAGE_KEY => declared.to_file, LINE_KEY => declared.line } if declared
 
         last = latest_opener(history)
-        last && from(last[MESSAGE_KEY] || last[MESSAGE_KEY.to_s]) ? { LINE_KEY => RETURN_LINE } : {}
+        last && from(last[MESSAGE_KEY]) ? { LINE_KEY => RETURN_LINE } : {}
       end
 
       # The latest message in +history+ that opened a turn from a sender
@@ -141,9 +141,9 @@ module Samagotchi
       # @return [Hash, nil]
       def latest_opener(history)
         Array(history).reverse_each.find do |message|
-          next false unless message.is_a?(Hash) && (message[:role] || message["role"]).to_s == "user"
-          next false unless (message[:kind] || message["kind"]).to_s.empty?
-          next false if (message[:turn_id] || message["turn_id"]).to_s.empty?
+          next false unless message.is_a?(Hash) && message[:role].to_s == "user"
+          next false unless message[:kind].to_s.empty?
+          next false if message[:turn_id].to_s.empty?
 
           !Speaker.shell_line?(message)
         end
@@ -155,7 +155,7 @@ module Samagotchi
       # @return [ReplyFor, nil]
       def of_latest_turn(messages)
         opening = Array(messages).reverse_each.find { |message| Speaker.turn_prompt?(message) }
-        opening && from(opening[MESSAGE_KEY] || opening[MESSAGE_KEY.to_s])
+        opening && from(opening[MESSAGE_KEY])
       end
 
       private

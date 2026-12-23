@@ -35,27 +35,25 @@ module Samagotchi
       author = Speaker.sender_author(author)
       return :not_own unless author
 
-      start = list.rindex { |m| opening?(m) && field(m, :turn_id).to_s == turn_id.to_s }
+      start = list.rindex { |m| opening?(m) && m[:turn_id].to_s == turn_id.to_s }
       return :not_own unless start && own_answered?(list, start, author)
 
       list[(start + 1)..].each do |message|
         next unless opening?(message)
-        break if before && field(message, :turn_id).to_s == before.to_s
-        return :overtaken unless Speaker.sender_author(field(message, :author)) == author
+        break if before && message[:turn_id].to_s == before.to_s
+        return :overtaken unless Speaker.sender_author(message[:author]) == author
       end
       nil
     end
 
     def own_answered?(list, start, author)
       opening = list[start]
-      return false unless Speaker.sender_author(field(opening, :author)) == author
-      return false if VerifyAnchor.marks?(field(opening, :verify))
+      return false unless Speaker.sender_author(opening[:author]) == author
+      return false if VerifyAnchor.marks?(opening[:verify])
 
       # Its slice, as AnswerTail.turn_slice bounds one: up to the next prompt.
       stop = list.each_index.find { |i| i > start && Speaker.turn_prompt?(list[i]) } || list.size
       list[start...stop].any? { |message| AnswerTail.answer?(message) }
     end
-
-    def field(message, key) = message[key] || message[key.to_s]
   end
 end

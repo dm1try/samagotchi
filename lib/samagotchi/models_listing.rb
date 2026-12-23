@@ -76,8 +76,8 @@ module Samagotchi
         hidden = needle.empty? ? [shown.size - MODELS_PER_HOST, 0].max : 0
         (declared + shown.first(shown.size - hidden)).each do |row, identifier|
           raw = row.info&.raw || {}
-          raw_status = raw["status"] || raw[:status]
-          status = raw_status.is_a?(Hash) ? (raw_status["value"] || raw_status[:value] || raw_status["status"] || raw_status[:status]) : raw_status
+          raw_status = raw["status"]
+          status = raw_status.is_a?(Hash) ? (raw_status["value"] || raw_status["status"]) : raw_status
           status = ["config", status].reject { |s| s.to_s.empty? }.join(", ") if row.configured
           status = "#{status}, host down" if row.unavailable
           base = status.to_s.empty? ? "  #{identifier}" : "  #{identifier} (#{status})"

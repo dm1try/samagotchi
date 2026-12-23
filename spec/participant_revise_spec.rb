@@ -44,10 +44,10 @@ RSpec.describe Samagotchi::ParticipantRevise do
     end
   end
 
-  it "reads string keys as the Bridge snapshot has them" do
+  it "reads a Bridge snapshot's messages once they are restored, as chi web hands them" do
     messages = [{ "role" => "user", "content" => "q", "turn_id" => "a1", "author" => alex },
                 { "role" => "assistant", "content" => "a" }]
-    expect(refusal(messages, "a1")).to be_nil
+    expect(refusal(Samagotchi::SessionMessages.restore(messages), "a1")).to be_nil
   end
 
   it "answers an id no turn carries as someone else's (no existence oracle)" do

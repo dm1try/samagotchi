@@ -536,6 +536,7 @@ module Samagotchi
 
       name = if call[:name] == index.call_name
                args = call[:args].is_a?(Hash) ? call[:args] : {}
+               # both-keys: a tool's args, the model's JSON has strings and chi's own calls symbols
                args["tool"] || args[:tool]
              else
                call[:name]

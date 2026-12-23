@@ -1,6 +1,6 @@
 ---
 name: knowledge
-version: 0.3.6
+version: 0.3.7
 scope: system
 description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog. And a Knowledge page in chi web (#/p/knowledge, chi page run knowledge): how searches went on this machine (rankings, what the agent did next, speed by week, the last searches) and each catalog's health; read-only, no model"
 trust_level: reviewed
@@ -17,7 +17,7 @@ plugin:
     github.rb: sha256:83e5f539c17d456712de1c48c221ac8010fe33c7b9c99e8689089f6fc07ccb6e
     catalog.rb: sha256:ffa07afcfb8c3358ac3500bc80f5a028ece79e4adb7e0be5153ef50f95359251
     refresh.rb: sha256:3a1d85d182c081b4465c8f7a93fb620258de39e4d6e3a4b7040b92e7c01c2014
-    query_log.rb: sha256:06ace098591356e64ccb5e86d0d0c7e99a9c88568133e376cfdc09459579e70b
+    query_log.rb: sha256:6f090df379e9f801cbc2f7b6813779a809fb80c025d97c62ff6d8cba0e69dd78
     vectors.rb: sha256:0225fd830df75aa0a78b92b3422065fc8e33a9debd4a35fa6cfe78d3fa02831c
     embedder.rb: sha256:e8e7fd78c9cf8478be670b77d769ca592c739081066cc74807359bbe8b4ef894
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.

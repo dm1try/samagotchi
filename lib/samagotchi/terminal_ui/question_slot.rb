@@ -28,7 +28,7 @@ module Samagotchi
       # A continue offer (TurnFlow): what the answers at the ? prompt do.
       # @param context [Hash, nil] the offer's context (last_model_intent)
       def self.continue_offer(context = nil, paint: ->(text, _code) { text })
-        intent = (context || {})[:last_model_intent] || (context || {})["last_model_intent"]
+        intent = (context || {})[:last_model_intent]
         details = intent.to_s.strip.empty? ? [] : ["  last step: #{intent.to_s.strip.tr("\n", " ")}"]
         new(question: CONTINUE_QUESTION, mark: "? ", details: details, question_code: 33, paint: paint,
             options: [Option.new("yes", "continue (Enter alone too)"), Option.new("no", "stop here"),

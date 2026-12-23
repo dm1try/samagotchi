@@ -49,7 +49,7 @@ module Samagotchi
         end
         return handle_ask_create(body, deadline) if AskCreate.inline?(body)
 
-        prompt = body["prompt"] || body[:prompt]
+        prompt = body["prompt"]
         # idle: a session with no first turn, for a first message with
         # images (the page uploads them into it, then sends the turn).
         idle = body["idle"] == true

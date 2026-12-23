@@ -193,11 +193,11 @@ module Samagotchi
     end
 
     # Whether one entry of +conversation+ holds a saved edit, of any kind,
-    # applied or not (symbol or string keys): the page's edit forms and
+    # applied or not: the page's edit forms and
     # refs ride only then (messages-edit P4b).
     def self.saved_in?(conversation)
       Array(conversation).any? do |entry|
-        entry.is_a?(Hash) && (saved = entry[:edits] || entry["edits"]).is_a?(Hash) && !saved.empty?
+        entry.is_a?(Hash) && (saved = entry[:edits]).is_a?(Hash) && !saved.empty?
       end
     end
 
@@ -206,6 +206,7 @@ module Samagotchi
     def self.drop_on?(entry)
       saved = entry[:edits]
       saved.is_a?(Hash) && saved.each_value.any? do |hash|
+        # both-keys: a nested hash, symbols when made and strings after a reload
         hash.is_a?(Hash) && ALWAYS_ON.include?((hash["kind"] || hash[:kind]).to_s.to_sym)
       end
     end

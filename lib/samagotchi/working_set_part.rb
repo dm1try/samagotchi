@@ -68,7 +68,7 @@ module Samagotchi
       end
 
       head = Array(messages).first
-      text = head.is_a?(Hash) && ContextNote.system_head?(head) ? (head[:content] || head["content"]) : nil
+      text = head.is_a?(Hash) && ContextNote.system_head?(head) ? head[:content] : nil
       return shown.merge(note: WORDS[:no_prompt], reason: "no_prompt") unless text.is_a?(String)
 
       if PromptPart.digest_of(text, 16) != part.head
@@ -100,7 +100,7 @@ module Samagotchi
     # muted since change which parts exist, and say nothing here. +root+,
     # +cwd+: as #answer's.
     #
-    # +messages+ (the same source's, top-level keys either way): a stale
+    # +messages+ (the same source's, symbol keys): a stale
     # part chi changed itself also gets +by_chi+ ({tool_id, step, op,
     # current}, #by_chi): current when the files it was read from hold
     # chi's own change, or what was sent, and one holds chi's (the row's
@@ -125,17 +125,10 @@ module Samagotchi
         state = { key: keys[index], state: STALE }
         next state unless messages
 
-        messages = symbolized(messages) unless own
         own ||= WorkingSet::OwnChanges.of(messages, cwd: cwd)
         found = by_chi(part, parts, composed, own, messages)
         found && (found[:current] || !running) ? state.merge(by_chi: found) : state
       end
-    end
-
-    # The top-level keys of +messages+ as symbols (a live snapshot's are
-    # strings; paired_runs reads symbols). Shared with chi web's builds.
-    def symbolized(messages)
-      Array(messages).map { |message| message.is_a?(Hash) ? message.transform_keys(&:to_sym) : message }
     end
 
     # Whether a worker that says it runs +version+ (its Bridge snapshot's
@@ -259,7 +252,7 @@ module Samagotchi
     # built with, else nil.
     def sent_text(part, parts, messages)
       head = Array(messages).first
-      text = head.is_a?(Hash) && ContextNote.system_head?(head) ? (head[:content] || head["content"]) : nil
+      text = head.is_a?(Hash) && ContextNote.system_head?(head) ? head[:content] : nil
       return nil unless text.is_a?(String) && part.at && PromptPart.digest_of(text, 16) == part.head
 
       sent_of(part, parts, text)[:text]

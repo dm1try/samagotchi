@@ -91,6 +91,7 @@ module Samagotchi
 
           content = message[:content]
           text = if content.is_a?(Array)
+                   # both-keys: a content part, symbols when made and strings after a reload
                    content.filter_map { |part| part.is_a?(Hash) ? part[:text] || part["text"] : nil }.join("\n")
                  else
                    content.to_s

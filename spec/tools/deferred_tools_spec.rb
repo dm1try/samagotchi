@@ -4,6 +4,8 @@ require "samagotchi/tools/builtins"
 require "samagotchi/tools/tool_surface"
 require "samagotchi/tools/tool_index"
 require "samagotchi/toolkit"
+require "samagotchi/session"
+require "samagotchi/tool_loads"
 
 RSpec.describe Samagotchi::Tools::DeferredTools do
   let(:registry) { Samagotchi::Tools::Builtins.registry }
@@ -83,7 +85,7 @@ RSpec.describe Samagotchi::Tools::DeferredTools do
     toolkit!
     conversation = [{ role: "tool_response", content: "x", loaded: %w[mcp_gone_tool list_sessions] },
                     { role: "system", kind: "tool_change", content: "y", tool_change: { add: %w[mcp_later read] } },
-                    { "role" => "tool_response", "content" => "z", "loaded" => %w[mcp_gone_tool] }]
+                    { role: "tool_response", content: "z", loaded: %w[mcp_gone_tool] }]
 
     list = described_class.list(surface, conversation)
 
@@ -91,6 +93,21 @@ RSpec.describe Samagotchi::Tools::DeferredTools do
     expect(list.last).to have_attributes(description: described_class::STUB_DESCRIPTION, schema: described_class::STUB_SCHEMA)
     # read is declared: never deferred.
     expect(list.map(&:name)).not_to include("read")
+  end
+
+  # A saved change's {add:, by:} comes back with string keys inside.
+  it "reads what a saved and loaded session loaded" do
+    Dir.mktmpdir do |dir|
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd)
+      session.messages = [{ role: "tool_response", content: "x", loaded: %w[mcp_found] },
+                          Samagotchi::ToolLoads.entry(%w[mcp_later], by: "loader")]
+      session.save(state_dir: dir)
+      loaded = Samagotchi::Session.load(session.id, state_dir: dir).messages
+
+      expect(loaded.last[:tool_change].keys).to all(be_a(String))
+      expect(described_class.loaded_names(loaded)).to eq(%w[mcp_found mcp_later])
+      expect(described_class.loaded_names(session.messages)).to eq(%w[mcp_found mcp_later])
+    end
   end
 
   it "explains that a previously loaded source tool's group is outside the current toolkit" do

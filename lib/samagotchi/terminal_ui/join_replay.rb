@@ -158,7 +158,7 @@ module Samagotchi
         return nil unless drawing.is_a?(Hash) && drawing[:drawing].is_a?(Hash) && drawing[:end].is_a?(Hash)
 
         turn = Bridge::TurnAccumulator.from_wire(drawing[:drawing])
-        id = prompt[:turn_id] || prompt["turn_id"]
+        id = prompt[:turn_id]
         return nil unless id && turn[:turn_id].to_s == id.to_s
         # An older worker sends a line its parse didn't check (the unfold
         # would raise after the prompt line is drawn).

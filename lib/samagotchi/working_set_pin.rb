@@ -25,8 +25,9 @@ module Samagotchi
         next entry if entry.is_a?(WorkingSetPin)
         next unless entry.is_a?(Hash)
 
+        # both-keys: the session file has strings, a caller's hash may have symbols
         kind = entry["kind"] || entry[:kind]
-        key = entry["key"] || entry[:key]
+        key = entry["key"] || entry[:key] # both-keys: as above
         new(kind: kind, key: key) unless kind.to_s.empty? || key.to_s.empty?
       end.uniq.freeze
     end

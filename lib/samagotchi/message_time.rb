@@ -47,8 +47,8 @@ module Samagotchi
       nil
     end
 
-    # +message+ with KEY set to +time+'s stamp, unless it has one already
-    # (a Symbol- or String-keyed message). Changes +message+ and returns it.
+    # +message+ with KEY set to +time+'s stamp, unless it has one already.
+    # Changes +message+ and returns it.
     def stamp(message, time)
       return message if message.key?(KEY) || message.key?(KEY.to_s)
 
@@ -56,11 +56,11 @@ module Samagotchi
       message
     end
 
-    # @return [String, nil] the stamp of +message+ (Symbol or String keys)
+    # @return [String, nil] the stamp of +message+
     def of(message)
       return nil unless message.is_a?(Hash)
 
-      message[KEY] || message[KEY.to_s]
+      message[KEY]
     end
 
     # @return [String, nil] "14:32", local time

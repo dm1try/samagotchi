@@ -304,6 +304,7 @@ module Samagotchi
     def self.valid_ref?(session_dir, ref)
       return false unless ref.is_a?(Hash)
 
+      # both-keys: an image ref, symbols from a restored message and strings from a request's JSON
       file = (ref[:file] || ref["file"]).to_s
       return false unless REF_RE.match?(file)
 
@@ -339,7 +340,7 @@ module Samagotchi
     def self.copy_refs(messages, from:, to:)
       dropped = 0
       copied = Array(messages).map do |message|
-        images = message[:images] || message["images"]
+        images = message[:images]
         next message unless images.is_a?(Array) && !images.empty?
 
         kept, gone = from ? images.partition { |ref| valid_ref?(from, ref) } : [[], images]
@@ -359,6 +360,7 @@ module Samagotchi
     # One stored image's file from session dir +from+ into +to+ (kept when
     # it is there already: the name is the content's hash).
     def self.copy_file(ref, from:, to:)
+      # both-keys: an image ref, symbols from a restored message and strings from a request's JSON
       file = (ref[:file] || ref["file"]).to_s
       target = File.join(to.to_s, file)
       FileUtils.mkdir_p(File.dirname(target))
@@ -397,6 +399,7 @@ module Samagotchi
     def self.path_for(session_dir, ref)
       raise Error, "bad image ref" unless valid_ref?(session_dir, ref)
 
+      # both-keys: an image ref, symbols from a restored message and strings from a request's JSON
       File.join(session_dir.to_s, (ref[:file] || ref["file"]).to_s)
     end
 
@@ -405,6 +408,7 @@ module Samagotchi
     end
 
     def self.data_uri(session_dir, ref)
+      # both-keys: an image ref, symbols from a restored message and strings from a request's JSON
       "data:#{ref[:mime] || ref["mime"]};base64,#{base64(session_dir, ref)}"
     end
 

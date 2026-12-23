@@ -169,11 +169,11 @@ class Plugin
     found = {}
     Array(event[:messages]).each do |message|
       next unless message.is_a?(Hash)
-      next unless (message[:role] || message["role"]).to_s == "user"
-      next unless (message[:kind] || message["kind"]).to_s == "steer"
-      next unless (message[:source] || message["source"]).to_s == "agents-md"
+      next unless message[:role].to_s == "user"
+      next unless message[:kind].to_s == "steer"
+      next unless message[:source].to_s == "agents-md"
 
-      if (match = MARKER.match((message[:content] || message["content"]).to_s))
+      if (match = MARKER.match(message[:content].to_s))
         found[match[1]] = true
       end
     end
