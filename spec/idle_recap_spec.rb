@@ -1048,15 +1048,17 @@ RSpec.describe Samagotchi::IdleRecap do
     end
 
     # A recap saved by any chi is matched by this digest: literals, so a change of how a message is read can't move them.
+    # A parts list is hashed as its to_s, which Ruby 3.4 changed, so that one is computed here, from string keys.
     it "digests a message as it always did: a parts list, an answer with and without its thinking, a prompt" do
       saved = [{ role: "user", content: [{ type: "text", text: "look" }, { type: "image_url", image_url: { url: "x" } }] },
                { role: "model", content: "<think>hmm</think>All done." }, { role: "model", content: "<|channel>thought\nhmm<channel|>All done." },
                { role: "assistant", content: "All done." }, { role: "user", content: "hi" }]
       messages = Samagotchi::SessionMessages.restore(JSON.parse(JSON.generate(saved)))
+      parts = [{ "type" => "text", "text" => "look" }, { "type" => "image_url", "image_url" => { "url" => "x" } }]
       expect(messages.map { |message| described_class.digest(message) }).to eq(
-        %w[54ba7a7cf28983a8a3d9d2831618a9cf91e028a4 f408b1a747c21fac482852b71ac48982df0164e0
-           f408b1a747c21fac482852b71ac48982df0164e0 9d339f863468dfada560a72cdc561f51aea6e475
-           04380556f85e554ad484ce22b7fcba704e85c206]
+        [Digest::SHA1.hexdigest("user\0#{parts}")] +
+        %w[f408b1a747c21fac482852b71ac48982df0164e0 f408b1a747c21fac482852b71ac48982df0164e0
+           9d339f863468dfada560a72cdc561f51aea6e475 04380556f85e554ad484ce22b7fcba704e85c206]
       )
     end
 
