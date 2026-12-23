@@ -3,6 +3,7 @@
 require "fileutils"
 require "tmpdir"
 require_relative "script/release/release_tools"
+require_relative "script/release/clean_install"
 require_relative "script/deps/deps_check"
 
 # bundler/gem_tasks provides build/install/install:local (into pkg/). Its
@@ -176,25 +177,10 @@ namespace :release do
     sh "gem", "build", File.join(ROOT, "samagotchi.gemspec"), "--output", gem_file
 
     step.call("install into a clean GEM_HOME and run chi")
-    Dir.mktmpdir("samagotchi-release-check-") do |tmp|
-      gem_home = File.join(tmp, "gems")
-      home = File.join(tmp, "home")
-      FileUtils.mkdir_p(home)
-      env = {
-        "GEM_HOME" => gem_home, "GEM_PATH" => gem_home, "HOME" => home,
-        "XDG_CONFIG_HOME" => File.join(home, ".config"), "XDG_STATE_HOME" => File.join(home, ".local/state"),
-        "XDG_DATA_HOME" => File.join(home, ".local/share"), "XDG_CACHE_HOME" => File.join(home, ".cache"),
-        "SAMAGOTCHI_DEFAULT_MODEL" => nil, "SAMAGOTCHI_LOG_DISABLE" => "true"
-      }
-      chi = File.join(gem_home, "bin", "chi")
-      Bundler.with_unbundled_env do
-        sh env, "gem", "install", gem_file, "--no-document", "--install-dir", gem_home
-        out = IO.popen(env, [chi, "--version"], &:read)
-        puts out
-        abort "chi --version printed #{out.inspect}, not \"chi #{version}\"" unless out.strip == "chi #{version}"
-        sh env, chi, "self"
-        sh env, chi, "bundle", "list"
-      end
+    begin
+      CleanInstall.check!(gem_file, version)
+    rescue CleanInstall::Error => e
+      abort "release:check failed:\n  #{e.message}"
     end
     puts "\nrelease:check OK: samagotchi #{version} (#{gem_file.delete_prefix("#{ROOT}/")})"
   end
