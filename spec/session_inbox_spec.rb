@@ -52,6 +52,33 @@ RSpec.describe Samagotchi::SessionInbox do
       expect(File.basename(described_class.write_input(session_dir, prompt: "now"), ".json")).to be >= before
     end
 
+    it "lists the messages that wait, oldest first, and leaves their files as they are" do
+      at = Time.utc(2026, 12, 23, 9, 0, 0)
+      image = { file: "a.png", name: "shot.png" }
+      described_class.write_input(session_dir, prompt: "second", enqueued_id: "id-2", delivery: "queue", now: at + 1)
+      described_class.write_input(session_dir, prompt: "first", client_id: "web:1", enqueued_id: "id-1", images: [image],
+                                               author: "participant:p1", now: at)
+      before = Dir.children(input_dir).to_h { |name| [name, File.read(File.join(input_dir, name))] }
+
+      expect(described_class.waiting_inputs(session_dir)).to eq(
+        [{ enqueued_id: "id-1", client_id: "web:1", prompt: "first", images: [image], author: "participant:p1" },
+         { enqueued_id: "id-2", prompt: "second", delivery: "queue" }]
+      )
+      expect(Dir.children(input_dir).to_h { |name| [name, File.read(File.join(input_dir, name))] }).to eq(before)
+    end
+
+    it "leaves out a claimed, a broken, an empty and an id-less file, and one that goes as it is read" do
+      described_class.write_input(session_dir, prompt: "kept", enqueued_id: "id-1")
+      described_class.claim_input_file(described_class.write_input(session_dir, prompt: "claimed", enqueued_id: "id-2"))
+      described_class.write_input(session_dir, prompt: " ", enqueued_id: "id-3")
+      described_class.write_input(session_dir, prompt: "no id")
+      File.write(File.join(input_dir, "1.json"), "{nope")
+      File.symlink(File.join(input_dir, "gone"), File.join(input_dir, "2.json"))
+
+      expect(described_class.waiting_inputs(session_dir).map { |entry| entry[:prompt] }).to eq(["kept"])
+      expect(described_class.waiting_inputs(File.join(tmpdir, "none"))).to eq([])
+    end
+
     it "does not read a plain-text input file" do
       FileUtils.mkdir_p(input_dir)
       File.write(File.join(input_dir, "1.txt"), "hi")

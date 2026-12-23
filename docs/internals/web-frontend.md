@@ -944,7 +944,9 @@ from `emptySlots`.** `npm run lint` holds it (`samagotchi/stage-size`: every `st
   late recap above an opened turn, the queued slot, an opened turn's row, the docking, the lead-in, the slot order, the
   step limit's hand-off); `stage_view.js`'s event API delegates to it. At a turn's start `takeQueuedRows` moves the
   plain messages still queued in the history (sent behind a `!`, say) into the stage's extras, below the turn's card, as
-  a reload places them; the lines queued for after the turn go to the queued slot (`QUEUED_CHILDREN`).
+  a reload places them; the lines queued for after the turn go to the queued slot (`QUEUED_CHILDREN`). A message that
+  waits while no worker runs the session (delivery `next_start`) is such a plain one: `bubbles.js` drops that delivery
+  from all of them at the first `turn_started`, and puts an end line above them.
 - `stage_probe.js`: the perf probe (`?stage_probe=1`, kept for the tab, or `<body data-stage-probe="1">`: `measured`,
   `chiStageProbe.report()`), around
   `refresh`; `script/stage-perf-probe` drives it ([testing.md](../testing.md)).

@@ -288,12 +288,15 @@ test("badgeText: a queued line says what it waits for by its delivery; the other
   assert.equal(badgeText("queued", "next_step"), "waits for the next step");
   assert.equal(badgeText("queued", "cut"), "cutting in\u2026");
   assert.equal(badgeText("queued", "queue"), "after this turn");
+  assert.equal(badgeText("queued", "next_start"), "queued: runs when the session starts again");
   assert.equal(badgeText("queued", null), "queued");
   assert.equal(badgeText("steered", "cut"), "steered");
   assert.equal(badgeText("started", "queue"), null);
   // A message queued for after the turn carries its × (unqueue.js); a next-step one doesn't.
   assert.equal(stateBadgeHtml("queued", "queue"), '<span class="state-badge">after this turn<button type="button" class="unqueue" title="Remove from queue" aria-label="Remove from queue"></button></span>');
   assert.equal(stateBadgeHtml("queued", "next_step"), '<span class="state-badge">waits for the next step</span>');
+  // Nor a stopped session's: no worker could take it back.
+  assert.equal(stateBadgeHtml("queued", "next_start"), '<span class="state-badge">queued: runs when the session starts again</span>');
 });
 
 test("userBubbleTemplate: a line's delivery is its data-delivery, and its badge's words", () => {

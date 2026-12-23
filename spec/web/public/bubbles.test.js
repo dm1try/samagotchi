@@ -120,6 +120,26 @@ test("a queued-for-after-the-turn bubble draws the remove button; a next-step, s
   assert.ok(queued.querySelector("button.unqueue") === null);
 });
 
+test("a turn_started: the others that waited for the session's start are plain queued ones now", () => {
+  const { bubbles } = harness();
+  for (const id of ["w1", "w2"]) bubbles.applyPromptOps({ type: "turn_enqueued", enqueued_id: id, prompt: id, client_id: "tui", delivery: "next_start" });
+  bubbles.applyPromptOps({ type: "turn_enqueued", enqueued_id: "q3", prompt: "q3", client_id: "tui", delivery: "queue" });
+  const badge = (id) => bubbles.bubbleById(id).querySelector(".state-badge")?.textContent;
+  assert.equal(badge("w2"), "queued: runs when the session starts again");
+  bubbles.applyPromptOps({ type: "turn_started", prompt: "w1", turn_id: "T1", origin: { enqueued_id: "w1", client_id: "tui" } });
+  assert.equal(badge("w1"), undefined);
+  assert.equal(badge("w2"), "queued");
+  assert.equal(badge("q3"), "after this turn");
+});
+
+test("an end line goes above the messages that wait for the session's next start", () => {
+  const { historyEl, bubbles } = harness();
+  bubbles.makeUserBubble("ran");
+  for (const id of ["w1", "w2"]) bubbles.applyPromptOps({ type: "turn_enqueued", enqueued_id: id, prompt: id, client_id: "tui", delivery: "next_start" });
+  bubbles.addEndBubble("the worker left");
+  assert.deepEqual([...historyEl.children].map((el) => el.dataset.enqueuedId || el.className), ["bubble user", "bubble cancel", "w1", "w2"]);
+});
+
 test("turn_dequeued removes the bubble it names, and only that one", () => {
   const { bubbles, historyEl } = harness();
   const slot = document.createElement("div");

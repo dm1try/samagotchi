@@ -136,4 +136,67 @@ RSpec.describe Samagotchi::Web::App, "the show's live_read" do
     expect(data["last_event_id"]).to be_nil
     expect(data["session"]["status"]).to eq("idle")
   end
+
+  # The messages that wait in the session's input/ (SessionInbox.waiting_inputs).
+  describe "the messages that wait on disk" do
+    let(:session_dir) { File.join(state_dir, "s1") }
+
+    def wait_on_disk(prompt, id, **) = Samagotchi::SessionInbox.write_input(session_dir, prompt: prompt, enqueued_id: id, client_id: "web:1", **)
+
+    def live(queued: [])
+      { "snapshot" => { "current_turn" => nil, "queued" => queued, "messages" => [] }, "session_state_snapshot" => { "event_seq" => 7 } }
+    end
+
+    def enqueued(data) = data["replay"].select { |event| event["type"] == "turn_enqueued" }.map { |event| event.slice("enqueued_id", "prompt", "delivery") }
+
+    it "shows them with no worker, oldest first, as run at the next start" do
+      wait_on_disk("run the tests", "q1")
+      wait_on_disk("and lint", "q2", delivery: "queue")
+      data = show(app(port: nil))
+
+      expect(data["queued"]).to eq([
+        { "enqueued_id" => "q1", "client_id" => "web:1", "prompt" => "run the tests", "delivery" => "next_start" },
+        { "enqueued_id" => "q2", "client_id" => "web:1", "prompt" => "and lint", "delivery" => "next_start" }
+      ])
+      expect(enqueued(data)).to eq(data["queued"].map { |entry| entry.except("client_id") })
+      expect(Dir.children(File.join(session_dir, "input")).length).to eq(2)
+    end
+
+    it "adds the ones a live worker doesn't name, with their own delivery, and names one in both once" do
+      wait_on_disk("old", "q1")
+      wait_on_disk("later", "q2", delivery: "queue")
+      wait_on_disk("both", "q3")
+      snapshot = live(queued: [{ "enqueued_id" => "taken", "prompt" => "its file is gone", "client_id" => "tui" },
+                               { "enqueued_id" => "q3", "prompt" => "both", "client_id" => "web:1", "delivery" => "queue" }])
+      data = show(app(body: snapshot))
+
+      expect(data["queued"].map { |entry| [entry["enqueued_id"], entry["delivery"]] })
+        .to eq([["taken", nil], ["q1", nil], %w[q2 queue], %w[q3 queue]])
+      expect(enqueued(data).map { |event| event["enqueued_id"] }).to eq(%w[taken q1 q2 q3])
+    end
+
+    it "reads them after the snapshot, so one its turn took meanwhile isn't drawn as waiting too" do
+      file = wait_on_disk("taken", "q1")
+      app = app(body: live)
+      allow(app).to receive(:bridge_get).with("s1", "snapshot") do
+        Samagotchi::SessionInbox.claim_input_file(file)
+        [200, { "snapshot" => { "current_turn" => { "turn_id" => "t1", "prompt" => "taken" }, "queued" => [] } }]
+      end
+      data = show(app)
+
+      expect(data["queued"]).to eq([])
+      expect(data["replay"].map { |event| event["type"] }).to eq(["turn_started"])
+    end
+
+    it "leaves out a session command's line and a message an earlier worker took" do
+      wait_on_disk("/model fake", "q1")
+      wait_on_disk("! ls", "q2")
+      wait_on_disk("answered", "q3")
+      Samagotchi::SessionInbox.write_output(session_dir, "done", enqueued_id: "q3")
+      data = show(app(port: nil))
+
+      expect(data["queued"]).to eq([])
+      expect(data["replay"]).to eq([])
+    end
+  end
 end
