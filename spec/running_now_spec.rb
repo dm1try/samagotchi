@@ -6,6 +6,7 @@ require "samagotchi/background_thread"
 require "samagotchi/bridge/turn_accumulator"
 require "samagotchi/running_now"
 require "samagotchi/running_now/init"
+require "samagotchi/running_now/services"
 require "samagotchi/running_now/shell"
 require "samagotchi/running_now/threads"
 require "samagotchi/running_now/turn"
@@ -27,6 +28,7 @@ RSpec.describe Samagotchi::RunningNow do
     let(:now) { Time.iso8601("2026-12-23T12:00:00Z") }
     let(:accumulator) { Samagotchi::Bridge::TurnAccumulator.new(clock: -> { @clock }) }
     let(:records) { {} }
+    let(:services) { [] }
     let(:gate) { Thread::Queue.new }
     let(:threads) { [] }
     let(:running_now) do
@@ -39,6 +41,7 @@ RSpec.describe Samagotchi::RunningNow do
           task: described_class::Tasks.new(own_ids: -> { records.keys }, now: -> { now }),
           init: described_class::Init.new(tasks: -> { [] })
         },
+        services: described_class::Services.new(services: -> { services }),
         threads: described_class::Threads.new(list: -> { threads })
       )
     end
@@ -79,7 +82,7 @@ RSpec.describe Samagotchi::RunningNow do
     def expect_answer(name, live: true, **list)
       answer = { session_id: "0123abcd-4567-4890-abcd-ef0123456789", live: live, **list }
       expect(JSON.parse(JSON.generate(answer))).to eq(fixture["answers"].fetch(name))
-      expect(answer[:jobs].map { |row| row.keys.map(&:to_s) }.uniq).to eq([fixture["answers"][name]["jobs"].first.keys])
+      expect((answer[:jobs] + answer[:services]).map { |row| row.keys.map(&:to_s) }.uniq).to eq([fixture["answers"][name]["jobs"].first.keys])
     end
 
     it "a turn waits for a task" do
@@ -116,6 +119,14 @@ RSpec.describe Samagotchi::RunningNow do
       expect_answer("an unknown task", **running_now.list)
     end
 
+    it "a service beside a task" do
+      task("20261223111500-7a8b9c0d", "npm run build", 50_000, pid: 48_377)
+      services << { id: "mcp:chrome", bundle: "mcp", label: "chrome", pid: 47_100, elapsed_ms: 4_320_000 }
+      background("bridge-accept", "idle_scheduler")
+
+      expect_answer("a service beside a task", **running_now.list)
+    end
+
     it "no worker: the session's tasks from disk" do
       task("20261223101000-3a4b5c6d", "npm run build", 260_000, pid: 48_377)
       message = { role: "tool_response", content: "[task_create]\ntask_id: 20261223101000-3a4b5c6d\nstatus: running" }
@@ -124,14 +135,15 @@ RSpec.describe Samagotchi::RunningNow do
       expect_answer("no worker", live: false, **described_class.saved(session, now: -> { now }))
       expect(Samagotchi::SessionManager::RunningTasks).to have_received(:read_task).with("20261223101000-3a4b5c6d", root: "/work/here")
       expect(described_class.saved(instance_double(Samagotchi::Session, working_directory: nil, messages: [message])))
-        .to eq(jobs: [], other_threads: [])
+        .to eq(jobs: [], services: [], other_threads: [])
     end
   end
 
   describe "#list" do
     let(:sources) { { turn: double(jobs: []), command: double(jobs: []), task: double(jobs: []), init: double(jobs: []) } }
     let(:threads) { instance_double(Samagotchi::RunningNow::Threads, names: ["bridge"]) }
-    let(:running_now) { described_class.new(sources: sources, threads: threads) }
+    let(:services) { double(jobs: []) }
+    let(:running_now) { described_class.new(sources: sources, services: services, threads: threads) }
 
     def ids(**) = running_now.list(**)[:jobs].map { |row| row[:id] }
 
@@ -175,6 +187,22 @@ RSpec.describe Samagotchi::RunningNow do
       expect { running_now.list }.to raise_error(described_class::Unreadable, "could not read what is running")
     end
 
+    it "keeps services apart: a failed read of the tasks is still one, with a service running" do
+      allow(services).to receive(:jobs).and_return([job("service:mcp:chrome")])
+      expect(running_now.list).to include(jobs: [], services: [include(id: "service:mcp:chrome", stop: false)])
+      allow(sources[:task]).to receive(:jobs).and_raise(IOError, "disk gone")
+
+      expect { running_now.list }.to raise_error(described_class::Unreadable)
+    end
+
+    it "keeps the jobs when the services can't be read, with one log line" do
+      allow(sources[:task]).to receive(:jobs).and_return([job("task:1")])
+      allow(services).to receive(:jobs).and_raise(IOError, "gone")
+      expect(Samagotchi::Log).to receive(:warn).with(:bridge, "running_now_source_failed", hash_including(source: :service)).once
+
+      expect(running_now.list).to include(jobs: [include(id: "task:1")], services: [])
+    end
+
     it "names chi's own threads, without the asking one and those with a line" do
       allow(sources[:init]).to receive(:jobs).and_return([job("init:a")])
 
@@ -187,7 +215,10 @@ RSpec.describe Samagotchi::RunningNow do
     let(:turn) { instance_double(Samagotchi::RunningNow::Turn) }
     let(:shell) { instance_double(Samagotchi::RunningNow::Shell) }
     let(:tasks) { instance_double(Samagotchi::RunningNow::Tasks) }
-    let(:running_now) { described_class.new(sources: { turn: turn, command: shell, task: tasks, init: double(jobs: []) }, threads: nil) }
+    let(:running_now) do
+      described_class.new(sources: { turn: turn, command: shell, task: tasks, init: double(jobs: []) },
+                          services: nil, threads: nil)
+    end
 
     def stop(id) = running_now.stop(id).outcome
 
@@ -210,8 +241,8 @@ RSpec.describe Samagotchi::RunningNow do
       end
     end
 
-    it "never asks a source for what has no stop: a step, a setup, an unknown prefix, no raw id" do
-      expect(%w[step:t-1:6.1 init:mcp-1 thread:x nope turn: turn command: task:].push("").map { |id| stop(id) }).to all(eq(:not_stoppable))
+    it "never asks a source for what has no stop: a step, a setup, a service, an unknown prefix, no raw id" do
+      expect(%w[step:t-1:6.1 init:mcp-1 service:mcp:chrome thread:x nope turn: turn command: task:].push("").map { |id| stop(id) }).to all(eq(:not_stoppable))
     end
   end
 end

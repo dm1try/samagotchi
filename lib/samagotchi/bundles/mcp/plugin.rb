@@ -288,6 +288,8 @@ class Plugin
                                      on_notification: lambda { |method, _params|
                                        tools_changed(server, ctx) if method == "notifications/tools/list_changed"
                                      })
+    # Running now's Services: a restart's process too; a remote server has none.
+    server.service.process = client.process unless server.url
     initialized = client.handshake(timeout: @startup_timeout, cancelled: cancelled)
     listed = list_tools(client, cancelled)
     info = info_of(initialized)

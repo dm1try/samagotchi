@@ -1186,7 +1186,8 @@ See [An agent's messages](sub-agent.md#an-agents-messages-driver-and-visitor).
 
 `/running` lists what this session is doing now: the turn (with the step it is at, or what it waits for), a step that
 runs for more than 2 s, your `!` command, the background tasks and the bundles' setups, each with its time. chi web
-shows the same list from the status in the session bar, with a Stop. It answers at once, also while a turn or a `!`
+shows the same list from the status in the session bar, with a Stop. The MCP servers the session has started are under
+Services, with no Stop: the next call starts one again ([The mcp bundle](bundles.md#the-mcp-bundle)). It answers at once, also while a turn or a `!`
 command runs, and it changes nothing. The last line counts chi's own threads.
 
 ```
@@ -1194,10 +1195,13 @@ command runs, and it changes nothing. The last line counts chi's own threads.
   npm test                         2:48   task, started by the model, pid 48213
   npm run build                    1:05   task, started by the model, pid 48377
 
+  Services
+  chrome                     1 h 12 min   service, started by the mcp bundle, pid 47100
+
   3 other chi threads
 ```
 
-With no job it says `Nothing is running.` It needs a worker, so `chi -p --non-interactive "/running"` says so.
+With no job it says `Nothing is running.`, then the services if there are any. It needs a worker, so `chi -p --non-interactive "/running"` says so.
 
 `/reload NAME` runs bundle NAME's plugin as it is on disk now, from the next turn on: after `chi bundle upgrade
 NAME`, after an edit to a `--dev` bundle, or for a plugin that failed to load when the session started. The answer

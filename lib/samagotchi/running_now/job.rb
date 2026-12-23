@@ -5,7 +5,7 @@ require_relative "../redact"
 
 module Samagotchi
   # What a session is doing right now, one source per kind of work
-  # (docs/internals/bridge.md, Running now): Turn, Shell, Tasks, Init. A source answers
+  # (docs/internals/bridge.md, Running now): Turn, Shell, Tasks, Init, Services. A source answers
   # #jobs, what runs (Array<Job>; it only reads), and #stop(id, …), which
   # stops one and says what came of it (StopResult). It gets what it needs
   # through lookups, called at use, and holds no Engine and no Bridge.
@@ -21,7 +21,7 @@ module Samagotchi
     # actor: who started it: "model", an author who isn't the owner
     #   (Speaker.sender_author, "p:<id>"), else what sent it
     #   (ClientId.origin: "client" the user, "reminder", "task"…); a
-    #   setup's bundle;
+    #   setup's or a service's bundle;
     # label: one line, always through Redact and then cut to LABEL_CHARS;
     # state: :running, :stopping (a stop was asked for), or :unknown (it may
     #   run, chi can't tell: never with a stop);

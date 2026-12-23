@@ -808,6 +808,14 @@ end
   so far run, and the next `value` tries again.
 - `service.running?`, `service.state` (`:idle`, `:running`, `:stopped`) and
   `service.stop`.
+- `svc.process = waiter` says which process the service runs, so Running now
+  and `/running` list it under Services, with how long it has run: `waiter` is
+  the thread `Open3.popen3` or `Process.detach` gives you. The line goes when
+  the process ends; set it again after a restart. When the process you start
+  may leave while its server goes on (`npx`), give an object of your own with
+  `alive?` and `pid` (nil when you don't know it), as the mcp bundle does. It
+  only shows: a service doesn't keep the session's worker up, and it has no
+  Stop there.
 - The services stop when chi leaves: the session's worker exits (an idle
   exit, `/exit`, a crash, TERM), or a `--non-interactive` one-shot ends. See
   [Shutdown](#shutdown). A stopped service never starts again; `value`

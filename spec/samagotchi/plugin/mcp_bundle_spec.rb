@@ -487,6 +487,37 @@ RSpec.describe "The mcp bundle" do
       expect(engine.apply_staged_tools!).to be(false)
     end
 
+    it "is a running service while its process lives: gone once it is killed, a new one after the next call" do
+      expect(engine.running_services).to contain_exactly(
+        { id: "mcp:fake", bundle: "mcp", label: "fake", pid: pids.last, elapsed_ms: be_between(0, 60_000) }
+      )
+      Process.kill(:KILL, pids.last)
+      wait_for("the killed server to leave the list") { engine.running_services.empty? }
+      expect(mcp("echo", { "text" => "back" })).to eq("echo: back")
+      expect(engine.running_services).to contain_exactly(include(label: "fake", pid: pids.last))
+      expect(pids.uniq.size).to eq(2)
+
+      engine.shutdown
+      expect(engine.running_services).to eq([])
+    end
+
+    # npx, a shell script: it starts the server on its own pipes and leaves.
+    context "started through a launcher that leaves" do
+      let(:launcher) { File.join(tmpdir, "launcher.rb").tap { |f| File.write(f, "Process.spawn(*ARGV)\n") } }
+      let(:fake) do
+        { "command" => [RbConfig.ruby, "--disable-gems", launcher, *MCP_FAKE_COMMAND], "env" => { "FAKE_MCP_PIDS" => pids_file } }
+      end
+
+      it "keeps its line while the server answers, without the launcher's pid, and loses it with the server" do
+        wait_for("the launcher to leave") { engine.running_services.none? { |service| service[:pid] } }
+        expect(engine.running_services).to contain_exactly(include(id: "mcp:fake", pid: nil))
+        expect(mcp("echo", { "text" => "still here" })).to eq("echo: still here")
+
+        Process.kill(:KILL, pids.last)
+        wait_for("the killed server to leave the list") { engine.running_services.empty? }
+      end
+    end
+
     it "restarts at most 3 times a session; then its calls fail at once, and the notice says so" do
       4.times do |i|
         expect(mcp("echo", { "text" => "x" })).to eq("echo: x") if i.positive? # the restart

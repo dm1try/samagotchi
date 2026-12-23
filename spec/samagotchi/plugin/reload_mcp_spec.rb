@@ -93,9 +93,11 @@ RSpec.describe "MCP bundle reload" do
     install_copy
     old_engine = engine
     old_pid = live_pids.fetch(0)
+    expect(engine.running_services).to contain_exactly(include(id: "mcp:fake", pid: old_pid))
     File.open(File.join(tmpdir, "mcp", "plugin.rb"), "a") { |file| file.puts("# edited") }
 
     output, status, = Samagotchi::ReloadCommand.new(engine: old_engine).run("mcp", confirm: true, user_ui: true)
+    expect(engine.running_services).to eq([])
     wait_for("the old MCP server to stop") { !live_pids.include?(old_pid) }
     answer = call_echo(text: "after reload")
 
@@ -103,6 +105,7 @@ RSpec.describe "MCP bundle reload" do
     expect(answer).to eq("echo: after reload")
     expect(live_pids).not_to include(old_pid)
     expect(live_pids).to have_attributes(size: 1)
+    expect(engine.running_services).to contain_exactly(include(id: "mcp:fake", pid: live_pids.first))
   end
 
   it "with two servers configured, after /reload mcp exactly one process per server is alive" do

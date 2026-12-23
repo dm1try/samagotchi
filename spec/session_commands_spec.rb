@@ -58,7 +58,7 @@ RSpec.describe Samagotchi::SessionCommands do
 
   describe "/running" do
     it "prints what its host's RunningNow lists, and changes nothing" do
-      list = instance_double(Samagotchi::RunningNow, list: { jobs: [], other_threads: ["bridge"] })
+      list = instance_double(Samagotchi::RunningNow, list: { jobs: [], services: [], other_threads: ["bridge"] })
       commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: nil, running: -> { list })
 
       expect(commands.run("/running")).to have_attributes(status: :ok, output: "Nothing is running.\n\n  1 other chi thread", changed: [])

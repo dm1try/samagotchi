@@ -1,16 +1,16 @@
 ---
 name: mcp
-version: 0.9.6
+version: 0.9.7
 scope: system
 description: "Tools from MCP servers (stdio or HTTP): each server in config.yml bundles: mcp: servers: runs for the session; their tools go into chi's tool index: the model searches them with find_tools and calls one with call_tool (<server>/<tool>); /mcp lists them"
 trust_level: reviewed
 files: {}
 plugin:
   file: plugin.rb
-  sha256: sha256:790cae1b9b04491789768c2c46d11cf4d235490f56611b11e0e8d90563ef4017
+  sha256: sha256:dc8646eb65ab99709799e744f0bfe6d68549bfad83f761d90a47a48aaa851006
   # Loaded in this order, before plugin.rb (HttpClient's errors subclass Client's, OAuth's HttpClient's).
   parts:
-    client.rb: sha256:19fcca8ded80d45bdfb75715a8c14ac16fb6edae9aa49a5bb99619a021378fdf
+    client.rb: sha256:c08bea4a20b9dbec45f1e5be5bc48925ee328ad7aa595dc9d39c0d8e46a7f34e
     http_client.rb: sha256:7d3f7b47f20f020ed68846a41f79a2b5f51f7d959ee23432eba244f5d79dfb70
     oauth.rb: sha256:c779e8e7971715c15494b8e755f4a1cff1b4358b96a3ef8db6b330f066c0f152
     sign_in.rb: sha256:f69d359a060632f775a701ab033e53a966ea451251d59e2ba7fd89cfadd4bc90
@@ -19,6 +19,7 @@ plugin:
     content.rb: sha256:28461822ea1181c3abe790d3f01391babe6b1d974d4606117c42ba1da209b132
 # 0.67.0 is the release with chi.tool_source (the core tool index the bundle publishes into).
 requires_chi: ">= 0.183.0"
+requires_chi_next: "service.process= (the servers in Running now)"
 # ctx.http.stream (the HTTP transport) and plugin: parts:; release:bump raises requires_chi.
 # config.yml bundles: mcp: (another key warns; an older chi ignores this)
 settings: [servers, timeout, startup_timeout, client_metadata_url]

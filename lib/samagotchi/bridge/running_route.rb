@@ -18,7 +18,7 @@ module Samagotchi
       private
 
       # GET /session/:id/running: 200 {session_id, live: true, jobs,
-      # other_threads} (RunningNow#list), or 500 when nobody knows what runs,
+      # services, other_threads} (RunningNow#list), or 500 when nobody knows what runs,
       # never an empty list for that. An open list asks every 2 s: it is no
       # client's activity (#handle_connection), logs nothing and takes no
       # event lock.

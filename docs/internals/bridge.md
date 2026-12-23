@@ -496,7 +496,7 @@ The Bridge exposes:
   id. The worker's `Worker::ShellStop` holds the id and the command's own flag, so a stop never reaches a turn. A
   command that waits can't be taken back.
 - `GET /session/:id/running` — what the session is doing now ([Running now](#running-now)): `200 {session_id, live: true,
-  jobs, other_threads}` (`spec/shared/running_now.json` has whole answers), `500 bridge_error` when it can't be read, never
+  jobs, services, other_threads}` (`spec/shared/running_now.json` has whole answers), `500 bridge_error` when it can't be read, never
   an empty list for that. chi web's `GET /api/sessions/:id/running` (`Web::RunningRoutes`, owner-only) passes it on; with no
   worker it answers `live: false` with the tasks still running, read from disk, and starts none; while something it can't
   ask holds the session (a worker that starts, leaves or runs a newer chi, a one-turn chi) it is `503 not_live`. An open list asks every 2 s, so it doesn't count as a client's activity (it never holds off
@@ -806,6 +806,7 @@ their own words (`Bridge::StopRoutes`); the stop between the two is the source's
 | `RunningNow::Shell` | the `!cmd` the loop runs (`command:<command id>`) | `stop(command_id)` → `Worker::ShellStop#stop` |
 | `RunningNow::Tasks` | a background task this conversation started (`task:<task id>`) | `stop(task_id)` → `TaskRuntime.stop_task by: "user"`; answers once it is gone |
 | `RunningNow::Init` | a bundle's setup (`init:<init task id>`, `Engine#running_init_tasks`), not a quiet one | none |
+| `RunningNow::Services` | a process a bundle keeps for the session (`service:<bundle>:<name>`, `Engine#running_services`): an MCP server. In a list of its own | none |
 
 - **`#jobs`** returns `Job` values (`job.rb` says what each field holds). It **only reads**: no write, no signal, no
   log record, so a list may ask every few seconds. `Tasks` therefore reads with `RunningTasks.read_task`, never
@@ -816,10 +817,17 @@ their own words (`Bridge::StopRoutes`); the stop between the two is the source's
 - **Labels** go through `Redact` and then the cut, in `Job` itself, so no source can forget it. They still hold what
   the user and the model typed: for the owner only. A private command's line, values and answer never go in one.
 - **`RunningNow#list(except:)`** asks each source in order (the turn, its steps, the `!cmd`, tasks oldest first, setups) and
-  answers `{jobs:, other_threads:}`. A step is a row only after 2 s, and never when it is what the turn waits for (the
+  answers `{jobs:, services:, other_threads:}`. A step is a row only after 2 s, and never when it is what the turn waits for (the
   turn's line says that). A source that raises is logged and gives no rows; when nothing else runs either, `#list` raises
   `Unreadable`: a failed read never reads as "nothing is running". `RunningNow.saved(session)` is the list of a session
   with no worker: its tasks, read from disk, with no stop.
+- **`services`** are kept out of `jobs`, so they change neither the chip's count, the list's number, nor "Nothing is
+  running.", and a failed read of the tasks is still `Unreadable` with a server running. A service that raises gives `[]`.
+  What runs is what the bundle gave `Plugin::Service#process=`, asked with `alive?`: never `Service#state`, which stays
+  `:running` after the process died. Neither `process=` nor `running_process` takes the service's lock (a start holds it
+  for up to two startup timeouts), so the list never waits for a server's start. The mcp bundle gives an object that asks
+  its client, not the bare waiter: a launcher may end while its server goes on over the same pipes, and the line stays
+  then, without a pid. After `/reload mcp` the old server has no line, although its process may take up to 3 s to end.
 - **The words** are made once, in `words.rb` (`Words.row`: label, detail, `code`, `waits`, the link; `Words.time`), so the
   page and the terminal say the same. A `Job` holds data only. `spec/shared/running_now.json` pins the rows and the times
   for both sides.

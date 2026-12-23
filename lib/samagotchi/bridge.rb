@@ -55,6 +55,7 @@ require_relative "working_set"
 require_relative "reply_wait"
 require_relative "peer_mailbox"
 require_relative "running_now/init"
+require_relative "running_now/services"
 require_relative "running_now/shell"
 require_relative "running_now/threads"
 require_relative "running_now/turn"
@@ -105,6 +106,7 @@ module Samagotchi
       recap: "recap-job reference",
       recap_override: "session-setting reader",
       running_init_tasks: "plugin-task monitor",
+      running_services: "service-list mutex; a service's process is one frozen value, never read under its start's lock",
       relay_desk: "relay-store reference; status is monitor-protected",
       request_recap: "idle-recap monitor",
       working_set_snapshot: "idle working-set snapshot under event lock",
@@ -576,6 +578,7 @@ module Samagotchi
       @running_tasks = RunningNow::Tasks.new(own_ids: -> { own_task_ids })
       init = RunningNow::Init.new(tasks: -> { @engine.running_init_tasks })
       @running_now = RunningNow.new(sources: { turn: @running_turn, command: @running_shell, task: @running_tasks, init: init },
+                                    services: RunningNow::Services.new(services: -> { @engine.running_services }),
                                     threads: RunningNow::Threads.new)
     end
 

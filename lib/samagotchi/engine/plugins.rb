@@ -31,7 +31,7 @@ module Samagotchi
     # @audience_declarations, @plugin_registries and @plugin_runtime (at
     # load; what runs is the runtime's: Plugin::Runtime); reads @plugin_tasks,
     # @plugin_failures, @guardrail_failures, @extension_load, @hook_routes, @tools,
-    # @tool_index, @toolkit_binding, @prompt_builder, @session.
+    # @tool_index, @toolkit_binding, @prompt_builder, @services, @session.
     module PluginsPart
       # ctx.conversation's seat (#plugin_conversation_place).
       include PluginConversationPart
@@ -270,6 +270,16 @@ module Samagotchi
         now = monotonic_now
         @plugin_tasks.tasks.select { |task| %i[starting running].include?(task.state) && !task.quiet }
                      .map { |task| { bundle: task.bundle, id: task.id, label: task.label, elapsed_ms: ((now - task.started_at) * 1000).round } }
+      end
+
+      # The services with a process that runs (Plugin::Service#process=), for
+      # Running now (RunningNow::Services). Never waits for a start.
+      # @return [Array<Hash>] {id:, bundle:, label:, pid:, elapsed_ms:}
+      def running_services
+        @services.to_a.filter_map do |service|
+          process = service.running_process or next
+          { id: service.name, bundle: service.bundle, label: service.name.delete_prefix("#{service.bundle}:"), **process }
+        end
       end
 
       # Wait for the running init tasks that provide tools (PluginTasks#await).

@@ -34,40 +34,45 @@ module Samagotchi
     private_constant :STOP_OUTCOMES
 
     # The tasks a session with no worker left running, read from disk as
-    # they are: no stop, nothing started or written.
+    # they are: no stop, nothing started or written. No services: those end
+    # with their worker.
     # @param session [Session] loaded with its messages
     # @return [Hash] as #list
     def self.saved(session, now: -> { Time.now })
       root = session.working_directory.to_s
-      return { jobs: [], other_threads: [] } if root.empty?
+      return { jobs: [], services: [], other_threads: [] } if root.empty?
 
       ids = TaskTranscript.created_ids_in(session.messages)
       jobs = Tasks.new(own_ids: -> { ids }, root: -> { root }, now: now).jobs
-      { jobs: jobs.map { |job| Words.row(job, jobs: jobs, live: false) }, other_threads: [] }
+      { jobs: jobs.map { |job| Words.row(job, jobs: jobs, live: false) }, services: [], other_threads: [] }
     end
 
     # @param sources [Hash{Symbol => #jobs, #stop}] by the prefix of their
     #   ids, in the list's order: turn:, command:, task:, init: (no #stop)
+    # @param services [Services, #jobs] the bundles' long-lived processes: a
+    #   list of its own, not counted
     # @param threads [Threads]
-    def initialize(sources:, threads:)
+    def initialize(sources:, services:, threads:)
       @sources = sources
+      @services = services
       @threads = threads
     end
 
     # Only reads; asks ps once per live task, so never call it with a lock
     # held. A source that raises gives no rows (logged), the rest stay.
     # @param except [Thread, nil] a reader's own thread, left out of the names
-    # @return [Hash] {jobs: [rows], other_threads: [names]}
-    # @raise [Unreadable] when one raised and no other has a job
+    # @return [Hash] {jobs: [rows], services: [rows], other_threads: [names]}
+    # @raise [Unreadable] when one raised and no other has a job, whatever
+    #   services run
     def list(except: nil)
-      read = @sources.map do |kind, source|
-        Degrade.call(:bridge, "running_now_source_failed", source: kind) { source.jobs }
-      end
+      read = @sources.map { |kind, source| read_source(kind, source) }
       jobs = read.compact.flatten(1)
       raise Unreadable if jobs.empty? && read.any?(&:nil?)
 
       shown = jobs.reject { |job| job.parent && !step_shown?(job, jobs) }
+      services = read_source(:service, @services) || []
       { jobs: shown.map { |job| Words.row(job, jobs: jobs) },
+        services: services.map { |job| Words.row(job, jobs: services) },
         other_threads: @threads.names(shown: jobs.map(&:id), except: except) }
     end
 
@@ -90,6 +95,11 @@ module Samagotchi
     end
 
     private
+
+    # @return [Array<Job>, nil] nil when it raised
+    def read_source(kind, source)
+      Degrade.call(:bridge, "running_now_source_failed", source: kind) { source.jobs }
+    end
 
     # Not the call that is the turn's wait (the turn's line says it), nor one
     # that asked something: it goes on once it is answered.

@@ -25,6 +25,10 @@ module Samagotchi
       # thread too: a ctx.http call there isn't the turn's).
       STARTING = :samagotchi_plugin_service_starting
 
+      # What #process= was given, and since when.
+      Child = Data.define(:process, :started_at)
+      private_constant :Child
+
       # Whether a service's start block runs on this thread.
       def self.starting? = !!Thread.current[STARTING]
 
@@ -39,6 +43,7 @@ module Samagotchi
         @state = :idle
         @value = nil
         @on_stop = []
+        @child = nil
       end
 
       # Start it if it hasn't started, and return what its block returned.
@@ -72,6 +77,32 @@ module Samagotchi
         nil
       end
 
+      # The process this service runs, for Running now (docs/plugins.md): the
+      # waiter thread of Open3.popen3 or Process.detach, or an object that
+      # says itself whether it runs (#alive?) and its #pid, nil when unknown.
+      # Given again after a restart: its time starts again.
+      #
+      # Neither this nor #running_process takes the service's lock: #value
+      # holds it for a whole start, and a list never waits for that. Hence
+      # one frozen value, replaced whole.
+      def process=(process)
+        unless process.respond_to?(:pid) && process.respond_to?(:alive?)
+          raise ArgumentError, "service #{@name}: process= takes the waiter thread of Open3.popen3 or Process.detach, " \
+                               "or an object with pid and alive?"
+        end
+
+        @child = Child.new(process: process, started_at: monotonic_now)
+      end
+
+      # @return [Hash, nil] {pid:, elapsed_ms:} while its process runs. Not
+      #   #state's: that one stays :running after the process died.
+      def running_process
+        child = @child
+        return unless child&.process&.alive?
+
+        { pid: child.process.pid, elapsed_ms: ((monotonic_now - child.started_at) * 1000).round }
+      end
+
       # @return [Boolean]
       def running? = @state == :running
 
@@ -97,6 +128,8 @@ module Samagotchi
       end
 
       private
+
+      def monotonic_now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
       # The start block is the service's, not the handler's whose first
       # #value started it: no event helper or ctx.http turn cancel inside.

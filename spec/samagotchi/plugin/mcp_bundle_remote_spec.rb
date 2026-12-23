@@ -60,6 +60,7 @@ RSpec.describe "The mcp bundle with a remote server" do
     expect(mcp("echo", { "text" => "far" })).to eq("echo: far")
     expect(remote.rpc_methods.drop(2)).to eq(%w[server/discover tools/list tools/call])
     expect(mcp_card).to start_with("**fake**: connected (http://127.0.0.1:")
+    expect(engine.running_services).to eq([]) # no process runs here
     call = remote.requests.last
     expect([call.headers["mcp-method"], call.headers["mcp-name"]]).to eq(%w[tools/call echo])
   end

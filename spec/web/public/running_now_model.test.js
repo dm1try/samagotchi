@@ -16,7 +16,7 @@ test("a time's words are the shared table's; no known start, no words", () => {
 test("the chip counts the background tasks that run or stop, not the ones chi can't tell about", () => {
   const counts = Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, runningTaskCount(answer)]));
   assert.deepEqual(counts, {
-    "a turn waits for a task": 1, "a turn runs a step": 0, "a ! command is stopping": 0, "an unknown task": 0, "no worker": 1,
+    "a turn waits for a task": 1, "a turn runs a step": 0, "a ! command is stopping": 0, "an unknown task": 0, "a service beside a task": 1, "no worker": 1,
   });
   const task = answers["no worker"].jobs[0];
   assert.equal(runningTaskCount({ jobs: [task, { ...task, state: "stopping" }] }), 2);

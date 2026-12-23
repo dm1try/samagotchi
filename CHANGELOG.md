@@ -18,6 +18,7 @@ and commands may change between minor versions. How releases are made:
 - The log says why the model server read a conversation again. `prompt_changed` names what chi changed in the prompt and why, before the request goes out. `cache_miss` says after the answer whether chi or the server caused it ([docs/internals/prompt-caching.md](docs/internals/prompt-caching.md#reading-the-numbers)).
 - `/stats`, in a terminal and chi web, and `chi sessions stats` of a running session, show the last cache miss: when it was, whether chi or the server caused it, and how much was read again ([docs/cli.md](docs/cli.md#session-commands)).
 - The status in the session bar opens Running now: the turn, your `!` command and background tasks, with a Stop. `/running` lists the same.
+- Running now and `/running` show the MCP servers a session has started, in a Services part, with how long each has run.
 - `/stats` works in chi web: the same text as in the terminal, on desktop and phone. With no worker running it shows the saved numbers and says so.
 
 ### Changed

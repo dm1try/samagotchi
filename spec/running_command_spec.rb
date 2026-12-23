@@ -6,7 +6,7 @@ require "samagotchi/session_command_catalog"
 
 # /running's text. The rows' words: spec/running_now/words_spec.rb.
 RSpec.describe Samagotchi::RunningCommand do
-  let(:list) { { jobs: [], other_threads: [] } }
+  let(:list) { { jobs: [], services: [], other_threads: [] } }
   let(:running_now) { instance_double(Samagotchi::RunningNow, list: list) }
 
   def run(args = "", running: -> { running_now }) = described_class.new(running: running).run(args)
@@ -52,6 +52,20 @@ RSpec.describe Samagotchi::RunningCommand do
     expect(run).to eq(["Nothing is running.\n\n  1 other chi thread", :ok])
     allow(running_now).to receive(:list).and_raise(Samagotchi::RunningNow::Unreadable)
     expect(run).to eq(["could not read what is running", :error])
+  end
+
+  it "prints the services in a part of their own, after the jobs or after nothing" do
+    list[:jobs] = [row("npm run build", "task, started by the model", 50_000, pid: 48_377)]
+    list[:services] = [row("chrome", "service, started by the mcp bundle", 4_320_000, pid: 47_100)]
+    list[:other_threads] = %w[bridge heartbeat]
+    services = ["  Services",
+                "  chrome                     1 h 12 min   service, started by the mcp bundle, pid 47100",
+                "",
+                "  2 other chi threads"]
+
+    expect(run.first.lines.map(&:chomp)).to eq(["  npm run build                    0:50   task, started by the model, pid 48377", "", *services])
+    list[:jobs] = []
+    expect(run.first.lines.map(&:chomp)).to eq(["Nothing is running.", "", *services])
   end
 
   it "leaves its own thread out" do

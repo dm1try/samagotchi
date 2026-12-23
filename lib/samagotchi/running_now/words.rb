@@ -70,6 +70,7 @@ module Samagotchi
          when "command" then "started by #{job.actor == "client" ? "you" : job.actor}, the next message waits for it"
          when "task" then task_words(job, live)
          when "init" then "setup of #{job.actor}"
+         when "service" then "service, started by the #{job.actor} bundle"
          else ""
          end, nil]
       end
