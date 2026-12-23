@@ -129,19 +129,51 @@ test("in the history a reader scrolled up isn't moved, nor by another client's c
 }));
 
 // The worker's commands through the page's own handlers: queued, then filled in.
-test("an answer that fills its bubble in place shows from its top; another client's doesn't move the page", () => laidOut(async () => {
-  for (const [client, moved] of [["web:me", true], ["web:other", false]]) {
+test("an answer that fills its bubble in place shows from its top; another client's keeps a reader at the end there", () => laidOut(async () => {
+  for (const [client, typed] of [["web:me", true], ["web:other", false]]) {
     const { handlers } = livePage();
     const historyEl = document.getElementById("history");
     historyEl.dataset.max = "200";
     handlers.context_added({ label: "n", text: text(30) });
     historyEl.scrollTop = historyEl.scrollHeight;
     handlers.command_queued({ anytime: true, line: "/help", command_id: "c1", client_id: client });
-    const before = historyEl.scrollTop;
+    historyEl.scrollTop = historyEl.scrollHeight;
     await handlers.command_ran({ anytime: true, line: "/help", command_id: "c1", client_id: client, output: text(30) });
     const el = historyEl.querySelector(".bubble.command");
-    if (moved) assert.equal(seenAt(el, historyEl), 0);
-    else assert.equal(historyEl.scrollTop, before);
+    if (typed) assert.equal(seenAt(el, historyEl), 0);
+    else assert.equal(historyEl.scrollTop, historyEl.scrollHeight - 200);
+  }
+}));
+
+test("another client's answer filled in place doesn't move a reader scrolled up, nor does a replayed one", () => laidOut(async () => {
+  const { handlers } = livePage();
+  const historyEl = document.getElementById("history");
+  historyEl.dataset.max = "200";
+  handlers.context_added({ label: "n", text: text(30) });
+  handlers.command_queued({ anytime: true, line: "/help", command_id: "c1", client_id: "web:other" });
+  historyEl.scrollTop = 100;
+  await handlers.command_ran({ anytime: true, line: "/help", command_id: "c1", client_id: "web:other", output: text(30) });
+  assert.equal(historyEl.scrollTop, 100);
+  handlers.command_queued({ waits: "command_end", line: "!ls", command_id: "c2", client_id: "web:other" });
+  historyEl.scrollTop = historyEl.scrollHeight;
+  const end = historyEl.scrollTop;
+  handlers.command_started({ line: "!ls", command_id: "c2", client_id: "web:other", replayed: true });
+  assert.equal(historyEl.scrollTop, end);
+}));
+
+test("in the stage's rows another client's answer filled in place follows the same way", () => laidOut(async () => {
+  for (const atEnd of [true, false]) {
+    const { handlers } = livePage();
+    handlers.turn_started({ turn_id: "t1", prompt: "go" });
+    handlers.command_queued({ anytime: true, line: "/stats", command_id: "c0", client_id: "web:other" });
+    const box = document.querySelector(".ts-extras");
+    box.dataset.max = "100";
+    await handlers.command_ran({ anytime: true, line: "/stats", command_id: "c0", client_id: "web:other", output: text(30) });
+    assert.equal(box.scrollTop, box.scrollHeight - 100);
+    handlers.command_queued({ anytime: true, line: "/help", command_id: "c1", client_id: "web:other" });
+    box.scrollTop = atEnd ? box.scrollHeight : 40;
+    await handlers.command_ran({ anytime: true, line: "/help", command_id: "c1", client_id: "web:other", output: text(30) });
+    assert.equal(box.scrollTop, atEnd ? box.scrollHeight - 100 : 40);
   }
 }));
 
