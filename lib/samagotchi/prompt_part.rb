@@ -112,6 +112,31 @@ module Samagotchi
       end
     end
 
+    # What differs between two builds' parts, as the log names it
+    # (ReprefillMeter): each changed kind once, with its scope, in prompt
+    # order. Never a memory's name, a file's path or a digest.
+    # @param before [Array<PromptPart, Hash>]
+    # @param after [Array<PromptPart, Hash>]
+    # @return [Array<String>] ["tools", "indexes@project"]
+    def self.changes(before, after)
+      was, now = [before, after].map do |parts|
+        list(parts).group_by(&:public_name).transform_values { |same| same.map(&:content_mark) }
+      end
+      (now.keys | was.keys).reject { |name| now[name] == was[name] }
+    end
+
+    # The part's kind and scope ("indexes@project", "notes@system"), a
+    # plugin section's "bundle/name": what a log line may say of it.
+    def public_name
+      return ref if kind == "plugins" && ref
+
+      [kind, scope || (ref if kind == "indexes")].compact.join("@")
+    end
+
+    # What tells the part's content from another build's. The tools have no
+    # digest: their names and sizes.
+    def content_mark = kind == "tools" ? params&.fetch("tools", nil) : digest
+
     # The record (the wire's, the file's): without scope and the place
     # fields when it has none, so a part that has none reads as an older
     # chi wrote it.
