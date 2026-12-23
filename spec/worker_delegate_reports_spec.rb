@@ -383,7 +383,7 @@ RSpec.describe Samagotchi::Worker, "delegate reports" do
         end
         allow(engine).to receive(:reminders_due?).and_return(true)
         allow(engine).to receive(:run_turn).and_call_original
-        backend = Object.new
+        backend = Samagotchi::LLM::ModelBackend.new
         seen = turns
         backend.define_singleton_method(:provider) { :chat }
         backend.define_singleton_method(:complete) do |messages:, pending_input:, **|

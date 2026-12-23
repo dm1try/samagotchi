@@ -20,6 +20,12 @@ module Samagotchi
       # How much of a 200's non-stream body is read as a possible JSON error.
       PLAIN_ERROR_LIMIT = 64 * 1024
 
+      # Whether requests for a model declare tools deferred, and whether they
+      # take a mid-conversation tool change: no, unless the adapter's wire
+      # has them (AnthropicMessages).
+      def loads_tools?(_model) = false
+      def tool_changes?(_model) = false
+
       private
 
       # The adapter's LLM::HTTP: the timeouts (#timeouts), one attempt when

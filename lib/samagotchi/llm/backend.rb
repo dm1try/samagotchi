@@ -29,6 +29,12 @@ module Samagotchi
                    context: nil)
         raise NotImplementedError, "#{self.class}#complete must be implemented"
       end
+
+      # Whether +model+'s host takes tools a request doesn't declare up
+      # front, and a mid-conversation tool change: no, unless the backend's
+      # wire has them (ChatLoop asks its adapter).
+      def loads_tools?(_model) = false
+      def tool_changes?(_model) = false
     end
 
     # Autoloaded: both require this file for their superclass, so a plain

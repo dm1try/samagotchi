@@ -1222,7 +1222,7 @@ module Samagotchi
       model_backend = backend(model)
       # A host that loads tools runs a direct call of one the session
       # reaches but doesn't declare (ToolRunner, KernelLoop#dispatch).
-      loads_tools = model_backend.respond_to?(:loads_tools?) && model_backend.loads_tools?(bare_for_backend)
+      loads_tools = model_backend.loads_tools?(bare_for_backend)
       settings = turn.prepared_settings.with(model_name: bare_for_backend, window_setting: model.window_setting,
                                              llm_context: explained&.resolved, price: model.price,
                                              loads_tools: loads_tools)

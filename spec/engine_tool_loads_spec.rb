@@ -25,7 +25,8 @@ RSpec.describe "ctx.load_tools" do
   let(:registry) do
     Samagotchi::HostRegistry.new(hosts_config: {
       "ant" => { url: server.root_url, api: :anthropic, remote: true },
-      "oai" => { url: server.base_url, api: :openai, remote: true }
+      "oai" => { url: server.base_url, api: :openai, remote: true },
+      "nat" => { host: "127.0.0.1", port: server.port }
     })
   end
   let(:ran) { [] }
@@ -167,6 +168,23 @@ RSpec.describe "ctx.load_tools" do
     expect(body["messages"].map { |m| m["role"] }).to eq(%w[system user])
     expect(session.messages.none? { |m| m[:kind] == "tool_change" }).to be(true)
     expect(logged).to eq([{ tools: "delegate", model: "gpt-x", model_configured: "oai:gpt-x" }])
+  end
+
+  it "sends and saves nothing on a native host either, whose loop takes no tool changes" do
+    engine, session = engine_on("nat:gemma-x")
+    logged = []
+    allow(Samagotchi::Log).to receive(:info).and_call_original
+    allow(Samagotchi::Log).to receive(:info).with(:plugins, "tool_loads_not_sent", anything) { |*_a, **f| logged << f }
+    engine.register_hook(:before_turn) { |_e| ctx(engine).load_tools(%w[delegate]) }
+    allow(engine.send(:backend)).to receive(:complete) do |messages:, **|
+      Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }])
+    end
+
+    engine.run_turn(session, "hi")
+
+    expect(session.messages.last).to include(role: "model", content: "ok")
+    expect(session.messages.none? { |m| m[:kind] == "tool_change" }).to be(true)
+    expect(logged).to eq([{ tools: "delegate", model: "gemma-x", model_configured: "nat:gemma-x" }])
   end
 
   it "takes no Array as an ArgumentError" do

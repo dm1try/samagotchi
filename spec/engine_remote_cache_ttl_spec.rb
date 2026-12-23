@@ -12,7 +12,10 @@ RSpec.describe "Engine#remote_cache_ttl" do
   def ttl_for(model) = Samagotchi::Engine.new(host_registry: registry, model_name: model).remote_cache_ttl
 
   it "is nil for a local model, a non-Claude model behind an openai host and a dialect that sends no breakpoints" do
+    allow(Samagotchi::Log).to receive(:warn).and_call_original
+
     expect(%w[box:qwen-small oai:gpt-x ant:claude-x].map { |model| ttl_for(model) }).to eq([nil, nil, nil])
+    expect(Samagotchi::Log).not_to have_received(:warn).with(:model, "remote_cache_ttl_unknown", any_args)
   end
 
   it "is nil for a local api: anthropic host and a non-Claude model on a remote one" do

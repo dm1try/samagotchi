@@ -516,7 +516,7 @@ module Samagotchi
         Degrade.call(:model, "remote_cache_ttl_unknown") do
           model = effective_model
           adapter = model.chat? ? @host_registry.adapter_for(model.entry) : nil
-          LLM::PromptCache.ttl_seconds if adapter.respond_to?(:cache_breakpoints?) && adapter.cache_breakpoints?(model.bare)
+          LLM::PromptCache.ttl_seconds if adapter&.cache_breakpoints?(model.bare)
         end
       end
 

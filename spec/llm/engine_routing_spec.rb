@@ -78,7 +78,7 @@ RSpec.describe "Engine#run_turn routed through ModelBackend (Phase 1 seam)" do
   end
 
   describe "chat path (backend is ChatLoop)" do
-    let(:backend) { instance_double(Samagotchi::LLM::ChatLoop) }
+    let(:backend) { instance_double(Samagotchi::LLM::ChatLoop, loads_tools?: false) }
 
     def build_engine_with_backend(**overrides)
       engine = build_engine(**overrides)

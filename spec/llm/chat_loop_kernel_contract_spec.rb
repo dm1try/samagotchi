@@ -21,7 +21,6 @@ module ChatLoopKernelReach
     "@kernel.hooks",
     "@kernel.llm_context_overflow",
     "@kernel.llm_context_turn=",
-    "@kernel.respond_to?",
     "@kernel.strip_model_thought",
     "@kernel.tools",
     "@kernel.turn_settings",
