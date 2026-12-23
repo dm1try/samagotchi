@@ -642,12 +642,12 @@ the two lists, and `createFamilyPop` ticks once after each of its draws: lit ski
 
 ## The cards' background tasks
 
-A session that is idle while its background tasks go on says so: a quiet `2 tasks` before `live` on a card, on a
-delegate's row and on a chain's row (`task_badge.js taskBadgeTemplate`), and `idle · 2`, the status chip's words, in
-their tooltips (`statusWords`). The number is the summary's `running_tasks` (`SessionRow`, from the worker's `work.json`:
+A session whose background tasks go on while no turn runs says so, also with no worker and when it was stopped: a quiet `2 tasks` (before `live`, when there is a worker) on a card, on a
+delegate's row and on a chain's row (`task_badge.js taskBadgeTemplate`), and `idle · 2` or `stopped · 2`, the status chip's
+words, in their tooltips (`statusWords`). The number is the summary's `running_tasks` (`SessionRow`, from `work.json`:
 [background-tasks.md](background-tasks.md#workjson)), by the chip's rule. It is a fact, not a call: no colour, the card keeps
 its place, and the pill doesn't count it. The chip reads its own number (`running_wiring.js`), so the two may differ for
-some seconds.
+some seconds; with no worker, a new number on the card makes the chip read again.
 
 ## Render idioms
 

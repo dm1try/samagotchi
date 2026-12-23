@@ -100,6 +100,30 @@ test("closed, it reads once the session is drawn, and again when its worker come
   assert.equal(h.store.current.runningTasks, 1);
 });
 
+test("with no worker, a new number on its card reads again: nothing else says that a task ended", async (t) => {
+  const h = page(t);
+  const listed = (n) => h.store.update({ sessions: [{ id: "s1", running_tasks: n }] });
+  h.open("s1", { owner: null, bridgeUp: false });
+  await h.last().answer(answers["no worker"]);
+  listed(1);
+  await h.last().answer(answers["no worker"]);
+  const before = h.reads.length;
+  listed(1);
+  assert.equal(h.reads.length, before);
+
+  listed(null);
+  assert.equal(h.reads.length, before + 1);
+  assert.equal(h.store.current.runningTasks, 1, "the number stays until the answer");
+  await h.last().answer({ ...answers["no worker"], jobs: [] });
+  assert.equal(h.store.current.runningTasks, 0);
+
+  h.open("s1");
+  await h.last().answer(IDLE);
+  const live = h.reads.length;
+  listed(2);
+  assert.equal(h.reads.length, live, "a worker's session has its own reads");
+});
+
 test("no read where the chip is no button: an older worker, a terminal's session", (t) => {
   const h = page(t);
   h.open("s1", { ...LIVE, workerFeatures: ["task_stop"] });

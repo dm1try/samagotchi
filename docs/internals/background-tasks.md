@@ -98,8 +98,13 @@ session's folder (`WorkMark`, `work_mark.rb`). Ids only: a command line can carr
   that may still run (one `ps` each, nothing with none) and writes only on a change. No task: no file.
 - **What counts** is the status chip's rule ([bridge.md](bridge.md#running-now), The number). So a fork counts its parent's tasks
   while its copied messages name them, and a task chi can't check doesn't count (it is asked again).
-- **Who reads it.** `SessionRow` alone (`running_tasks`), for an idle session: `chi sessions list`, the summaries route, the
-  page's cards. A file that another worker wrote counts for nobody, so nothing cleans up after a crash.
+- **Who reads it.** `SessionRow` (`running_tasks`), for a session that is idle or stopped: `chi sessions list`, the
+  summaries route, the page's cards. While the worker that wrote it holds the session, its ids are the answer.
+- **With no worker** (it left after its idle time, crashed, or the session was stopped) the file stays and the tasks may go
+  on: a forgotten dev server. The reader then asks which of the ids still run, in the session's folder, by the same
+  rule (`WorkMark.still_running`): a record read each, and a `ps` for each that runs. No file changes when such a task
+  ends, so chi web's session hub looks again every 10 s (`Web::LeftTasks`), on its own thread with its lock free, and only
+  at sessions where a task may still run. A page's request never asks `ps`: it gets the last look's number.
 - **How soon.** About a second or two after a turn ends, up to about 6 s after a task ends (the loop's own pace). During
   a long `!` command the loop is busy: the number waits for it.
 

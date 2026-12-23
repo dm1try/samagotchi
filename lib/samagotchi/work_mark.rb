@@ -22,7 +22,9 @@ module Samagotchi
   #   {"pid": 4711, "tasks": ["20261223093000-9c0d1e2f"]}
   #
   # Ids only: a command line can carry secrets. The pid is the worker that
-  # wrote it, so nothing has to clean up after a dead one.
+  # wrote it: only while that one holds the session are its ids the answer.
+  # The file stays as the worker leaves, and so do the tasks: a reader then
+  # asks which of them go on (.still_running).
   # See docs/internals/background-tasks.md (work.json).
   class WorkMark
     FILE = "work.json"
@@ -36,7 +38,11 @@ module Samagotchi
     # @param session_dir [String] the session's folder
     # @return [Saved, nil] nil without a readable file that names a task
     def self.saved(session_dir)
-      data = JSON.parse(File.read(File.join(session_dir, FILE)))
+      path = File.join(session_dir, FILE)
+      # Most sessions have none, and a list asks for each: no exception then.
+      return nil unless File.exist?(path)
+
+      data = JSON.parse(File.read(path))
       ids = data.is_a?(Hash) && data["tasks"].is_a?(Array) ? data["tasks"].grep(String) : []
       ids.empty? ? nil : Saved.new(pid: data["pid"], ids: ids)
     rescue SystemCallError, JSON::ParserError
@@ -44,13 +50,29 @@ module Samagotchi
     end
 
     # How many background tasks go on in the session of +session_dir+.
-    # @param pid [Integer, nil] the worker that holds the session now: a file
-    #   another one wrote counts for nobody
+    # @param pid [Integer, nil] the worker that holds the session now
+    # @param left [#call] (ids) → the number for the ids a gone worker wrote
+    #   (.still_running, or what a caller knows of them)
     # @return [Integer, nil] nil for none
-    def self.read(session_dir, pid:)
+    def self.read(session_dir, pid:, left:)
       found = saved(session_dir)
-      found.ids.size if found && found.pid == pid
+      return nil unless found
+
+      pid && found.pid == pid ? found.ids.size : left.call(found.ids)
     end
+
+    # How many of the tasks +ids+ go on in the folder +root+, a session's
+    # own: one ps per task that may.
+    # @return [Integer, nil] nil for none
+    def self.still_running(ids, root:) = count(jobs(ids, root: root))
+
+    # @return [Array<RunningNow::Job>] those of +ids+ that may still run
+    def self.jobs(ids, root:)
+      root.to_s.empty? ? [] : RunningNow::Tasks.new(own_ids: -> { ids }, root: -> { root }).jobs
+    end
+
+    # @return [Integer, nil] how many of +jobs+ the chip counts, nil for none
+    def self.count(jobs) = RunningNow::Tasks.counted(jobs).size.nonzero?
 
     # @param session_dir [String]
     # @param messages [#call] → the conversation (Engine#messages_checkpoint)

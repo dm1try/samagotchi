@@ -109,8 +109,20 @@ RSpec.describe Samagotchi::SessionRow do
         expect(running_tasks(status: Samagotchi::Session::STATUS_RUNNING, owner: owner("tui"))).to be_nil
       end
 
-      it "is nil with no worker" do
-        expect(running_tasks(owner: nil)).to be_nil
+      it "asks about the tasks a gone worker left, also in a stopped session, with its folder" do
+        allow(Samagotchi::WorkMark).to receive(:still_running).with(%w[a b], root: "/work/app").and_return(1)
+
+        expect(running_tasks(owner: nil)).to eq(1)
+        expect(running_tasks(owner: nil, status: Samagotchi::Session::STATUS_RUNNING)).to eq(1)
+        expect(running_tasks(owner: nil, status: Samagotchi::Session::STATUS_STOPPED)).to eq(1)
+        expect(running_tasks(owner: nil, status: Samagotchi::Session::STATUS_ERROR)).to be_nil
+      end
+
+      it "asks nothing with a caller's own answer (left_tasks)" do
+        expect(Samagotchi::WorkMark).not_to receive(:still_running)
+        session = make.tap { |s| mark(s) }
+
+        expect(row(session, left_tasks: lambda(&:size)).running_tasks).to eq(2)
       end
     end
 
@@ -174,6 +186,7 @@ RSpec.describe Samagotchi::SessionRow do
 
     it "says how many background tasks an idle session has going, after what it waits for" do
       expect(line(running_tasks: 2)).to include("  idle · 2  ")
+      expect(line(running_tasks: 1, status: "stopped")).to include("  stopped · 1  ")
       expect(line(running_tasks: 2, waiting: "continue")).to include("  waiting   ")
     end
 

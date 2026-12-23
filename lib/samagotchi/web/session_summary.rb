@@ -75,9 +75,11 @@ module Samagotchi
       # @param schedule_marks [Array<Hash>, nil] the session hub's cached
       #   marks for the session (Schedules.session_marks); nil: none (the
       #   hub's events are the page's one source of them)
+      # @param left_tasks [#call, nil] SessionRow.build's: the hub's own answer
+      #   (LeftTasks); nil: asked here, one ps per task
       # @return [Hash] symbol keys
       def build(session, owner:, session_dir:, status: displayed_status(session, owner: owner), root_cache: nil,
-                registry: nil, compat_version: VERSION, schedule_marks: nil)
+                registry: nil, compat_version: VERSION, schedule_marks: nil, left_tasks: nil)
         link = WorkerLink.resolve(session_dir, unlink: false, owner: owner)
         shown = shown(session, owner: owner, session_dir: session_dir, link: link)
         up = shown.up
@@ -87,7 +89,7 @@ module Samagotchi
         # The facts every list shares (SessionRow), from this one link,
         # analytics and recap read.
         row = SessionRow.build(session, session_dir: session_dir, owner: owner, link: link, roots: root_cache || {},
-                                        saved: saved, card: RecapStore.card(session_dir))
+                                        saved: saved, card: RecapStore.card(session_dir), left_tasks: left_tasks)
         values = {
           id: row.id,
           status: status,
@@ -170,8 +172,8 @@ module Samagotchi
           # Why its messages can't be read (a broken row: Session#damaged),
           # else nil: the page shows the words and opens nothing.
           damaged: row.damaged,
-          # How many background tasks go on while no turn runs (the card's
-          # "2 tasks"), else nil.
+          # How many background tasks go on while no turn runs, with or
+          # without a worker (the card's "2 tasks"), else nil.
           running_tasks: row.running_tasks,
           # Where it stands, one line (the cards' line 2, SessionNow): its
           # open question, the running turn's step, the last turn's answer

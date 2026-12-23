@@ -18,6 +18,7 @@ require_relative "../installed_versions"
 require_relative "../pages"
 require_relative "../version"
 require_relative "session_summary"
+require_relative "left_tasks"
 
 module Samagotchi
   module Web
@@ -161,6 +162,8 @@ module Samagotchi
         # (#scan_files) or a session's archived or continues flag (#refresh)
         # at most once every MARKS_FOLDER_INTERVAL.
         @schedule_marks = {}
+        # The tasks that sessions with no worker left running (#look_at_left_tasks).
+        @left_tasks = LeftTasks.new
         @schedules_stamp = UNSEEN
         @schedule_marks_stale = true
         @schedule_marks_folder_changed = false
@@ -207,10 +210,11 @@ module Samagotchi
 
       # One pass: what changed on disk since the last one, emitted. Every
       # +full_probe_interval+ it also probes every session's owner and
+      # looks at the tasks that sessions with no worker left running, and
       # gives the retention sweep its chance (it used to run on
       # GET /api/sessions, which the page no longer calls).
       def scan(tick: true)
-        full, marks_read, rows = @monitor.synchronize do
+        full, marks_read, rows, left = @monitor.synchronize do
           full = full_probe_due?
           SessionContinue.repair_interrupted(state_dir: @state_dir)
           scan_files
@@ -222,8 +226,10 @@ module Samagotchi
           end
           marks_read = schedule_marks_due? ? (@schedule_marks_reads += 1) : nil
           # The chain rows as of this scan's refreshes, taken with the decision.
-          [full, marks_read, marks_read && chain_rows]
+          [full, marks_read, marks_read && chain_rows, @left_tasks.due(all: full)]
         end
+        # Outside the projection's lock: a ps per task.
+        look_at_left_tasks(left)
         # Outside the projection's lock: schedules.json and the chain walks.
         recompute_schedule_marks(marks_read, rows) if marks_read
         sweep_if_due if full
@@ -617,6 +623,24 @@ module Samagotchi
         end
       end
 
+      # What became of the tasks in +watches+ (LeftTasks#due: a new one's
+      # first look, every one's at a full probe), a `session` event where
+      # the number changed.
+      def look_at_left_tasks(watches)
+        watches.each do |id, watch|
+          answer = watch.look
+          @monitor.synchronize do
+            next unless @left_tasks.answered(id, watch, answer)
+
+            entry = @sessions[id]
+            next if entry&.summary.nil? || entry.summary[:running_tasks] == answer.count
+
+            entry.summary = entry.summary.merge(running_tasks: answer.count)
+            emit("session", session: entry.summary)
+          end
+        end
+      end
+
       # Every shown session's chain row (.chain_row), under the lock: frozen
       # values, nothing shared with a later refresh.
       def chain_rows
@@ -751,8 +775,10 @@ module Samagotchi
 
         entry.owner = owner
         entry.live = live
-        summary = SessionSummary.build(entry.session, owner: owner, session_dir: dir, registry: hub_registry,
-                                       compat_version: @installed || VERSION, schedule_marks: @schedule_marks[id])
+        summary = @left_tasks.reading(id, root: entry.session.working_directory.to_s, shown: entry.summary&.dig(:running_tasks)) do |left|
+          SessionSummary.build(entry.session, owner: owner, session_dir: dir, registry: hub_registry, left_tasks: left,
+                                              compat_version: @installed || VERSION, schedule_marks: @schedule_marks[id])
+        end
         entry.summary_of = entry.session
         # A new worker (pid) or a new Bridge for the same session is an
         # event for the page even when the summary reads the same: it
@@ -781,6 +807,7 @@ module Samagotchi
 
       def drop(id)
         entry = @sessions.delete(id)
+        @left_tasks.forget(id)
         emit("session_gone", id: id) if entry&.summary
       end
 

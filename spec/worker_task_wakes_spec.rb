@@ -387,7 +387,7 @@ RSpec.describe Samagotchi::Worker, "task finish wakes" do
       start_worker
       run_prompt("build")
       wait_for("the mark") { marked == ["t1"] }
-      expect(Samagotchi::WorkMark.read(session_dir, pid: Process.pid)).to eq(1)
+      expect(Samagotchi::WorkMark.read(session_dir, pid: Process.pid, left: ->(_) {})).to eq(1)
 
       records["t1"] = record("t1", status: "stopped")
       wait_for("the mark to go") { marked.nil? }

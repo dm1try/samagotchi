@@ -839,7 +839,7 @@ their own words (`Bridge::StopRoutes`); the stop between the two is the source's
 - **The words** are made once, in `words.rb` (`Words.row`: label, detail, `code`, `waits`, the link; `Words.time`), so the
   page and the terminal say the same. A `Job` holds data only. `spec/shared/running_now.json` pins the rows and the times
   for both sides.
-- **The number** of background tasks (the status chip's `idle · 2`, the session lists' `2 tasks`) is the tasks whose state is
+- **The number** of background tasks (the status chip's `idle · 2` or `stopped · 2`, the session lists' `2 tasks`) is the tasks whose state is
   `running` or `stopping`; an `unknown` one is a row, never a count. `RunningNow::Tasks.counted` is the rule for the
   worker's `work.json` ([background-tasks.md](background-tasks.md#workjson)), which the lists read; the page's
   `runningTaskCount` is it for the chip. `task_counts` in `spec/shared/running_now.json` pins both.

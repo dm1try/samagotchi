@@ -143,7 +143,10 @@ RSpec.describe Samagotchi::WorkMark do
 
   describe ".read" do
     def write(data) = File.write(file, data.is_a?(String) ? data : JSON.generate(data))
-    def read(pid: 4711) = described_class.read(session_dir, pid: pid)
+
+    def read(pid: 4711, left: ->(_ids) { raise "asked for the tasks of a live worker" })
+      described_class.read(session_dir, pid: pid, left: left)
+    end
 
     it "counts the ids of the worker that holds the session" do
       write(pid: 4711, tasks: %w[a b])
@@ -151,15 +154,41 @@ RSpec.describe Samagotchi::WorkMark do
       expect(read).to eq(2)
     end
 
-    it "is nil for another worker's file, a missing one, a broken one and one with no ids" do
+    it "asks about the tasks a gone worker left: no worker now, or another one" do
+      asked = []
+      left = lambda do |ids|
+        asked << ids
+        1
+      end
+      write(pid: 1, tasks: %w[a b])
+
+      expect([read(left: left), read(pid: nil, left: left)]).to eq([1, 1])
+      expect(asked).to eq([%w[a b], %w[a b]])
+      write(tasks: %w[a])
+      expect(read(pid: nil, left: left)).to eq(1)
+    end
+
+    it "is nil for a missing file, a broken one and one with no ids" do
       expect(read).to be_nil
-      write(pid: 1, tasks: %w[a])
-      expect(read).to be_nil
-      expect(read(pid: nil)).to be_nil
       ["{", "[]", "", { pid: 4711, tasks: [] }, { pid: 4711, tasks: "a" }, { pid: 4711, tasks: [1, nil] }].each do |data|
         write(data)
         expect(read).to be_nil
       end
+    end
+  end
+
+  describe ".still_running" do
+    it "counts the tasks that go on in the session's folder, by the chip's rule; nil for none" do
+      first = start
+      second = start
+      root = Dir.pwd
+      expect(described_class.still_running([first, second, "gone"], root: root)).to eq(2)
+
+      runtime.stop_task(first, by: "user")
+      expect(described_class.still_running([first, second], root: root)).to eq(1)
+      runtime.stop_task(second, by: "user")
+      expect(described_class.still_running([first, second], root: root)).to be_nil
+      expect(described_class.still_running([first], root: "")).to be_nil
     end
   end
 end

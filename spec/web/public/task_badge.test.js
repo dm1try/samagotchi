@@ -17,11 +17,15 @@ const session = (id, extra = {}) => ({ id, short_id: id, status: "idle", owner: 
 // The badges' texts in the order a card or a row draws them.
 const badges = (html) => [...html.matchAll(/class="(attn|tasks|owner)[^"]*"[^>]*>([^<]*)</g)].map((m) => m[2]);
 
-test("the badge's words: one task or some, only of an idle session", () => {
+test("the badge's words: one task or some, of an idle session or a stopped one", () => {
   assert.deepEqual(taskBadge(session("a", { running_tasks: 1 })), {
     text: "1 task", title: "1 background task goes on while no turn runs. Open the session to see or stop it." });
   assert.deepEqual(taskBadge(session("a", { running_tasks: 2 })), {
     text: "2 tasks", title: "2 background tasks go on while no turn runs. Open the session to see or stop them." });
+  // With no worker nothing can stop them: Running now's own words.
+  assert.deepEqual(taskBadge(session("a", { running_tasks: 1, owner: null })), {
+    text: "1 task", title: "1 background task goes on while no turn runs. Open the session to see it; start the session to stop it." });
+  assert.equal(taskBadge(session("a", { running_tasks: 2, owner: null, status: "stopped" })).text, "2 tasks");
   for (const s of [session("a"), session("a", { running_tasks: null }), session("a", { running_tasks: 0 }),
     session("a", { running_tasks: 2, status: "running" }), session("a", { running_tasks: 2, status: "error" })]) {
     assert.equal(taskBadge(s), null);
@@ -30,6 +34,7 @@ test("the badge's words: one task or some, only of an idle session", () => {
 
 test("a tooltip's status words: the chip's", () => {
   assert.equal(statusWords(session("a", { running_tasks: 2 })), "idle · 2");
+  assert.equal(statusWords(session("a", { running_tasks: 1, status: "stopped" })), "stopped · 1");
   assert.equal(statusWords(session("a")), "idle");
   assert.equal(statusWords(session("a", { running_tasks: 2, status: "running" })), "running");
   assert.equal(statusWords({ id: "a" }), "");
