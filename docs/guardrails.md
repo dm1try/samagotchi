@@ -1107,6 +1107,13 @@ restart. A rule that doesn't parse (an unknown key, a bad regex, no
 verdict, a `disable:` that isn't an id or a list of ids) makes chi **deny every tool call** and say why, rather than run
 without it.
 
+A `config.yml` that stops parsing while a session runs (a bracket left open, a
+wrong indentation), or that can't be read, changes nothing in that session: the
+last good settings and rules stay, `guardrails.mode` and `disable:` with them,
+and a `guardrails>` line says once per broken version of the file what is wrong
+and near which line. When the file parses again, it counts from the next tool
+call.
+
 A bundle whose `requires_chi` the running chi doesn't meet (installed by a
 newer chi while the session's worker kept running) isn't read again: the
 rules the session loaded from it before stay, and a `guardrails>` line says
