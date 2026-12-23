@@ -241,6 +241,90 @@ RSpec.describe Samagotchi::Worker, "task finish wakes" do
     expect(turns).to be_empty
   end
 
+  describe "a `!` task an older worker moved" do
+    let(:limit_line) { Samagotchi::Tools::Execute.handed_over_line(45) }
+
+    # The task's saved `!` message and its record, as an older worker left them.
+    def moved_shell(id, by: "shell", started_at: Time.now, text: "!(sleep 20)")
+      records[id] = record(id).with(handed_over_by: by, started_at: started_at.utc.iso8601)
+      session.messages += [{ role: "user", content: "#{text}\n#{limit_line}\ntask_id: #{id}\nstdout_tail:\n", task_id: id }]
+      session.save(state_dir: state_dir)
+    end
+
+    def finish_shell(id, exit_code: 0)
+      records[id] = records[id].with(status: "completed", exit_code: exit_code)
+    end
+
+    it "is watched again: a plain note in the same words when it ends, once" do
+      moved_shell("s1", text: "!(echo '#{Samagotchi::Tools::Execute.handed_over_line(7)}')")
+      worker = start_worker
+      loop_rounds
+      expect(saved_task_notes).to be_empty
+      expect(worker.instance_variable_get(:@task_wakes).watch.holding).to be_empty
+
+      finish_shell("s1", exit_code: 7)
+      wait_for("the task's note to be saved") { saved_task_notes.size == 1 }
+      expect(saved_task_notes.first[:content])
+        .to include("finished: exit 7", "(your user's ! command, moved to a background task at its 45s limit).")
+      expect(saved_task_notes.first).not_to include(:turn_start)
+      expect(turns).to be_empty
+
+      @thread.kill
+      join!(@thread, "the first worker's thread")
+      start_worker
+      loop_rounds
+      expect(saved_task_notes.size).to eq(1)
+    end
+
+    it "gets no note when it ended while no worker ran" do
+      moved_shell("s1")
+      finish_shell("s1")
+      start_worker
+      loop_rounds
+      expect(saved_task_notes).to be_empty
+    end
+
+    it "gets no note from a fork, whose messages are copies: the task is older than the fork" do
+      moved_shell("s1", started_at: Time.now - 60)
+      start_worker
+      loop_rounds
+      finish_shell("s1")
+      loop_rounds
+      expect(saved_task_notes).to be_empty
+    end
+
+    it "is not watched with session.task_wakes: off, nor is the model's own task or an id only in the text" do
+      moved_shell("s1", by: "execute")
+      session.messages += [{ role: "user", content: "!(cat log)\n#{limit_line}\ntask_id: s2\n" }]
+      session.save(state_dir: state_dir)
+      records["s2"] = record("s2").with(handed_over_by: "shell")
+      watch = start_worker.instance_variable_get(:@task_wakes).watch
+      expect(watch).not_to be_any
+
+      @thread.kill
+      join!(@thread, "the first worker's thread")
+      config["session.task_wakes"] = "off"
+      moved_shell("s3")
+      watch = start_worker.instance_variable_get(:@task_wakes).watch
+      expect(watch).not_to be_any
+    end
+
+    it "reads no record in a session without one" do
+      start_worker
+      loop_rounds
+      expect(Samagotchi::Tools::TaskRuntime).not_to have_received(:get_record)
+    end
+
+    it "never stops the worker's start: a failure is logged" do
+      moved_shell("s1")
+      records["s1"] = records["s1"].with(started_at: "yesterday")
+      allow(Samagotchi::Degrade).to receive(:note).and_call_original
+      start_worker
+      run_prompt("hello")
+      expect(Samagotchi::Degrade).to have_received(:note).with(:worker, "shell_tasks_not_watched", ArgumentError)
+    end
+  end
+
   it "drops a task the user stopped with the stop-task button" do
     scripts["build"] = [task_create("t1")]
     start_worker

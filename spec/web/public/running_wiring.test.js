@@ -141,6 +141,31 @@ test("a ! command's end reads again; another command's and a replayed one's don'
   assert.equal(h.reads.length, 2);
 });
 
+test("a /running line with words (stop PID) reads again; the bare list and a replayed one don't", (t) => {
+  const h = page(t);
+  h.open("s1");
+  const handlers = h.observe({});
+  handlers.command_ran({ line: "/running stop 48377" });
+  assert.equal(h.reads.length, 2);
+  handlers.command_ran({ line: "/running" });
+  handlers.command_ran({ line: "/runningx stop 1" });
+  handlers.command_ran({ line: "/running stop 48377", replayed: true });
+  assert.equal(h.reads.length, 2);
+});
+
+test("a finished task's note reads again once it is drawn; another note and a replayed one don't", (t) => {
+  const h = page(t);
+  h.open("s1");
+  const readsWhenDrawn = [];
+  const handlers = h.observe({ context_added: () => { readsWhenDrawn.push(h.reads.length); } });
+  handlers.context_added({ note_id: `task-${RAW}`, source: "task 3f9a2c1d" });
+  assert.deepEqual([readsWhenDrawn, h.reads.length], [[1], 2]);
+  handlers.context_added({ note_id: "20261223101500-3f9a2c1d", source: "ci" });
+  handlers.context_added({ source: "attached context" });
+  handlers.context_added({ note_id: `task-${RAW}`, replayed: true });
+  assert.equal(h.reads.length, 2);
+});
+
 test("closed, every 15 s only while tasks run, the page is in view and a worker answered", async (t) => {
   const h = page(t);
   h.open("s1");

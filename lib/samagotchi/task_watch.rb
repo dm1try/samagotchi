@@ -14,8 +14,9 @@ module Samagotchi
   # the Worker (a --non-interactive one-shot has none) and fed by the Engine's raw
   # :tool_call_completed events (#observe), the input Bridge#own_task_ids
   # reads too; the idle loop takes the finished ones (#take_finished) for a
-  # wake turn or a plain note. In memory only: a crash loses them, and they
-  # behave as before (the model sees them at its next look).
+  # wake turn or a plain note. In memory only: a new worker watches the user's
+  # running `!` tasks again (WorkerTaskWakes#watch_saved_shells), the model's
+  # are lost (it sees them at its next look).
   #
   # Thread-safe: the turn thread feeds it, the loop's thread takes from it,
   # and anytime commands run on threads of their own.

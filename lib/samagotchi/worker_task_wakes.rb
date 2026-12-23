@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 require "securerandom"
+require "time"
 
 require_relative "child_reports"
+require_relative "degrade"
 require_relative "log"
 require_relative "task_finish_note"
 require_relative "task_watch"
@@ -56,6 +58,18 @@ module Samagotchi
       @watch.add(id, limit_sec: limit_sec, note_only: true) unless TaskWatch.mode == "off"
     end
 
+    # As a worker starts: the session's `!` tasks still running, which an
+    # older worker moved, are watched again. One that ended while no worker
+    # ran gets no note. A failure is logged; the worker starts all the same.
+    def watch_saved_shells
+      Degrade.call(:worker, "shell_tasks_not_watched") do
+        shells = Array(@session.messages).filter_map { |message| (id = TaskTranscript.shell_id(message)) && [id, message] }
+        unless shells.empty? || TaskWatch.mode == "off"
+          shells.each { |id, message| watch_shell(id, limit_sec: saved_limit(id, message)) if own_running_shell?(id) }
+        end
+      end
+    end
+
     # Whether a finished task would start a wake turn now: the Engine skips
     # the turn-end warm-up then (next_turn_waiting).
     def due?
@@ -100,6 +114,23 @@ module Samagotchi
     end
 
     private
+
+    # Whether +id+ is a `!` task that runs and that this session started. A
+    # fork's messages are copies, so a task older than the session is its
+    # parent's, and only the parent notes its end. started_at has whole seconds.
+    def own_running_shell?(id)
+      record, = Tools::TaskRuntime.get_record(id)
+      return false unless record&.running? && record.from_shell?
+
+      Time.iso8601(record.started_at.to_s).to_i >= Time.iso8601(@session.created_at.to_s).to_i
+    end
+
+    # The limit in the saved message's hand-over line, the one before the
+    # task's own id: the command's text may hold such a line too.
+    def saved_limit(id, message)
+      line = TaskTranscript.utf8(message[:content])[/^[^\n]*(?=\ntask_id: #{Regexp.escape(id)}$)/]
+      line && line[TaskWatch::HANDED_OVER_LIMIT, 1]&.to_i
+    end
 
     # Each finished task's note into the conversation: +waking+'s as the
     # wake turn's start, the others plain. A note that can't be written (a

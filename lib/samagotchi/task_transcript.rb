@@ -33,13 +33,22 @@ module Samagotchi
     def created_ids_in(messages)
       Array(messages).flat_map do |message|
         role = (message[:role] || message["role"]).to_s
-        next [message[SHELL_KEY] || message[SHELL_KEY.to_s]].grep(String) if role == "user"
+        next [shell_id(message)].compact if role == "user"
         next [] unless role == "tool_response"
 
         utf8(message[:content] || message["content"]).split("\n\n---\n\n").filter_map do |block|
           block[CREATED_BLOCK, 1] || handed_over_id(block)
         end
       end.uniq
+    end
+
+    # The task id a user message names in its SHELL_KEY field.
+    # @return [String, nil]
+    def shell_id(message)
+      return nil unless (message[:role] || message["role"]).to_s == "user"
+
+      id = message[SHELL_KEY] || message[SHELL_KEY.to_s]
+      id if id.is_a?(String)
     end
 
     # The task id of a tool output that started a task, the "[tool]" lead
@@ -75,6 +84,6 @@ module Samagotchi
       @handed_over_pattern ||= /\A#{RAN_AS_LINE}(?:\[#{ToolNames::Execute::NAME}\]\n)?#{Regexp.escape(ToolNames::Execute::HANDED_OVER)} #{ToolNames::Execute::HANDED_OVER_AFTER}[^\n]*\ntask_id: (\S+)/
     end
 
-    private_class_method :utf8, :handed_over_pattern
+    private_class_method :handed_over_pattern
   end
 end

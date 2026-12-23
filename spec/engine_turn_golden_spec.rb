@@ -107,6 +107,9 @@ RSpec.describe "Engine turn goldens" do
   end
 
   before do
+    # No fake server sends its speed, and chi estimates one for a reply that
+    # took this long: on a slow machine only. No reply gets there here.
+    stub_const("Samagotchi::SessionMetrics::SPEED_MIN_MS", Float::INFINITY)
     File.write(File.join(tmp, "config", "samagotchi", "config.yml"), YAML.dump(
       "default" => { "model" => "box:Qwen3.6" },
       "hosts" => {

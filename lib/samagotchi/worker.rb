@@ -386,6 +386,7 @@ module Samagotchi
                                         awaiting_continue: -> { @turn_flow.awaiting_continue? },
                                         idle: -> { nothing_queued? && !@exit_claim.taken? },
                                         save: -> { save_or_log(:task_notes) { save_session } })
+      @task_wakes.watch_saved_shells
       build_switch_wakes
       @event_log.subscribe(observer: lambda { |event|
         if Events::TURN_END.include?(event[:type])
