@@ -107,9 +107,12 @@ RSpec.describe Samagotchi::Engine, "the log's prompt_changed and cache_miss" do
     reply(usage: [344_844, 340_000])
     turn
     write_index("- **one** · project · 2026-12-01 — a note\n- **two** · project · 2026-12-21 — another\n")
+    expect(engine.stats_snapshot).not_to have_key(:cache_miss)
     forget!
     reply(usage: [346_507, 0])
     turn("and then")
+    expect(engine.stats_snapshot[:cache_miss]).to include(by: :chi, at: :tools, why: %i[layers], time: match(/\A\d{4}-.*Z\z/))
+    expect(JSON.generate(engine.session_state_snapshot)).not_to include("cache_miss")
 
     expect(cache_lines).to eq([
       "prompt_changed iteration=1 at=tools changed=tools,indexes@project why=layers kept_est=0 prev=344844",

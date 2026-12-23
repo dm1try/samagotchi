@@ -318,7 +318,8 @@ is prefilled once. The native and the chat loop use the same plan.
     (`AnthropicMessages#chat`: tools, thinking, `cache_control`). That is not seen here, so a miss from it says
     `by=server`; the fix logs its own line.
 - The warm-up logs `model warmup` with `cached=`, `prefilled=` and `prefill_ms=`.
-- `/stats`: "cached N (P%)", "cache writes" and "re-prefilled" for the session.
+- `/stats`: "cached N (P%)", "cache writes" and "re-prefilled" for the session, and this worker's last `cache_miss`
+  in words (`last cache miss:`, from `ReprefillMeter#last_miss`; not saved).
 - A healthy session: from the second request on `cached=` is close to `prompt=`; a second fresh session in the
   same project reads everything up to the volatile tail.
 

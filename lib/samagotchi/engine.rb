@@ -571,6 +571,7 @@ module Samagotchi
         participants_watch: -> { @participants_watch },
         recap: -> { @recap },
         last_context_status: -> { @last_context_status },
+        last_cache_miss: -> { @reprefill.last_miss },
         model_settings: -> { @model_settings },
         effective_model: -> { effective_model },
         effective_model_name: -> { effective_model_name },

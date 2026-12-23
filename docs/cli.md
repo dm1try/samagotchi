@@ -1000,6 +1000,14 @@ Generations under 8 tokens or 100 ms get no speed of their own, nor does a
 reply without server token counts or a non-streamed one. A delegated child
 keeps its own numbers: a parent's tokens and cost leave them out.
 
+`last cache miss:` says when the model server last read the conversation again instead of using its prompt cache, and
+whose doing it was, only when that happened since the session's worker started:
+`last cache miss:  12-21 18:57, by chi: tools changed (LLM context layers), 347k tokens read again`, or
+`…, by the server after a 21 min pause: chi kept about 120k tokens, 0 were reused`. A new worker's first request with the
+same system prompt and tools can't tell the two apart and says so. Earlier ones, and ones from before the worker
+started, are in the debug log (`cache_miss`;
+[Reading the numbers](internals/prompt-caching.md#reading-the-numbers)).
+
 Side requests have their own line, right after `cost:` (in its place without one), only when the session made any:
 `side requests:    3 (recap 2, btw 1) · 14.2k in / 380 out · $0.0012 + ~$0.0009 (not in the totals above)`. It
 counts the idle recap (`recap`), `/btw` and every other plugin's `ctx.ask_model` (under the asking bundle's name),
