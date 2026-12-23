@@ -147,7 +147,8 @@ module Samagotchi
       registry.register(CALLBACK_COMMAND, "finish a waiting sign-in with the address the browser ended on (/callback ADDRESS)",
                         anytime: true, private_args: true,
                         match: ->(text) { text.match?(%r{\A/callback(?:\s|\z)}) }) { |text| callback(text) }
-      registry.register("/stats", "show the session's stats", local: true)
+      # The web shows the same text (GET /api/sessions/:id/stats, its text).
+      registry.register("/stats", "show the session's stats", local: true, uis: %i[attached web])
       # /recap with words (on|off|default, or a slip: the usage) runs here:
       # it toggles the idle job only, so it doesn't wait for a running turn.
       # The bare /recap shows the recap: the UIs' own, under the same name

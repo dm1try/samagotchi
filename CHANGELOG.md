@@ -16,6 +16,7 @@ and commands may change between minor versions. How releases are made:
 - The log names a hook that took 1 s or more: one `slow_step` line with its bundle, event and time ([docs/hooks.md](docs/hooks.md#watching-the-stream)).
 - github-pr 0.6.8: the log names a `git` or `gh` command that took 1 s or more, and says whether it worked, failed or was stopped at the 20 s limit.
 - The status in the session bar opens Running now: the turn, your `!` command and background tasks, with a Stop. `/running` lists the same.
+- `/stats` works in chi web: the same text as in the terminal, on desktop and phone. With no worker running it shows the saved numbers and says so.
 
 ### Changed
 

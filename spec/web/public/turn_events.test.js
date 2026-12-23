@@ -336,8 +336,11 @@ test("webLocalReply: /archive, /exit and /quit are answered by the page, other c
   assert.equal(webLocalReply("!exit"), null);
 });
 
+// What the start page and a participant read (an owner's session: stats_command.js).
+const STATS_REPLY = "/stats: shows a session's numbers to its owner; open a session first";
+
 test("startPageReply: a first message the page answers itself makes no session; a message with images is a prompt", () => {
-  assert.match(startPageReply("/stats"), /^\/stats: not in the web yet/);
+  assert.equal(startPageReply("/stats"), STATS_REPLY);
   assert.match(startPageReply(" /exit "), /^\/exit: /);
   assert.equal(startPageReply("/model x"), null);
   assert.equal(startPageReply("hello"), null);
@@ -348,7 +351,7 @@ test("startPageReply: a first message the page answers itself makes no session; 
 // command gets — either way the page says it without a session.
 test("startPageReplyOrHint: a first message that makes no session", () => {
   const commands = [{ name: "/model" }];
-  assert.match(startPageReplyOrHint("/stats", { commands }), /^\/stats: not in the web yet/);
+  assert.equal(startPageReplyOrHint("/stats", { commands }), STATS_REPLY);
   assert.match(startPageReplyOrHint(" /exit ", { commands }), /^\/exit: /);
   assert.match(startPageReplyOrHint("/modle", { commands }), /^Unknown command \/modle\. Did you mean \/model\?/);
   assert.equal(startPageReplyOrHint("/model x", { commands }), null);
@@ -359,7 +362,7 @@ test("startPageReplyOrHint: a first message that makes no session", () => {
 });
 
 test("webLocalReply: /stats, /recap and /detach, terminal commands the worker doesn't take, get a page reply", () => {
-  assert.match(webLocalReply("/stats"), /^\/stats: not in the web yet; .*chi --attach/);
+  assert.equal(webLocalReply("/stats"), STATS_REPLY);
   assert.match(webLocalReply("/recap"), /^\/recap: not in the web yet; .*chi --attach/);
   assert.match(webLocalReply("/detach"), /^\/detach: a terminal's command; close the tab to leave/);
   assert.equal(webLocalReply("/statsx"), null);

@@ -342,8 +342,8 @@ command (private: true); return text`): its answer would go to every screen. In 
 
 `/help` (itself an anytime command) lists every command the session knows:
 chi's own, each bundle's with the bundle's name, and the terminal UIs' own
-(`/stats`, `/exit`, `/detach` …), marked where they run: `terminal only`,
-`web only`, or `terminal and web only` (`/cut`). A command with `params:` lists its fields
+(`/exit`, `/detach`, `/stats` …), marked where they run: `terminal only`,
+`web only`, or `terminal and web only` (`/cut`, `/stats`). A command with `params:` lists its fields
 (`fields: name, cap`), and a private one says `answers only where it was asked`.
 It works in both UIs. `/help NAME` (with or without the leading slash) shows
 a command's usage and one line per field; a field's `description:` is shown

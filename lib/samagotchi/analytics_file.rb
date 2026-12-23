@@ -12,6 +12,8 @@ module Samagotchi
   # as optional.
   module AnalyticsFile
     NAME = "analytics.json"
+    # What /stats' text ends with when its numbers come from the file.
+    SAVED_NOTE = "(no live worker answered; from the saved #{NAME})".freeze
 
     module_function
 

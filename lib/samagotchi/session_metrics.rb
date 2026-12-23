@@ -286,6 +286,23 @@ module Samagotchi
       nil
     end
 
+    # /stats' snapshot of a session no worker answers for (chi sessions
+    # stats, chi web's /stats), from its saved analytics.json, with the
+    # session's own settings (chi --set) as a live worker's snapshot has them.
+    # @param session [Session] (its messages aren't read)
+    # @param state_dir [String, nil] the sessions dir (nil: the default)
+    # @return [Hash, nil] #saved_snapshot; nil without the file
+    def self.saved_stats(session, state_dir: nil)
+      dir = Session.session_dir(session.id, state_dir: state_dir || Session.default_state_dir)
+      return nil unless File.file?(AnalyticsFile.path(dir))
+
+      collector = new
+      collector.state_dir = state_dir
+      collector.session_id = session.id
+      settings = session.settings.flat
+      settings.empty? ? collector.saved_snapshot : collector.saved_snapshot.merge(settings: settings)
+    end
+
     # "ctx 12%" for the session lists, "" when unknown.
     # @param pct [Float, nil]
     # @return [String]

@@ -389,7 +389,7 @@ recap on leave's timeout plus 5 s; a leftover scratch session is refused in `Ses
 in `LaunchMode::BRIDGE_LATE`'s; a worker on a newer sidecar protocol is refused, 409 `worker_newer`, never resumed over) and `GET …/worker` (`Local#worker`: live, the stop marker, the owner, `leaving` and `leave_seconds` when its worker
 is leaving, `WorkerState#leaving?`, `stuck` for a worker that never published its Bridge, `skew` for a newer protocol; it never starts one; it also names that machine's `default_model`), both answering the worker as `{epoch, started_at, version,
 features}`; `POST …/exit` (the worker's exit, `client_id` passed on only when it is a `tui:` one), `POST …/recap`,
-`GET …/stats` (the stats, else an older worker's state metrics), `GET …/children/counts` (`ChildrenStatus.counts`)
+`GET …/stats` (the stats, else an older worker's state metrics; with no worker the saved ones; the terminal formats `metrics` itself, `text` is the page's), `GET …/children/counts` (`ChildrenStatus.counts`)
 and `GET …/turns/:turn_id/records` (`SessionMetrics`' saved tool records and turn record), every refusal with
 `{error, detail, message}`; `POST …/turn` takes `no_interrupt`
 (`SessionManager.deliver_turn(no_interrupt:)`, to the Bridge or into the input file); `POST …/command`'s 501 for a

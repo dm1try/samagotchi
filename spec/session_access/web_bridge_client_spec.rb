@@ -11,6 +11,7 @@ require "samagotchi/session_manager"
 require "samagotchi/session_access/remote"
 require "samagotchi/session_access/web_bridge_client"
 require_relative "../support/remote_backend"
+require_relative "../support/worker_links"
 
 # SessionAccess::WebBridgeClient: a remote attached TUI's client, through
 # chi web in this process (RemoteBackend's RackTransport: the token gate
@@ -18,6 +19,8 @@ require_relative "../support/remote_backend"
 # double. Each row of the one status mapper, and RemoteFailed as
 # Unreachable.
 RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
+  include WorkerLinks
+
   let(:state_dir) { Dir.mktmpdir("web-bridge-client") }
   let(:app) { RemoteBackend.app(state_dir: state_dir) }
   let(:remote) { RemoteBackend.access(state_dir: state_dir, app: app) }
@@ -177,18 +180,33 @@ RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
 
       allow(app).to receive_messages(bridge_client: nil)
       expect { client.request_recap }.to raise_error(described_class::Unreachable, "no live worker for session #{session.id} on studio")
-      expect { client.stats }.to raise_error(described_class::Unreachable)
     end
 
     it "reads the recap, the stats, the children counts and a turn's records" do
       allow(bridge).to receive(:request_recap).and_return(reply(200, { enabled: false, session_off: true }))
       allow(bridge).to receive(:get_response).with("stats")
         .and_return(Samagotchi::BridgeClient::Response.new(status: 200, body: '{"metrics":{"turns":4}}'))
+      allow(app).to receive(:worker_link).and_return(live_link(client: bridge))
 
       expect(client.request_recap.json).to eq("enabled" => false, "session_off" => true)
       expect(client.stats).to eq("turns" => 4)
       expect(client.children_counts).to eq("running" => 0, "waiting" => 0, "unreported" => 0)
       expect(client.turn_records("t1")).to eq("tool_records" => [], "turn_record" => nil)
+    end
+
+    it "reads the saved stats with no worker there, nil when none are saved, and why when one holds the session" do
+      expect(client.stats).to be_nil
+
+      dir = Samagotchi::Session.session_dir(session.id, state_dir: state_dir)
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, "analytics.json"),
+                 JSON.generate(turn_records: [{ id: "t1", status: "completed" }], tool_records: []))
+      expect(client.stats).to include("turns" => 1)
+
+      lock = Samagotchi::OwnerLock.acquire(dir, kind: "worker")
+      expect { client.stats }.to raise_error(described_class::Unreachable, "no live worker for session #{session.id} on studio")
+    ensure
+      lock&.release
     end
 
     it "raises Unreachable for a join read chi web can't answer (the link swallows it)" do
