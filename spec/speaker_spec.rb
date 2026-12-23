@@ -83,6 +83,12 @@ RSpec.describe Samagotchi::Speaker do
       .to eq(:plugin)
   end
 
+  it "takes a kind-less line with an opening_id for chi's only when it has no turn_id" do
+    line = { role: "user", content: "x", opening_id: "o-1" }
+    expect(described_class.of(line)).to eq(:chi)
+    expect(described_class.of(line.merge(turn_id: "t-1"))).to eq(:owner)
+  end
+
   describe ".closed_sender?" do
     it "is any sender the owner didn't type in a chi screen, by its client id" do
       %w[agent:claude session:ab12cd34 cli:send plugin delegate:ab12cd34 system:schedule:s1 child:ab12cd34 webby]

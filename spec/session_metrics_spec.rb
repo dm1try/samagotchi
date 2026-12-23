@@ -336,6 +336,18 @@ RSpec.describe Samagotchi::SessionMetrics do
     expect(metrics.snapshot).to include(profile: "qwen36", profile_source: "server (chat_template)")
   end
 
+  it "estimates from the payload's own text (the server's JSON), a chunk event with none" do
+    feed([
+      { type: :turn_started, session_id: "est", prompt: "p" },
+      { type: :generation_started, iteration: 1 },
+      { type: :generation_chunk, iteration: 1, payload: { "content" => "hello world" } },
+      { type: :generation_completed, iteration: 1 },
+      { type: :turn_completed, status: "completed" }
+    ])
+
+    expect(metrics.snapshot[:tokens]).to include(completion_sum: 3, source: "estimate")
+  end
+
   it "falls back to the chars/4 estimate when no server data is present" do
     feed([
       { type: :turn_started, session_id: "sess-2", prompt: "x" },
