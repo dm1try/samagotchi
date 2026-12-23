@@ -241,8 +241,10 @@ files; the next tick's walk reaches the new link. A continue that ended between 
 tick's listing and that look (its successor saved, its intent gone) is no failure
 either: the firing walks again on a fresh listing, checks the new link as the tick
 would, and queues its turn there. A stale intent (no continue holds
-its lock: a crash, repaired by the next continue or list) is not in flight, so that
-target still fails `archived`.
+its lock: a crash) is not in flight: a tick with something due repairs it first, before
+it reads any session or takes `schedules.lock` (`SessionContinue.repair_interrupted`),
+so the firing finds its target back. A `--dry-run`, or a target whose repair is backed off
+or whose continue crashed after that look, still says `archived`.
 
 Anything else is a **failure** (`failures += 1`): a gone or archived target (an archived end of the chain: you retired it, and a schedule never brings it back),
 `SessionContinue::Refused(:folder_gone)`, `SessionManager::DeleteRefused`,

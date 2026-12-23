@@ -193,8 +193,8 @@ messages into a new one.
 
 A worker that crashes exits 1 and is not respawned just because input is queued. A later delivery may start a new
 worker; under its owner lock, startup settles a turn checkpoint and stale running status rather than replaying the
-dead turn. Interrupted continue intents are repaired separately by session listing/the web hub or before another
-continue (`SessionContinue.repair_interrupted`), not by worker startup. A pass tries each intent's lock before it
+dead turn. Interrupted continue intents are repaired separately by session listing/the web hub, by a schedule tick with
+something due, or before another continue (`SessionContinue.repair_interrupted`), not by worker startup. A pass tries each intent's lock before it
 reads anything: held (a continue runs), the intent is left unread; taken, it loads that one session and lists the
 fleet only for an older intent's descendants (no `archived_ids`), once per pass. A non-system error in the undo (bad
 data) sets the intent aside as `continue.json.bad` with `continue_repair_failed`, as a corrupt intent.
@@ -203,7 +203,7 @@ A `SystemCallError` in one intent's repair (the undo's marker write on a full di
 refused, the lock file's open, the set-aside's rename) is never raised from `repair_interrupted`: the intent stays,
 the pass goes on with the next one, and `ContinueRepairBackoff` (`continue_repair_backoff.rb`) leaves that intent alone, unread, for 60 s
 after the first failure, doubling to 600 s. It lives in the process's memory, keyed by the intent's path (a CLI run
-starts fresh; chi web's hub stops retrying each second); `continue_repair_deferred` (sid, error, msg, retry_in) is a
+starts fresh; chi web's hub, a pass every 10 s, stops retrying at each); `continue_repair_deferred` (sid, error, msg, retry_in) is a
 WARN once per intent and error class, DEBUG while it repeats, and a success or the intent gone forgets it. A continue
 of a session whose own intent is still there under the lock is refused (`SessionContinue::Refused`, `:undo_pending`:
 "an earlier continue of X hasn't been undone yet (Errno::ENOSPC); try again in a minute"), so the crashed continue's

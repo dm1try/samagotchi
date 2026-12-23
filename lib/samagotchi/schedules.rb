@@ -374,12 +374,14 @@ module Samagotchi
     # One pass over the file: the entries due now, each checked for busy, then
     # advanced and (outside the lock) fired. The due conditions run first,
     # before the lock (ConditionPart); `now` moves on by the time they took.
-    # @param dry_run [Boolean] report what would fire, change nothing (no CMD runs)
+    # Before both, a crashed continue is repaired (#repair_if_due).
+    # @param dry_run [Boolean] report what would fire, change nothing (no CMD runs, no repair)
     # @param now [Time] "now"
     # @param cancelled [#call] true: stop the conditions (chi web stopping)
     # @return [Tick]
     def tick(dry_run: false, now: @clock.call, cancelled: -> { false })
       unless dry_run
+        repair_if_due(now)
         started_at = @monotonic.call
         conditions = condition_results(now, cancelled)
         now += @monotonic.call - started_at if conditions
@@ -579,6 +581,15 @@ module Samagotchi
     end
 
     private
+
+    # A crashed continue leaves its session archived: a due entry on it would
+    # fail "archived" (#links_now repairs nothing). It searches every session
+    # folder, so only when something is due. schedules.lock is not held here.
+    def repair_if_due(now)
+      return unless read(quiet: true).entries.any? { |entry| entry.is_a?(Entry) && entry.enabled && entry.due?(now) }
+
+      SessionContinue.repair_interrupted(state_dir: @state_dir)
+    end
 
     # The chains as they are now, over one session listing (SessionChain::Links):
     # one per tick, passed wherever a target is resolved, so the check, the
@@ -876,17 +887,6 @@ module Samagotchi
       (seconds || PENDING_MAX_SECONDS).clamp(PENDING_MIN_SECONDS, PENDING_MAX_SECONDS)
     rescue ArgumentError, TypeError
       PENDING_MAX_SECONDS
-    end
-
-    def finish_pending(entry, outcome, now: @clock.call)
-      if outcome.status == "fired"
-        settled = entry.with(firing_since: nil, firing_token: nil, due_was: nil, pending_session_id: nil, pending_turn_id: nil,
-                             last_result: outcome.detail, failures: 0, skips: 0)
-        with_history(settled, "fired", outcome.detail, at: now, session_id: entry.pending_session_id)
-      else
-        updated = failed(entry, outcome.detail, now: now, code: outcome.code).with(due_was: nil)
-        entry.recurrence[:kind] == "date" ? updated.with(enabled: false) : updated
-      end
     end
 
     # [:skip, words, code] (busy now, or being continued: try the next

@@ -49,6 +49,7 @@ module Samagotchi
       # (a handful; OwnerLock.owner is open + LOCK_SH|LOCK_NB + close), and
       # all sessions this often (a one-shot or an older chi's REPL that
       # opened an old session without saving it has no file signal until its first save).
+      # A crashed continue is looked for (every session folder searched) this often too.
       FULL_PROBE_INTERVAL = 10.0
       SCHEDULE_TICK_STOP_WAIT = 5.0
       # A stamp before the first look (nil is a folder that isn't there).
@@ -212,11 +213,15 @@ module Samagotchi
       # +full_probe_interval+ it also probes every session's owner and
       # looks at the tasks that sessions with no worker left running, and
       # gives the retention sweep its chance (it used to run on
-      # GET /api/sessions, which the page no longer calls).
+      # GET /api/sessions, which the page no longer calls). Before it reads
+      # the files, such a pass (the first one too) also brings back a session
+      # that a crashed continue left archived: the page reads this projection,
+      # not the listings that repair for themselves, so it shows the session
+      # again within that interval.
       def scan(tick: true)
         full, marks_read, rows, left = @monitor.synchronize do
           full = full_probe_due?
-          SessionContinue.repair_interrupted(state_dir: @state_dir)
+          SessionContinue.repair_interrupted(state_dir: @state_dir) if full
           scan_files
           check_pages
           @sessions.each_key { |id| refresh(id, probe: full) }

@@ -130,18 +130,54 @@ RSpec.describe Samagotchi::Web::SessionHub do
       expect(events.map(&:seq)).to eq([1, 2])
     end
 
-    it "repairs an interrupted continuation before publishing the web-list projection" do
-      session = save_session
-      hub.scan
-      dir = session_dir(session)
-      Samagotchi::ArchiveStore.archive(session.id, state_dir: state_dir)
-      intent_path = File.join(dir, Samagotchi::SessionContinue::CONTINUE_INTENT)
-      File.write(intent_path, JSON.generate(successor_id: SecureRandom.uuid))
+    describe "a continue that crashed after it archived its session" do
+      let(:clock) { [100.0] }
+      let(:hub) { described_class.new(state_dir: state_dir, installed_versions: installed, now: -> { clock[0] }) }
+      let(:session) { save_session }
+      let(:intent_path) { File.join(session_dir(session), Samagotchi::SessionContinue::CONTINUE_INTENT) }
 
-      hub.scan
+      def crash_continue
+        Samagotchi::ArchiveStore.archive(session.id, state_dir: state_dir)
+        File.write(intent_path, JSON.generate(successor_id: SecureRandom.uuid))
+      end
 
-      expect(hub.snapshot.find { |summary| summary[:id] == session.id }[:archived]).to be(false)
-      expect(File.exist?(intent_path)).to be(false)
+      def scan_after(seconds)
+        clock[0] += seconds
+        hub.scan
+      end
+
+      def shown_archived = hub.summary(session.id)[:archived]
+
+      it "is repaired by the first scan, before the session is published" do
+        crash_continue
+
+        hub.scan
+
+        expect(events.map { |e| e.data[:session][:archived] }).to eq([false])
+        expect(File.exist?(intent_path)).to be(false)
+      end
+
+      it "is left by a plain scan and repaired by the next full one, the session shown again" do
+        session
+        hub.scan
+        crash_continue
+
+        scan_after(1)
+        expect([shown_archived, File.exist?(intent_path)]).to eq([true, true])
+        scan_after(described_class::FULL_PROBE_INTERVAL - 1)
+        expect([shown_archived, File.exist?(intent_path)]).to eq([false, false])
+        expect(events.last.data[:session]).to include(id: session.id, archived: false)
+      end
+
+      it "is looked for only by the first scan and each full one" do
+        allow(Samagotchi::SessionContinue).to receive(:repair_interrupted)
+
+        hub.scan
+        9.times { scan_after(1) }
+        expect(Samagotchi::SessionContinue).to have_received(:repair_interrupted).once
+        scan_after(1)
+        expect(Samagotchi::SessionContinue).to have_received(:repair_interrupted).with(state_dir: state_dir).twice
+      end
     end
 
     it "never shows a chi scratch session" do

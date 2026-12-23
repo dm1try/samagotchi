@@ -7,7 +7,7 @@ module Samagotchi
   # intent alone after its repair failed on a system error (a full disk, a
   # permission): 60 s after the first failure, doubling to 600 s. In this
   # process's memory, keyed by the intent's path: a CLI run starts fresh,
-  # chi web's hub (a pass each second) stops hammering. A skipped intent
+  # chi web's hub (a pass every 10 s) stops hammering. A skipped intent
   # costs no read. One continue_repair_deferred WARN per intent and error
   # class (DEBUG while it repeats); a success, or an intent gone from the
   # pass, forgets it.
