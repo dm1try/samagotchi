@@ -166,6 +166,36 @@ test("a sheet popover is a bottom sheet in a narrow window, a popover at its chi
   s.done();
 });
 
+test("a sheet has a veil under it: a tap outside presses nothing else, closes it and gives the focus back as Esc does", () => {
+  const win = { innerWidth: 390, innerHeight: 800 };
+  const s = shell({ sheet: true, win });
+  const veil = () => document.querySelector(".sheet-veil");
+  assert.equal(veil(), null);
+  s.chip.click();
+  assert.ok(veil().nextSibling === s.ctl.pop, "right under the sheet, over the rest of the page");
+  s.ctl.refresh();
+  s.ctl.replace();
+  assert.equal(document.querySelectorAll(".sheet-veil").length, 1);
+  document.activeElement.blur?.();
+  veil().click();
+  assert.equal(s.ctl.isOpen(), false);
+  assert.ok(document.activeElement === s.chip);
+  assert.equal(veil(), null);
+  // Closed another way it goes too, and a window made wide has none.
+  s.chip.click();
+  s.ctl.pop.querySelector("[data-act=close]").click();
+  assert.equal(veil(), null);
+  s.chip.click();
+  win.innerWidth = 1000;
+  s.ctl.replace();
+  assert.equal(veil(), null);
+  assert.equal(s.ctl.isOpen(), true);
+  // Beside its chip a click outside stays the page's own, the focus with it.
+  document.body.click();
+  assert.equal(s.ctl.isOpen(), false);
+  s.done();
+});
+
 test("the opener clicked and the anchor carry aria-expanded while it is open, the other openers don't", () => {
   const other = document.createElement("button");
   other.className = "my-rail";

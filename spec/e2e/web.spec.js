@@ -3186,6 +3186,37 @@ test("the status chip lists the background task still running, and its Stop ends
   await expect(chip).toHaveText("idle");
 });
 
+// A phone's bottom sheet, by touch: a tap outside it only closes it. The +
+// button under the dimmed page is not pressed (it would leave the session),
+// and the focus is back on what opened the sheet, as after Esc.
+test("on a phone a tap outside a sheet only closes it: nothing under it is pressed", async ({ page, chi, script, browser }) => {
+  script("plain");
+  await send(page, "Say pong");
+  await turnEnded(page, 1);
+  const context = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  const phone = await context.newPage();
+  await phone.goto(page.url());
+  await expect(phone.locator("#history .bubble.output")).toHaveCount(1);
+  await phone.evaluate(() => {
+    window.pressed = 0;
+    document.querySelector("#newBtn").addEventListener("click", () => { window.pressed += 1; });
+  });
+  const under = await phone.locator("#newBtn").boundingBox();
+  for (const [opener, sheet] of [["#infoMoreBtn", "#moreSheet"], ["#infoText button.status", "#runningNow"]]) {
+    await phone.locator(opener).tap();
+    await expect(phone.locator(sheet)).toBeVisible();
+    await phone.touchscreen.tap(under.x + under.width / 2, under.y + under.height / 2);
+    await expect(phone.locator(sheet)).toBeHidden();
+    await expect(phone.locator(opener)).toBeFocused();
+  }
+  expect(await phone.evaluate(() => window.pressed)).toBe(0);
+  expect(phone.url()).toBe(page.url());
+  // With no sheet the button is a button again.
+  await phone.touchscreen.tap(under.x + under.width / 2, under.y + under.height / 2);
+  await expect(phone).toHaveURL(`${chi.baseURL}/`);
+  await context.close();
+});
+
 // A notice marked fallback_for: display (here the e2e-fallback-notice test
 // bundle's, after the answer) stands in for the answer's links, which the
 // page renders (web.markdown on): it is never drawn, not even for a moment

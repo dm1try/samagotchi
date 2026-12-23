@@ -85,7 +85,10 @@ module Samagotchi
       end
 
       def step(part, turn_id, parent)
-        words = [part[:title], part[:params], part[:tool]].find { |text| !text.to_s.strip.empty? }
+        # An execute's row is its command (its view's, whole: params cut it), as
+        # a task's is, not the model's description, which is its title.
+        command = part.dig(:view, :command) if part[:tool] == ToolNames::Execute::NAME
+        words = [command, part[:title], part[:params], part[:tool]].find { |text| !text.to_s.strip.empty? }
         Job.new(id: "#{STEP_PREFIX}#{turn_id}:#{part[:iteration]}.#{part[:call_index]}",
                 backend: part[:tool] == ToolNames::Execute::NAME ? :process : :thread, actor: "model",
                 label: words, elapsed_ms: part[:elapsed_ms], parent: parent, blocks: :turn,
