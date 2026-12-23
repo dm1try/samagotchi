@@ -74,6 +74,10 @@ ENV["TMPDIR"] = SPEC_TMPDIR
 spec_tmp_owner = Process.pid
 at_exit { FileUtils.rm_rf(SPEC_TMPDIR) if Process.pid == spec_tmp_owner }
 
+# No spec connects to the developer's own chi web or model server (its notes
+# are in SPEC_TMPDIR; the around hook below fails the example).
+require_relative "support/real_ports"
+
 # The per-example time limit (config.around below): its error, and the opt-in
 # live tags it leaves alone.
 class SpecExampleTimeout < StandardError; end
@@ -323,6 +327,16 @@ RSpec.configure do |config|
   rescue SystemExit => e
     raise "exit(#{e.status}) escaped the example (its own code, or a thread from it or an earlier example): " \
           "#{e.backtrace&.first(8)&.join("\n  ")}"
+  end
+
+  # A connect to a real server's port (SpecRealPorts) fails the example, also
+  # when the code under test rescued the refusal. One that failed already keeps
+  # its own error.
+  config.around do |example|
+    example.run
+  ensure
+    connects = SpecRealPorts.take
+    raise connects if connects && example.exception.nil?
   end
 
   # The suite's shared clock must survive every example: a spec that mutates

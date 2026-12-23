@@ -2066,10 +2066,12 @@ RSpec.describe Samagotchi::Web::App do
     it "does not resume when the bridge is already live" do
       manager = FakeResponsesManager.new
       app = build_app(manager: manager, state_dir: Dir.mktmpdir)
-      allow(app).to receive(:worker_link).and_return(link_at(4567))
+      stub_snapshot_get(app, "s1", { "snapshot" => { "messages" => [], "event_seq" => 3 },
+                                     "session_state_snapshot" => { "status" => "idle", "event_seq" => 3 } })
 
-      app.call(env_for("/api/sessions/s1"))
+      status, = app.call(env_for("/api/sessions/s1"))
 
+      expect(status).to eq(200)
       expect(manager.resume_calls).to be_empty
     end
 
