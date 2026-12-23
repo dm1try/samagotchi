@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "samagotchi/cancellation_controller"
 require "samagotchi/running_now/turn"
 require "samagotchi/bridge/turn_accumulator"
 require "samagotchi/tool_activity"
+require "samagotchi/tool_row_fields"
 require "samagotchi/turn_state"
 
 RSpec.describe Samagotchi::RunningNow::Turn do
@@ -71,12 +73,27 @@ RSpec.describe Samagotchi::RunningNow::Turn do
       expect(source.jobs.first.step).to eq(2)
     end
 
-    it "calls a step by its title, else its params, else its tool" do
+    it "calls an execute by its command, also when the model described it: one line, redacted before the cut" do
       begin_turn
-      accumulator.call(type: :tool_call_started, iteration: 1, call_index: 0, tool: "execute", params: 'command="make"', title: "Build it")
+      secret = "ghp_#{"a1B2" * 9}"
+      ["cd app &&\n  make all", "echo #{"x" * 180} #{secret}"].each_with_index do |command, index|
+        call = { content: command, description: "Build it" }
+        accumulator.call(type: :tool_call_started, iteration: 1, call_index: index, tool: "execute",
+                         params: Samagotchi::ToolActivity.tool_activity_params("execute", call),
+                         **Samagotchi::ToolRowFields.for("execute", call, cwd: "/p"))
+      end
+
+      first, second = source.jobs.drop(1).map(&:label)
+      expect(first).to eq("cd app && make all")
+      expect(second).to start_with("echo xxx").and(satisfy { |label| !label.include?("ghp_") && label.length <= 200 })
+    end
+
+    it "calls another step by its title, else its params, else its tool" do
+      begin_turn
+      accumulator.call(type: :tool_call_started, iteration: 1, call_index: 0, tool: "read", params: 'path="/p/lib/a.rb"', title: "lib/a.rb")
       accumulator.call(type: :tool_call_started, iteration: 1, call_index: 1, tool: "task_list", params: nil)
 
-      expect(source.jobs.drop(1).map(&:label)).to eq(["Build it", "task_list"])
+      expect(source.jobs.drop(1).map(&:label)).to eq(["lib/a.rb", "task_list"])
     end
 
     {
