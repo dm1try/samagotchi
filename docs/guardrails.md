@@ -1114,6 +1114,14 @@ and a `guardrails>` line says once per broken version of the file what is wrong
 and near which line. When the file parses again, it counts from the next tool
 call.
 
+A session that *starts* with such a file (or with an empty one that breaks later)
+never read its rules, so it runs without them: tool calls are **not** denied for
+that, a `guardrails>` line, at the start or when the file breaks, says
+that none of the file's settings and rules are loaded. Fix the file, then restart the
+session: the rules load on the next tool call, but the settings a worker reads only
+at its start (`hosts:`, `hooks:`) wait for the restart. `chi guardrails rule ID`
+names the broken file too.
+
 A bundle whose `requires_chi` the running chi doesn't meet (installed by a
 newer chi while the session's worker kept running) isn't read again: the
 rules the session loaded from it before stay, and a `guardrails>` line says
@@ -1633,6 +1641,9 @@ else goes to chi's own rules. It needs nah installed; see its README for the set
   manifest.json that doesn't read) makes chi deny
   every tool call. (An older chi's class-file bundle hooks don't load at all,
   `fail_closed` or not, [hooks.md](hooks.md#class-file-hooks-are-retired).) A fail-closed hook that raises when called denies that call.
+- A `config.yml` that doesn't parse denies nothing: a running session keeps its last good
+  rules, a session started with it has none and says so
+  ([Rules for some models](#rules-for-some-models), the end).
 - Other hooks stay fail-open; a load failure is a warning.
 - Every load failure is shown once, at the start of the first turn
   (`guardrails> …` in the terminal, a red line on the web).

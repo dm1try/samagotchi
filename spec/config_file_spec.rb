@@ -449,6 +449,15 @@ RSpec.describe Samagotchi::ConfigFile do
           expect(problem).to have_attributes(text: why, kept: true)
         end
 
+        expect(described_class.broken_line(path: path))
+          .to eq("#{path} #{read.call.last.text}, so only its last good settings are used. Fix it in an editor")
+        described_class.clear_yaml_cache!(path)
+        expect(described_class.broken_line(path: path))
+          .to eq("#{path} #{read.call.last.text}, so none of its settings are loaded. Fix it in an editor")
+        File.write(path, "default:\n  model: alpha\n")
+        expect(read.call).to eq([good, nil])
+        expect(described_class.broken_line(path: path)).to be_nil
+
         File.write(path, "")
         expect(read.call).to eq([nil, nil])
         File.write(path, "default: [\n")

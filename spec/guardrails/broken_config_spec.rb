@@ -122,6 +122,78 @@ RSpec.describe "Guardrails with a config.yml that doesn't parse" do
     end
   end
 
+  describe "that the process never read whole" do
+    let(:start_line) do
+      "config.yml doesn't parse near line 7 (did not find expected node content), so none of its settings and guardrail rules " \
+        "are loaded. Fix it in an editor, then restart the session"
+    end
+
+    it "says at the start that nothing of it is loaded, denies nothing, and loads the rules once it parses" do
+      write("#{good}  oops: [\n")
+      Samagotchi::ConfigFile.clear_yaml_cache!(@path)
+      engine = start
+      engine.announce_load_events!
+      2.times { expect(verdict(engine, "touch x").first).to eq(:allow) }
+      expect(warnings).to eq([start_line])
+      expect(engine.guardrail_warning).to eq(start_line)
+      expect(engine.guardrail_failures.required).to eq([])
+
+      write(good)
+      expect(verdict(engine, "touch x")).to eq([:deny, "no-touch"])
+      expect(engine.guardrail_warning).to be_nil
+      expect(warnings.size).to eq(1)
+    end
+
+    it "says once more when it breaks in another way" do
+      write("#{good}  oops: [\n")
+      Samagotchi::ConfigFile.clear_yaml_cache!(@path)
+      engine = start
+      engine.announce_load_events!
+      write("#{good}  oops: {\n\n")
+      2.times { verdict(engine, "ls") }
+
+      expect(warnings.size).to eq(2)
+      expect(warnings.last).to start_with("config.yml doesn't parse near line ").and end_with(start_line[/, so none of its .*/])
+    end
+
+    { "missing" => nil, "empty" => "", "only comments" => "# later\n" }.each do |what, text|
+      it "says so once when a file that was #{what} at the start breaks" do
+        text ? write(text) : File.delete(@path)
+        Samagotchi::ConfigFile.clear_yaml_cache!(@path)
+        engine = start
+        engine.announce_load_events!
+        verdict(engine, "ls")
+        expect(warnings).to eq([])
+
+        write("#{good}  oops: [\n")
+        2.times { expect(verdict(engine, "touch x").first).to eq(:allow) }
+        expect(warnings).to eq([start_line])
+      end
+    end
+
+    it "takes the file as a save in progress leaves it a moment later" do
+      write("#{good}  oops: [\n")
+      Samagotchi::ConfigFile.clear_yaml_cache!(@path)
+      expect(Samagotchi::ConfigFile).to(receive(:sleep).once { write(good) })
+      engine = start
+      engine.announce_load_events!
+
+      expect(verdict(engine, "touch x")).to eq([:deny, "no-touch"])
+      expect(warnings).to eq([])
+    end
+  end
+
+  it "says so at the first turn when it broke before the session's rules were loaded" do
+    write(good)
+    Samagotchi::ConfigFile.read_yaml(path: @path)
+    write("#{good}  oops: [\n")
+    engine = start
+    engine.announce_load_events!
+
+    expect(verdict(engine, "touch x")).to eq([:deny, "no-touch"])
+    expect(warnings).to eq([kept_line])
+  end
+
   it "says nothing with a valid, a missing or an empty file" do
     write(good)
     engine = start

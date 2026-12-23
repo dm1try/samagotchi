@@ -593,18 +593,22 @@ module Samagotchi
       end
     end
 
-    # config.yml gives no settings now (it doesn't parse, or can't be read)
-    # and ConfigFile goes on with the last good ones: one notice per broken
-    # version of the file. Before the first rules are loaded nobody listens
-    # yet, so it is told as a load failure is.
+    # config.yml gives no settings now (it doesn't parse, or can't be read).
+    # With last good ones ConfigFile goes on with them; with none its rules
+    # aren't known, and nothing is denied for that. One notice per broken
+    # version of the file; at the first load nobody listens yet, so the first
+    # turn says it, as it does for a load failure.
     # @param problem [Config::FileProblem]
     def broken_config(problem)
-      return unless problem.kept
-
-      line = "config.yml #{problem.text}. This session keeps the last good settings and guardrail rules. " \
-             "Fix the file in an editor; chi reads it again by itself"
-      @failures.add("config.yml", "#{problem.text}; the last good settings and guardrail rules stay",
-                    required: false, group: :rules, line: line)
+      line = if problem.kept
+               "config.yml #{problem.text}. This session keeps the last good settings and guardrail rules. " \
+                 "Fix the file in an editor; chi reads it again by itself"
+             else
+               "config.yml #{problem.text}, so none of its settings and guardrail rules are loaded. " \
+                 "Fix it in an editor, then restart the session"
+             end
+      reason = "#{problem.text}; #{problem.kept ? "the last good settings and guardrail rules stay" : "none of it is loaded"}"
+      @failures.add("config.yml", reason, required: false, group: :rules, line: line)
       return if @config_noticed == problem.version
 
       @config_noticed = problem.version

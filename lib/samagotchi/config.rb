@@ -999,6 +999,10 @@ module Samagotchi
     NO_FILE = FileRead.new(key: nil, data: nil, problem: nil, last_good: nil)
     private_constant :FileRead, :NO_FILE
 
+    # How long the first read waits before it tries a broken file again: it
+    # may be a save in progress.
+    FIRST_READ_WAIT = 0.1
+
     # Single YAML reader for the global config file. Memoised per
     # (path, mtime, size) so repeated Config.get / map-helper calls within a
     # process parse the file at most once per on-disk change. Returns the
@@ -1016,6 +1020,16 @@ module Samagotchi
       path && file_read(path).problem
     end
 
+    # "<path> doesn't parse near line 3 (…), so none of its settings are
+    # loaded. Fix it in an editor" (or: only its last good ones are used):
+    # why something set in the file is missing (the caller says what to do
+    # then), nil while nothing is wrong with it.
+    def broken_line(env: ENV, path: global_path(env: env))
+      problem = problem(env: env, path: path) or return
+      effect = problem.kept ? "only its last good settings are used" : "none of its settings are loaded"
+      "#{Paths.tilde(path)} #{problem.text}, so #{effect}. Fix it in an editor"
+    end
+
     def file_read(path)
       cache = @yaml_cache ||= {}
       hit = cache[path]
@@ -1029,7 +1043,12 @@ module Samagotchi
       return hit if hit && hit.key == key
 
       # One assignment, so another thread never sees half of it.
-      cache[path] = read = parse_file(path, key, hit&.last_good)
+      read = parse_file(path, key, hit&.last_good)
+      if read.problem && hit.nil?
+        sleep(FIRST_READ_WAIT)
+        read = parse_file(path, key, nil) if (key = file_key(path))
+      end
+      cache[path] = read
       if read.problem
         Config::RestartWatch.unreadable(path, read.key, read.problem.detail)
       else

@@ -925,6 +925,38 @@ RSpec.describe Samagotchi::SessionCommands do
                           save: ->(s) { s.save(state_dir: state_dir) })
     end
 
+    it "doesn't say that nothing is loaded while the last good settings are used" do
+      Dir.mktmpdir("chi-broken-config") do |dir|
+        path = File.join(dir, "samagotchi", "config.yml")
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, "retry:\n  max: 1\n")
+        with_config_home(dir) do
+          Samagotchi::ConfigFile.read_yaml
+          File.write(path, "retry:\n  max: 1\ndefault: [\n")
+          why = "#{path} doesn't parse near line 3 (did not find expected node content), so only its last good settings are used. " \
+                "Fix it in an editor"
+
+          expect(commands.run("/model clear").output).to eq("no default model is configured: #{why}, then restart the session")
+          expect(Samagotchi::ModelProfile.missing_model_message).to eq("no model configured: #{why}, then try again")
+        end
+      end
+    end
+
+    it "names a config.yml that doesn't parse on /model clear" do
+      Dir.mktmpdir("chi-broken-config") do |dir|
+        path = File.join(dir, "samagotchi", "config.yml")
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, "default:\n  model: a\n  oops: [\n")
+        with_config_home(dir) do
+          result = commands.run("/model clear")
+
+          expect(result.status).to eq(:error)
+          expect(result.output).to eq("no default model is configured: #{path} doesn't parse near line 3 (did not find expected node content), " \
+                                      "so none of its settings are loaded. Fix it in an editor, then restart the session")
+        end
+      end
+    end
+
     it "shows the runtime model without 'default:' text" do
       result = commands.run("/model")
 
