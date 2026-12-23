@@ -51,7 +51,11 @@ RSpec.describe "Side requests on a served model" do
       serve_models("q8")
       not_served
       answer("again.")
+      logged = []
+      allow(Samagotchi::Log).to receive(:info) { |tag, event, **fields| logged << [event, fields] if tag == :plugins }
       expect(context(engine).ask_model(messages: [], prompt: "q?")).to eq("again.")
+      expect(logged.assoc("ask_model_not_served").last).to include(model_configured: "main:served", was: "q4", now: "q8")
+      expect(logged.assoc("ask_model").last).to include(model: "q8", model_configured: "main:served")
       expect(asked).to eq(%w[q4 q4 q8])
     end
 
@@ -110,7 +114,10 @@ RSpec.describe "Side requests on a served model" do
       not_served
       answer("We renamed foo to bar.")
 
+      engine.session.save(state_dir: engine.send(:session_state_dir))
       expect(engine.recap.write_now).to eq("We renamed foo to bar.")
+      expect(Samagotchi::RecapStore.read(Samagotchi::Session.session_dir(engine.session.id, state_dir: engine.send(:session_state_dir))))
+        .to include(model: "q8", model_configured: "main:served")
       expect(asked).to eq(%w[q4 q8])
     end
   end

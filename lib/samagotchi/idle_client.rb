@@ -124,7 +124,7 @@ module Samagotchi
 
       response = generate(messages, session_id: session_id, on_usage: on_usage)
       cleaned = response.text.to_s.strip
-      cleaned.empty? ? nil : Summary.new(text: cleaned, model: response.model)
+      cleaned.empty? ? nil : Summary.new(text: cleaned, model: answered_by(response))
     rescue SummarizeError
       raise
     rescue StandardError => e
@@ -151,7 +151,7 @@ module Samagotchi
     def ask(messages, max_tokens: MAX_TOKENS, cancel_controller: nil, kind: "ask", options: {}, session_id: nil, on_usage: nil)
       response = generate(messages, max_tokens: max_tokens, cancel_controller: cancel_controller, whole_sentences: false,
                                     kind: kind, options: options, session_id: session_id, on_usage: on_usage)
-      Summary.new(text: response.text.to_s.strip, model: response.model, top_logprobs: response.top_logprobs,
+      Summary.new(text: response.text.to_s.strip, model: answered_by(response), top_logprobs: response.top_logprobs,
                   cut_off: response.cut_off)
     rescue SummarizeError, LLM::RequestCancelled
       raise
@@ -163,7 +163,7 @@ module Samagotchi
 
     # One plain /chat/completions request. Returns a Summary of the cleaned
     # assistant text ("" when there is nothing after stripping), the served
-    # model's name (nil when the reply names none) and the first token's
+    # model's name (the one asked when the reply names none) and the first token's
     # logprobs. Raises SummarizeError when
     # the reply has neither content nor reasoning_content. Cut off by
     # +max_tokens+, the text keeps its finished sentences (+whole_sentences+)
@@ -188,7 +188,7 @@ module Samagotchi
       # Reasoning cut off by max_tokens is the model's thinking, not a recap
       # (a server that ignores the thinking switch thinks until the limit).
       if content.empty? && cut_off
-        return Summary.new(text: "", model: response.model, top_logprobs: response.top_logprobs, cut_off: true)
+        return Summary.new(text: "", model: answered_by(response), top_logprobs: response.top_logprobs, cut_off: true)
       end
 
       # Prefer content, fall back to a finished reasoning_content (e.g.
@@ -197,9 +197,15 @@ module Samagotchi
       text = self.class.strip_thinking(content.empty? ? reasoning : content)
       # Cut off by max_tokens: keep the sentences that finished ("" if none).
       text = whole_sentences ? self.class.full_sentences(text) : "#{text}…" if cut_off && !text.empty?
-      Summary.new(text: text, model: response.model, top_logprobs: response.top_logprobs, cut_off: cut_off)
+      Summary.new(text: text, model: answered_by(response), top_logprobs: response.top_logprobs, cut_off: cut_off)
     rescue LLM::ProtocolError => e
       raise SummarizeError, "server returned no parseable assistant content (#{e.message})"
+    end
+
+    # The model a reply names, else the one asked: a Summary always names one.
+    def answered_by(response)
+      named = response.model.to_s.strip
+      named.empty? ? @model : response.model
     end
 
     # Log reported request usage when cache counts are present; session

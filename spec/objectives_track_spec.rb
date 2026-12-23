@@ -6,6 +6,7 @@ require "spec_helper"
 require "samagotchi/cancellation_controller"
 require "samagotchi/objectives_command"
 require "samagotchi/objectives_track"
+require "samagotchi/idle_client"
 require "samagotchi/turn_origin"
 
 RSpec.describe Samagotchi::ObjectivesTrack do
@@ -25,6 +26,8 @@ RSpec.describe Samagotchi::ObjectivesTrack do
       end
 
       def effective_model_ref = "main:fake"
+
+      def running_model_ref(name) = name == "main:served" ? "main:q4" : name
 
       def turn_running? = !!running
 
@@ -149,6 +152,15 @@ RSpec.describe Samagotchi::ObjectivesTrack do
       described_class.run(engine)
 
       expect(engine.asks.size).to eq(1)
+    end
+
+    it "names the model that answered, never the word" do
+      engine.define_singleton_method(:effective_model_ref) { "main:served" }
+      engine.answer = Samagotchi::IdleClient::Summary.new(text: "O1: done — ok", model: "q8")
+      described_class.run(engine)
+      written = described_class::STORE.lines(session_dir)
+      expect(written.map { |line| line.values_at("model", "model_configured") }).to eq([%w[main:q4 main:served], %w[q8 main:served]])
+      expect(engine.cards.last[:body]).to include("One side request on q8,")
     end
 
     it "a model that fails ends as no answer for each, logged, and a card saying so" do

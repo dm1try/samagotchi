@@ -48,7 +48,7 @@ module Samagotchi
       # @return [String] the answer
       def ask_objective_check(request, model:)
         ask_side_model(request, timeout: ObjectivesCheck::TIMEOUT_SECONDS, max_tokens: ObjectivesCheck::MAX_TOKENS,
-                                cancel_controller: nil, model: model, source: ObjectivesCheck::SOURCE)
+                                cancel_controller: nil, model: model, source: ObjectivesCheck::SOURCE, whole: true)
       end
 
       # The tracker (ObjectivesTrack)'s one side request, under its own kind so
@@ -57,7 +57,7 @@ module Samagotchi
       # @return [String] the answer
       def ask_objective_track(request, model:, cancel_controller: nil)
         ask_side_model(request, timeout: ObjectivesTrack::TIMEOUT_SECONDS, max_tokens: ObjectivesTrack::MAX_TOKENS,
-                                cancel_controller: cancel_controller, model: model, source: ObjectivesTrack::SOURCE)
+                                cancel_controller: cancel_controller, model: model, source: ObjectivesTrack::SOURCE, whole: true)
       end
 
       # A change the model proposes (the objectives tool), kept until the turn

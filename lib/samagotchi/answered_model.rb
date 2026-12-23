@@ -56,6 +56,14 @@ module Samagotchi
       fields
     end
 
+    # This one with the name +answer+ gives (an IdleClient::Summary's model);
+    # itself when it gives none (a plain String).
+    # @return [AnsweredModel]
+    def answered_by(answer)
+      named = self.class.of(answered: (answer.model if answer.respond_to?(:model)), configured: configured)
+      named.id ? named : self
+    end
+
     # For people: the id, else what is configured.
     def label = id || (configured ? "unknown (#{configured})" : "unknown")
   end

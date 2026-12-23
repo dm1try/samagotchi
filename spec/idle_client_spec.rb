@@ -40,9 +40,9 @@ RSpec.describe Samagotchi::IdleClient do
       expect(summary.to_s).to eq("Recap.")
     end
 
-    it "has no served model when the server names none" do
+    it "names the model asked when the server names none" do
       reply(content: "Recap.")
-      expect(client.summarize("summarize this").model).to be_nil
+      expect(client.summarize("summarize this").model).to eq("gemma-small")
     end
 
     it "sends a message list as given (a system + user recap prompt)" do

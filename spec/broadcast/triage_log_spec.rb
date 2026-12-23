@@ -32,7 +32,7 @@ RSpec.describe Samagotchi::Broadcast::TriageLog do
 
     records = log.records
     expect(records.map(&:id)).to eq(["b-11111111"])
-    expect(records.first).to have_attributes(at: at, text: "note", triage_model: "small")
+    expect(records.first).to have_attributes(at: at, text: "note", triage_model: "small", triage_model_configured: nil)
     expect(records.first.recipients).to eq([entry("s1")])
     expect(records.first.corrections.map(&:at)).to eq([at + 60])
     expect(records.first.delivered?("s1")).to be(true)

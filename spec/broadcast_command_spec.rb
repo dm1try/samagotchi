@@ -256,6 +256,19 @@ RSpec.describe Samagotchi::BroadcastCommand do
       )
     end
 
+    it "names the triage model by the id asked, the configured text beside it" do
+      target = Samagotchi::IdleTarget.new(base_url: "http://h/v1", api_key_env: nil, model: "q8", label: "main:served")
+      allow(Samagotchi::Broadcast::TriageModel).to receive(:resolve)
+        .and_return(Samagotchi::Broadcast::TriageModel::Choice.new(target: target, setting: "default.model", problem: nil))
+      allow(Samagotchi::Broadcast::Triage::LLM).to receive(:new) { triage(nil) }
+      described_class.new(["-m", "PAY-123 is fixed"], stdin: StringIO.new(""), stdout: out, stderr: err, state_dir: state_dir, env: {},
+                                                      now: now, active_hours: 8, ticket_pattern: nil, triage_parallel: 1,
+                                                      triage_deadline: 5, threshold: 0.5, log: log).run
+
+      expect(log.records.last).to have_attributes(triage_model: "q8", triage_model_configured: "main:served")
+      expect(log.records.last.to_json_hash).to include(triage_model: "q8", triage_model_configured: "main:served")
+    end
+
     it "delivers a logged broadcast to a session it skipped with chi broadcast deliver, and logs the correction" do
       run("-m", "PAY-123 is fixed upstream")
       id = broadcast_id

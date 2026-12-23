@@ -35,9 +35,14 @@ module Samagotchi
 
       # A broadcast as read back, with the corrections made to it since.
       # @!attribute at [Time]
+      # @!attribute triage_model [String, nil] the id the triage asked
+      # @!attribute triage_model_configured [String, nil] the configured model,
+      #   when it isn't that id (an alias, main:served)
       # @!attribute recipients [Array<Entry>]
       # @!attribute corrections [Array<Correction>]
-      Record = Data.define(:id, :at, :text, :note_tags, :triage_model, :recipients, :corrections) do
+      Record = Data.define(:id, :at, :text, :note_tags, :triage_model, :recipients, :corrections, :triage_model_configured) do
+        def initialize(triage_model_configured: nil, **) = super
+
         # @return [Entry, nil]
         def entry(session) = recipients.find { |e| e.session == session }
 
@@ -49,6 +54,7 @@ module Samagotchi
 
         def to_json_hash
           { id: id, at: at.iso8601, text: text, note_tags: note_tags, triage_model: triage_model,
+            **{ triage_model_configured: triage_model_configured }.compact,
             recipients: recipients.map(&:to_h),
             corrections: corrections.map { |c| { at: c.at.iso8601, sessions: c.sessions.map(&:to_h) } } }
         end
@@ -68,8 +74,9 @@ module Samagotchi
 
       # @param at [Time]
       # @param recipients [Array<Entry>]
-      def append_broadcast(id:, at:, text:, note_tags:, triage_model:, recipients:)
+      def append_broadcast(id:, at:, text:, note_tags:, triage_model:, recipients:, triage_model_configured: nil)
         append(type: "broadcast", id: id, at: at.iso8601, text: text, note_tags: note_tags, triage_model: triage_model,
+               **{ triage_model_configured: triage_model_configured }.compact,
                recipients: recipients.map(&:to_h))
       end
 
@@ -142,7 +149,7 @@ module Samagotchi
 
       def record(data)
         Record.new(id: data["id"], at: time(data["at"]), text: data["text"].to_s, note_tags: Array(data["note_tags"]),
-                   triage_model: data["triage_model"],
+                   triage_model: data["triage_model"], triage_model_configured: data["triage_model_configured"],
                    recipients: Array(data["recipients"]).filter_map { |e| entry(e) }, corrections: [])
       end
 

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../answered_model"
 require_relative "../idle_client"
 require_relative "../idle_target"
 require_relative "../cancellation_controller"
@@ -273,7 +274,8 @@ module Samagotchi
 
         def no_logprobs!(error)
           self.class.no_logprobs!(@target.base_url)
-          Log.info(:broadcast, "logprobs_refused", model: @target.label, detail: error.message.to_s[0, 200])
+          Log.info(:broadcast, "logprobs_refused", **AnsweredModel.of(asked: @target.model, configured: @target.label).to_fields,
+                                                 detail: error.message.to_s[0, 200])
         end
 
         def request(messages, options)

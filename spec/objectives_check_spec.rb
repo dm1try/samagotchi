@@ -5,6 +5,7 @@ require "tmpdir"
 require "spec_helper"
 require "samagotchi/objectives_command"
 require "samagotchi/objectives_check"
+require "samagotchi/idle_client"
 
 RSpec.describe Samagotchi::ObjectivesCheck do
   let(:tmpdir) { Dir.mktmpdir("objectives-check") }
@@ -22,6 +23,10 @@ RSpec.describe Samagotchi::ObjectivesCheck do
       end
 
       def effective_model_ref = "main:fake"
+
+      def running_model_ref(name) = name == "main:served" ? running : name
+
+      def running = "main:q4"
 
       def ask_objective_check(request, model:)
         (self.asks ||= []) << { request: request, model: model }
@@ -85,6 +90,25 @@ RSpec.describe Samagotchi::ObjectivesCheck do
       run("O1")
 
       expect(Samagotchi::Objectives.current(session.id, session.messages, state_dir: tmpdir).items).to eq(before)
+    end
+
+    it "names the model that answered, never the word: the one that runs while it runs, the one asked when it fails" do
+      engine.define_singleton_method(:effective_model_ref) { "main:served" }
+      answered = Samagotchi::IdleClient::Summary.new(text: "Verdict: confirmed — ok", model: "q8")
+      engine.answer = answered
+      run("O1")
+      expect(lines.map { |line| line.values_at("model", "model_configured") }).to eq([%w[main:q4 main:served], %w[q8 main:served]])
+      expect(engine.cards.last[:body]).to include("One side request on q8,")
+
+      engine.answer = -> { raise IOError, "gone" }
+      run("O1")
+      expect(lines.last).to include("model" => "main:q4", "model_configured" => "main:served")
+
+      engine.define_singleton_method(:running) { "main:served" }
+      run("O1")
+      expect(lines.last).to include("model_unknown" => true, "model_configured" => "main:served")
+      expect(lines.last["model"]).to be_nil
+      expect(engine.cards.last[:body]).to include("One side request on unknown (main:served),")
     end
 
     it "announces while it runs and when it ends: the page draws both" do

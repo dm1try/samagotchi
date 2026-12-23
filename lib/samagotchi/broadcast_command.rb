@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "securerandom"
+require_relative "answered_model"
 require_relative "config"
 require_relative "session"
 require_relative "session_inbox"
@@ -186,8 +187,17 @@ module Samagotchi
       return dry_run(decisions, cards) if dry_run
 
       deliver_all(Broadcast::TriageLog::Record.new(id: id, at: @now, text: text, note_tags: note_tags.map(&:label),
-                                                   triage_model: @triage_choice&.target&.label, recipients: [],
+                                                   **triage_model_fields, recipients: [],
                                                    corrections: []), decisions, cards)
+    end
+
+    # The triage model as the log names it: the id asked, and the configured
+    # text when that isn't it. No target, no triage: nil.
+    def triage_model_fields
+      target = @triage_choice&.target
+      return { triage_model: nil } unless target
+
+      AnsweredModel.of(asked: target.model, configured: target.label).to_fields(:triage_model).slice(:triage_model, :triage_model_configured)
     end
 
     # Every recipient's verdict: a one-turn chi run takes no notes, --all takes the
@@ -286,7 +296,8 @@ module Samagotchi
                                         tags: cards.fetch(d.recipient.id).tags.map(&:label))
       end
       @log.append_broadcast(id: broadcast.id, at: broadcast.at, text: broadcast.text, note_tags: broadcast.note_tags,
-                            triage_model: broadcast.triage_model, recipients: entries)
+                            triage_model: broadcast.triage_model, recipients: entries,
+                            triage_model_configured: broadcast.triage_model_configured)
     rescue SystemCallError => e
       error_line("chi broadcast: the triage log #{@log.path} couldn't be written: #{e.message}")
     end
