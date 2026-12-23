@@ -11,7 +11,6 @@ require "samagotchi/pages/runner"
 require "samagotchi/page_command"
 require "samagotchi/sessions_command"
 require "samagotchi/schedule_command"
-require "samagotchi/session_metrics"
 
 # The system bundle's pages skill (lib/samagotchi/bundles/system/skill_pages.md)
 # against the code it teaches: its worked example runs through the builder,
@@ -24,25 +23,38 @@ RSpec.describe "The pages skill" do
   let(:text) { File.read(File.join(dir, "skill_pages.md")) }
   let(:example) { text.scan(/^```ruby\n(.*?)^```$/m).map(&:first) }
 
-  # The sessions `chi sessions list --scope=all --format json` gives the
-  # example in place of the real command.
-  let(:sessions) do
-    [{ "id" => "a", "project" => "/p/alpha", "updated_at" => "2026-11-22T10:00:00.000+01:00" },
-     { "id" => "b", "project" => "/p/beta", "updated_at" => "2026-11-22T09:00:00.000+01:00" },
-     { "id" => "c", "project" => "/p/alpha", "updated_at" => "2026-11-20T09:00:00.000+01:00" }]
+  # Three sessions in two projects, as their files are saved: model a's
+  # turns at two thinking levels, one from before chi recorded it.
+  def write_sessions(state)
+    now = Time.now
+    turn = lambda do |id, model, **fields|
+      { "id" => id, "status" => "completed", "started_at" => (now - 60).iso8601(3), "model" => model }.merge(fields.transform_keys(&:to_s))
+    end
+    { ["1", "/p/alpha"] => [turn.call("t1", "a", thinking: "high", cost: 0.5, decode_tokens: 100, decode_ms: 1000),
+                            turn.call("t2", "a", thinking: "high", cost: 0.25, decode_tokens: 200, decode_ms: 5000)],
+      ["2", "/p/beta"] => [turn.call("t3", "a", decode_tokens: 30, decode_ms: 1000)],
+      ["3", "/p/beta"] => [turn.call("t4", nil, thinking: "off")] }.each do |(number, root), turns|
+      id = "11111111-aaaa-4aaa-8aaa-00000000000#{number}"
+      dir = File.join(state, "samagotchi", "sessions", id)
+      FileUtils.mkdir_p(dir)
+      File.write("#{dir}.json", JSON.generate("id" => id, "mode" => "assist", "model_name" => "m", "project_root" => root,
+                                              "working_directory" => root, "created_at" => now.iso8601(3),
+                                              "updated_at" => now.iso8601(3), "messages" => []))
+      File.write(File.join(dir, "analytics.json"), JSON.generate("turn_records" => turns))
+    end
   end
 
   # The example loaded as the runner loads a script (Kernel#load with the
-  # Collector's DSL as its wrap), Open3.capture2 standing in for the command.
-  def run_example(code, success: true)
-    status = instance_double(Process::Status, success?: success, exitstatus: success ? 0 : 1)
-    allow(Open3).to receive(:capture2).with("chi", "sessions", "list", "--scope=all", "--format", "json")
-                                      .and_return([JSON.generate(sessions), status])
+  # Collector's DSL as its wrap), over real session files.
+  def run_example(code)
     collector = Samagotchi::Pages::Runner::Collector.new
     Dir.mktmpdir("pages-skill") do |dir|
-      path = File.join(dir, "example.rb")
-      File.write(path, code)
-      load(path, collector.dsl)
+      with_env("XDG_STATE_HOME" => dir) do
+        write_sessions(dir)
+        path = File.join(dir, "example.rb")
+        File.write(path, code)
+        load(path, collector.dsl)
+      end
     end
     collector.builder.data
   end
@@ -79,19 +91,36 @@ RSpec.describe "The pages skill" do
   it "has exactly one ruby example, and it builds through the page DSL the blocks the text says" do
     expect(example.size).to eq(1)
     data = run_example(example.first)
-    expect(data["title"]).to eq("Sessions per day")
+    expect(data["title"]).to eq("Models over 30 days")
     expect(data["blocks"].map { |block| block["type"] }).to eq(%w[text table])
-    expect(data["blocks"][0]["text"]).to eq("3 sessions on 2 days.")
+    # The days really read (session.retention_days is 14 here), not the 30 asked for.
+    expect(data["blocks"][0]["text"]).to eq("4 turns in 3 sessions, all projects, the last 14 days.")
     table = data["blocks"][1]
-    expect(table["columns"].map { |c| c["key"] }).to eq(%w[day sessions projects])
-    expect(table["columns"].find { |c| c["key"] == "sessions" }).to include("format" => "count", "key_column" => true)
-    expect(table["rows"]).to eq([["2026-11-22", 2, 2], ["2026-11-20", 1, 1]])
-    expect(table["total"]).to eq(["Total", 3, nil])
+    expect(table["columns"].map { |c| c["key"] }).to eq(%w[model thinking turns cost speed])
+    expect(table["columns"].find { |c| c["key"] == "cost" }).to include("format" => "money", "key_column" => true)
+    expect(table["rows"].first).to eq(["a", "high", 2, 0.75, 50.0])
+    expect(table["rows"].drop(1)).to contain_exactly(["a", "unknown", 1, nil, 30.0], ["unknown", "off", 1, nil, nil])
+    expect(table["total"]).to eq(["Total", nil, 4, nil, nil])
   end
 
-  it "has its example raise a plain message when the command fails" do
-    expect { run_example(example.first, success: false) }
-      .to raise_error(RuntimeError, "chi sessions list --scope=all --format json failed (exit 1)")
+  it "names runtime.sessions first, with parameters it takes and members a session and a turn have" do
+    require "samagotchi/session_stats"
+    data = text[/^## Getting the data\n(.*?)^## /m, 1]
+    expect(data.scan(/runtime\.\w+/).uniq).to eq(%w[runtime.sessions runtime.turn_excerpts runtime.schedules])
+    expect(data).to include("`runtime.sessions(project: :all, days: 30)`", "`list.days`", "text from your\n  sessions")
+    expect(data).not_to include("analytics.json")
+    expect(Samagotchi::Pages::Runtime.instance_method(:sessions).parameters.map(&:last)).to eq(%i[project days])
+    expect(data[/1 to (\d+)\. chi may/, 1].to_i).to eq(Samagotchi::SessionStats::MAX_DAYS)
+    expect(Samagotchi::SessionStats::Listing.members).to include(:days, :sessions)
+    members = lambda do |line|
+      data[/^  - A #{line} has (.*?)(?=^  - )/m, 1].scan(/`([a-z_]+)`/).flatten.map(&:to_sym)
+    end
+    session = members.call("session")
+    turn = members.call("turn")
+    expect(session).to include(:project, :turns, :parent_id, :continues)
+    expect(turn).to include(:model, :thinking, :cost, :tool_ms)
+    expect(session - Samagotchi::SessionStats::SessionCounts.members).to eq([])
+    expect(turn - Samagotchi::SessionStats::TurnCounts.members).to eq([])
   end
 
   it "names only chi page subcommands and flags that exist" do
@@ -106,29 +135,12 @@ RSpec.describe "The pages skill" do
     expect(commands.map { |line| line.split.first }.uniq).to match_array(Samagotchi::PageCommand::SUBCOMMANDS)
   end
 
-  it "pins data commands and analytics fields to their actual interfaces" do
-    expect(text).to include("chi sessions list --scope=all --format json", "chi sessions stats ID --format json",
-                            "chi schedule list --all --format json", "`chi self`")
+  it "pins data commands to their actual interfaces" do
+    expect(text).to include("chi sessions list --scope=all --format json", "chi schedule list --all --format json", "`chi self`")
     expect_subcommand_flags(Samagotchi::SessionsCommand::USAGE, Samagotchi::SessionsCommand::FLAGS,
                             Samagotchi::SessionsCommand::SUBCOMMANDS, "list", %w[--scope=all --format])
-    expect_subcommand_flags(Samagotchi::SessionsCommand::USAGE, Samagotchi::SessionsCommand::FLAGS,
-                            Samagotchi::SessionsCommand::SUBCOMMANDS, "stats", %w[--format])
     expect_subcommand_flags(Samagotchi::ScheduleCommand::USAGE, Samagotchi::ScheduleCommand::FLAGS,
                             Samagotchi::ScheduleCommand::SUBCOMMANDS, "list", %w[--all --format])
-    expect(text).to include("`turn_records`", "`completed_at`", "`model_ref`", "`cost`", "`cost_estimate`")
-    expect(text).to include(Samagotchi::AnalyticsFile::NAME)
-
-    metrics = Samagotchi::SessionMetrics.new(clock: -> { 0.0 }, wall_clock: -> { Time.utc(2026, 11, 23) })
-    metrics.call(type: :turn_started, session_id: "skill", prompt: "p")
-    metrics.call(type: :generation_started, iteration: 1, model_ref: "host:model",
-                 price: { input: 2.0, cache_read: 0.5, cache_write: 2.0, output: 10.0 })
-    metrics.call(type: :generation_chunk, iteration: 1,
-                 payload: { "choices" => [], "usage" => { "prompt_tokens" => 1000,
-                                                          "completion_tokens" => 40, "cost" => 0 } })
-    metrics.call(type: :generation_completed, iteration: 1)
-    metrics.call(type: :turn_completed)
-    record = JSON.parse(JSON.generate(metrics.snapshot[:turn_records].last))
-    expect(record.keys).to include("completed_at", "model_ref", "cost", "cost_estimate")
   end
 
   it "names runtime.schedules with members a Schedule has, its rows and warning, and the bundle by its name" do

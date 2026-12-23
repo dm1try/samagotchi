@@ -34,25 +34,21 @@ question at hand: that stays in your answer.
 
 ## The script
 ```ruby
-require "open3"
-
-# The one way this script reads data: a command's output, or a plain error.
-def run(*command)
-  out, status = Open3.capture2(*command)
-  raise "#{command.join(" ")} failed (exit #{status.exitstatus})" unless status.success?
-
-  out
-end
-
-page "Sessions per day" do |ui|
-  sessions = JSON.parse(run("chi", "sessions", "list", "--scope=all", "--format", "json"))
-  days = sessions.group_by { |s| s["updated_at"].to_s[0, 10] }
-  rows = days.map { |day, list| { "day" => day, "sessions" => list.size, "projects" => list.map { |s| s["project"] }.uniq.size } }
-  ui.text "#{sessions.size} sessions on #{days.size} days."
-  ui.table rows.sort_by { |row| row["day"] }.reverse,
-           columns: { "day" => "Day", "sessions" => "Sessions", "projects" => "Projects" },
-           format: { "sessions" => :count }, key: %w[sessions],
-           total: { "day" => "Total", "sessions" => sessions.size }
+page "Models over 30 days" do |ui|
+  list = runtime.sessions(project: :all, days: 30)
+  turns = list.sessions.flat_map(&:turns)
+  rows = turns.group_by { |t| [t.model, t.thinking] }.map do |(model, thinking), group|
+    cost = group.sum(&:cost)
+    decode_ms = group.sum { |t| t.decode_ms || 0 }
+    speed = (group.sum { |t| t.decode_tokens || 0 } * 1000.0 / decode_ms).round(1) if decode_ms.positive?
+    { "model" => model || "unknown", "thinking" => thinking || "unknown", "turns" => group.size,
+      "cost" => (cost if cost.positive?), "speed" => speed }
+  end
+  ui.text "#{turns.size} turns in #{list.sessions.size} sessions, all projects, the last #{list.days} days."
+  ui.table rows.sort_by { |row| -row["turns"] },
+           columns: { "model" => "Model", "thinking" => "Thinking", "turns" => "Turns", "cost" => "Cost", "speed" => "Tokens/s" },
+           format: { "cost" => :money }, key: %w[turns cost],
+           total: { "model" => "Total", "turns" => turns.size }
 end
 ```
 - `ui.text(markdown)`: a text block.
@@ -80,20 +76,30 @@ and use the value inside `page`. The page shows the choices as buttons and a tap
 
 ## Getting the data
 - The script runs in the pages folder, not the project: name files by absolute path.
-- Sessions: `chi sessions list --scope=all --format json` (without `--scope=all` only the pages folder's
-  project); one session's totals (cost, tokens): `chi sessions stats ID --format json` (one call per session:
-  fine for a few dozen; group in Ruby). Its `turn_records` are only the newest turn's: for anything per turn
-  or per day, read every turn from `<sessions dir>/ID/analytics.json` (`turn_records`: `completed_at`,
-  `model_ref`, `cost` as reported, `cost_estimate` from the configured price; either may be missing). `chi self`
-  names the sessions dir. `json` is loaded; `require` anything else.
+- Numbers about sessions (turns, cost, tokens, speed, tools): `runtime.sessions(project: :all, days: 30)`, as in the
+  example. No command, no file reading.
+  - `project:` is `:all` or a folder's absolute path. Without it you get one project only: for a question about
+    models use `:all`.
+  - `days:` is a whole number, 1 to 366. chi may keep fewer: print `list.days` on the page, not your number.
+  - A session has `id`, `project`, `turns`, `delegate`, `parent_id` (the session a delegate works for), `continues`.
+  - A turn has `started_at` (its day: `t.started_at[0, 10]`), `status` (completed, failed, canceled), `model`,
+    `thinking`, `cost`, `duration_ms`, `prompt_tokens_sum` (`cached_tokens_sum` is the part read from the cache),
+    `completion_tokens`, `decode_tokens` with `decode_ms` (for a speed), `tool_ms` and `tool_calls_by_tool` (a Hash).
+  - nil means not recorded (an older turn has no `thinking`): show "unknown", never a default. A `cost` of 0 can
+    mean unknown too. In a sum write `|| 0`, as the example does.
+  - The other members: `docs/pages.md` in chi's source dir (`chi self` names it).
+- The failing tool calls of some turns: `runtime.turn_excerpts([[session.id, turn.id]])`. This is text from your
+  sessions: use it only when the user asks for it.
+- Session titles: `chi sessions list --scope=all --format json` (without `--scope=all` only the pages folder's
+  project).
+- Any other command: `require "open3"` at the top, then `out, status = Open3.capture2("git", "-C", dir, "log")` and
+  `raise "git log failed" unless status.success?`: the page then says why. `json` is loaded; `require` anything else.
 - Schedules: `runtime.schedules` in the script reads them in chi itself (no command): each has `id`, `name`,
   `state` (on, firing, off), `off_reason`, `next_due`, `last_fired`, `last_result`, `skips`, `failures` and
   `history` (runs: `at`, `status`, `detail`, `session_id`, `code`), the keys of `chi schedule list --all --format json`;
   `ui.table runtime.schedules.rows, columns: …` takes them as rows, and `.warning` says when nothing ticks.
   For a ready page: `chi bundle install schedules`. To make it your own, copy its script (`chi page list
   --format json` names it as `script`) to `<the pages folder>/schedules.rb` and change that.
-- Check that a command worked (`status.success?`, `$?.success?`) and `raise` with a plain message when it
-  didn't: the page then says why.
 
 ## When it can't be done
 In strict mode writing the script asks (`write-outside-repo`); if it's denied, say so and stop; don't route around

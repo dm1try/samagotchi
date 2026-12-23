@@ -145,30 +145,37 @@ it. On an older chi `runtime` is a `NameError`, and the run fails with it (the l
 The next four are **experimental** (from the chi after 0.194.0): their members may change while the first page that
 uses them (the reflect bundle's) settles.
 
-- **`runtime.sessions(project: nil)`**: one project's sessions over the last 14 days, as counts (a
-  `SessionStats::Listing`). Read-only and local: it reads the session files, `analytics.json` and `cards.json`, takes
-  no lock and starts no worker.
-  - **Which project.** `project:` is a folder: its project is read (a worktree gives its repository, a
-    `chi project init` folder its marked folder), even with no session in the window (then `session_count` 0 and no
-    sessions). nil, or a folder in no project: the project of the newest session **you started** (not a delegate,
-    and started by no agent, schedule or participant; a web tab's, a TUI's, `chi send`'s and a continued link's
-    count as yours), else the newest session's. `runtime.sessions(project: runtime.launch_dir)` reads the project
+- **`runtime.sessions(project: nil, days: 14)`**: one project's sessions, or every project's, over the
+  last days, as counts (a `SessionStats::Listing`). Read-only and local: it reads the session files, `analytics.json`
+  and `cards.json`, takes no lock and starts no worker.
+  - **How far back.** `days:` is a whole number from 1 to 366; anything else fails the run. It is capped by
+    `session.retention_days` (14 by default, so a default install gives 14 whatever is asked; 0 caps nothing):
+    `days` on the listing is the number really read, so print that one.
+  - **Which project.** `project: :all` reads every project's sessions and the ones in none: what a question about
+    models needs, since one project's would leave the others out without a word. Otherwise `project:` is a folder:
+    its project is read (a worktree gives its repository, a `chi project init` folder its marked folder), even with no
+    session in the window (then `session_count` 0 and no sessions). nil, or a folder in no project: the project of
+    the newest session **you started** (not a delegate, and started by no agent, schedule or participant; a web tab's,
+    a TUI's, `chi send`'s and a continued link's count as yours), else the newest session's. `runtime.sessions(project: runtime.launch_dir)` reads the project
     `chi page run` was typed in.
   - **The listing.** `project` (`name`, `path` with `~` for your home, `session_count`; nil only when no project is
-    picked: no `project:` folder in a project and no session in the window), `picked_by` (`"folder"` or `"newest"`),
-    `projects` (every other project in the window, most sessions first), `sessions` (newest updated first), `since` (the
-    window's start, ISO 8601 UTC), `sessions_capped` (true when more than 500 of the project's sessions matched: the cap
-    counts after the project filter, and is lower when `session.max_count` is), `unreadable` (files that didn't read;
-    their counts are 0). The 14 days are capped by `session.retention_days`. `test_run` and `scratch` sessions are left
-    out; archived ones and delegates count.
+    picked: `:all`, or no `project:` folder in a project and no session in the window), `picked_by` (`"folder"`,
+    `"newest"` or `"all"`), `projects` (every other project in the window, for `:all` every one, most sessions first),
+    `sessions` (newest updated first), `days`, `since` (the window's start, ISO 8601 UTC), `sessions_capped` (true when
+    more than 2,000 sessions matched: the cap counts after the project filter, and is lower when `session.max_count`
+    is, 500 by default), `unreadable` (files that didn't read; their counts are 0). `test_run` and
+    `scratch` sessions are left out; archived ones and delegates count.
   - **A session** (`SessionCounts`): `id`, `created_at`, `updated_at`, `model_name`, `delegate`, `chain_link`,
     `turns`, `tool_calls_by_tool` and `tool_errors_by_tool` (tool → n), `blocked` (every guardrail deny: a rule, a
     hook, you or a parent declining, a tool not in the toolkit), `auto_allowed` (System 1's), `mid_turn_lines` (your
     own lines into a running turn), `steers_by_source` (plugins' steers), `approvals_by_rule` (rule →
     `{"asked", "once", "wide", "denied", "unanswered", "by_parent"}`; a question with no rule under `(no rule)`),
     `cards_at_cap` and `hook_notices_by_bundle` / `notices_at_cap` (see "at least" below), `context_window`,
-    `side_cost` (recaps, `/btw`, `ask_model`: a session total, not windowed) and `schedule_id` (the schedule whose
-    chain link it is, else nil).
+    `side_cost` (recaps, `/btw`, `ask_model`: a session total, not windowed), `schedule_id` (the schedule whose
+    chain link it is, else nil), `project` (its project's name, nil for none), `parent_id` (the session a delegate
+    works for, or a fork came from) and `continues` (the chain link before it): ids, nil for none. With the last two a
+    page can add up a session and its delegates, or a chain; a link outside the days or past the cap isn't in the
+    listing, so it is missing from such a sum.
   - **A turn** (`TurnCounts`): `id`, `started_at`, `status` (`completed`, `failed`, `canceled`), `cancel` (`you`: your
     Stop or Ctrl-C, a participant's cancel included; `hook`; `interrupted`: the worker went mid-turn, never a
     cancel; `other`; nil when not cancelled), `cancel_bundle` (the hook's bundle), `automatic` (started by no
@@ -177,11 +184,26 @@ uses them (the reflect bundle's) settles.
     `failure_kind` (one of `host_model_not_found`, `host_rejected`, `host_error`, `timeout`, `host_unreachable`,
     `context_overflow`, `empty_answer`, `other`, `none`; nil unless failed: by the turn's error kind where that names
     one, else by its failure line) and `context_used_tokens`.
+  - **A turn's own numbers**, under its record's names; nil when the record has none, never 0 or a default:
+    `duration_ms`, `gen_ms` (the model's time), `generations` (requests), `retries`, `prompt_tokens_sum` and
+    `cached_tokens_sum` (over the turn's requests, the cached part inside the prompt's), `reprefill_tokens_sum`
+    (tokens the server had to read again; nil: none, or not recorded), `completion_tokens` and `reasoning_tokens`
+    (sums), `decode_ms` and `decode_tokens` (a group's speed is its summed `decode_tokens` over its summed `decode_ms`,
+    not the mean of the turns' speeds).
+  - **What a turn ran with** (from the chi after 0.221.0; nil for an older turn, which means unknown):
+    `chi_version`, `thinking` (chi's setting: the host may have been sent another effort, or have ignored it),
+    `llm_context` (`none`, or the layers: `stale|forget`) and `toolkit` (`lean +web_fetch`)
+    ([sessions.md](sessions.md)).
+  - **A turn's tool time**: `tool_ms` is its calls' durations added up (calls that ran side by side each count). A
+    question to you (`ask_user_question`) is tool time; a command handed over to a background task counts until the
+    hand-over. `waited_ms` is the time its calls waited on an approval, System 1's judging included, and isn't in
+    `tool_ms`. It is approximate: 1-5 ms of rounding a call, and a call cut while its card was open has its wait in
+    `tool_ms`.
   - **The window.** Turns count by when they started; tool records, approvals and notices by their turn; your lines
     and steers by their own time; a question with no turn id by when it was asked. Anything with neither is left out.
-  - **No text.** Counts, ids, times, model names, the project's name and path, and the names the Hashes are keyed by
-    (tools, rules, bundles, steer sources): never a message, a title, a tool's output or command, or a failure's
-    words (only its kind).
+  - **No text.** Counts, ids, times, model names, chi versions, setting words, the project's name and path,
+    and the names the Hashes are keyed by (tools, rules, bundles, steer sources): never a message, a title, a tool's
+    output or command, or a failure's words (only its kind).
   - **"At least".** `cards.json` keeps the last 20 questions and cards, and the last 20 notices: `cards_at_cap` /
     `notices_at_cap` say a session's approvals / hook notices may be more. An approval a participant's turn asked
     counts with yours.

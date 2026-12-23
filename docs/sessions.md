@@ -112,7 +112,7 @@ It also says what the turn ran with:
   since the turn runs as full then.
 
 A turn that ended before its first request was built has only `chi_version`. A record from an older chi has none of the
-four: read that as unknown, never as a default. They are the owner's: a participant's page never gets them
+four: read that as unknown, never as a default (a page's `runtime.sessions` gives nil). They are the owner's: a participant's page never gets them
 (`Web::NonOwnerReads::TURN_RECORD_KEYS`).
 
 What a `/model` switch leaves: the session file's `model_name` (and `model_typed`), and, for a switch to another model
