@@ -48,6 +48,9 @@ Gem::Specification.new do |spec|
   spec.bindir        = "bin"
   spec.executables   = ["chi"]
   spec.require_paths = ["lib"]
+  # No ri/rdoc pages for the code: chi has no Ruby API to read there, and rdoc
+  # never finishes Engine's many includes (`gem install` hung on "Parsing documentation").
+  spec.rdoc_options  = ["--exclude", "lib/"]
 
   # Runtime dependencies
   spec.add_dependency "json", ">= 2.9" # Ruby 3.3's json 2.7 pretty-prints {} as "{\n}" in the tool schemas of the prompt

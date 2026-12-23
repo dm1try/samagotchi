@@ -60,4 +60,14 @@ RSpec.describe "The built gem" do
     expect(files.reject { |f| File.file?(File.join(root, f)) }).to eq([])
     expect(files.reject { |f| f.match?(%r{\A(lib|bin|docs)/}) || %w[README.md LICENSE CHANGELOG.md].include?(f) }).to eq([])
   end
+
+  # rdoc never finishes Engine's many includes, so `gem install` would hang at
+  # "Parsing documentation".
+  it "keeps every lib file out of the docs `gem install` builds" do
+    options = Gem::Specification.load(File.join(root, "samagotchi.gemspec")).rdoc_options
+    excluded = options.each_cons(2).filter_map { |flag, value| Regexp.new(value) if flag == "--exclude" }
+    lib = files.grep(%r{\Alib/})
+    expect(lib).to include("lib/samagotchi/engine.rb")
+    expect(lib.reject { |f| excluded.any? { |pattern| pattern.match?(f) } }).to eq([])
+  end
 end
