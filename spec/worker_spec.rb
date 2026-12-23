@@ -3397,6 +3397,20 @@ RSpec.describe Samagotchi::Worker do
           expect(runtime.list_records).to eq([])
         end
 
+        it "is stopped by /running stop with the pid the list prints, by its owner only; no note then" do
+          start_worker(poll_interval: 0.05)
+          _done, id = moved
+          pid = ran(id_of(post_command("/running")))[:output][/pid (\d+)$/, 1]
+
+          expect(ran(id_of(post_command("/running stop #{pid}", client_id: "agent:claude")))[:output]).to eq("Only you can stop it: type it yourself.")
+          expect(record(id)).to be_running
+          expect(ran(id_of(post_command("/running stop #{pid}")))[:output]).to start_with("Stopped: echo begun")
+          expect(record(id)).to be_stopped_by_user
+          expect(ran(id_of(post_command("/running stop #{pid}")))[:output]).to eq("No background task with pid #{pid}.")
+          wait_for("the watch to drop it") { @worker.instance_variable_get(:@task_wakes).watch.ids.empty? }
+          expect(note).to be_nil
+        end
+
         it "is ended by a Stop that comes while it is handed over (answered 202), with no note" do
           start_worker(poll_interval: 5)
           command_id = nil

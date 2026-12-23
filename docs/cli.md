@@ -776,8 +776,8 @@ In an attached terminal:
   stdout (so far, tail):
   ```
 
-  Ctrl-C no longer reaches it: `/running` shows it, and Stop in chi web's list
-  ends it. With `execute.on_timeout: kill` in the config it is killed at the
+  Ctrl-C no longer reaches it: `/running` shows it, and `/running stop PID` or
+  Stop in chi web's list ends it. With `execute.on_timeout: kill` in the config it is killed at the
   limit instead, and so is one in a `chi -p --non-interactive` run.
 - `!commands` and the model's tools run in the session's directory (where it
   was started), whichever terminal you attach from.
@@ -1201,7 +1201,7 @@ See [An agent's messages](sub-agent.md#an-agents-messages-driver-and-visitor).
 `/running` lists what this session is doing now: the turn (with the step it is at, or what it waits for), a step that
 runs for more than 2 s, your `!` command, the background tasks and the bundles' setups, each with its time. chi web
 shows the same list from the status in the session bar, with a Stop. It answers at once, also while a turn or a `!`
-command runs, and it changes nothing. The last line counts chi's own threads.
+command runs. The last line counts chi's own threads.
 
 ```
   Turn: Run the tests and…         3:12   waits for task npm test
@@ -1210,6 +1210,10 @@ command runs, and it changes nothing. The last line counts chi's own threads.
 
   3 other chi threads
 ```
+
+`/running stop 48377` ends the background task with that pid, the model's or your own moved `!` command, and says
+`Stopped: npm run build`. Only a line you type does: an agent's (`chi send` from one) is refused. Ctrl-C stops the turn
+and a `!` command, which have no pid in the list.
 
 With no job it says `Nothing is running.` It needs a worker, so `chi -p --non-interactive "/running"` says so.
 

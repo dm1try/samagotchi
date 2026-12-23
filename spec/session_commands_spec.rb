@@ -62,7 +62,10 @@ RSpec.describe Samagotchi::SessionCommands do
       commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: nil, running: -> { list })
 
       expect(commands.run("/running")).to have_attributes(status: :ok, output: "Nothing is running.\n\n  1 other chi thread", changed: [])
-      expect(commands.run("/running x")).to have_attributes(status: :error, output: "usage: /running")
+      expect(commands.run("/running x")).to have_attributes(status: :error, output: "usage: /running [stop PID]")
+      # Whose line it is comes from the worker (yours:), nobody's unless it says so.
+      expect(commands.run("/running stop 7").output).to eq("Only you can stop it: type it yourself.")
+      expect(commands.run("/running stop 7", yours: true).output).to eq("No background task with pid 7.")
     end
 
     it "says it needs a worker in a one-shot run" do

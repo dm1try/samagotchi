@@ -401,7 +401,7 @@
     },
     {
       "name": "/running",
-      "description": "list what this session is running now",
+      "description": "list what this session is running now (stop PID ends a task)",
       "anytime": true,
       "mid_turn": "anytime",
       "local": false,

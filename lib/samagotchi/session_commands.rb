@@ -142,6 +142,7 @@ module Samagotchi
     #   approved plugin switch (plan D), passed to ReloadCommand#run
     # @param yours [Boolean] the line is the user's own (Worker::CommandQueuePart
     #   #yours?, never an agent's): only such a line changes /edits
+    #   or stops a task (/running stop)
     # @param cancellation [CancellationController, nil] cancelled once a
     #   `!cmd` is to stop, with why (#shell)
     # @return [Result, nil] nil when +line+ is not one of these commands
@@ -210,6 +211,7 @@ module Samagotchi
       return callback(text, as_parent: as_parent) if entry.id == :callback
       return edits(text, yours: yours) if entry.id == :edits
       return shell(text, cancellation: cancellation) if entry.id == :shell
+      return running(text, yours: yours) if entry.id == :running
 
       instance_exec(text, &entry.handler)
     end
@@ -582,9 +584,10 @@ module Samagotchi
       reply(output, status: status, changed: changed ? [:driver] : [])
     end
 
-    # /running (RunningCommand): it changes nothing.
-    def running(text)
-      output, status = RunningCommand.new(running: @running).run(text.delete_prefix(RUNNING_COMMAND))
+    # /running (RunningCommand): it changes nothing in the session, also
+    # with stop PID, the user's own line only (#run's yours:).
+    def running(text, yours: false)
+      output, status = RunningCommand.new(running: @running).run(text.delete_prefix(RUNNING_COMMAND), yours: yours)
       reply(output, status: status)
     end
 
