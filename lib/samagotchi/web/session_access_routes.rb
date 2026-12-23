@@ -15,6 +15,9 @@ require_relative "../model_profile"
 require_relative "../client_id"
 require_relative "../children_status"
 require_relative "../session_metrics"
+require_relative "../analytics_file"
+require_relative "../terminal_ui/formatting"
+require_relative "../terminal_ui/event_renderer"
 require_relative "../version"
 require_relative "request_body"
 require_relative "session_hub"
@@ -396,10 +399,15 @@ module Samagotchi
 
       # GET /api/sessions/:id/stats: the live worker's metrics for /stats
       # (its stats route; a worker from before it answers only its state's
-      # metrics). 200 {session_id, metrics}; 503 not_live, 504 worker_timeout,
+      # metrics), with the terminal's /stats text for them, made here (the
+      # page shows it as it is). With no worker, the saved analytics.json's:
+      # a read starts no worker. 200 {session_id, metrics, text}; 503 not_live
+      # (a worker that starts, leaves or just went), 504 worker_timeout,
       # 502 bridge_secret or bridge_error.
       def handle_stats(_req, id)
-        @session_class.load(id, state_dir: default_state_dir)
+        link = worker_link(id)
+        return saved_stats(id) unless link.live? || link.owner
+
         request = lambda do |client|
           response = client.get_response("stats")
           if response.status == 404 && response.json&.dig("error") != "unknown_session"
@@ -407,7 +415,7 @@ module Samagotchi
           end
           response
         end
-        with_message(relay(id, bridge_client(id), request, what: "the stats were not read", cant: "read stats") do |reply|
+        with_message(relay(id, link_client(id, link), request, what: "the stats were not read", cant: "read stats") do |reply|
           next unless reply.status == 200
 
           json = reply.json
@@ -416,8 +424,19 @@ module Samagotchi
                     else
                       json&.dig("session_state_snapshot", "metrics")
                     end
-          json_response(200, { session_id: id, metrics: metrics })
+          json_response(200, { session_id: id, metrics: metrics, text: stats_text(metrics) })
         end)
+      end
+
+      def saved_stats(id)
+        session = @session_class.load(id, state_dir: default_state_dir, messages: false)
+        metrics = SessionMetrics.saved_stats(session, state_dir: default_state_dir)
+        text = [stats_text(metrics), (AnalyticsFile::SAVED_NOTE if metrics)].compact.join("\n")
+        json_response(200, { session_id: session.id, metrics: metrics, text: text })
+      end
+
+      def stats_text(metrics)
+        TerminalUI::Formatting.format_session_metrics(TerminalUI::EventRenderer.deep_symbolize_keys(metrics))
       end
 
       # GET /api/sessions/:id/children/counts: the session's delegates'

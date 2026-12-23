@@ -459,7 +459,10 @@
       "anytime": false,
       "mid_turn": "refuse",
       "local": true,
-      "uis": null,
+      "uis": [
+        "attached",
+        "web"
+      ],
       "source": "core"
     },
     {

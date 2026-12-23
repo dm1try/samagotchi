@@ -878,7 +878,100 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
     end
   end
 
-  describe "a remote attach's terminal commands: exit, recap, stats, children counts, a turn's records" do
+  # What the page's /stats draws (text) and a remote terminal formats itself (metrics).
+  describe "GET /api/sessions/:id/stats" do
+    let(:session) { make }
+    let(:bridge) { instance_double(Samagotchi::BridgeClient) }
+    let(:path) { "/api/sessions/#{session.id}/stats" }
+    let(:metrics) do
+      { "turns" => 2, "tool_calls_total" => 3, "tool_errors" => 1, "tool_calls_by_tool" => { "read" => 1, "execute" => 2 },
+        "iterations_total" => 4, "tokens" => { "prompt_sum" => 900, "completion_sum" => 120, "source" => "server" },
+        "gen_latency_ms" => 100, "cancellations" => 0, "retries" => 0, "cuts" => 0, "capped" => 0,
+        "context" => { "used_tokens" => 1020, "window_tokens" => 8192, "window_source" => "server" } }
+    end
+
+    def reply(status, body) = Samagotchi::BridgeClient::Response.new(status: status, body: JSON.generate(body))
+    def with_worker = allow(app).to(receive(:worker_link).and_return(live_link(client: bridge)))
+
+    def formatted(metrics)
+      Samagotchi::TerminalUI::Formatting.format_session_metrics(Samagotchi::TerminalUI::EventRenderer.deep_symbolize_keys(metrics))
+    end
+
+    # One finished turn, saved as a worker saves it.
+    def save_analytics
+      collector = Samagotchi::SessionMetrics.new.tap { |m| m.session_id = session.id }
+      collector.call({ type: :turn_started, turn_id: "t-1", prompt: "hi" })
+      collector.call({ type: :generation_started, iteration: 1 })
+      collector.call({ type: :generation_completed, iteration: 1, prompt_tokens: 1520, completion_tokens: 240, token_source: "server" })
+      collector.call({ type: :turn_completed, turn_id: "t-1" })
+      collector.persist(state_dir: state_dir)
+    end
+
+    it "answers the live worker's metrics and the terminal's text for them, with no session file read" do
+      with_worker
+      allow(bridge).to receive(:get_response).with("stats").and_return(reply(200, { "metrics" => metrics }))
+      session
+      expect(Samagotchi::Session).not_to receive(:load)
+
+      status, body = call(path)
+
+      expect(status).to eq(200)
+      expect(body).to eq("session_id" => session.id, "metrics" => metrics, "text" => formatted(metrics))
+      expect(body["text"].lines.map(&:chomp)).to include("turns:            2", "  by tool:        execute=2, read=1",
+                                                         "context used:     1020 tokens (12.5%)")
+    end
+
+    it "makes the text of an older worker's state metrics too" do
+      with_worker
+      allow(bridge).to receive(:get_response).with("stats").and_return(reply(404, { "error" => "not_found" }))
+      allow(bridge).to receive(:get_response).with("state")
+        .and_return(reply(200, { "session_state_snapshot" => { "metrics" => metrics } }))
+
+      expect(call(path)).to eq([200, { "session_id" => session.id, "metrics" => metrics, "text" => formatted(metrics) }])
+    end
+
+    it "answers the saved numbers with no worker, says so, and starts none" do
+      session.settings = Samagotchi::SessionConfig::Settings.new(core: { "recap.enabled" => false }, bundles: {})
+      session.save(state_dir: state_dir)
+      save_analytics
+
+      status, body = call(path)
+
+      expect([status, body["session_id"], body["metrics"]["turns"]]).to eq([200, session.id, 1])
+      lines = body["text"].lines.map(&:chomp)
+      expect(lines).to include("turns:            1", "settings:         recap.enabled=false")
+      expect(lines.last).to eq("(no live worker answered; from the saved analytics.json)")
+      expect(Process).not_to have_received(:spawn)
+    end
+
+    it "says there are no metrics yet with no worker and no analytics.json; 404 for no session" do
+      expect(call(path)).to eq([200, { "session_id" => session.id, "metrics" => nil, "text" => "(no metrics yet)" }])
+      status, body = call("/api/sessions/feedbeef00/stats")
+      expect([status, body["error"]]).to eq([404, "not_found"])
+    end
+
+    it "is an error, never the saved numbers, when a worker holds the session: starting, slow, just gone or refusing" do
+      save_analytics
+      own(session)
+      status, body = call(path)
+      expect([status, body["error"], body["message"]]).to eq([503, "not_live", Samagotchi::WorkerLink.not_live(session.id)])
+
+      with_worker
+      { Errno::ETIMEDOUT => [504, "worker_timeout"], Errno::ECONNREFUSED => [503, "not_live"] }.each do |error, answer|
+        allow(bridge).to receive(:get_response).with("stats").and_raise(error)
+        status, body = call(path)
+        expect([status, body["error"]]).to eq(answer)
+        expect(body["message"]).to eq(body["detail"])
+      end
+
+      refusal = reply(403, { error: "bridge_secret", detail: Samagotchi::BridgeSecret.refused(session.id) })
+      allow(bridge).to receive(:get_response).with("stats").and_return(refusal)
+      status, body = call(path)
+      expect([status, body["error"], body["detail"]]).to eq([502, "bridge_secret", Samagotchi::BridgeSecret.refused(session.id)])
+    end
+  end
+
+  describe "a remote attach's terminal commands: exit, recap, children counts, a turn's records" do
     let(:session) { make(status: "running") }
     let(:bridge) { instance_double(Samagotchi::BridgeClient) }
     let(:path) { "/api/sessions/#{session.id}" }
@@ -944,7 +1037,6 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
           .to eq([503, { "error" => "not_live", "detail" => Samagotchi::WorkerLink.not_live(session.id),
                          "message" => Samagotchi::WorkerLink.not_live(session.id) }])
       end
-      expect(call("#{path}/stats").first).to eq(503)
     end
 
     it "relays /recap: the worker's saved recap and what came of asking" do
@@ -952,30 +1044,6 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
       allow(bridge).to receive(:request_recap).and_return(reply(200, recap))
 
       expect(call("#{path}/recap", method: "POST")).to eq([200, JSON.parse(JSON.generate(recap))])
-    end
-
-    it "reads /stats from the worker, its state's metrics for an older one, 504 when it doesn't answer" do
-      allow(bridge).to receive(:get_response).with("stats").and_return(reply(200, { "metrics" => { "turns" => 2 } }))
-      expect(call("#{path}/stats")).to eq([200, { "session_id" => session.id, "metrics" => { "turns" => 2 } }])
-
-      allow(bridge).to receive(:get_response).with("stats").and_return(reply(404, { "error" => "not_found" }))
-      allow(bridge).to receive(:get_response).with("state")
-        .and_return(reply(200, { "session_state_snapshot" => { "metrics" => { "turns" => 1 } } }))
-      expect(call("#{path}/stats").last["metrics"]).to eq("turns" => 1)
-
-      allow(bridge).to receive(:get_response).with("stats").and_raise(Errno::ETIMEDOUT)
-      status, body = call("#{path}/stats")
-      expect([status, body["error"], body["message"]]).to eq([504, "worker_timeout", body["detail"]])
-    end
-
-    it "maps a stats request refused for the Bridge secret as bridge_secret" do
-      refusal = reply(403, { error: "bridge_secret", detail: Samagotchi::BridgeSecret.refused(session.id) })
-      allow(bridge).to receive(:get_response).with("stats").and_return(refusal)
-
-      status, body = call("#{path}/stats")
-
-      expect([status, body["error"], body["detail"]]).to eq([502, "bridge_secret", Samagotchi::BridgeSecret.refused(session.id)])
-      expect(bridge).to have_received(:get_response).with("stats").once
     end
 
     it "counts the session's delegates here; 404 for no session, never a missing route's words" do

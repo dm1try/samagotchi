@@ -1000,6 +1000,11 @@ Generations under 8 tokens or 100 ms get no speed of their own, nor does a
 reply without server token counts or a non-streamed one. A delegated child
 keeps its own numbers: a parent's tokens and cost leave them out.
 
+In chi web a typed `/stats` answers with the same text in a command bubble, at once, beside a running turn too. With no
+worker the text is the saved numbers and ends with `(no live worker answered; from the saved analytics.json)`, and no
+worker starts. The bubble is a picture of that moment: `/stats` again gives a new one, and a page reload drops it.
+Times in it are the chi web machine's. A participant and the start page get no numbers, only a line that says why.
+
 Side requests have their own line, right after `cost:` (in its place without one), only when the session made any:
 `side requests:    3 (recap 2, btw 1) · 14.2k in / 380 out · $0.0012 + ~$0.0009 (not in the totals above)`. It
 counts the idle recap (`recap`), `/btw` and every other plugin's `ctx.ask_model` (under the asking bundle's name),

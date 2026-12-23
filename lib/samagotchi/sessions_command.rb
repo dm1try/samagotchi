@@ -284,11 +284,8 @@ module Samagotchi
           return [TerminalUI::EventRenderer.deep_symbolize_keys(body), true, nil]
         end
       end
-      return [nil, false, nil] unless File.file?(Samagotchi::AnalyticsFile.path(dir))
-
-      snapshot = Samagotchi::SessionMetrics.new.tap { |m| m.session_id = session.id }.saved_snapshot
-      note = live_worker?(session.id) ? "(no live worker answered; from the saved #{Samagotchi::AnalyticsFile::NAME})" : nil
-      [snapshot, false, note]
+      snapshot = Samagotchi::SessionMetrics.saved_stats(session)
+      [snapshot, false, (Samagotchi::AnalyticsFile::SAVED_NOTE if snapshot && live_worker?(session.id))]
     end
 
     def live_worker?(session_id) = worker_owned?(session_id, nil)

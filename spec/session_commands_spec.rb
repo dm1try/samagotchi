@@ -126,7 +126,7 @@ RSpec.describe Samagotchi::SessionCommands do
                                "  /cut                cut the running generation and go in now (/cut TEXT)  (terminal and web only)",
                                "  /queue              run as the next turn after this one (/queue TEXT)  (terminal only)",
                                "  /unqueue            remove your newest queued message before it runs  (terminal only)",
-                               "  /stats              show the session's stats  (terminal only)")
+                               "  /stats              show the session's stats  (terminal and web only)")
       expect(result.status).to eq(:ok)
       expect(engine.command_registry.lookup("/help").anytime).to be(true)
       expect(lines).to include("  /title              show or set this session's title (--clear: back to its first message)  (mid-turn too)")

@@ -22,7 +22,8 @@ function failure(code, message = "boom", body = null) {
 // each logged in +drafts+).
 function harness({ open = "s1", text = "hello", chips = [], state = {}, running = false, pendingPick = null,
                    verify = null, revise = null, toolkitPicked = false, sendTurn = async () => ({ enqueued_id: "e1" }),
-                   createIdleSession = async () => ({ id: "new1" }), commands = true } = {}) {
+                   createIdleSession = async () => ({ id: "new1" }), commands = true,
+                   readStats = async () => ({ text: "turns:            2" }) } = {}) {
   // world.state reads the page's session store; setting it is a session
   // switch (forgetSession's replaceCurrent).
   const store = createSessionStore({ initial: { owner: "worker", commands: [], firstPreview: "first", ...state } });
@@ -92,6 +93,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
       createIdleSession: async (opts) => { calls.push(["create", opts]); return createIdleSession(opts); },
       uploadImage: async (id, _file, name) => { calls.push(["upload", id, name]); return { file: `${name}.png` }; },
       sendTurn: async (...args) => { calls.push(["turn", ...args]); return sendTurn(...args); },
+      getStats: async (id) => { calls.push(["stats", id]); return readStats(id); },
     },
     verify: () => verify,
     clearVerify: () => { verify = null; },
@@ -286,6 +288,38 @@ test("in a session the page's own reply is a command bubble: /archive's words, /
   const recap = harness({ text: "/recap off", state: { commands } });
   await recap.send();
   assert.deepEqual(recap.log, [["command", "/recap off"]]);
+});
+
+// /stats: the owner's session shows the server's numbers (stats_command.js);
+// a participant and the start page get the page's words, and nothing is read.
+test("/stats in the owner's session is a bubble with the server's text; a failed read keeps the line", async () => {
+  const h = harness({ text: "/stats", running: true });
+  await h.send();
+  assert.deepEqual(h.calls, [["stats", "s1"]]);
+  assert.deepEqual(h.log.filter((entry) => entry[0] === "commandBubble"), [["commandBubble", { label: null, line: "/stats", text: "turns:            2" }]]);
+  assert.equal(h.promptEl.value, "");
+  assert.equal(h.button.disabled, false);
+
+  const failed = harness({ text: "/stats", readStats: async () => { throw failure("worker_timeout", "no answer in time"); } });
+  await failed.send();
+  assert.deepEqual(failed.log.filter((entry) => entry[0] === "commandBubble"),
+    [["commandBubble", { label: null, line: "/stats", text: "no answer in time", failed: true }]]);
+  assert.equal(failed.promptEl.value, "/stats");
+  assert.equal(failed.button.disabled, false);
+  assert.deepEqual(failed.toasts, []);
+});
+
+test("/stats reads nothing for a participant or on the start page: the page's words", async () => {
+  const words = "/stats: shows a session's numbers to its owner; open a session first";
+  const participant = harness({ text: "/stats", commands: false });
+  await participant.send();
+  assert.deepEqual(participant.calls, []);
+  assert.deepEqual(participant.log, [["commandBubble", { label: null, line: "/stats", text: words }]]);
+
+  const start = harness({ open: null, text: "/stats" });
+  await start.send();
+  assert.deepEqual(start.calls, []);
+  assert.deepEqual(start.log, [["notice", words]]);
 });
 
 test("a fresh link's pick in flight goes first; a terminal's session sends nothing", async () => {
