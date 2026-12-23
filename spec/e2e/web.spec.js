@@ -2685,6 +2685,42 @@ test("a slow ! command shows running at once, survives a reload, and Stop ends i
   await expect(bubble.nth(1).locator(".command-output")).toContainText("E2E_NEXT");
 });
 
+test("a message behind a ! command stays on the page when the session stops, also after a reload, and runs before the next one", async ({ page, script }) => {
+  script("plain");
+  await send(page, "Say pong");
+  await turnEnded(page, 1);
+  await page.locator("#prompt").fill("! echo E2E_BEGUN; sleep 100");
+  await page.locator("#actionBtn").click();
+  await expect(page.locator(`${H} .bubble.command.running`)).toHaveCount(1);
+  await send(page, "Run the tests");
+  const first = page.locator(`${H} .bubble.user`).filter({ hasText: "Run the tests" });
+  await expect(first).toHaveClass(/queued/);
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#infoStopBtn").click();
+  const waits = "queued: runs when the session starts again";
+  await expect(first.locator(".state-badge")).toHaveText(waits);
+  await expect(page.locator("#infoStopBtn")).toBeHidden();
+  await page.reload();
+  await expect(first).toHaveCount(1);
+  await expect(first.locator(".state-badge")).toHaveText(waits);
+  await expect(first.locator(".state-badge button")).toHaveCount(0);
+  // Below the stopped command's line.
+  expect(await page.locator("#history > .bubble").evaluateAll((els) => els.slice(-2).map((el) => el.textContent.includes("E2E_BEGUN")))).toEqual([true, false]);
+
+  // The next message wakes a worker: the waiting one runs first, and stays
+  // above it. One turn or two: the second goes into the first's while it runs.
+  await page.locator("#prompt").fill("And lint");
+  await page.locator("#actionBtn").click();
+  await expect(first).not.toHaveClass(/queued/);
+  await expect(page.locator(`${H} .bubble.user.queued`)).toHaveCount(0);
+  await expect(page.locator("#turnStage .ts-cancel")).toBeHidden();
+  await page.mouse.move(0, 0);
+  const prompts = page.locator("#history > .bubble.user");
+  await expect(prompts).toHaveCount(3);
+  await expect(prompts).toContainText(["Say pong", "Run the tests", "And lint"]);
+});
+
 test("/model X sent mid-turn shows queued, survives a reload, and applies once the turn ends", async ({ page, script }) => {
   script("mid_turn_command");
   await send(page, "Take a moment");

@@ -3525,6 +3525,24 @@ RSpec.describe Samagotchi::Worker do
           expect(left).to eq(:signal)
           expect(text).to match(/^Error: command stopped by a signal to chi after \d+s .*\nstdout:\nbegun$/)
         end
+
+        it "leaves a message that waits behind the command unclaimed on disk; the next worker runs it, once" do
+          left, = stop_during("! touch #{ready}; sleep 31.84") do
+            expect(post_turn("run the tests").code).to eq("202")
+            Samagotchi::Session.mark_stopped(session.id, state_dir: tmpdir)
+          end
+
+          expect(left).to eq(:stopped)
+          expect(Samagotchi::SessionInbox.waiting_inputs(session_dir).map { |entry| entry[:prompt] }).to eq(["run the tests"])
+          expect(Samagotchi::SessionInbox.claimed_input_files(session_dir)).to be_empty
+          expect(turns).to be_empty
+
+          Samagotchi::Session.clear_stopped(session.id, state_dir: tmpdir)
+          start_worker(poll_interval: 0.02)
+          expect(next_turn&.first).to eq("run the tests")
+          wait_for("its file to go") { Dir.glob(File.join(session_dir, "input", "*.json*")).empty? }
+          expect(turns).to be_empty
+        end
       end
 
       it "rolls a cancelled turn back with !rollback" do

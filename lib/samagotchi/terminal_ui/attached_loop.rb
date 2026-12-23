@@ -439,7 +439,15 @@ module Samagotchi
 
         # Here a stopped session has always read as unreachable.
         reason = "unreachable" if reason == "stopped"
-        "Lost the session's worker (#{reason}). Resume it with: #{via.command("--resume #{id}")}"
+        ["Lost the session's worker (#{reason}). Resume it with: #{via.command("--resume #{id}")}", waiting_line].compact.join("\n")
+      end
+
+      # The messages a stop or a crash left waiting on disk; nil with none.
+      def waiting_line
+        count = @link.waiting_messages
+        return nil unless count.positive?
+
+        count == 1 ? "1 message waits: it runs when the session starts again." : "#{count} messages wait: they run when the session starts again."
       end
 
       # Each reason in its own words (the remote's name, its chi web's

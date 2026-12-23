@@ -343,6 +343,25 @@ module Samagotchi
       UNREADABLE_INPUT
     end
 
+    # The messages that wait in input/ (unclaimed), oldest first, each as a
+    # Bridge snapshot's `queued` entry with no empty keys. It only reads:
+    # nothing is claimed, renamed or deleted. Left out: a file that went
+    # meanwhile, one that doesn't parse, one with no id or no prompt.
+    # @return [Array<Hash>] {enqueued_id:, client_id:, prompt:, images:,
+    #   author:, delivery:}
+    def self.waiting_inputs(session_dir)
+      find_new_input_files(session_dir).sort.filter_map do |file|
+        input = read_input(file)
+        origin = input.origin
+        next if origin.enqueued_id.to_s.empty? || input.prompt.to_s.strip.empty?
+
+        { enqueued_id: origin.enqueued_id, client_id: origin.client_id, prompt: input.prompt,
+          images: (input.images unless input.images.empty?), author: origin.author, delivery: input.delivery }.compact
+      rescue SystemCallError
+        next
+      end
+    end
+
     # Whether a mid-turn drain leaves this unclaimed input file for a turn
     # of its own instead of merging it at a step boundary: a queued message
     # (`delivery: queue`), an image message (steering merges text only), or

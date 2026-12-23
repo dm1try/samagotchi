@@ -41,6 +41,10 @@ RSpec.describe Samagotchi::TerminalUI::RemoteLink do
     expect(missing).to eq([])
   end
 
+  it "counts no waiting messages: that machine's files aren't read" do
+    expect(link.waiting_messages).to eq(0)
+  end
+
   it "is one client for the attach, keyed by the woken worker's epoch, with what the wake said of that machine" do
     expect(link.client).to have_attributes(session_id: "s-1", worker_key: "e1")
     expect([link.queues?, link.unqueues?]).to eq([true, true])

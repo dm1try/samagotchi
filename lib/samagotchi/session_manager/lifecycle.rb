@@ -273,7 +273,7 @@ module Samagotchi
       # With +wait+ (seconds), also wait for the owner to let go of the session,
       # so a resume right after spawns a fresh worker instead of finding the
       # dying one.
-      # The cancel, the mark and the TERM run under the session's transition
+      # The mark, the cancel and the TERM run under the session's transition
       # lock, held exclusively (kind :stop, +lock_wait+ seconds to take it,
       # a continue naming its new link, a delete or an archive refused at
       # once: SessionTransition.exclusive's refuse_transitions; one this
@@ -298,12 +298,16 @@ module Samagotchi
         refuse_tui!(session_id, state_dir: sd)
 
         under_stop_lock(session_id, sd, lock_wait) do
+          refuse_tui!(session_id, state_dir: sd)
+          # Mark first: a worker that has not taken the lock yet sees it and
+          # exits, and one whose turn is canceled below leaves the messages
+          # queued behind it for the next worker instead of starting one.
+          Session.mark_stopped(session_id, state_dir: sd)
           cancel_running_turn(session_id, state_dir: sd)
           # The owner read again under the lock: a worker a ring wake started
-          # while the stop waited for it is the one to TERM.
-          owner = refuse_tui!(session_id, state_dir: sd)
-          # Mark first: a worker that has not taken the lock yet sees it and exits.
-          Session.mark_stopped(session_id, state_dir: sd)
+          # while the stop waited for it is the one to TERM (none: it saw the
+          # mark and left).
+          owner = session_owner(session_id, state_dir: sd)
           # A stop drops the reminders: a restart's hand-off no successor took
           # yet must not bring them back on the next resume.
           ReminderCarry.remove(Session.session_dir(session_id, state_dir: sd))
@@ -352,15 +356,15 @@ module Samagotchi
       # read timeout: the stop holds the transition lock), the stop goes on
       # as before.
       private def cancel_running_turn(session_id, state_dir:)
-        return unless Session.load(session_id, state_dir: state_dir).status == Session::STATUS_RUNNING
+        # The file's own status: the stop's mark hides it (Session.load).
+        running = -> { Session.load(session_id, state_dir: state_dir).loaded_status == Session::STATUS_RUNNING }
+        return unless running.call
 
         client = WorkerLink.client(session_id, session_dir: Session.session_dir(session_id, state_dir: state_dir),
                                                read_timeout: STOP_CANCEL_WAIT)
         return unless client && client.cancel(reason: STOP_CANCEL_REASON).status == 202
 
-        BridgeClient.poll(STOP_CANCEL_WAIT) do
-          Session.load(session_id, state_dir: state_dir).status != Session::STATUS_RUNNING
-        end
+        BridgeClient.poll(STOP_CANCEL_WAIT) { !running.call }
       rescue StandardError => e
         Log.info(:worker, "stop_cancel_failed", sid: session_id, error: e.class.name, msg: e.message)
         nil

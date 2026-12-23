@@ -71,6 +71,11 @@ module Samagotchi
       # @return [ChildrenStatus::Counts]
       def children_counts = raise(NotImplementedError)
 
+      # How many messages wait for the session's next worker, for the
+      # stream's closing line (0 where the session's files aren't here).
+      # @return [Integer]
+      def waiting_messages = raise(NotImplementedError)
+
       # /exit --delete, once the worker let go.
       def delete_session = raise(NotImplementedError)
 

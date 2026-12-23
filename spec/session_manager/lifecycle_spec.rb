@@ -225,7 +225,9 @@ RSpec.describe Samagotchi::SessionManager do
         allow(Process).to receive(:kill).and_call_original
       end
 
-      it "cancels the running turn first, so its prompt is saved as a Cancel saves it, then stops" do
+      # Marked before the cancel: the worker looks at the mark between turns,
+      # so a message queued behind the canceled turn stays queued.
+      it "marks the stop, then cancels the running turn and waits for its save, as a Cancel saves it" do
         allow(bridge).to receive(:cancel) do |reason:|
           calls << [:cancel, reason, Samagotchi::Session.load(session.id, state_dir: tmpdir).status]
           # The worker's Engine ends the turn and saves the session.
@@ -239,9 +241,10 @@ RSpec.describe Samagotchi::SessionManager do
         end
 
         described_class.stop_session(session.id, state_dir: tmpdir, wait: 1)
-        join!(@saver, "the worker's save")
 
-        expect(calls).to eq([[:cancel, "session_stopped", Samagotchi::Session::STATUS_RUNNING]])
+        expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).loaded_status).to eq(Samagotchi::Session::STATUS_IDLE)
+        join!(@saver, "the worker's save")
+        expect(calls).to eq([[:cancel, "session_stopped", Samagotchi::Session::STATUS_STOPPED]])
         expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).status).to eq(Samagotchi::Session::STATUS_STOPPED)
       end
 

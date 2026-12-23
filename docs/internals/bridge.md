@@ -191,6 +191,13 @@ no line for (an older worker's, one from before drawings, a dropped one) gets on
   connect, a timeout, a cut reply; the record's ms tells them apart) — and the elapsed ms, so a page showing a running session with nothing on its
   stage can be told from a stream that replayed the turn's end; the page's `stage_missing.js` reads the key
   (internals/web-frontend.md, "A running session without a turn"). Participants get the same key.
+- **The show's waiting messages.** `queued` (and its `turn_enqueued` events in `replay`) is `SessionShow#queued_prompts`:
+  the snapshot's `queued` entries whose input file is gone, then the files that wait in `input/`
+  (`SessionInbox.waiting_inputs`, which only reads: chi web never claims, renames or deletes one), an id in both once,
+  as the snapshot has it. The files are read after the snapshot, so a message is never drawn both as waiting and as a
+  turn. With no worker each file's entry has `delivery: "next_start"` (`SessionShow::NEXT_START`: a page word, no sender
+  uses it). A session command's line and an id an earlier worker took (`SessionInbox.input_taken?`) are left out. A
+  participant's show doesn't read the files.
 - **Compat.** An older worker writes nothing, a continue (a note, no turns) copies no drawings, and
   an older chi's fork or one-shot wrote none: their turns are made from their messages. A `/btw keep` child forked
   before its first turn (saved without its system head) draws its turns made from its messages, without CardStore

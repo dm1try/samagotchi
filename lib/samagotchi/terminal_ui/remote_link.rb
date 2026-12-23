@@ -141,6 +141,9 @@ module Samagotchi
       #   be asked, or has no worker for it: the loop says why
       def stats_metrics = @client.stats
 
+      # Not asked: the page of that machine's chi web shows them.
+      def waiting_messages = 0
+
       # /exit --delete, once the worker let go: DELETE …?force=true there
       # (SessionManager.delete_session's refusals, raised from chi web's
       # fields).

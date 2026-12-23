@@ -16,6 +16,7 @@ require_relative "../llm_context_forms"
 require_relative "../llm_context_refs"
 require_relative "../working_set_part"
 require_relative "../session_command_catalog"
+require_relative "../session_inbox"
 require_relative "../session_metrics"
 require_relative "../session_setting"
 require_relative "../system_one/log"
@@ -51,6 +52,11 @@ module Samagotchi
     # read goes to ParticipantAccess (participant_show). See
     # docs/architecture.md (chi web's routes) and docs/internals/working-set.md.
     module SessionShow
+      # A waiting message's +delivery+ while no worker runs its session: the
+      # page's badge says it runs when the session starts again (turn_html.js
+      # QUEUED_BADGES). The page's alone: no sender names it (Delivery).
+      NEXT_START = "next_start"
+
       private
 
       def handle_show(req, id)
@@ -153,6 +159,7 @@ module Samagotchi
         raw_cards = live_or_saved(turn_snapshot, "cards") { saved_cards(id, messages: raw_messages) }
         drawn = show_drawn_lines(reads, timing: timing, entries: raw_cards)
         forms = show_forms(reads)
+        queued = queued_prompts(reads)
         messages = messages_for_display(raw_messages, cwd: session.working_directory, drawings: drawn, forms: forms)
         json_response(200, {
           session: session_json,
@@ -169,8 +176,8 @@ module Samagotchi
           # The page's join: the turn in progress and the queue behind it as
           # the live events that draw them (TurnAccumulator.join_events, one
           # unfold, here: any worker's snapshot works).
-          replay: replay_events_for(turn_snapshot, timing),
-          queued: snapshot_list(turn_snapshot, "queued"),
+          replay: replay_events_for(turn_snapshot, timing, queued),
+          queued: queued,
           # Commands waiting for the running turn's or shell command's end (their bubbles).
           queued_commands: snapshot_list(turn_snapshot, "queued_commands"),
           # The shell command (`!cmd`) that runs now.
@@ -232,15 +239,41 @@ module Samagotchi
         view ? { objectives: view } : {}
       end
 
-      # The live events a joining page replays (`replay`): the worker's
-      # +turn_snapshot+'s turn, queued prompts and commands, the turn's start
-      # from +timing+'s active_turn; [] without a worker or with nothing.
-      def replay_events_for(turn_snapshot, timing)
-        return [] unless turn_snapshot
+      # The messages that wait: the ones the worker's snapshot names whose
+      # input file is gone (a turn takes them), then the files that wait on
+      # disk (SessionInbox.waiting_inputs), which a stop, a crash or a new
+      # worker that didn't take them yet leaves unnamed. An id in both is the
+      # snapshot's entry. The files are read after the snapshot (+reads+ has
+      # it): one still there wasn't taken when the snapshot was made, so no
+      # message is drawn both as waiting and as a turn. Not among them: a
+      # session command's line (it runs as a command) and a message an
+      # earlier worker took (the next one drops it).
+      # @return [Array<Hash>] string keys (the snapshot's) or symbol keys
+      def queued_prompts(reads)
+        named = snapshot_list(reads.turn_snapshot, "queued")
+        dir = @session_class.session_dir(reads.id, state_dir: default_state_dir)
+        waiting = Degrade.call(:web, "waiting_inputs_unreadable", fallback: []) { SessionInbox.waiting_inputs(dir) }
+        return named if waiting.empty?
 
-        wire = Bridge::TurnAccumulator.from_wire(turn_snapshot.slice("current_turn", "queued", "queued_commands", "running_command"))
+        by_id = named.to_h { |entry| [entry["enqueued_id"], entry] }
+        on_disk = waiting.to_set { |entry| entry[:enqueued_id] }
+        named.reject { |entry| on_disk.include?(entry["enqueued_id"]) } + waiting.filter_map do |entry|
+          next by_id[entry[:enqueued_id]] if by_id.key?(entry[:enqueued_id])
+          next if SessionCommandCatalog.builtin_registry.command?(entry[:prompt]) ||
+                  SessionInbox.input_taken?(dir, reads.session, entry[:enqueued_id])
+
+          reads.live_read == "none" ? entry.merge(delivery: NEXT_START) : entry
+        end
+      end
+
+      # The live events a joining page replays (`replay`): the worker's
+      # +turn_snapshot+'s turn and commands, the turn's start from +timing+'s
+      # active_turn, and the messages that wait (+queued+: #queued_prompts,
+      # also without a worker); [] with nothing.
+      def replay_events_for(turn_snapshot, timing, queued)
+        wire = Bridge::TurnAccumulator.from_wire((turn_snapshot || {}).slice("current_turn", "queued_commands", "running_command"))
         active = timing[:active_turn]
-        Bridge::TurnAccumulator.join_events(current_turn: wire[:current_turn], queued: wire[:queued],
+        Bridge::TurnAccumulator.join_events(current_turn: wire[:current_turn], queued: Bridge::TurnAccumulator.from_wire(queued),
                                             queued_commands: wire[:queued_commands], running_command: wire[:running_command],
                                             started_at: active.is_a?(Hash) ? active["started_at"] : nil)
       end
