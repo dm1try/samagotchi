@@ -2342,6 +2342,8 @@ body.all-view #allHead{display:flex}
 /* A re-read that can't reach chi web (resync_reach.js): the history stays, the chip says so. */
 .status.reconnecting{background:var(--warn-bg);color:var(--warn-text)}
 .status.offline{background:var(--danger-bg-dim);color:var(--danger-text)}
+/* The background tasks that go on while no turn runs (task_badge.js): a fact, no call. */
+.card .tasks,.family-row .tasks{font-size:11px;white-space:nowrap;flex-shrink:0;color:var(--text-muted)}
 .card .owner,.family-row .owner{font-size:11px;padding:2px 6px;border-radius:999px}
 .card .owner.worker,.family-row .owner.worker{background:var(--ok-bg);color:var(--ok-text)}
 .card .owner.tui,.family-row .owner.tui{background:var(--warn-bg);color:var(--warn-text)}

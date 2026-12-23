@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- The session lists say when an idle session still has background tasks running: `2 tasks` on its card in chi web, `idle · 2` in `chi sessions list`, `running_tasks` in `--format json` ([docs/sessions.md](docs/sessions.md)).
+
 ### Changed
 
 - **Stop all** in chi web's stop window also names and stops your own `!` command that became a background task. **Stop session only** leaves it running.
