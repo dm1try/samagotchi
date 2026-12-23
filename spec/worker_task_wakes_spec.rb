@@ -309,6 +309,39 @@ RSpec.describe Samagotchi::Worker, "task finish wakes" do
       expect(watch).not_to be_any
     end
 
+    # What chi web's Stop names and stops besides the watched tasks.
+    describe "#running_shells" do
+      def running_shells(worker) = worker.instance_variable_get(:@task_wakes).running_shells
+
+      it "gives the session's own `!` tasks still running, not an ended one nor the model's" do
+        moved_shell("s1", started_at: Time.now + 1)
+        moved_shell("ended")
+        finish_shell("ended")
+        moved_shell("model", by: "execute")
+        shells = running_shells(start_worker)
+        expect(shells.map(&:to_h)).to eq([{ id: "s1", command: "sleep 20; echo done", age_seconds: 0 }])
+      end
+
+      it "leaves out a fork's copy: the command is its parent's" do
+        moved_shell("s1", started_at: Time.now - 60)
+        expect(running_shells(start_worker)).to eq([])
+      end
+
+      it "gives them with session.task_wakes: off too, when nothing is watched" do
+        config["session.task_wakes"] = "off"
+        moved_shell("s1")
+        expect(running_shells(start_worker).map(&:id)).to eq(["s1"])
+      end
+
+      it "is empty when they can't be read, logged" do
+        worker = start_worker
+        allow(engine).to receive(:messages_checkpoint).and_raise(IOError, "gone")
+        allow(Samagotchi::Degrade).to receive(:note).and_call_original
+        expect(running_shells(worker)).to eq([])
+        expect(Samagotchi::Degrade).to have_received(:note).with(:worker, "shell_tasks_unreadable", IOError)
+      end
+    end
+
     it "reads no record in a session without one" do
       start_worker
       loop_rounds

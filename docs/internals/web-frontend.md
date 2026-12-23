@@ -796,8 +796,8 @@ selection clears when it went, and the toast (`deleteToast`) says what went, wha
 session's worker still has things the user can stop. `session_actions.js stopOne` reads the worker's holds first
 (`GET …/holds`, the schedules the stop leaves waiting beside them); with something, `createStopSheet` opens — a
 bottom sheet on a phone, a popover at the button otherwise (`chip_popover.js`) — listing each kind (three named, then
-`+N more`; reminders noted "they end with the session") and the waiting schedules' one sentence (`scheduleWords`,
-each name from `schedule_name.js`), and offering **Stop all** (`POST …/holds/stop`, then the stop), **Stop session
+`+N more`; your own moved `!` commands come first; reminders noted "they end with the session") and
+the waiting schedules' one sentence (`scheduleWords`, each name from `schedule_name.js`), and offering **Stop all** (`POST …/holds/stop`, then the stop), **Stop session
 only** (today's Stop exactly) or **Cancel**. Nothing to stop — or no worker to ask — is today's one tap, the confirm
 saying the waiting schedules under it. A sheet never opens over a session the page has left: `stopOne` re-checks the
 open one after the holds read.

@@ -606,9 +606,9 @@ module Samagotchi
 
       # GET /api/sessions/:id/holds: what this session's worker could stop
       # right now (its Bridge's GET holds: reminders, the background tasks a
-      # finish wake watches that still run, the delegate children with a live
-      # worker), so the page's Stop can ask about them before TERMed-ing the
-      # worker. 200 {session_id, holds: [], schedules: []} — holds always a
+      # finish wake watches and the user's own `!` ones that still run, the
+      # delegate children with a live worker), so the page's Stop can ask about
+      # them before TERMed-ing the worker. 200 {session_id, holds: [], schedules: []} — holds always a
       # list: with no live worker, a worker from before the route, or one that
       # didn't answer there is nothing to ask about, and Stop stays one tap as
       # it was. +schedules+ ([{id, title}], Schedules.waiting_on) are the

@@ -193,10 +193,20 @@ module Samagotchi
     # @return [Array<Entry>]
     def holding = entries.reject { |entry| entry.note_only || entry.failures >= MAX_FAILURES }
 
-    # A watched task still running, as /exit and the exit ask see it:
+    # A task still running, as /exit, the exit ask and chi web's Stop see it:
     # +age_seconds+, the seconds since it started (nil when its record has
     # no start time).
-    Running = Data.define(:id, :command, :age_seconds)
+    Running = Data.define(:id, :command, :age_seconds) do
+      # @param record [Tools::TaskRecord]
+      def self.of(id, record)
+        started = begin
+          Time.parse(record.started_at.to_s)
+        rescue ArgumentError
+          nil
+        end
+        new(id: id, command: record.command.to_s, age_seconds: started && [(Time.now - started).round, 0].max)
+      end
+    end
 
     # The #holding tasks still running, for /exit (WorkerIdleExit's
     # watched_running): one finished meanwhile is noted as the worker leaves.
@@ -205,22 +215,11 @@ module Samagotchi
     def running
       holding.filter_map do |entry|
         record, = Tools::TaskRuntime.get_record(entry.id)
-        next unless record&.running?
-
-        Running.new(id: entry.id, command: record.command.to_s, age_seconds: age_seconds(record))
+        Running.of(entry.id, record) if record&.running?
       end
     end
 
     private
-
-    # Seconds since the task started, from its record's iso8601 +started_at+;
-    # nil when that can't be read.
-    def age_seconds(record)
-      started = Time.parse(record.started_at.to_s)
-      [(Time.now - started).round, 0].max
-    rescue ArgumentError, TypeError
-      nil
-    end
 
     # Removes +entry+; nil (a filter_map's skip), or with +kept+ whether it
     # was there. +log+: why a task leaves without a note, at +level+ (debug

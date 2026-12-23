@@ -479,7 +479,7 @@ The Bridge exposes:
   `413 block_too_large`, `429 fix_limit` / `fix_busy`. The result lands between turns and is announced as `:block_fix` (a `state` event; never a
   participant's); a fix that patched the answer's text writes its turn's drawing line again with the new end digest
   (`TurnDrawings#call`). See [block-renderers.md](block-renderers.md#a-failed-block-is-asked-for-again).
-- `POST /session/:id/holds/stop` — stop those holds without the worker leaving; `200 {status: "stopped",
+- `POST /session/:id/holds/stop` — stop those holds (the list read again) without the worker leaving; `200 {status: "stopped",
   session_id, stopped}` or `501 holds_unavailable`.
 - `POST /session/:id/tasks/stop` — `{task_id}`: stop a background task as the user
   (`TaskRuntime.stop_task by: "user"`, the web's stop-task button on a running `task_wait`;
@@ -574,7 +574,8 @@ The Bridge exposes:
   Owner-only: chi web has no route to it. The worker advertises it in `Bridge::FEATURES` (`plugins`). See
   [bundles.md](bundles.md) (The agent's read).
 - `GET  /session/:id/threads` — the worker's `BackgroundThread.snapshot(frames: 3)`, with one `threads_read` log record. It requires the Bridge secret but does not update `last_client_activity_at` or delay idle exit; an older worker answers 404.
-- `GET  /session/:id/holds` — the reminders, watched tasks and delegate children the user can stop;
+- `GET  /session/:id/holds` — the reminders, the watched tasks, the user's own running `!` tasks (first:
+  `Worker#stop_sheet_tasks`) and the delegate children the user can stop;
   `200 {session_id, holds}` or `501 holds_unavailable`.
 - `GET  /session/:id/snapshot` — the snapshot frame's content as one request (the web server renders
   the messages itself, then streams from its `event_seq`). Read by the web's full show
