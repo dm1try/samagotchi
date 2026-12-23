@@ -41,6 +41,15 @@ RSpec.describe Samagotchi::Tools::BuiltinCalls do
     expect(described_class.build("write", { "path" => "a", "text" => "t" })[:content]).to eq("t")
   end
 
+  it "takes the first value given: false counts as given, nil goes on to the next key" do
+    edit = ->(args) { described_class.build("edit", args)[:old_text] }
+    expect(edit.call({ "old_text" => false, "old" => "x" })).to be(false)
+    expect(edit.call({ "old_text" => nil, "old" => "x" })).to eq("x")
+    wait = ->(args) { described_class.build("task_wait", args)[:content] }
+    expect(wait.call({ "id" => false, "task_id" => "B" })).to eq("false")
+    expect(wait.call({ "id" => nil, "task_id" => "B" })).to eq("B")
+  end
+
   it "keeps verbatim values as given and strips the others" do
     call = described_class.build("task_create", { "command" => " sleep 5 ", "env" => " A=1 ", "cwd" => " web " })
     expect(call).to include(content: "sleep 5", env: " A=1 ", cwd: "web")
