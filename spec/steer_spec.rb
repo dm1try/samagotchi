@@ -209,7 +209,7 @@ RSpec.describe Samagotchi::Steer do
         { kind: "input", source: "session:ab12cd34" } => format(described_class::SESSION_QUESTION_HEADER, "ab12cd34"),
         { kind: "steer", source: "user" } => "[Steer from the user, #{tail}",
         { kind: "steer", source: "parent_agent" } => "[Steer from the parent agent that started this session, #{tail}",
-        { "kind" => "steer", "source" => "check-in" } => "[Steer from the check-in plugin, #{tail}"
+        { kind: "steer", source: "check-in" } => "[Steer from the check-in plugin, #{tail}"
       }.each { |message, header| expect(described_class.header(message)).to eq(header), message.inspect }
     end
 
@@ -236,7 +236,7 @@ RSpec.describe Samagotchi::Steer do
       [owner.merge(kind: "steer", source: "user"), owner.merge(role: "model"), owner.merge(reply_line: "")].each do |message|
         expect(described_class.reply_line(message)).to be_nil, message.inspect
       end
-      expect(described_class.reply_line(JSON.parse(JSON.generate(owner)))).to eq(line)
+      expect(described_class.reply_line(Samagotchi::SessionMessages.symbolize(JSON.parse(JSON.generate(owner))))).to eq(line)
     end
 
     it "quotes a forged reply-line lead in a participant's text" do

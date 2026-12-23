@@ -6,7 +6,7 @@ module Samagotchi
   # Who wrote a saved message, and what kind of line it is: the reads Steer's
   # wire code (headers, the forged-frame quoting) and every reader of a
   # history (a recap, the page's turns, the knowledge index) share. Pure
-  # reads of one message hash, symbol or string keys alike; it writes
+  # reads of one message hash (symbol keys, SessionMessages.restore); it writes
   # nothing and adds no bytes to the wire (Steer does).
   #
   # .of answers with one symbol: :owner (the session's owner typed it),
@@ -72,7 +72,7 @@ module Samagotchi
     def of(message)
       return nil unless message.is_a?(Hash)
 
-      case field(message, :role).to_s
+      case message[:role].to_s
       when "user" then user_speaker(message)
       when "model", "assistant" then :model
       when "tool_response", "tool" then :tool
@@ -81,11 +81,11 @@ module Samagotchi
     end
 
     def user_speaker(message)
-      source = field(message, :source).to_s
-      return :participant if participant_author?(field(message, :author))
+      source = message[:source].to_s
+      return :participant if participant_author?(message[:author])
       return :participant if source == PARTICIPANT_SOURCE || source.start_with?(ClientId::PARTICIPANT_PREFIX)
 
-      case field(message, :kind).to_s
+      case message[:kind].to_s
       when "" then chi_line?(message) ? :chi : sent_by(source)
       when INPUT_KIND then sent_by(source)
       when KIND then steered_by(source)
@@ -113,7 +113,7 @@ module Samagotchi
     # A kind-less user line chi wrote: a `!cmd` line, or /continue no's
     # reason line (an opening_id, no turn_id: TurnFlow#abort_continue!).
     def chi_line?(message)
-      shell_line?(message) || (field(message, :opening_id).is_a?(String) && field(message, :turn_id).nil?)
+      shell_line?(message) || (message[:opening_id].is_a?(String) && message[:turn_id].nil?)
     end
 
     # Whether +author+ (an origin's or a message's) is someone other than
@@ -124,8 +124,8 @@ module Samagotchi
 
     # A user message a participant wrote.
     def participant_message?(message)
-      message.is_a?(Hash) && (message[:role] || message["role"]).to_s == "user" &&
-        participant_author?(message[:author] || message["author"])
+      message.is_a?(Hash) && message[:role].to_s == "user" &&
+        participant_author?(message[:author])
     end
 
     # Who wrote the turn +messages+[+index+] belongs to: a user message's
@@ -137,11 +137,11 @@ module Samagotchi
       message = list[index]
       return nil unless message.is_a?(Hash)
 
-      own = message[:author] || message["author"]
-      return sender_author(own) if (message[:role] || message["role"]).to_s == "user"
+      own = message[:author]
+      return sender_author(own) if message[:role].to_s == "user"
 
       opener = list[0...index].rindex { |m| turn_prompt?(m) }
-      opener ? sender_author(list[opener][:author] || list[opener]["author"]) : nil
+      opener ? sender_author(list[opener][:author]) : nil
     end
 
     # +author+ when it is a participant's, else nil (the owner).
@@ -155,28 +155,28 @@ module Samagotchi
     def participant_id(author) = author.to_s.delete_prefix(PARTICIPANT_PREFIX)
 
     def steer?(message)
-      (message[:kind] || message["kind"]).to_s == KIND
+      message[:kind].to_s == KIND
     end
 
     # A steer a person sent: what a recap and a side question keep.
     def person?(message)
-      steer?(message) && PERSON_SOURCES.include?((message[:source] || message["source"]).to_s)
+      steer?(message) && PERSON_SOURCES.include?(message[:source].to_s)
     end
 
     # A user message that is a prompt or the user's steering, not a steer:
     # what "the last prompt" and "user turns" count.
     def prompt?(message)
-      message.is_a?(Hash) && (message[:role] || message["role"]).to_s == "user" && !steer?(message)
+      message.is_a?(Hash) && message[:role].to_s == "user" && !steer?(message)
     end
 
     # KernelLoop's recovery line (RECOVERY_KIND).
     def recovery?(message)
-      message.is_a?(Hash) && (message[:kind] || message["kind"]).to_s == RECOVERY_KIND
+      message.is_a?(Hash) && message[:kind].to_s == RECOVERY_KIND
     end
 
     # The user's lines merged into a running turn (Steer::Merge#messages).
     def input?(message)
-      message.is_a?(Hash) && (message[:kind] || message["kind"]).to_s == INPUT_KIND
+      message.is_a?(Hash) && message[:kind].to_s == INPUT_KIND
     end
 
     # A prompt that started a turn: not a steer, not input merged into a
@@ -187,8 +187,8 @@ module Samagotchi
     def turn_prompt?(message)
       return false unless message.is_a?(Hash)
 
-      start = (message[:turn_start] || message["turn_start"]) == true
-      return start if (message[:role] || message["role"]).to_s == "system"
+      start = message[:turn_start] == true
+      return start if message[:role].to_s == "system"
 
       prompt?(message) && !recovery?(message) && (!input?(message) || start)
     end
@@ -198,8 +198,8 @@ module Samagotchi
     def shell_line?(message)
       return false unless message.is_a?(Hash)
 
-      content = message[:content] || message["content"]
-      (message[:turn_id] || message["turn_id"]).nil? && content.is_a?(String) && content.start_with?("!(")
+      content = message[:content]
+      message[:turn_id].nil? && content.is_a?(String) && content.start_with?("!(")
     end
 
     # A turn's opening as the page draws it (TURN_PROMPT, bubbles.js): a prompt
@@ -216,7 +216,7 @@ module Samagotchi
     # (RecapPlace) sit.
     # @return [String, nil]
     def opening_stamp(message)
-      id = message[:turn_id] || message["turn_id"] || message[:opening_id] || message["opening_id"]
+      id = message[:turn_id] || message[:opening_id]
       id.is_a?(String) && !id.empty? ? id : nil
     end
 
@@ -233,12 +233,9 @@ module Samagotchi
     # A turn's opening (#turn_opening?, never a line merged into a running
     # turn) chi web draws closed (#closed_sender?).
     def agent_opening?(message)
-      turn_opening?(message) && !input?(message) && closed_sender?(field(message, :client_id))
+      turn_opening?(message) && !input?(message) && closed_sender?(message[:client_id])
     end
 
-    # +message+'s +key+, a symbol or a string key.
-    def field(message, key) = message[key] || message[key.to_s]
-
-    private_class_method :user_speaker, :sent_by, :steered_by, :chi_line?, :field
+    private_class_method :user_speaker, :sent_by, :steered_by, :chi_line?
   end
 end

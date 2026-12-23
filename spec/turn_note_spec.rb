@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "samagotchi/cut"
+require "samagotchi/session_messages"
 require "samagotchi/turn_note"
 
 RSpec.describe Samagotchi::TurnNote do
@@ -10,7 +11,7 @@ RSpec.describe Samagotchi::TurnNote do
     expect(note).to include(role: "system", kind: "turn_note")
     expect(note[:content]).to start_with("[SYSTEM: ").and end_with("]")
     expect(described_class.note?(note)).to be(true)
-    expect(described_class.note?({ "role" => "system", "kind" => "turn_note" })).to be(true)
+    expect(described_class.note?({ role: "system", kind: "turn_note" })).to be(true)
     expect(described_class.note?({ role: "system", content: "x" })).to be(false)
     expect(described_class.note?(nil)).to be(false)
   end
@@ -38,10 +39,10 @@ RSpec.describe Samagotchi::TurnNote do
         .to start_with("<|channel>thought[… ").and end_with("c<channel|>")
     end
 
-    it "finds the marker with either key type, and nil on other messages" do
+    it "finds the marker, a reloaded one too, and nil on other messages" do
       expect(described_class.empty_answer(described_class.empty(retries: 1))).to eq({ retries: 1 })
-      expect(described_class.empty_answer({ "role" => "system", "kind" => "turn_note", "empty_answer" => { "retries" => 2 } }))
-        .to eq({ "retries" => 2 })
+      expect(described_class.empty_answer(Samagotchi::SessionMessages.symbolize({ "role" => "system", "kind" => "turn_note", "empty_answer" => { "retries" => 2 } })))
+        .to eq({ retries: 2 })
       expect(described_class.empty_answer(described_class.failed("x"))).to be_nil
       expect(described_class.empty_answer(nil)).to be_nil
     end
@@ -54,9 +55,9 @@ RSpec.describe Samagotchi::TurnNote do
       expect(described_class.empty(refusal: {})[:content]).to include("refused by the provider.")
     end
 
-    it "words a refusal's notice with its category when it has one (either key type)" do
+    it "words a refusal's notice with its category when it has one" do
       expect(described_class.empty_answer_line(0, refusal: { category: "cyber" })).to eq("no answer: refused by the provider (cyber)")
-      expect(described_class.empty_answer_line(0, refusal: { "category" => "bio" })).to eq("no answer: refused by the provider (bio)")
+      expect(described_class.empty_answer_line(0, refusal: { category: "bio" })).to eq("no answer: refused by the provider (bio)")
       expect(described_class.empty_answer_line(0, refusal: {})).to eq("no answer: refused by the provider")
     end
 
@@ -123,7 +124,7 @@ RSpec.describe Samagotchi::TurnNote do
     expect(rolled).not_to have_key(:kept)
     expect(kept).to include(failed: "HTTP 500", kept: 2)
     expect(described_class.failure(rolled)).to eq(summary: "HTTP 500 boom", kept: nil)
-    expect(described_class.failure({ "role" => "system", "kind" => "turn_note", "content" => "x", "failed" => "s", "kept" => 1 }))
+    expect(described_class.failure({ role: "system", kind: "turn_note", content: "x", failed: "s", kept: 1 }))
       .to eq(summary: "s", kept: 1)
     expect(described_class.failure(described_class.cancelled(:user))).to be_nil
 
@@ -174,7 +175,7 @@ RSpec.describe Samagotchi::TurnNote do
                                 "Don't start the same reasoning again; continue the task with your next tool call, " \
                                 "or answer if it is done.]")
     expect([cut, described_class.empty_retry]).to all(satisfy { |note| described_class.retry_nudge?(note) && described_class.note?(note) })
-    expect(described_class.retry_nudge?({ "retry_nudge" => true })).to be(true)
+    expect(described_class.retry_nudge?({ retry_nudge: true })).to be(true)
     expect(described_class.retry_nudge?(described_class.empty)).to be(false)
   end
 
@@ -187,7 +188,8 @@ RSpec.describe Samagotchi::TurnNote do
     user = { role: "user", content: "hi" }
     restored = described_class.failed("server error from host main: HTTP 500: boom", restored: true)
     expect(described_class.restored_failure([user, restored, context])).to eq("server error from host main: HTTP 500: boom")
-    expect(described_class.restored_failure([restored.transform_keys(&:to_s)])).to eq("server error from host main: HTTP 500: boom")
+    reloaded = Samagotchi::SessionMessages.restore(JSON.parse(JSON.generate([restored])))
+    expect(described_class.restored_failure(reloaded)).to eq("server error from host main: HTTP 500: boom")
     expect(described_class.restored_failure([restored, user])).to be_nil
     expect(described_class.restored_failure([described_class.failed("HTTP 500")])).to be_nil
     expect(described_class.restored_failure([described_class.empty])).to be_nil

@@ -3,6 +3,7 @@
 require "json"
 require "samagotchi/bridge/turn_ranges"
 require "samagotchi/context_note"
+require "samagotchi/session_messages"
 require "samagotchi/turn_note"
 require "samagotchi/web/message_display"
 require "support/turn_drawing_scenarios"
@@ -137,7 +138,7 @@ RSpec.describe Samagotchi::Bridge::TurnRanges do
   describe ".of and .records on the shared cases (spec/shared/turn_ranges.json)" do
     built.each do |name, spec|
       it "#{name}: #{spec["description"]}" do
-        ranges = described_class.of(spec["messages"])
+        ranges = described_class.of(Samagotchi::SessionMessages.restore(spec["messages"]))
         records = described_class.records(ranges, spec["records"])
         # A case's turn names its ids when it has them (a made-up id is
         # checked on its own, below).

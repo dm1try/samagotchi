@@ -53,16 +53,16 @@ RSpec.describe "Engine saved recap", :recap do
 
   it "counts the turns the page draws: a wake's note does, a !cmd's record doesn't" do
     history = [msg("user", "Bluefin"), msg("model", "ok")]
-    wake = { "role" => "system", "kind" => "note", "turn_start" => true, "turn_id" => "w1", "content" => "done" }
+    wake = { role: "system", kind: "note", turn_start: true, turn_id: "w1", content: "done" }
     session = session_with(history + [msg("user", "!(ls)\nfile"), wake, msg("model", "x"), msg("user", "!(pwd)\n/"), msg("user", "next"), msg("model", "y")])
     write_recap(session, covered: 2, digest_of: history.last)
     expect(engine_for(session).saved_recap).to include(turns_since: 2)
   end
 
   it "stamps it with the last turn it covers (RecapPlace), the page's place for it" do
-    history = [msg("user", "Bluefin").merge("turn_id" => "t1"), msg("model", "ok"), msg("user", "2+2").merge("turn_id" => "t2"),
+    history = [msg("user", "Bluefin").merge(turn_id: "t1"), msg("model", "ok"), msg("user", "2+2").merge(turn_id: "t2"),
                msg("model", "4")]
-    session = session_with(history + [msg("user", "more").merge("turn_id" => "t3"), msg("model", "x")])
+    session = session_with(history + [msg("user", "more").merge(turn_id: "t3"), msg("model", "x")])
     write_recap(session, covered: 4, digest_of: history.last)
     expect(engine_for(session).saved_recap).to include(turns_since: 1, opening_id: "t2")
   end
