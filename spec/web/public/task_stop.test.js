@@ -124,6 +124,18 @@ test("a failed stop frees the button; 409/503 quietly, anything else alerts", as
   }
 });
 
+test("a task chi can't confirm: the 409 says it wasn't stopped", async () => {
+  // As data.js api() throws it: the answer has no detail, so the message is the bare code.
+  const refused = Object.assign(new Error("not_verified"), { status: 409, code: "not_verified" });
+  const { s, alerts } = stopper({ stopTask: () => Promise.reject(refused) });
+  assert.equal(await s.stop(ID), false);
+  assert.equal(s.busy(ID), false);
+  assert.deepEqual(alerts, ["Not stopped: chi can't confirm that this process is still the task's."]);
+  const ended = stopper({ stopTask: () => Promise.reject(Object.assign(new Error("not_running"), { status: 409, code: "not_running" })) });
+  await ended.s.stop(ID);
+  assert.deepEqual(ended.alerts, []);
+});
+
 const failStop = () => () => Promise.reject(Object.assign(new Error("boom"), { status: 502 }));
 
 test("a declined confirm neither posts nor touches the watchers", async () => {

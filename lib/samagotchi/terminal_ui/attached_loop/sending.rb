@@ -88,8 +88,10 @@ module Samagotchi
                                             qr: $stdout.tty?))
         end
 
-        # A command's answer as one line: COMMAND_LABEL, then its text.
-        def command_answer(output) = "#{paint(COMMAND_LABEL, 2)} #{output}"
+        # A command's answer: COMMAND_LABEL, then its text on the same line,
+        # or under it for a list of indented rows, whose columns the label
+        # would shift in the first one.
+        def command_answer(output) = "#{paint(COMMAND_LABEL, 2)}#{output.start_with?(" ") ? "\n" : " "}#{output}"
 
         def command_ran(event)
           @own_turns.command_ran(event[:command_id])

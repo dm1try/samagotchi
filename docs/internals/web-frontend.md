@@ -717,10 +717,10 @@ where the job has one, and chi's own threads behind a fold, closed at each openi
 - **When it reads.** Open: at once, then 2 s after each answer. Closed, for the chip's "idle · N": once the session's
   payload is drawn, when its worker comes or goes (`store.on("infoBar")`), at a turn's end (`observe`, around the stream's
   handlers), when the page is in view again, and every 15 s while tasks run and a worker answered (with none, each read
-  loads the session's file). After a Stop in both. A page out of view reads nothing, nor does a session whose chip is
+  loads the session's file) or the last read failed. After a Stop in both. A page out of view reads nothing, nor does a session whose chip is
   plain text or a viewer without `session_controls`.
 - **A failed read** is never an empty list: open, "Could not read what is running." over the last rows, their Stops off;
-  closed, the count goes until the next reason to read.
+  closed, the count goes, and 15 s later it is read again.
 - **Stop** is `POST …/running/stop {id}` for every row. A task's goes through the page's one task stopper
   (`task_stop.js`, made in `running_wiring.js`, its route passed as `post`), so the stage's "stop task" and this button
   share the confirm and the in-flight set; a turn's and a command's ask nothing. A taken stop stays "Stopping…" until

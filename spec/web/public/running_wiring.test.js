@@ -152,16 +152,35 @@ test("closed, every 15 s only while tasks run, the page is in view and a worker 
   assert.equal(h.reads.length, 4, "out of view");
 });
 
-test("a failed closed read clears the count and waits for the next reason to read", async (t) => {
+test("a failed closed read clears the count, and it is read again 15 s later until an answer comes", async (t) => {
   const h = page(t);
   h.open("s1");
   await h.last().answer(IDLE);
   h.look(true);
-  await h.last().fail(failure(504));
+  await h.last().fail(failure(503));
   assert.equal(h.store.current.runningTasks, 0);
-  await h.tick(60_000);
+  await h.tick(14_999);
   assert.equal(h.reads.length, 2);
+  await h.tick(1);
+  assert.equal(h.reads.length, 3);
+  await h.last().fail(failure(504));
+  await h.tick(15_000);
+  await h.last().answer(IDLE);
+  assert.equal(h.store.current.runningTasks, 1, "nothing else happened on the page, and the chip is right again");
   assert.deepEqual(h.alerts, []);
+});
+
+test("a first read that fails is tried again too, but not on a page out of view", async (t) => {
+  const h = page(t);
+  h.open("s1");
+  await h.last().fail(failure(503));
+  h.look(false);
+  await h.tick(60_000);
+  assert.equal(h.reads.length, 1);
+  h.look(true);
+  await h.last().fail(failure(503));
+  await h.tick(15_000);
+  assert.equal(h.reads.length, 3);
 });
 
 test("another session: the old one's late answer is dropped, the count is 0, the list closes", async (t) => {
