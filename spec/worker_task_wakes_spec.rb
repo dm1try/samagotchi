@@ -91,7 +91,10 @@ RSpec.describe Samagotchi::Worker, "task finish wakes" do
     count_loop_rounds(worker)
     @thread = Thread.new { worker.run }
     @thread.report_on_exception = false
-    wait_for("the worker's sidecar") { File.exist?(File.join(session_dir, Samagotchi::WorkerSidecar::FILE)) }
+    # This worker's own Bridge, not the sidecar file: the file is there a
+    # moment before @bridge is set, and a worker killed in between leaves it
+    # (its teardown has no Bridge to stop) for the next one's wait to find.
+    wait_for("the worker's Bridge") { worker.instance_variable_get(:@bridge) }
     worker
   end
 
