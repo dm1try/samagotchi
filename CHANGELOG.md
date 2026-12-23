@@ -8,12 +8,17 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- **reflect**: reflect on what you had to correct or repeat. Type "Reflect on my corrections: follow skill_reflect_corrections" and it suggests at most 3 exact changes, and applies none by itself. The new Corrections page (`chi page run corrections`) shows what it reads: the end of each answer and the start of your next message ([docs/bundles.md](docs/bundles.md#your-corrections)).
+- A page can read those pairs too: `runtime.follow_ups` (experimental) ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
+
 ### Fixed
 
 - Peers: when a pairing has been quiet (`peer.quiet_minutes`), the question, the refusal and the `/claude` card now say it is still paired, so you don't pair again for nothing ([docs/peers.md](docs/peers.md#quiet-pairings)).
 - Peers: when a send is refused because the pairing is quiet, chi's model no longer takes the peer as unavailable: its skill tells it to say what it would send and that the check is still missing, and never to ask you to pair again.
 
-Update with `chi update` (claude-peer 0.11.1, codex-peer 0.9.1, vibe-peer 0.1.2).
+Update with `chi update` (claude-peer 0.11.1, codex-peer 0.9.1, reflect 0.3.0, vibe-peer 0.1.2).
 
 ## [0.222.0] - 2026-12-23
 

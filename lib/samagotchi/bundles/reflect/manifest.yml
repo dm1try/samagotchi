@@ -2,7 +2,7 @@
 name: reflect
 version: 0.3.0
 scope: system
-description: "A Reflect page in chi web (#/p/reflect, chi page run reflect): how one project's sessions went over 14 days and the last 24 hours (failures, cancels, tool errors, approvals, plugins, cost, context) and the worst turns' failing calls; read-only, no model. And skill_reflect, the steps of a nightly reflect session that suggests changes and never applies them"
+description: "A Reflect page in chi web (#/p/reflect, chi page run reflect): how one project's sessions went over 14 days and the last 24 hours (failures, cancels, tool errors, approvals, plugins, cost, context) and the worst turns' failing calls; read-only, no model. And skill_reflect, the steps of a nightly reflect session that suggests changes and never applies them. And a Corrections page (chi page run corrections: your messages after chi's answers, text from your sessions) with skill_reflect_corrections, which looks there for what you had to correct or repeat, when you ask"
 trust_level: reviewed
 requires_chi: ">= 0.195.0"
 requires_chi_next: "the corrections page reads runtime.follow_ups"
@@ -10,6 +10,9 @@ files:
   skill_reflect.md:
     sha256: sha256:5168dee1341d677f9a1c02df1561f5add71e489e00c036d066b5bd78c24065c6
     description: "Nightly reflect: read this project's reflect page, pick at most 3 problems, verify each, suggest the exact change; never apply"
+  skill_reflect_corrections.md:
+    sha256: sha256:a60c0cef89e6496595b3ae3f2e3a96f20a941a8446f64f0cf65ca15045f84906
+    description: "Reflect on the user's corrections, when they ask: read what they wrote after chi's answers, find what repeats, suggest at most 3 exact changes; never apply"
 scripts:
   corrections.rb: sha256:49efa7937f05e4b992560944fd5c53b519fab62d9b1e2d07e4db78209761bb60
   reflect.rb: sha256:72ed8c4d0bcb7bc26dbcf632eb8fd6e794905cb731c6214247d4689eed91cf22
