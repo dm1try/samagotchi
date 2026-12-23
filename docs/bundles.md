@@ -505,6 +505,7 @@ schedules). It is read-only and runs no model: the script reads `runtime.session
   keeps whole in its saved output.
 - **Your own version.** Copy the script (`chi page list --format json` gives its path as `script`) to
   `~/.config/samagotchi/pages/reflect.rb` and change it: yours runs instead (a user's page gets no `runtime.settings`).
+- **Your corrections** are a page of their own ([below](#your-corrections)): the text of your messages never shows here.
 - **Removing it.** `chi page rm reflect` refuses (the page comes with the bundle); uninstall the bundle instead.
 
 ### A nightly reflect session
@@ -558,6 +559,42 @@ chi schedule add --session <ID> --every 1d --title "reflect <project>" --keep-li
 - **No asks at night**: the skill only reads (the page, `read`, `memory_read`, `rg -n`, `ls -l`, `git log -1`,
   `chi self`), all allowed under the shipped guardrails. Its "never apply" is the skill's text plus the `--no-tool`
   above, not a gate: a write through `execute` isn't refused by a rule.
+
+### Your corrections
+
+The counts say what failed; they don't say what you had to correct or repeat. For that the bundle has a second page
+and a second skill (from the chi after 0.222.0). Nothing runs them but you. In a session, type:
+
+```
+Reflect on my corrections: follow skill_reflect_corrections
+```
+
+It reads the page, looks for what repeats, opens the file each change would go to, and answers with at most 3
+suggestions: what repeats, the pairs that show it, the file and the exact change. It looks first for a rule that is
+saved in a memory while the skill that does the work was never updated. It reads the docs of a chi limit before it
+says anything about changing it, and marks a finding from a single session "one session". It changes nothing: you
+answer "apply 1" or "reject 2 (why)". It ends with a ready `/claude validate …` text: send it to get a second check
+from a paired Claude ([The claude-peer bundle](#the-claude-peer-bundle)). A finding can have the right problem and the wrong fix.
+
+**The Corrections page** (`#/p/corrections`, `chi page run corrections`): the end of each of chi's answers with the
+start of your next message, both cut, read by `runtime.follow_ups` ([pages.md](pages.md#reading-chis-data-runtime)). Read-only, no model.
+
+- **Choices**: `project` (`all`, the default, or `here`: the folder `chi page run` was typed in; chi web's Refresh has
+  no folder, so it takes the newest session you started's project and says so), `days` (`7`, `14`, `30`; full days
+  before today, and today) and `part`. A part holds about 45 pairs, what a model can read from one command's output.
+  Part 1 is the newest, there are at most 4, and the header says how many pairs are older than that. Two runs on one
+  day give a pair the same number.
+- **Only your own messages**: none of a schedule, a delegate, an agent, a plugin or a participant. One sent with
+  `chi send` is marked, since a script may have sent it.
+- **Left out, and counted on the page**: the first message of a continued session, a message after a turn that gave
+  no answer, text typed on a question's card, and the reflect sessions themselves.
+- **`mask_names: true`** leaves every pair out: the page shows the counts and the reason, so the skill has nothing to
+  read.
+- **Where the text stays.** The model you run it with reads these parts of your messages. They stay in two places on
+  this machine: the page's last result (`~/.local/state/samagotchi/pages/corrections/`, readable by you only) and the
+  reflect session (its messages and its `tool_output/` files, which have the usual file permissions). To remove them:
+  delete that folder, and the session (`chi sessions delete ID`). Known key shapes are redacted; other private text is
+  not.
 
 ## The loop-guard bundle
 

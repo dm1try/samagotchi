@@ -137,6 +137,19 @@ RSpec.describe Samagotchi::Pages::Runtime do
     end
   end
 
+  describe "#follow_ups" do
+    it "returns FollowUps.read's Result as it is, and passes the project and the days (7)" do
+      require "samagotchi/follow_ups"
+      result = described_class.new.follow_ups
+      expect(result).to be_a(Samagotchi::FollowUps::Result).and have_attributes(pairs: [], days: 7)
+      allow(Samagotchi::FollowUps).to receive(:read).and_return(result)
+      expect(described_class.new.follow_ups).to be(result)
+      described_class.new.follow_ups(project: :all, days: 14)
+      expect(Samagotchi::FollowUps).to have_received(:read).with(project: nil, days: Samagotchi::FollowUps::DAYS)
+      expect(Samagotchi::FollowUps).to have_received(:read).with(project: :all, days: 14)
+    end
+  end
+
   describe "#launch_dir" do
     it "is CHI_PAGE_LAUNCH_DIR, else nil" do
       with_env(Samagotchi::Pages::LAUNCH_DIR_KEY => "/work/proj") { expect(described_class.new.launch_dir).to eq("/work/proj") }
@@ -203,7 +216,7 @@ RSpec.describe Samagotchi::Pages::Runtime do
       Samagotchi::Pages::Store.read(name).blocks.first["text"]
     end
 
-    loaded = 'ui.text $LOADED_FEATURES.grep(%r{/samagotchi/(schedules|config|pages/runtime|session_stats|turn_excerpts|pages/launch)\.rb\z})' \
+    loaded = 'ui.text $LOADED_FEATURES.grep(%r{/samagotchi/(schedules|config|pages/runtime|session_stats|turn_excerpts|follow_ups|pages/launch)\.rb\z})' \
              '.map { |f| File.basename(f) }.sort.join(",")'
 
     it "loads none of the runtime, the readers, the schedules, the config or the launcher for a page that never calls runtime" do

@@ -17,6 +17,9 @@ module Samagotchi
     #                                (SessionStats::Listing)
     #   runtime.turn_excerpts(turns) the failing calls of given turns
     #                                (TurnExcerpts::Result)
+    #   runtime.follow_ups(project:, days:) the end of each answer and the
+    #                                start of your next message
+    #                                (FollowUps::Result)
     #   runtime.launch_dir           the folder `chi page run` was typed in
     #   runtime.settings             a bundle page's own config.yml settings
     #   runtime.data_dir             a bundle page's own plugin data folder
@@ -121,6 +124,18 @@ module Samagotchi
       def turn_excerpts(turns, include_text: false)
         require_relative "../turn_excerpts"
         TurnExcerpts.read(turns, include_text: include_text == true)
+      end
+
+      # What you wrote after each answer over the last days: the answer's
+      # end and your message's start, redacted and cut: FollowUps.read's
+      # value as it is. Text from your sessions.
+      # @param project [String, :all, nil] as #sessions takes it
+      # @param days [Integer] 1 to 366 whole days, and today; the retention
+      #   may give fewer (Result#days)
+      # @return [FollowUps::Result]
+      def follow_ups(project: nil, days: 7)
+        require_relative "../follow_ups"
+        FollowUps.read(project: project, days: days)
       end
 
       # The folder `chi page run` was typed in (absolute), nil when chi
