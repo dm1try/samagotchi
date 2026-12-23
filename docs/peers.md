@@ -240,15 +240,17 @@ When chi's model sends to a peer it hasn't exchanged anything with for `peer.qui
 this off), the peer's own session may have gone cold too, so you decide. "Exchanged" is the pairing, a send to it, or
 a message from it, also in the session this one continues. Then:
 
-- in a turn you started from the web or a TUI, you get a question: "Claude last heard from chi 2 h ago: its session
-  may be cold. Send?" (Send / Don't send; a parent agent can't answer Send). Don't send holds for the rest of that
-  turn, so the model trying again doesn't ask again;
+- in a turn you started from the web or a TUI, you get a question: "Claude last heard from chi 2 h ago: still
+  paired, but its session may be cold. Send?" (Send / Don't send; a parent agent can't answer Send). Don't send holds
+  for the rest of that turn, so the model trying again doesn't ask again;
 - in any other turn (a schedule's, a delegate's, a wake turn, `chi send`'s) nobody is there to answer: the send is
   refused at once and the model is told you decide;
 - a `/claude …` or `/codex …` you type never asks.
 
-The pairing stays paired; `/claude` (or `/codex`) shows `quiet 2 h: a send from the model asks first`. The timer
-also asks when the peer was busy with its own work and is warm: it can't see the peer's cache.
+The pairing stays: there is no need to pair again. `/claude` (or `/codex`) shows `quiet 2 h, still paired: a send
+from the model asks first`. If chi sees that the Claude session is gone (its inbox socket is missing), "still paired"
+isn't said: that one you do pair again. The timer also asks when the peer was busy with its own work and is warm: it
+can't see the peer's cache.
 
 `peer.turns` replaced `context.peer_turns` (no alias): rename it in config.yml.
 

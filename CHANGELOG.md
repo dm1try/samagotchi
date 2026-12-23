@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- Peers: when a pairing has been quiet (`peer.quiet_minutes`), the question, the refusal and the `/claude` card now say it is still paired, so you don't pair again for nothing ([docs/peers.md](docs/peers.md#quiet-pairings)).
+
 ## [0.222.0] - 2026-12-23
 
 ### Added
