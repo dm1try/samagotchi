@@ -14,8 +14,7 @@ module Samagotchi
     def self.empty = new
 
     def self.from_session(session)
-      new(saved_lines: (session.notice_lines if session.respond_to?(:notice_lines)),
-          fallback_lines: (session.notice_fallback_lines if session.respond_to?(:notice_fallback_lines)),
+      new(saved_lines: session.notice_lines, fallback_lines: session.notice_fallback_lines,
           model_warning: session.model_warning)
     end
 

@@ -394,7 +394,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       engine = build_engine
       folder(File.join(tmpdir, "proj", "rel"), "spikey", version("R"))
       session = instance_double(Samagotchi::Session, id: "abcdef123", working_directory: File.join(tmpdir, "proj"),
-                                toolkit: nil)
+                                toolkit: nil, muted_memory_names: [])
       allow(engine).to receive(:session).and_return(session)
       expect(reload(engine, "spikey --from rel")[:output]).to start_with("spikey@#{short(version("R"))}, a trial from #{tmpdir}/proj/rel;")
 
@@ -559,7 +559,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
     def session_engine(id = "sess-forms")
       engine = build_engine
       engine.instance_variable_set(:@session, instance_double(Samagotchi::Session, id: id, working_directory: tmpdir,
-                                                               toolkit: nil))
+                                                               toolkit: nil, muted_memory_names: []))
       engine.instance_variable_set(:@session_state_dir, state)
       engine
     end

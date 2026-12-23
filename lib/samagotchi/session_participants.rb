@@ -66,7 +66,7 @@ module Samagotchi
       active = @entries.select { |entry| entry.active?(@clock.call) }
       return nil if active.empty?
 
-      fresh = session.respond_to?(:verify_fresh) && session.verify_fresh
+      fresh = session.verify_fresh
       return fresh_prompt_mode(fresh, active) if fresh
 
       :pair
@@ -81,11 +81,7 @@ module Samagotchi
       active.any? { |entry| entry.id == id } && fresh.pair? ? :pair : nil
     end
 
-    def source_id(session)
-      return nil unless session
-
-      session.respond_to?(:participants_source_id) ? session.participants_source_id : session.id
-    end
+    def source_id(session) = session&.participants_source_id
 
     def read
       return [] if @session_id.to_s.empty?

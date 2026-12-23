@@ -40,16 +40,16 @@ module Samagotchi
       end
 
       # Whether a switch waits or its result would wake (next_turn_waiting).
-      def switch_waiting? = (@engine.respond_to?(:plugin_runtime) && @engine.plugin_runtime&.waiting?) || @switch_wakes&.due?
+      def switch_waiting? = @engine.plugin_runtime&.waiting? || @switch_wakes&.due?
 
       # The turn has ended (its end announced, the checkpoint closed, the
       # session saved): run what waited, or drop it after a turn that was
       # canceled or failed.
       def run_waiting_switches(result, error)
-        runtime = @engine.respond_to?(:plugin_runtime) && @engine.plugin_runtime
+        runtime = @engine.plugin_runtime
         return unless runtime&.waiting?
 
-        if error || result.nil? || (result.respond_to?(:canceled?) && result.canceled?)
+        if error || result.nil? || result.canceled?
           runtime.drop_waiting.each do |waiting|
             Log.info(:plugins, "plugin_switch_dropped", bundle: waiting.bundle, why: error ? "failed" : "canceled")
             @switch_wakes.add(waiting.bundle, stopped_text(waiting), wake: false)

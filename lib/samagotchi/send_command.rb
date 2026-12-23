@@ -360,9 +360,7 @@ module Samagotchi
         error_line("chi send: could not start a session: #{e.message}")
         return 1
       end
-      if session.respond_to?(:notice_lines)
-        Array(session.notice_lines).each { |line| error_line("chi send: notice: #{line}") }
-      end
+      Array(session.notice_lines).each { |line| error_line("chi send: notice: #{line}") }
       error_line("chi send: warning: #{session.model_warning}") if session.model_warning
       # Remotely the server's config.yml caps it (its create's warning).
       capped = if @access.remote?

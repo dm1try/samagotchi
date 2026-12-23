@@ -988,7 +988,7 @@ module Samagotchi
       origin = TurnOrigin.of(origin)
       # A participant's Verify fresh child: every turn is theirs (their
       # author, boundary and cap), whoever started it.
-      origin = session.verify_fresh.origin_for(origin) if session.respond_to?(:verify_fresh) && session.verify_fresh
+      origin = session.verify_fresh.origin_for(origin) if session.verify_fresh
       verify = @verify_anchors.verified(session, VerifyAnchor.from(verify), state_dir: session_state_dir)
       # Track the active session for recap and status snapshot.
       @session = session
@@ -1025,7 +1025,7 @@ module Samagotchi
       start = @guardrail_wiring.begin_turn(origin, session: session)
       TurnContext.new(id: id, session: session, origin: origin, author: origin.participant_author,
                       participant_mode: start.mode, participant: start.participant, controller: controller,
-                      cwd: (session.working_directory if session.respond_to?(:working_directory)), session_dir: turn_session_dir(session),
+                      cwd: session.working_directory, session_dir: turn_session_dir(session),
                       state_dir: session_state_dir, git: start.git, settings: nil, model_key: nil,
                       fallback_model_key: nil, model_name: nil, surface: nil)
     end

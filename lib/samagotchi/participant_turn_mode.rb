@@ -35,7 +35,7 @@ module Samagotchi
       return :revoked unless entry?(entry) && entry.active?(now)
       return :not_invited if session.nil?
 
-      fresh = session.respond_to?(:verify_fresh) ? session.verify_fresh : nil
+      fresh = session.verify_fresh
       return :pair unless fresh
 
       fresh.participant? && fresh.pair? ? :pair : :not_invited

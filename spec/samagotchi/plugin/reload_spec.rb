@@ -48,6 +48,10 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     RUBY
   end
 
+  def stub_session(id, working_directory: nil)
+    instance_double(Samagotchi::Session, id: id, working_directory: working_directory, toolkit: nil, muted_memory_names: [])
+  end
+
   def manifest(name, source, required: false, parts: {})
     plugin = { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(source)}" }
     plugin["required"] = true if required
@@ -159,7 +163,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       session_id = "peer-reload-session"
       state_dir = File.join(tmpdir, "sessions")
       FileUtils.mkdir_p(state_dir)
-      engine.instance_variable_set(:@session, Struct.new(:id, :toolkit).new(session_id, nil))
+      engine.instance_variable_set(:@session, stub_session(session_id))
       engine.session_state_dir = state_dir
       notes = []
       allow(engine).to receive(:plugin_note) { |text| notes << text }
@@ -179,7 +183,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     it "reloads when peer facts cannot read the receipts file" do
       src = install("spikey", version("v1", peer: "probe"))
       engine = build_engine
-      engine.instance_variable_set(:@session, Struct.new(:id, :toolkit).new("peer-reload-session", nil))
+      engine.instance_variable_set(:@session, stub_session("peer-reload-session"))
       engine.session_state_dir = File.join(tmpdir, "sessions")
       allow(Samagotchi::PeerReceipts).to receive(:read).and_raise(IOError, "receipts unreadable")
       allow(Samagotchi::Log).to receive(:warn).and_call_original
@@ -943,7 +947,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       end
       src = install("noter", body.call("v1"))
       engine = build_engine
-      engine.instance_variable_set(:@session, Struct.new(:id, :working_directory, :toolkit).new("sess-1", tmpdir, nil))
+      engine.instance_variable_set(:@session, stub_session("sess-1", working_directory: tmpdir))
       notices = []
       allow(engine).to receive(:hook_notify) { |text, *| notices << text }
       expect(command(engine, "/note")).to eq("v1 saw none")

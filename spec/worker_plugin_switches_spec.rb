@@ -148,10 +148,14 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
     shown = version("one")
     write_folder(work, "probe", shown)
     others = (1..25).map { |i| write_folder(File.join(tmpdir, "other-#{i}"), "probe", version("x#{i}")) }
-    scripts["try it"] = [ask_from(work), ->(_) { write_folder(work, "probe", version("two")) },
+    waits = []
+    ask_whether_waiting = ->(_) { waits << engine.next_turn_waiting.call }
+    scripts["try it"] = [ask_whether_waiting, ask_from(work), ask_whether_waiting,
+                         ->(_) { write_folder(work, "probe", version("two")) },
                          ->(_) { others.each { |dir| engine.send(:plugin_reloader).read_version("probe", from: dir) } }]
     start_worker
     run_prompt("try it")
+    expect(waits.map { |waiting| !!waiting }).to eq([false, true]) # the turn-end warm-up holds off for the switch
 
     prompt, kwargs, last = pop!(turns, "the switch's wake turn", timeout: 15)
     expect(prompt).to be_nil
