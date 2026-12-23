@@ -1,5 +1,29 @@
 {
   "body": {
+    "answer": {
+      "content": "It says compat.",
+      "role": "model"
+    },
+    "cards": [
+      {
+        "calls": 1,
+        "current": false,
+        "hook": "compat",
+        "in_turn": true,
+        "iteration": 1,
+        "of_turn": "compat-turn",
+        "opening_id": "compat-turn",
+        "text": "compatibility corpus",
+        "turns_since": 0,
+        "type": "hook_notice"
+      }
+    ],
+    "event_id": "12-0c0ffee0",
+    "event_seq": 12,
+    "refs": {
+      "answer": "#4:db5c",
+      "opening": "#1:149e"
+    },
     "session_id": "compat-wire",
     "session_state_snapshot": {
       "context_status": null,
@@ -95,6 +119,7 @@
             "cached_tokens_last": null,
             "cached_tokens_sum": 0,
             "capped": 0,
+            "chi_version": "0.222.0",
             "completed_at": "2026-01-01T00:00:00Z",
             "completion_tokens": 6,
             "context_used_tokens": null,
@@ -108,6 +133,7 @@
             "generations": 2,
             "id": "compat-turn",
             "iterations": 0,
+            "llm_context": "none",
             "model": null,
             "model_ref": "compat:model",
             "prefill_tps": null,
@@ -119,9 +145,11 @@
             "retries": 0,
             "started_at": "2026-01-01T00:00:00Z",
             "status": "completed",
+            "thinking": "default",
             "token_source": "estimate",
             "tool_calls": 1,
             "tool_errors": 0,
+            "toolkit": "full",
             "tps_source": null
           }
         ],
@@ -357,8 +385,9 @@
       "title": null,
       "toolkit": null,
       "used_memory_names": []
-    }
+    },
+    "working_directory": "/compat-fixture"
   },
-  "route": "state",
+  "route": "tail",
   "status": 200
 }

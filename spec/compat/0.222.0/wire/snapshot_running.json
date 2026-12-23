@@ -109,6 +109,7 @@
             "cached_tokens_last": null,
             "cached_tokens_sum": 0,
             "capped": 0,
+            "chi_version": "0.222.0",
             "completed_at": "2026-01-01T00:00:00Z",
             "completion_tokens": 6,
             "context_used_tokens": null,
@@ -122,6 +123,7 @@
             "generations": 2,
             "id": "compat-turn",
             "iterations": 0,
+            "llm_context": "none",
             "model": null,
             "model_ref": "compat:model",
             "prefill_tps": null,
@@ -133,9 +135,11 @@
             "retries": 0,
             "started_at": "2026-01-01T00:00:00Z",
             "status": "completed",
+            "thinking": "default",
             "token_source": "estimate",
             "tool_calls": 1,
             "tool_errors": 0,
+            "toolkit": "full",
             "tps_source": null
           }
         ],
@@ -399,7 +403,7 @@
           "type": "hook_notice"
         }
       ],
-      "chi_version": "0.219.0",
+      "chi_version": "0.222.0",
       "commands": [
         {
           "anytime": false,
@@ -537,6 +541,15 @@
           "uis": null
         },
         {
+          "anytime": true,
+          "description": "list what this session is running now (stop PID ends a task)",
+          "local": false,
+          "mid_turn": "anytime",
+          "name": "/running",
+          "source": "core",
+          "uis": null
+        },
+        {
           "anytime": false,
           "description": "switch a bundle's plugin: NAME (as installed), --from PATH, --back, --to HASH; alone, list them",
           "local": false,
@@ -588,7 +601,10 @@
           "mid_turn": "refuse",
           "name": "/stats",
           "source": "core",
-          "uis": null
+          "uis": [
+            "attached",
+            "web"
+          ]
         },
         {
           "anytime": true,
@@ -845,6 +861,7 @@
       ],
       "queued_commands": [],
       "recap": null,
+      "running_command": null,
       "saved_recap": null,
       "working_set": {
         "at": 8,

@@ -8,9 +8,24 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.222.0] - 2026-12-23
+
+### Added
+
+- A page (`chi page`) can read the sessions of every project (`runtime.sessions(project: :all)`) and up to 366 days back, as far as your session retention keeps them; before, it read one project's last days ([docs/pages.md](docs/pages.md)).
+- A turn's saved numbers now say what it ran with: the chi version, the thinking level, the context strategy and the toolkit. A page can compare them; older turns show them as unknown.
+
+### Changed
+
+- `chi web` uses less CPU while idle: it looks for a crashed continue every 10 seconds, not every second.
+
 ### Fixed
 
 - `gem install samagotchi` no longer hangs at "Parsing documentation": the gem builds no ri pages for chi's code.
+- A schedule whose session was left archived by a crashed continue runs again: the tick repairs the session first, instead of failing with "archived".
+- Two edits of a conversation (`/edits`) can no longer get the same id, where undoing one undid both.
+
+Update with `chi update` (agents-md 0.1.3, check-in 0.3.4, knowledge 0.3.7, mcp 0.9.8).
 
 ## [0.221.0] - 2026-12-23
 
@@ -8106,7 +8121,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.221.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.222.0...HEAD
+[0.222.0]: https://github.com/dm1try/samagotchi/compare/v0.221.0...v0.222.0
 [0.221.0]: https://github.com/dm1try/samagotchi/compare/v0.220.0...v0.221.0
 [0.220.0]: https://github.com/dm1try/samagotchi/compare/v0.219.0...v0.220.0
 [0.219.0]: https://github.com/dm1try/samagotchi/compare/v0.218.0...v0.219.0
