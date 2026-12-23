@@ -29,6 +29,7 @@ and commands may change between minor versions. How releases are made:
 - Only one `chi update` runs at a time, chi web's updates included. Two at once could break each other's gem install. The second one now says another update is running and stops; an automatic update tries again later.
 - When the gem install fails, `chi update` shows gem's own error, not the last line of a backtrace. `chi bootstrap` too.
 - chi web: a session with long answers or code, opened from another one, now stands at its very end instead of a few lines above it.
+- chi web on a phone: a tap outside an open sheet (⋯, settings, working set and the others) only closes it. Before, the tap also pressed what was under it, for example `+`, which left the session.
 
 ## [0.219.0] - 2026-12-22
 
