@@ -69,9 +69,10 @@ RSpec.describe Samagotchi::RunningNow do
                        **Samagotchi::ToolRowFields.for(name, call, cwd: Dir.pwd))
     end
 
-    def task(id, command, ms, pid: nil, kind: :running, by: nil)
+    def task(id, command, ms, pid: nil, kind: :running, by: nil, stop_by: nil)
       record = command && Samagotchi::Tools::TaskRecord.from_file("id" => id, "command" => command, "status" => "running", "pid" => pid,
-                                                                  "started_at" => ago(ms), "handed_over_by" => by)
+                                                                  "started_at" => ago(ms), "handed_over_by" => by,
+                                                                  "stop_requested_by" => stop_by)
       records[id] = Samagotchi::SessionManager::RunningTasks::Reading.new(kind: kind, record: record)
     end
 
@@ -124,6 +125,22 @@ RSpec.describe Samagotchi::RunningNow do
       background("bridge-accept")
 
       expect_answer("an unknown task", **running_now.list)
+    end
+
+    it "a task is stopping" do
+      task("20261223113000-4d5e6f7a", "npm run dev", 90_000, pid: 48_377, stop_by: "user")
+      background("bridge-accept", "idle_scheduler")
+
+      expect_answer("a task is stopping", **running_now.list)
+    end
+
+    it "counts the tasks of each answer as the page's chip does (task_counts)" do
+      counts = fixture["answers"].transform_values do |answer|
+        rows = answer["jobs"].map { |row| job(row["id"], state: row["state"].to_sym) }
+        described_class::Tasks.counted(rows).size
+      end
+
+      expect(counts).to eq(fixture["task_counts"])
     end
 
     it "a service beside a task" do

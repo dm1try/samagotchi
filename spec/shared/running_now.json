@@ -1,5 +1,5 @@
 {
-  "description": "Running now, the contract of GET /session/:id/running on the Bridge and GET /api/sessions/:id/running on chi web, read by the Ruby specs and by npm test. `answers`: one whole 200 answer per situation. A page counts a session's background tasks as the jobs whose id starts with task: and whose state is running or stopping. `services`: the processes a bundle keeps for the session (an MCP server), rows like a job's; they are not in the chip's count nor in the list's number. `times`: an elapsed_ms and its words, the same in the page and in /running (parts are cut, never rounded up).",
+  "description": "Running now, the contract of GET /session/:id/running on the Bridge and GET /api/sessions/:id/running on chi web, read by the Ruby specs and by npm test. `answers`: one whole 200 answer per situation. `task_counts`: how many background tasks each of those answers counts, on the status chip and in the session lists: the jobs whose id starts with task: and whose state is running or stopping. `services`: the processes a bundle keeps for the session (an MCP server), rows like a job's; they are not in the chip's count nor in the list's number. `times`: an elapsed_ms and its words, the same in the page and in /running (parts are cut, never rounded up).",
   "answers": {
     "a turn waits for a task": {
       "session_id": "0123abcd-4567-4890-abcd-ef0123456789",
@@ -49,6 +49,15 @@
       "services": [],
       "other_threads": ["bridge"]
     },
+    "a task is stopping": {
+      "session_id": "0123abcd-4567-4890-abcd-ef0123456789",
+      "live": true,
+      "jobs": [
+        { "id": "task:20261223113000-4d5e6f7a", "parent": null, "label": "npm run dev", "code": true, "detail": "task, started by the model", "waits": false, "link_session_id": null, "state": "stopping", "elapsed_ms": 90000, "stop": true, "pid": 48377 }
+      ],
+      "services": [],
+      "other_threads": ["bridge", "heartbeat"]
+    },
     "a service beside a task": {
       "session_id": "0123abcd-4567-4890-abcd-ef0123456789",
       "live": true,
@@ -69,6 +78,16 @@
       "services": [],
       "other_threads": []
     }
+  },
+  "task_counts": {
+    "a turn waits for a task": 1,
+    "a turn runs a step": 0,
+    "a ! command is stopping": 0,
+    "a ! command that moved to a task": 1,
+    "an unknown task": 0,
+    "a task is stopping": 1,
+    "a service beside a task": 1,
+    "no worker": 1
   },
   "times": [
     { "elapsed_ms": 0, "text": "0:00" },

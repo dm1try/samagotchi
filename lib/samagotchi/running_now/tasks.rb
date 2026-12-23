@@ -12,6 +12,19 @@ module Samagotchi
     # or the user's `!` line handed over at its limit), which outlive the turn that started them.
     class Tasks
       PREFIX = "task:"
+      # The states of a task that goes on for sure: what the status chip and
+      # the session lists count (.counted). One chi can't tell about is a row
+      # in the list, never in a number.
+      COUNTED = %i[running stopping].freeze
+
+      # The tasks among +jobs+ that count: the page's runningTaskCount
+      # (running_now_model.js) on this side. spec/shared/running_now.json's
+      # task_counts pins both.
+      # @param jobs [Array<Job>]
+      # @return [Array<Job>]
+      def self.counted(jobs)
+        jobs.select { |job| job.id.start_with?(PREFIX) && COUNTED.include?(job.state) }
+      end
 
       # @param own_ids [#call] → Array<String>, the conversation's task ids
       #   (Bridge#own_task_ids), ended ones too: records in tmp/tasks are

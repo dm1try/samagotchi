@@ -382,7 +382,7 @@ module Samagotchi
       @turn_end_seq = 0
       # The background tasks this session started and hasn't seen finish:
       # one that finishes unseen wakes the idle session (#run_task_wake).
-      @task_wakes = WorkerTaskWakes.new(engine: @engine, event_log: @event_log, session: @session, wakes: @wakes,
+      @task_wakes = WorkerTaskWakes.new(engine: @engine, event_log: @event_log, session: @session, wakes: @wakes, session_dir: @session_dir,
                                         awaiting_continue: -> { @turn_flow.awaiting_continue? },
                                         idle: -> { nothing_queued? && !@exit_claim.taken? },
                                         save: -> { save_or_log(:task_notes) { save_session } })
@@ -658,6 +658,7 @@ module Samagotchi
       # Its audiences' gone viewers are detached here; an ask attaches, and
       # mid-turn an instance's own thread detaches (docs/internals/audiences.md).
       @bridge&.audiences_tick
+      @task_wakes.mark_work
       @waker.wait(idle_wait)
       nil
     end
@@ -712,8 +713,7 @@ module Samagotchi
     # step-limit question stays in the file (a save here would write
     # over a stop's status): with no live worker the lists don't read
     # it as waiting, and the next worker drops it (drop_dead_question).
-    # The context poller first: a command it runs goes (its process
-    # group) before the Engine does.
+    # The context poller first: a command it runs goes before the Engine.
     # Before the Engine's shutdown, with the event log held, the lock is
     # marked leaving and the Bridge's intake closes (#close_intake_leaving,
     # after a leave's only the lock's budget grows): no request starts an anytime command or a
@@ -727,6 +727,7 @@ module Samagotchi
       @context_poller&.stop
       close_intake_for_teardown
       drop_queued_commands
+      @task_wakes&.mark_work
       @engine&.shutdown
       @bridge&.stop
       # The process exits next: a parent wake it rang for (a crash's

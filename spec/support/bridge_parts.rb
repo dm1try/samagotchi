@@ -33,6 +33,8 @@ module BridgeParts
     { event_log: Samagotchi::SessionObserver.new, turn_state: Samagotchi::TurnState.new(clock: clock),
       question_desk: desk, steer_cut: Samagotchi::SteerCut.new(clock: clock, controller: -> {}, cut_after: -> { 0.0 }),
       # No plugins: no agent's plugin switch waits at a turn's end (plan D).
-      audience_declarations: nil, "audiences_changed=": nil, plugin_runtime: nil }
+      audience_declarations: nil, "audiences_changed=": nil, plugin_runtime: nil,
+      # No conversation, so no background task (WorkMark).
+      messages_checkpoint: [] }
   end
 end

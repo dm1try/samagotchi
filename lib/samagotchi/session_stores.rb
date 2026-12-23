@@ -79,6 +79,10 @@ module Samagotchi
       # Where the session stands, one line (the cards' line 2): the worker's, read by chi web with no worker too.
       Store.new(file: "now.json", owner: "Bridge::NowLine", removal: :session_files, cross_version: true,
                 continue: "the line says where the previous link stood", corpus_dir: SIDE_CAR),
+      # Which background tasks go on: the worker's, read by the session lists.
+      Store.new(file: "work.json", owner: "WorkMark", removal: :session_files, cross_version: true,
+                continue: "the tasks belong to the previous link", corpus_dir: nil,
+                corpus_exception: "the corpus worker's pid is always dead, so a reader always answers nil"),
       Store.new(file: "turn_drawings.jsonl", owner: "Bridge::TurnDrawings", removal: :session_files, cross_version: true,
                 continue: "drawings describe turns in the previous link", corpus_dir: "sessions/compat-drawn"),
       Store.new(file: "move.json", owner: "ChildMove", removal: :session_files, cross_version: true,

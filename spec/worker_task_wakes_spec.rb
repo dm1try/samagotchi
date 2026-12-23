@@ -369,6 +369,60 @@ RSpec.describe Samagotchi::Worker, "task finish wakes" do
     expect(turns).to be_empty
   end
 
+  # work.json, which the session lists read (WorkMark).
+  describe "the work mark" do
+    let(:running_tasks) { Samagotchi::SessionManager::RunningTasks }
+
+    before do
+      allow(running_tasks).to receive(:read_task) do |id, **|
+        record = records[id]
+        running_tasks::Reading.new(kind: :running, record: record) if record&.running?
+      end
+    end
+
+    def marked = Samagotchi::WorkMark.saved(session_dir)&.ids
+
+    it "names a turn's task once the loop is idle again, and goes as the task ends" do
+      scripts["build"] = [task_create("t1")]
+      start_worker
+      run_prompt("build")
+      wait_for("the mark") { marked == ["t1"] }
+      expect(Samagotchi::WorkMark.read(session_dir, pid: Process.pid)).to eq(1)
+
+      records["t1"] = record("t1", status: "stopped")
+      wait_for("the mark to go") { marked.nil? }
+    end
+
+    it "is written with session.task_wakes: off too" do
+      config["session.task_wakes"] = "off"
+      scripts["build"] = [task_create("t1")]
+      start_worker
+      run_prompt("build")
+
+      wait_for("the mark") { marked == ["t1"] }
+    end
+
+    it "names an older worker's task from the messages; a fork's copies count too, as on the chip" do
+      records["t1"] = record("t1").with(started_at: (Time.now - 60).utc.iso8601)
+      session.messages += [{ role: "tool_response", content: "[task_create]\ntask_id: t1\nstatus: running" }]
+      session.save(state_dir: state_dir)
+      worker = start_worker
+
+      wait_for("the mark") { marked == ["t1"] }
+      listed = worker.instance_variable_get(:@bridge).running_now.list[:jobs].map { |row| row[:id] }
+      expect(listed).to eq(["task:t1"])
+    end
+
+    it "names the task of a turn the worker left in the middle of" do
+      scripts["build"] = [task_create("t1"), ->(_) { Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir) }]
+      start_worker
+      run_prompt("build")
+
+      expect(join!(@thread, "the worker").value).to eq(:stopped)
+      expect(marked).to eq(["t1"])
+    end
+  end
+
   it "forgets a task whose result left the conversation (a !rollback, a restored turn)" do
     scripts["build"] = [task_create("t1", saved: false)]
     start_worker
