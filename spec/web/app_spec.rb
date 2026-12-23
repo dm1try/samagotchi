@@ -1403,7 +1403,7 @@ RSpec.describe Samagotchi::Web::App do
       saved = JSON.parse(JSON.generate(note))
       app = build_app(state_dir: Dir.mktmpdir)
 
-      expect(app.send(:messages_for_display, [saved]))
+      expect(app.send(:messages_for_display, [Samagotchi::SessionMessages.symbolize(saved)]))
         .to eq([{ role: "note", content: "Updated: claude-outbox.", label: "context claude-outbox", at: message_at,
                   context_source: "claude-outbox", peer: peer }])
     end

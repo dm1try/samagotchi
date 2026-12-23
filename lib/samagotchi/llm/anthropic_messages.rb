@@ -440,6 +440,7 @@ module Samagotchi
       # for cache.ttl 1h, nil for none.
       def cache_summary(body)
         controls = [*Array(body[:system]), *Array(body[:messages]).flat_map { |m| Array(m[:content]) }]
+                   # both-keys: chi builds a block with symbols, a saved provider block has strings
                    .filter_map { |block| block.is_a?(Hash) && (block[:cache_control] || block["cache_control"]) }
         return nil if controls.empty?
 

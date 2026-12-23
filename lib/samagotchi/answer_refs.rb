@@ -88,7 +88,7 @@ module Samagotchi
     # @param max_bytes [Integer] the list's cap in JSON bytes
     def initialize(messages, cwd:, max_refs: MAX_REFS, max_bytes: MAX_BYTES)
       last = Array(messages).last
-      @target = last if last.is_a?(Hash) && (last[:role] || last["role"]).to_s == "model"
+      @target = last if last.is_a?(Hash) && last[:role].to_s == "model"
       @roots = RowRefs.roots(cwd)
       @max_refs = max_refs
       @max_bytes = max_bytes
@@ -140,7 +140,7 @@ module Samagotchi
     private_constant :KEYS, :REASON_VALUES
 
     def seed(target)
-      raw = target[KEY] || target[KEY.to_s]
+      raw = target[KEY]
       raw.each { |entry| keep(entry) } if raw.is_a?(Array)
     end
 

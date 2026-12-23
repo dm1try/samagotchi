@@ -458,7 +458,7 @@ module Samagotchi
     # The diff saved for the run at +place+ of +entry+: ToolResponse.joined
     # saves an array (one per run, nil for none), .single the bare Hash.
     def saved_diff(entry, place)
-      diffs = entry[:tool_diffs] || entry["tool_diffs"]
+      diffs = entry[:tool_diffs]
       diff = diffs.is_a?(Array) ? diffs[place] : diffs
       diff.is_a?(Hash) ? diff.transform_keys(&:to_sym) : nil
     end

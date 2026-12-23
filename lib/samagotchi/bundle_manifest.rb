@@ -591,18 +591,18 @@ module Samagotchi
       return nil if raw.nil?
       raise ValidationError, "plugin: must be a mapping with file: and sha256:" unless raw.is_a?(Hash)
 
-      file = (raw["file"] || raw[:file]).to_s.strip
+      file = raw["file"].to_s.strip
       unless file.match?(PLUGIN_FILE)
         raise ValidationError, "plugin file must be a .rb file name in the bundle's top directory, not #{file.inspect}"
       end
 
-      sha = (raw["sha256"] || raw[:sha256]).to_s.strip
+      sha = raw["sha256"].to_s.strip
       sha = "sha256:#{sha}" unless sha.empty? || sha.start_with?("sha256:")
-      required = raw.key?("required") ? raw["required"] : raw[:required]
+      required = raw["required"]
       raise ValidationError, "plugin required: must be true or false, not #{required.inspect}" unless [nil, true, false].include?(required)
 
       parsed = required ? { file: file, sha256: sha, required: true } : { file: file, sha256: sha }
-      parts = parse_plugin_parts(raw.key?("parts") ? raw["parts"] : raw[:parts], file)
+      parts = parse_plugin_parts(raw["parts"], file)
       parts.empty? ? parsed : parsed.merge(parts: parts)
     end
 

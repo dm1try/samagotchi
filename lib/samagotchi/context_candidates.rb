@@ -125,7 +125,7 @@ module Samagotchi
       LLMContextView.side(Array(messages)).filter_map do |message|
         next unless OwnerPrompt.message?(message)
 
-        content = message.is_a?(Hash) ? (message[:content] || message["content"]) : nil
+        content = message.is_a?(Hash) ? message[:content] : nil
         content.is_a?(String) ? content : nil
       end
     end

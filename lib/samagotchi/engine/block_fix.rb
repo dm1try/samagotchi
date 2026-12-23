@@ -162,7 +162,7 @@ module Samagotchi
 
       # The text the page draws an answer from.
       def block_fix_shown(message)
-        (message[AnswerDisplay::KEY] || message[AnswerDisplay::KEY.to_s] || message[:content] || message["content"]).to_s
+        (message[AnswerDisplay::KEY] || message[:content]).to_s
       end
 
       def start_block_fix(conversation, **job)
@@ -308,6 +308,7 @@ module Samagotchi
 
         found = 0
         patched = blocks.map do |block|
+          # both-keys: chi builds a block with symbols, a saved provider block has strings
           next block if !block.is_a?(Hash) || (block["type"] || block[:type]).to_s != "text"
 
           text_key = block.key?("text") ? "text" : :text

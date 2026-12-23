@@ -22,6 +22,7 @@ module Samagotchi
     # invent a default.
     def normalize(payload, window_tokens: nil)
       payload_hash = payload.is_a?(Hash) ? payload : {}
+      # both-keys: a server's payload has strings, a caller's own usage may have symbols (as TokenUsage reads)
       usage = payload_hash["usage"] || payload_hash[:usage]
       usage = {} unless usage.is_a?(Hash)
 

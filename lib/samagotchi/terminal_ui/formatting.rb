@@ -312,10 +312,10 @@ module Samagotchi
       # one saved with it), a visitor's opener (saved with its sender's id,
       # Steer::OPENER_HEADERS) by that sender, anything else as the user's.
       def join_prompt_line(message)
-        source = (message[:source] || message["source"]).to_s
-        content = (message[:content] || message["content"]).to_s
-        author = Speaker.sender_author(message[:author] || message["author"])
-        return prompt_line(ClientId::PARTICIPANT_PREFIX, content, author: author, author_name: message[:author_name] || message["author_name"]) if author
+        source = message[:source].to_s
+        content = message[:content].to_s
+        author = Speaker.sender_author(message[:author])
+        return prompt_line(ClientId::PARTICIPANT_PREFIX, content, author: author, author_name: message[:author_name]) if author
         return prompt_line(source, content) if Steer.opener_header(message)
         return prompt_line(nil, content) unless source == Speaker::DELEGATE_REPORT
 
@@ -524,6 +524,7 @@ module Samagotchi
 
         scopes = %w[system project].filter_map do |scope|
           figures = block[scope] || block[scope.to_sym]
+          # both-keys: the worker's own summary has symbols, the attached terminal's comes as JSON
           tokens = figures.is_a?(Hash) ? (figures["tokens"] || figures[:tokens]) : nil
           [scope, tokens.to_i] if tokens.is_a?(Numeric)
         end
@@ -812,6 +813,7 @@ module Samagotchi
         return "" unless window.positive?
 
         summary = llm_context.is_a?(Hash) ? llm_context : {}
+        # both-keys: the worker's own summary has symbols, the attached terminal's comes as JSON
         budget = summary[:budget_tokens] || summary["budget_tokens"]
         budget = nil unless budget.is_a?(Numeric) && budget.positive?
         used = context[:used_tokens] * 100.0
@@ -875,8 +877,9 @@ module Samagotchi
       def setting_stats_text(summary)
         return nil unless summary.is_a?(Hash)
 
+        # both-keys: the worker's own summary has symbols, the attached terminal's comes as JSON
         level = summary[:level] || summary["level"]
-        source = summary[:source] || summary["source"]
+        source = summary[:source] || summary["source"] # both-keys: as above
         source ? "#{level} (#{source})" : level
       end
 

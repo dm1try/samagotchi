@@ -132,8 +132,8 @@ RSpec.describe Samagotchi::ReplyFor do
       expect(described_class.opener_fields(history, nil)).to eq(reply_line: described_class::RETURN_LINE)
     end
 
-    it "reads a reloaded session's string-keyed opener the same" do
-      expect(described_class.opener_fields([JSON.parse(JSON.generate(voice_opener))], nil))
+    it "reads a reloaded session's opener the same (its reply_for has string keys inside)" do
+      expect(described_class.opener_fields([Samagotchi::SessionMessages.symbolize(JSON.parse(JSON.generate(voice_opener)))], nil))
         .to eq(reply_line: described_class::RETURN_LINE)
     end
 

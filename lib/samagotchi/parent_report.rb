@@ -307,6 +307,7 @@ module Samagotchi
     def kind_of(question)
       case question
       when PendingQuestion then question.kind.to_s
+      # both-keys: the Engine's question has symbols, a Bridge answer's strings
       when Hash then (question[:kind] || question["kind"]).to_s
       end
     end

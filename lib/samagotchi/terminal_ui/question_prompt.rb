@@ -35,6 +35,7 @@ module Samagotchi
       def initialize(pending)
         field = ->(key) { pending[key] || pending[key.to_s] }
         approval = field.call(:approval)
+        # both-keys: the Engine's question has symbols, a Bridge answer's strings
         @preview = approval.is_a?(Hash) ? (approval[:preview] || approval["preview"]) : nil
         # A participant's turn asks (Approval.payload's author:): who, by
         # name else id, leads the line left in the scrollback.
@@ -70,6 +71,7 @@ module Samagotchi
       # The relay mark (QuestionDesk#annotate's relayed_to: a Hash, or the
       # short id), or nil when cleared.
       def relayed_to=(value)
+        # both-keys: a nested hash, symbols when made and strings after a reload
         short = value.is_a?(Hash) ? (value[:parent_short] || value["parent_short"]) : value
         @relayed_to = short.to_s.strip.empty? ? nil : short.to_s
       end

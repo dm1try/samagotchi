@@ -47,14 +47,15 @@ module Samagotchi
         KEY => { add: names, by: by } }
     end
 
-    # Whether +entry+ is one of #entry's (string or symbol keys).
-    def self.entry?(entry) = entry.is_a?(Hash) && (entry[:kind] || entry["kind"]).to_s == KIND
+    # Whether +entry+ is one of #entry's.
+    def self.entry?(entry) = entry.is_a?(Hash) && entry[:kind].to_s == KIND
 
     # The names +messages+' tool change entries added.
     # @return [Array<String>]
     def self.added(messages)
       Array(messages).select { |entry| entry?(entry) }.flat_map do |entry|
-        change = entry[KEY] || entry[KEY.to_s] || {}
+        change = entry[KEY] || {}
+        # both-keys: a nested hash, symbols when made and strings after a reload
         Array(change[:add] || change["add"]).map(&:to_s)
       end
     end

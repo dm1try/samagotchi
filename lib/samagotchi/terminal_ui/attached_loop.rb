@@ -477,6 +477,7 @@ module Samagotchi
       def safely_handle(event)
         handle_event(event)
       rescue StandardError => e
+        # both-keys: the wire's event has strings (it may fail before it is symbolized), the loop's own symbols
         @screen.commit("(could not render #{event["type"] || event[:type]}: #{e.class}: #{e.message})")
         nil
       end

@@ -272,6 +272,7 @@ module Samagotchi
       def write_frame(io, seq:, data:)
         lines = []
         lines << "id: #{EventId.format(seq, @epoch)}"
+        # both-keys: chi's events have symbols, a plugin's projector may answer strings
         event_type = data.is_a?(Hash) && (data[:type] || data["type"])
         lines << "event: #{event_type}" if event_type && !event_type.to_s.empty?
         frame_json(data).each_line { |line| lines << "data: #{line.chomp}" }

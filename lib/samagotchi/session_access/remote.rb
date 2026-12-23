@@ -239,8 +239,9 @@ module Samagotchi
       # session (POST …/images), as the refs a turn takes.
       def upload_images(id, refs, from:)
         refs.map do |ref|
+          # both-keys: an image ref, symbols from a restored message and strings from a request's JSON
           file = (ref[:file] || ref["file"]).to_s
-          name = (ref[:name] || ref["name"]).to_s
+          name = (ref[:name] || ref["name"]).to_s # both-keys: as above
           reply = request(:post, "#{session_path(id)}/images", query: { name: name },
                                                                raw: File.binread(File.join(from.to_s, file)))
           raise_refusal(reply) unless reply.status == 201

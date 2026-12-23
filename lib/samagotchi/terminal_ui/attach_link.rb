@@ -23,6 +23,7 @@ module Samagotchi
 
       # The port a worker_changed event names (string or symbol keys; nil
       # for a worker reached another way).
+      # both-keys: the terminal's symbolized event, or the wire's own
       def self.event_port(event) = event[:port] || event["port"]
 
       # @return [#session_id, #follow, #post_turn, ...] the session's client

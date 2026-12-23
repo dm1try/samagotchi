@@ -102,12 +102,15 @@ module Samagotchi
       private_class_method def self.change_text(preview)
         return nil unless preview.is_a?(Hash)
 
+        # both-keys: the live approval has symbols, a replayed one (chi guardrails replay) strings
         text = preview[:text] || preview["text"]
         return cut(text) if text && !text.to_s.strip.empty?
 
+        # both-keys: the live approval has symbols, a replayed one (chi guardrails replay) strings
         note = preview[:error] || preview["error"] || preview[:skipped] || preview["skipped"]
         return note.to_s unless note.to_s.strip.empty?
 
+        # both-keys: the live approval has symbols, a replayed one (chi guardrails replay) strings
         "+#{(preview[:added] || preview["added"]).to_i} −#{(preview[:removed] || preview["removed"]).to_i}"
       end
 

@@ -347,7 +347,7 @@ module Samagotchi
     # The newest time stamped on an entry: what "a turn ended since" is read against.
     def last_time(conversation)
       Array(conversation).reverse_each do |entry|
-        time = entry[MessageTime::KEY] || entry[MessageTime::KEY.to_s] if entry.is_a?(Hash)
+        time = entry[MessageTime::KEY] if entry.is_a?(Hash)
         return time.to_s if time
       end
       nil

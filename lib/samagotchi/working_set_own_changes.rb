@@ -99,7 +99,7 @@ module Samagotchi
 
       def self.file_change(run, conversation)
         entry = conversation[run.index]
-        stamps = entry.is_a?(Hash) ? entry[:tool_stamps] || entry["tool_stamps"] : nil
+        stamps = entry.is_a?(Hash) ? entry[:tool_stamps] : nil
         stamp = stamps.is_a?(Array) ? stamps[run.ref.run] : nil
         stamp = nil unless stamp.is_a?(Hash) && (stamp.key?(:mtime_ns) || stamp.key?("mtime_ns"))
         call = run.call

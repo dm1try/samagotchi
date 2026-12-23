@@ -444,7 +444,7 @@ module Samagotchi
       # @return [String, nil] nil when there is none, or it was a thought alone
       def last_answer
         found = AnswerTail.find(messages)
-        content = found && (found[:content] || found["content"])
+        content = found && found[:content]
         text = content.is_a?(String) ? AnswerText.visible(content) : ""
         text.empty? ? nil : text
       end

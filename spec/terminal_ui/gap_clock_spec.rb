@@ -30,9 +30,9 @@ RSpec.describe Samagotchi::TerminalUI::GapClock do
     expect(gaps.divider).to be_nil
   end
 
-  it "seeds from the newest stamped message (either key kind), else the fallback, else nothing" do
+  it "seeds from the newest stamped message, else the fallback, else nothing" do
     expect(gaps.seed([{ role: "user" }], fallback: nil)).to be_nil
-    expect(gaps.seed([{ "role" => "user", "at" => "2026-10-24T11:00:00.000Z" }, { role: "tool" }]))
+    expect(gaps.seed([{ role: "user", at: "2026-10-24T11:00:00.000Z" }, { role: "tool" }]))
       .to eq("2026-10-24T11:00:00.000Z")
     expect(gaps.seed([{ role: "user" }], fallback: "2026-10-24T11:30:00Z")).to eq("2026-10-24T11:30:00.000Z")
     expect(gaps.divider).to eq("── 14:00 · 30 min later ──")

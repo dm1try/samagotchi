@@ -185,9 +185,9 @@ class Plugin
     Array(messages).reverse_each do |message|
       next unless message.is_a?(Hash)
 
-      role = (message[:role] || message["role"]).to_s
-      kind = (message[:kind] || message["kind"]).to_s
-      return true if kind == "steer" && (message[:content] || message["content"]).to_s.strip == text.strip
+      role = message[:role].to_s
+      kind = message[:kind].to_s
+      return true if kind == "steer" && message[:content].to_s.strip == text.strip
       # A user line merged into the turn (kind input) is part of it: look past it.
       return false if role == "user" && !%w[steer input].include?(kind)
     end

@@ -116,6 +116,7 @@ module Samagotchi
         return nil unless question
 
         relayed = question[:relayed_to]
+        # both-keys: a nested hash, symbols when made and strings after a reload
         relayed ? "relay:#{relayed[:parent_id] || relayed["parent_id"]}" : "answer"
       end
     end

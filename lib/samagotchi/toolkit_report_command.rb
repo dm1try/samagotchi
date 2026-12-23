@@ -135,7 +135,7 @@ module Samagotchi
         next if [default, ToolkitSuggest::UNDECIDED].include?(name)
         next unless spec.is_a?(Hash)
 
-        description = spec["description"] || spec[:description]
+        description = spec["description"]
         described += 1 unless description.to_s.strip.empty?
       end
       return if described >= 2

@@ -88,6 +88,7 @@ module Samagotchi
       # Still the same client (its key moved already: the stream's epoch
       # watch, or #live_worker); the new worker's features read again.
       def switched(event)
+        # both-keys: the terminal's symbolized event, or the wire's own
         epoch = event[:epoch] || event["epoch"]
         @client.worker_key = epoch if epoch
         refresh_features

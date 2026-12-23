@@ -250,6 +250,7 @@ module Samagotchi
       end
 
       def call_tool_builtin_name(call)
+        # both-keys: a tool's args, the model's JSON has strings and chi's own calls symbols
         name = call[:args].is_a?(Hash) ? call[:args]["tool"] || call[:args][:tool] : nil
         name = name.to_s.strip
         return unless name.start_with?("chi/")
@@ -262,6 +263,7 @@ module Samagotchi
         args = call[:args]
         return false unless args.is_a?(Hash)
 
+        # both-keys: a tool's args, the model's JSON has strings and chi's own calls symbols
         inner = args["args"] || args[:args]
         return false if inner.nil? || (inner.is_a?(String) && inner.strip.empty?) || inner.is_a?(Hash)
         return true unless inner.is_a?(String)

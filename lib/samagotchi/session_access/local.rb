@@ -795,7 +795,7 @@ module Samagotchi
         when :scratch then :start_failed
         when :live, :woken
           session = Session.load(id, **dir)
-          started = Array(session.messages).any? { |m| %w[user assistant model].include?((m[:role] || m["role"]).to_s) }
+          started = Array(session.messages).any? { |m| %w[user assistant model].include?(m[:role].to_s) }
           return :no_turn unless started
 
           :running if wake == :live && session.status == Session::STATUS_RUNNING

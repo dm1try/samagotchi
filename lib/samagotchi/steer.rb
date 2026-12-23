@@ -379,7 +379,7 @@ module Samagotchi
       steers = items.grep(Hash).filter_map do |item|
         # both-keys: a plugin's or a drained item, either key type
         text = (item[:text] || item["text"]).to_s.strip
-        { source: (item[:source] || item["source"]).to_s, text: text } unless text.empty?
+        { source: (item[:source] || item["source"]).to_s, text: text } unless text.empty? # both-keys: as above
       end
       inputs = input_groups(lines)
       content = inputs.map { |input| input[:content] }.join("\n\n")

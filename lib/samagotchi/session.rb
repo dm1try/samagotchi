@@ -452,7 +452,7 @@ module Samagotchi
     # How many tool outputs its history holds: its tool messages
     # (tool_response, a chat loop's tool; a native step's one message holds
     # every call's output and counts once).
-    def tool_output_count = @messages.count { |msg| TOOL_ROLES.include?((msg[:role] || msg["role"]).to_s) }
+    def tool_output_count = @messages.count { |msg| TOOL_ROLES.include?(msg[:role].to_s) }
 
     TOOL_ROLES = %w[tool_response tool].freeze
 
@@ -577,6 +577,7 @@ module Samagotchi
 
       kind = pending.kind.to_s
       relayed = pending.relayed_to
+      # both-keys: a nested hash, symbols when made and strings after a reload
       relayed_to = relayed.is_a?(Hash) ? (relayed[:parent_short] || relayed["parent_short"]) : nil
       { id: pending.id, kind: %w[approval hook continue].include?(kind) ? kind : "question", relayed_to: relayed_to,
         created_at: pending.created_at }.compact
@@ -976,7 +977,7 @@ module Samagotchi
       return false if @first_preview && !@first_preview.empty? && @first_preview != from_note
 
       first_user = @messages.find { |m| m[:role].to_s == "user" || m["role"].to_s == "user" }
-      preview = first_user ? self.class.preview_of(first_user[:content] || first_user["content"]) : from_note.to_s
+      preview = first_user ? self.class.preview_of(first_user[:content]) : from_note.to_s
       return false if preview.empty? || preview == @first_preview
 
       @first_preview = preview

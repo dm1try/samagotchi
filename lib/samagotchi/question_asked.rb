@@ -50,10 +50,10 @@ module Samagotchi
     def fire(hooks:, conversation:, kind:, fields:, cwd:, synchronize: nil, visible: nil)
       return fields unless hooks&.any?(EVENT)
 
-      step = Array(conversation).reverse_each.find { |m| m.is_a?(Hash) && (m[:role] || m["role"]).to_s == "model" }
+      step = Array(conversation).reverse_each.find { |m| m.is_a?(Hash) && m[:role].to_s == "model" }
       refs = AnswerRefs.new(step ? [step] : [], cwd: cwd, max_refs: MAX_REFS, max_bytes: MAX_BYTES)
       visible ||= ->(content) { OutputFormatter.strip_markup(content) }
-      event = { type: EVENT, kind: kind, text: step ? visible.call((step[:content] || step["content"]).to_s) : "",
+      event = { type: EVENT, kind: kind, text: step ? visible.call(step[:content].to_s) : "",
                 question: deep_freeze(Marshal.load(Marshal.dump(fields.to_h))),
                 # A question from here would wait inside the one opening.
                 ask_user: ->(**) {} }

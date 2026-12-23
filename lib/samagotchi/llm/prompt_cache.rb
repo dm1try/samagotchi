@@ -122,6 +122,7 @@ module Samagotchi
           return message.merge(content: [{ type: "text", text: content, cache_control: breakpoint }])
         end
 
+        # both-keys: a content part, symbols when made and strings after a reload
         target = content.rindex { |part| part.is_a?(Hash) && (part[:type] || part["type"]).to_s == "text" } ||
                  content.rindex { |part| part.is_a?(Hash) }
         part = content[target]

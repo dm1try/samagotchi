@@ -87,8 +87,8 @@ module Samagotchi
       # before any answer is still empty.
       def no_conversation?(messages)
         Array(messages).all? do |msg|
-          (msg[:role] || msg["role"]).to_s == "system" &&
-            ((msg[:kind] || msg["kind"]).nil? || TurnNote.note?(msg))
+          msg[:role].to_s == "system" &&
+            (msg[:kind].nil? || TurnNote.note?(msg))
         end
       end
 

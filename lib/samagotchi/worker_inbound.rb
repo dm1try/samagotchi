@@ -386,7 +386,7 @@ module Samagotchi
 
     # Whether the session has had a turn: a user or assistant message.
     def conversation_started?
-      Array(@session.messages).any? { |m| %w[user assistant model].include?((m[:role] || m["role"]).to_s) }
+      Array(@session.messages).any? { |m| %w[user assistant model].include?(m[:role].to_s) }
     end
 
     private
