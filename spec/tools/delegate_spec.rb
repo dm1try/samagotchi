@@ -12,6 +12,7 @@ require "samagotchi/owner_lock"
 require "samagotchi/session_manager"
 require "samagotchi/reply_wait"
 require "support/reply_wait_looks"
+require_relative "../support/test_kernel"
 
 # delegate / delegate_result: a child session as a visible peer; only its
 # final reply (an output/ file) comes back to the parent.
@@ -235,7 +236,7 @@ RSpec.describe "delegate tools" do
 
       it "gets the name from the delegate call's own toolkit argument (the built-in's dispatch)" do
         call = { content: "build it", toolkit: "coding", wait: "false" }
-        Samagotchi::Tools::Builtins::HANDLERS.fetch("delegate").call(call, Struct.new(:peers).new(kit_peers))
+        Samagotchi::Tools::Builtins::HANDLERS.fetch("delegate").call(call, tool_kctx(kit_peers))
         expect(child_of_parent.toolkit).to eq(Samagotchi::Toolkit.new(name: "coding"))
       end
 
@@ -1328,15 +1329,6 @@ RSpec.describe "delegate tools" do
 
         message[0] = true
         expect(waited).to eq("session: #{child.id}\nstatus: reported\nThe child's latest status was already reported to this session.")
-      end
-
-      it "is nothing for peers that can't tell (the plain Struct without input_waiting?)" do
-        plain = Struct.new(:session_id, :cwd, :state_dir, :cancelled, keyword_init: true) do
-          def cancelled? = false
-        end.new(
-          session_id: parent.id, cwd: "/work/app", state_dir: tmpdir, cancelled: -> { false }
-        )
-        expect(described_class.call(child.id, peers: plain, timeout: 0)).to include("no reply yet after 0 s")
       end
     end
 

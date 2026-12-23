@@ -8,6 +8,7 @@ require "tempfile"
 require "tmpdir"
 require "fileutils"
 require "support/task_dirs"
+require_relative "../support/test_kernel"
 
 RSpec.describe Samagotchi::Tools::Execute do
   around do |example|
@@ -57,11 +58,11 @@ RSpec.describe Samagotchi::Tools::Execute do
     # A chi run by the command answers as a parent agent (ParentApprovals).
     it "exports SAMAGOTCHI_PARENT_SESSION, the session's id, from the builtin handler" do
       require "samagotchi/tools/builtins"
-      kctx = Struct.new(:peers).new(Struct.new(:cancelled?, :session_id).new(false, "sess-1"))
+      kctx = tool_kctx(Samagotchi::Tools::Peers.new(session_id: "sess-1", cancelled: false))
       result = Samagotchi::Tools::Builtins::HANDLERS.fetch("execute").call({ content: "printenv SAMAGOTCHI_PARENT_SESSION" }, kctx)
       expect(result).to start_with("[stdout]\nsess-1").or include("sess-1")
       bare = Samagotchi::Tools::Builtins::HANDLERS.fetch("execute")
-                                                  .call({ content: "printenv SAMAGOTCHI_PARENT_SESSION" }, Struct.new(:peers).new(nil))
+                                                  .call({ content: "printenv SAMAGOTCHI_PARENT_SESSION" }, tool_kctx)
       expect(bare).to include("chi")
     end
 
@@ -69,11 +70,11 @@ RSpec.describe Samagotchi::Tools::Execute do
     it "exports SAMAGOTCHI_SESSION_THINKING, the session's own level, and unsets an inherited one without it" do
       require "samagotchi/tools/builtins"
       execute = Samagotchi::Tools::Builtins::HANDLERS.fetch("execute")
-      own = Struct.new(:peers).new(Samagotchi::Tools::Peers.new(session_id: "sess-1", thinking: :low, cancelled: false))
+      own = tool_kctx(Samagotchi::Tools::Peers.new(session_id: "sess-1", thinking: :low, cancelled: false))
       expect(execute.call({ content: "printenv SAMAGOTCHI_SESSION_THINKING" }, own)).to include("low")
 
       with_env("SAMAGOTCHI_SESSION_THINKING" => "high") do
-        none = Struct.new(:peers).new(Samagotchi::Tools::Peers.new(session_id: "sess-1", cancelled: false))
+        none = tool_kctx(Samagotchi::Tools::Peers.new(session_id: "sess-1", cancelled: false))
         bare = execute.call({ content: "printenv SAMAGOTCHI_SESSION_THINKING; echo done" }, none)
         expect(bare).to include("done")
         expect(bare).not_to include("high")
@@ -83,11 +84,11 @@ RSpec.describe Samagotchi::Tools::Execute do
     it "exports SAMAGOTCHI_SESSION_REASONING_HISTORY, the session's own level, and unsets an inherited one without it" do
       require "samagotchi/tools/builtins"
       execute = Samagotchi::Tools::Builtins::HANDLERS.fetch("execute")
-      own = Struct.new(:peers).new(Samagotchi::Tools::Peers.new(session_id: "sess-1", reasoning_history: :all, cancelled: false))
+      own = tool_kctx(Samagotchi::Tools::Peers.new(session_id: "sess-1", reasoning_history: :all, cancelled: false))
       expect(execute.call({ content: "printenv SAMAGOTCHI_SESSION_REASONING_HISTORY" }, own)).to include("all")
 
       with_env("SAMAGOTCHI_SESSION_REASONING_HISTORY" => "drop") do
-        none = Struct.new(:peers).new(Samagotchi::Tools::Peers.new(session_id: "sess-1", cancelled: false))
+        none = tool_kctx(Samagotchi::Tools::Peers.new(session_id: "sess-1", cancelled: false))
         bare = execute.call({ content: "printenv SAMAGOTCHI_SESSION_REASONING_HISTORY; echo done" }, none)
         expect(bare).to include("done")
         expect(bare).not_to include("drop")
@@ -99,10 +100,11 @@ RSpec.describe Samagotchi::Tools::Execute do
       Dir.mktmpdir do |dir|
         Dir.chdir(dir) do
           cwd = Dir.pwd
+          kctx = tool_kctx
           with_env("XDG_STATE_HOME" => "rel/state", "XDG_CONFIG_HOME" => "rel/config") do
             output = Samagotchi::Tools::Builtins::HANDLERS.fetch("execute")
                                                           .call({ content: 'echo "[$XDG_STATE_HOME|$XDG_CONFIG_HOME]"',
-                                                                  cwd: Dir.tmpdir }, Struct.new(:peers).new(nil))
+                                                                  cwd: Dir.tmpdir }, kctx)
             expect(output).to include("[#{cwd}/rel/state|#{cwd}/rel/config]")
           end
         end
@@ -112,12 +114,12 @@ RSpec.describe Samagotchi::Tools::Execute do
     it "exports SAMAGOTCHI_SESSION_MODEL, the session's model ref, and unsets an inherited one without it" do
       require "samagotchi/tools/builtins"
       peers = Samagotchi::Tools::Peers.new(session_id: "sess-1", model_ref: "splash:qwen", cancelled: false)
-      kctx = Struct.new(:peers).new(peers)
+      kctx = tool_kctx(peers)
       execute = Samagotchi::Tools::Builtins::HANDLERS.fetch("execute")
       expect(execute.call({ content: "printenv SAMAGOTCHI_SESSION_MODEL" }, kctx)).to include("splash:qwen")
 
       with_env("SAMAGOTCHI_SESSION_MODEL" => "stale:model") do
-        bare = execute.call({ content: "printenv SAMAGOTCHI_SESSION_MODEL; echo done" }, Struct.new(:peers).new(nil))
+        bare = execute.call({ content: "printenv SAMAGOTCHI_SESSION_MODEL; echo done" }, tool_kctx)
         expect(bare).to include("done")
         expect(bare).not_to include("stale:model")
       end
@@ -427,7 +429,7 @@ RSpec.describe Samagotchi::Tools::Execute do
       it "the builtin execute and task_create take the reason from the turn's peers" do
         registry = Samagotchi::Tools::Builtins.registry
         peers = Samagotchi::Tools::Peers.new(session_id: "s1", cancelled: true, cancel_reason: :signal)
-        kctx = Struct.new(:peers).new(peers)
+        kctx = tool_kctx(peers)
 
         expect(registry["execute"].handler.call({ content: "true" }, kctx)).to eq(described_class::NOT_RUN_ON_SIGNAL)
         expect(registry["task_create"].handler.call({ content: "true" }, kctx)).to eq(described_class::NOT_RUN_ON_SIGNAL)
@@ -781,8 +783,7 @@ RSpec.describe Samagotchi::Tools::Execute do
         require "samagotchi/tools/builtins"
         short_limit
         surface = Struct.new(:declared_names).new(["execute"])
-        turn = Struct.new(:surface).new(surface)
-        kctx = Struct.new(:peers, :turn).new(nil, turn)
+        kctx = tool_kctx(surface: surface)
         execute = Samagotchi::Tools::Builtins::HANDLERS.fetch("execute")
 
         result = execute.call({ content: "echo before; sleep 30", cwd: "." }, kctx)
@@ -1019,11 +1020,11 @@ RSpec.describe Samagotchi::Tools::Execute do
           expect(Samagotchi::Tools::TaskRuntime.list_records).to eq([])
         end
 
-        it "is seen through the kernel's peers in the built-in handler, never when they can't tell" do
+        it "is seen through the kernel's peers in the built-in handler, never without one" do
           require "samagotchi/tools/builtins"
           handler = Samagotchi::Tools::Builtins::HANDLERS.fetch("execute")
-          telling = Struct.new(:peers).new(Struct.new(:cancelled?, :input_waiting?).new(false, true))
-          mute = Struct.new(:peers).new(Struct.new(:cancelled?).new(false))
+          telling = tool_kctx(Samagotchi::Tools::Peers.new(cancelled: false).tap { |peers| peers.define_singleton_method(:input_waiting?) { true } })
+          mute = tool_kctx(Samagotchi::Tools::Peers.new(cancelled: false))
 
           result = handler.call({ content: "sleep 1; echo done" }, telling)
           expect(result).to include("Still running at the").and include("s mark: a message from the user is waiting")

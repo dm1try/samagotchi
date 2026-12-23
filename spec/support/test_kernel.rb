@@ -53,6 +53,14 @@ module TestKernel
     fields.key?(:tools) ? Samagotchi::Tools::ToolSurface.bare(context, fields[:tools]) : context
   end
 
+  # What a tool handler (call, kctx) gets from a kernel with +peers+ (a
+  # Tools::Peers, nil: a bare kernel's none), its turn #run_context's of
+  # +fields+ (participant_mode:, surface:…).
+  # @return [Samagotchi::KernelLoop::ToolContext]
+  def tool_kctx(peers = nil, **fields)
+    Samagotchi::KernelLoop::ToolContext.new(test_kernel(peers: peers), run_context(**fields))
+  end
+
   # @param stubs [Hash] more Client methods and their answers
   def test_client(**stubs)
     instance_double(Samagotchi::Client, invalidate_context_window!: nil, server_props: nil, cached_server_props: nil, slot_status: nil, **stubs)

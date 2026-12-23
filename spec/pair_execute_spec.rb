@@ -3,6 +3,7 @@
 require "spec_helper"
 require "tmpdir"
 require "samagotchi/tools/builtins"
+require_relative "support/test_kernel"
 
 # A participant's turn runs execute without the variables whose names hold
 # a secret, and a command still running at the limit is killed, never handed
@@ -14,8 +15,7 @@ RSpec.describe Samagotchi::Tools::Builtins, "a participant's execute" do
   after { FileUtils.rm_rf(home) }
 
   def kctx(mode)
-    peers = Struct.new(:session_id, :model_ref, :thinking, :reasoning_history).new("s1", "m", nil, nil)
-    Struct.new(:peers, :participant_mode, :cancel_controller, :reminder_store).new(peers, mode, nil, nil)
+    tool_kctx(Samagotchi::Tools::Peers.new(session_id: "s1", model_ref: "m"), participant_mode: mode)
   end
 
   def run_as(mode)

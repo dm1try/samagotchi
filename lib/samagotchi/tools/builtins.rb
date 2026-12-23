@@ -166,14 +166,12 @@ module Samagotchi
       # a chi run in another cwd (chi send) reads this chi's dirs.
       def parent_env(kctx, env: ENV)
         peers = kctx.peers
-        id = peers.respond_to?(:session_id) ? peers.session_id.to_s : ""
-        model = peers.respond_to?(:model_ref) ? peers.model_ref.to_s : ""
-        thinking = peers.respond_to?(:thinking) ? peers.thinking&.to_s : nil
-        history = peers.respond_to?(:reasoning_history) ? peers.reasoning_history&.to_s : nil
-        { Guardrails::ParentApprovals::PARENT_SESSION_ENV => id.empty? ? "chi" : id,
-          SESSION_MODEL_ENV => model.empty? ? nil : model,
-          SESSION_THINKING_ENV => thinking,
-          SESSION_REASONING_HISTORY_ENV => history }.merge(cli_model_unset(env)).merge(xdg_absolute(env))
+        id = peers&.session_id
+        model = peers&.model_ref
+        { Guardrails::ParentApprovals::PARENT_SESSION_ENV => id.to_s.empty? ? "chi" : id.to_s,
+          SESSION_MODEL_ENV => model.to_s.empty? ? nil : model.to_s,
+          SESSION_THINKING_ENV => peers&.thinking&.to_s,
+          SESSION_REASONING_HISTORY_ENV => peers&.reasoning_history&.to_s }.merge(cli_model_unset(env)).merge(xdg_absolute(env))
       end
 
       # The session's project env (ProjectEnv.current: the worker's mise env,
@@ -182,8 +180,7 @@ module Samagotchi
       # A participant's turn gets none of it: a project's [env] may load its
       # .env files.
       def project_env(kctx)
-        mode = kctx.respond_to?(:participant_mode) ? kctx.participant_mode : nil
-        mode ? {} : ProjectEnv.tools_env
+        kctx.participant_mode ? {} : ProjectEnv.tools_env
       end
 
       # execute's env: and on_timeout: for the running turn. A participant's
@@ -192,8 +189,7 @@ module Samagotchi
       # at the limit is killed, never handed over as a background task that
       # would outlive their turn; the owner's turns as configured.
       def participant_execute(kctx, env)
-        mode = kctx.respond_to?(:participant_mode) ? kctx.participant_mode : nil
-        return { env: env } unless mode
+        return { env: env } unless kctx.participant_mode
 
         { env: env.merge(Guardrails::PairBoundary.scrubbed_env), on_timeout: :kill }
       end
@@ -231,25 +227,24 @@ module Samagotchi
       end
 
       # The turn's declared tool names (kctx.turn.surface.declared_names),
-      # nil without a turn (the shell path, a bare kernel): the hand-over
+      # nil for a context without a surface: the hand-over
       # and the kill-mode hint then name every task tool, as today.
       def turn_declared_names(kctx)
-        turn = kctx.respond_to?(:turn) ? kctx.turn : nil
-        turn&.surface&.declared_names
+        kctx.turn.surface&.declared_names
       end
 
       # A person's message waits for the turn's next boundary
       # (Engine#input_waiting?, through its PeerView): a task_wait returns on
-      # it, an execute hands its command over early. A kernel whose peers can't tell: never.
+      # it, an execute hands its command over early. A bare kernel has no peers: never.
       def input_waiting_proc(kctx)
         peers = kctx.peers
-        -> { peers.respond_to?(:input_waiting?) && !!peers.input_waiting? }
+        -> { !!peers&.input_waiting? }
       end
 
       # The running turn's stop reason (:signal, :manual, …), nil without one.
       def stop_reason_proc(kctx)
         peers = kctx.peers
-        -> { peers.respond_to?(:cancel_reason) ? peers.cancel_reason : nil }
+        -> { peers&.cancel_reason }
       end
 
       # @param command_description [Boolean] false: execute declares no

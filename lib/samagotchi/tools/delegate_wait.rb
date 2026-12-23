@@ -65,8 +65,8 @@ module Samagotchi
         sd = peers.state_dir || Session.default_state_dir
         key = [peers.session_id, child_id]
         cancelled = -> { peers.cancelled? }
-        message_waiting = -> { peers.respond_to?(:input_waiting?) && !!peers.input_waiting? }
-        relay = peers.respond_to?(:relay) ? peers.relay : nil
+        message_waiting = -> { !!peers.input_waiting? }
+        relay = peers.relay
         reports = reports_mode(peers)
         others = relay && others_for(peers.session_id, child_id, relay, sd)
         cursor = DelegateCursors.get(peers.session_id, child_id, state_dir: sd)
@@ -150,7 +150,7 @@ module Samagotchi
       # @param peers [Peers]
       # @return [String] "wake", "queue" or "off"
       def reports_mode(peers)
-        return "off" unless peers.respond_to?(:relay) && peers.relay
+        return "off" unless peers.relay
 
         ChildRing.mode
       end
