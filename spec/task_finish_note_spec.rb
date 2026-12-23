@@ -49,6 +49,13 @@ RSpec.describe Samagotchi::TaskFinishNote do
     expect(described_class.note(record, limit_sec: nil, wake: false, cap: 10_000, now: now)[:text]).not_to include("handed over")
   end
 
+  it "names your user's ! command as what was handed over" do
+    note = described_class.note(record.with(handed_over_by: "shell"), limit_sec: 120, wake: false, cap: 10_000, now: now)
+
+    expect(note[:text]).to start_with("Background task 3f9a2c1d finished: exit 0 after 6m12s " \
+                                      "(your user's ! command, moved to a background task at its 120s limit).\n")
+  end
+
   it "has a plain variant without the turn start or the ask (queue mode, a spent budget, a note-only task)" do
     note = described_class.note(record, limit_sec: nil, wake: false, cap: 10_000, now: now)
 

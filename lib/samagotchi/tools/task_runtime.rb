@@ -307,7 +307,8 @@ module Samagotchi
 
       # A record for a command chi already runs: an execute still running at
       # its limit, handed over as a task (ToolNames::Execute::HANDED_OVER), given as a
-      # TaskRecord.running whose +started_at+ is the spawn's. Its logs and
+      # TaskRecord.running whose +started_at+ is the spawn's (and whose
+      # +handed_over_by+ is "execute" unless it says so). Its logs and
       # exit_code file stay where execute put them, so the paths must be
       # absolute; +stderr_path+ is a log of its own (task_wait tails it).
       # The pid's start time is read here, at the hand-over, not at the
@@ -328,7 +329,7 @@ module Samagotchi
 
         cwd = task.cwd
         record = task.with(command: task.command.to_s.strip, cwd: File.expand_path(cwd.to_s.empty? ? Dir.pwd : cwd),
-                           pid_started: ProcessGroup.start_time(pid), handed_over_by: ToolNames::Execute::NAME)
+                           pid_started: ProcessGroup.start_time(pid), handed_over_by: task.handed_over_by || ToolNames::Execute::NAME)
         write_record(record)
         exclude_task_dir
         [record, nil]

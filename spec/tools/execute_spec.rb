@@ -728,6 +728,18 @@ RSpec.describe Samagotchi::Tools::Execute do
         expect(File.read(record.output_path)).to eq("before\ndone\n")
       end
 
+      it "takes who hands it over and its own third line (a `!` line's); an empty one adds no line" do
+        short_limit
+
+        result = described_class.call("echo before; sleep 30", handed_over_by: "shell", hand_over_note: "chi adds a note.")
+        bare = described_class.call("echo before; sleep 30", handed_over_by: "shell", hand_over_note: "")
+
+        expect(result.lines[1..].join).to eq("task_id: #{task_id(result)}\nchi adds a note.\nstdout (so far, tail):\nbefore")
+        expect(bare.lines[1..].join).to eq("task_id: #{task_id(bare)}\nstdout (so far, tail):\nbefore")
+        record, = Samagotchi::Tools::TaskRuntime.get_record(task_id(result))
+        expect(record).to have_attributes(handed_over_by: "shell", from_shell?: true)
+      end
+
       # The hand-over's third line words only the tools the turn declares:
       # a strict closed kit (no task_wait) or a partial one.
       it "names only task_wait when the turn declares it, and drops task_stop" do

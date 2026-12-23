@@ -105,8 +105,12 @@ module Samagotchi
       #   EARLY_HAND_OVER_FLOOR_SEC, the command is handed over as a task at
       #   once, not at the limit. Never read in :kill mode, which never
       #   hands a command over.
+      # @param handed_over_by [String] the record's, once it is a task
+      #   (TaskRecord::BY_SHELL: the user's `!` line)
+      # @param hand_over_note [String, nil] the hand-over's third line, for
+      #   one no model waits for; "" for none, nil for #hand_over_words
       def self.call(command, cwd: nil, cancelled: -> { false }, stop_reason: -> {}, env: nil, on_timeout: nil,
-                    message_waiting: -> { false }, declared_names: nil)
+                    message_waiting: -> { false }, declared_names: nil, handed_over_by: NAME, hand_over_note: nil)
         return not_run(stop_reason) if cancelled.call
 
         command = command.strip
@@ -118,7 +122,8 @@ module Samagotchi
         stdout, stderr, status, held_open = run_command(command, timeout_sec: timeout_sec, cwd: resolved_cwd, cancelled: cancelled,
                                                                  env: env, on_timeout: on_timeout_mode(on_timeout),
                                                                  message_waiting: message_waiting,
-                                                                 declared_names: declared_names)
+                                                                 declared_names: declared_names,
+                                                                 handed_over_by: handed_over_by, hand_over_note: hand_over_note)
 
         stdout_block = output_block("stdout", stdout)
         stderr_block = output_block("stderr", stderr)
@@ -180,7 +185,7 @@ module Samagotchi
       # detached at once; the waiter it returns reaps it, also after a
       # hand-over, so it never stays a zombie.
       def self.run_command(command, timeout_sec:, cwd:, cancelled: -> { false }, env: nil, on_timeout: :task,
-                           message_waiting: -> { false }, declared_names: nil)
+                           message_waiting: -> { false }, declared_names: nil, handed_over_by: NAME, hand_over_note: nil)
         status = nil
         timed_out = false
         was_cancelled = false
@@ -225,9 +230,11 @@ module Samagotchi
               # One try: a command that can't be adopted goes on to its limit.
               early_tried = true
               task = TaskRecord.running(id: id, command: command, cwd: cwd, pid: pid, started_at: started_at.utc.iso8601,
-                                        output_path: logs[0], stderr_path: logs[1], exit_code_path: exit_code_path)
+                                        output_path: logs[0], stderr_path: logs[1], exit_code_path: exit_code_path,
+                                        handed_over_by: handed_over_by)
               text = hand_over(task, waiter: wait_thr, timeout_sec: timeout_sec, dir: dir,
-                                     early_sec: monotonic_time - started, declared_names: declared_names)
+                                     early_sec: monotonic_time - started, declared_names: declared_names,
+                                     note: hand_over_note)
               if text
                 handed_over = true
                 Log.info(:turn, "execute_handed_over", id: id, after_sec: (monotonic_time - started).round, early: true)
@@ -239,8 +246,10 @@ module Samagotchi
           timed_out = false if timed_out && !wait_thr.alive?
           if timed_out && on_timeout == :task
             task = TaskRecord.running(id: id, command: command, cwd: cwd, pid: pid, started_at: started_at.utc.iso8601,
-                                      output_path: logs[0], stderr_path: logs[1], exit_code_path: exit_code_path)
-            text = hand_over(task, waiter: wait_thr, timeout_sec: timeout_sec, dir: dir, declared_names: declared_names)
+                                      output_path: logs[0], stderr_path: logs[1], exit_code_path: exit_code_path,
+                                      handed_over_by: handed_over_by)
+            text = hand_over(task, waiter: wait_thr, timeout_sec: timeout_sec, dir: dir, declared_names: declared_names,
+                                   note: hand_over_note)
             if text
               handed_over = true
               Log.info(:turn, "execute_handed_over", id: id, after_sec: timeout_sec)
@@ -350,8 +359,9 @@ module Samagotchi
       # caller then reads it as finished).
       # @param early_sec [Numeric, nil] set when a message from the user ended
       #   the wait before the limit: the seconds the command had run
+      # @param note [String, nil] .call's +hand_over_note+
       # @return [String, nil] the HANDED_OVER result
-      def self.hand_over(task, waiter:, timeout_sec:, dir:, early_sec: nil, declared_names: nil)
+      def self.hand_over(task, waiter:, timeout_sec:, dir:, early_sec: nil, declared_names: nil, note: nil)
         return nil unless waiter.alive?
 
         record, error = TaskRuntime.adopt(task)
@@ -362,7 +372,7 @@ module Samagotchi
         # Ended between the deadline and the adopt: the record says how.
         TaskRuntime.get_record(record.id) unless waiter.alive?
         lines = [early_sec ? early_handed_over_line(early_sec) : handed_over_line(timeout_sec), "task_id: #{record.id}",
-                 hand_over_words(early_sec, declared_names, record)]
+                 note || hand_over_words(early_sec, declared_names, record)].reject(&:empty?)
         { "stdout" => record.output_path, "stderr" => record.stderr_path }.each do |label, path|
           tail = TaskRuntime.output_tail_lines(path, HAND_OVER_TAIL_LINES)
           lines << "#{label} (so far, tail):\n#{tail.chomp}" unless tail.empty?
