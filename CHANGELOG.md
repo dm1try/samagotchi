@@ -33,6 +33,7 @@ and commands may change between minor versions. How releases are made:
 - When the gem install fails, `chi update` shows gem's own error, not the last line of a backtrace. `chi bootstrap` too.
 - chi web: a session with long answers or code, opened from another one, now stands at its very end instead of a few lines above it.
 - chi web on a phone: a tap outside an open sheet (⋯, settings, working set and the others) only closes it. Before, the tap also pressed what was under it, for example `+`, which left the session.
+- Stopping a session while a `!` command runs keeps the line and what it printed so far in the conversation. Before, both were lost.
 
 ## [0.219.0] - 2026-12-22
 

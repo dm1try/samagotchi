@@ -13,7 +13,7 @@ module Samagotchi
     # (#run), @loop_started (#run_loop), @left_loop (#run's ensure),
     # @turn_ending (the turn observer) and the grace ivars and @signal_mutex
     # (#initialize). Reads those, @signals, @turn_state (nil-guarded: a
-    # signal may come before #start set it), @waker, @session_id and
+    # signal may come before #start set it), @shell_stop, @waker, @session_id and
     # @state_dir.
     module SignalGracePart
       # How long a signalled worker's turn has to end (it is canceled at once,
@@ -21,8 +21,9 @@ module Samagotchi
       # before the turn begins finds none to cancel).
       SIGNAL_GRACE = 3.0
       # A second signal, or a TERM after `chi sessions stop` marked the
-      # session stopped (that stop already canceled over the Bridge and waits
-      # only seconds for the lock): this much.
+      # session stopped (that stop already canceled the turn over the Bridge
+      # and waits only seconds for the lock): this much. A shell command
+      # nobody canceled yet gets SIGNAL_GRACE after a TERM all the same.
       SIGNAL_SHORT_GRACE = 0.5
       SIGNAL_RETRY = 0.1
       # After the grace ran out and the signal was raised: the process ends
@@ -42,7 +43,8 @@ module Samagotchi
 
       # A signal (WorkerSignals#fire), on a thread of its own: the loop wakes
       # (an idle worker leaves at once), the running turn is canceled as a
-      # Stop (again every SIGNAL_RETRY, until the loop has left), and when
+      # Stop (again every SIGNAL_RETRY, until the loop has left), a running
+      # shell command (`!cmd`) too, whose output so far is kept, and when
       # the grace runs out first, #signal_grace_expired. A turn that has
       # ended and runs its after_turn hooks (which store the answer's display
       # and refs) is no longer canceled, and gets until SIGNAL_HARD_EXIT
@@ -58,13 +60,14 @@ module Samagotchi
         short = count > 1 || Session.stopped_marker?(@session_id, state_dir: @state_dir)
         now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         deadline = now + (short ? @signal_short_grace : @signal_grace)
-        hooks_deadline = deadline + @signal_hard_exit
         ended = false
+        stopped_by = signal_leave == :stopped ? :session_stopped : :signal
         until @left_loop
           running = @turn_state&.running?
           ended ||= running && @turn_ending
           @turn_state.cancel!(:signal) if running && !ended
-          break if @loop_started && Process.clock_gettime(Process::CLOCK_MONOTONIC) >= (ended ? hooks_deadline : deadline)
+          deadline = now + @signal_grace if @shell_stop.cancel_running(stopped_by) && count == 1
+          break if @loop_started && Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline + (ended ? @signal_hard_exit : 0)
 
           sleep(SIGNAL_RETRY)
         end

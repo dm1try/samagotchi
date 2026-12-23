@@ -741,19 +741,23 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(saved).to be_empty
     end
 
-    it "is stopped by its own flag (cancelled:), in words that name the command, not a turn" do
-      stopped = false
+    it "is stopped by its own controller (cancellation:), in words that name the command and what stopped it, not a turn" do
+      stopped = Samagotchi::CancellationController.new
       result = nil
       Dir.mktmpdir do |dir|
         ready = File.join(dir, "ready")
-        result = commands.run("!echo before; touch #{ready}; sleep 31.79", cancelled: -> { stopped ||= File.exist?(ready) })
+        allow(stopped).to(receive(:cancelled?).and_wrap_original { |original| (File.exist?(ready) && stopped.cancel!(:command_stopped)) || original.call })
+        result = commands.run("!echo before; touch #{ready}; sleep 31.79", cancellation: stopped)
       end
 
       expect(result).to have_attributes(status: :ok, shell: true, changed: [:messages])
       expect(result.output).to match(/\AError: command stopped by the user after \d+s \(killed; rerun it if still needed\)\n/).and include("before")
       expect(session.messages.last[:content]).to start_with("!(echo before;").and end_with(result.output)
-      expect(commands.run("!true", cancelled: -> { true }).output).to eq("Error: not run, the user stopped the command")
+      expect(commands.run("!true", cancellation: cancelled(:command_stopped)).output).to eq("Error: not run, the user stopped the command")
+      expect(commands.run("!true", cancellation: cancelled(:session_stopped)).output).to eq("Error: not run, the session was stopped")
     end
+
+    def cancelled(reason) = Samagotchi::CancellationController.new.tap { |controller| controller.cancel!(reason) }
 
     it "runs in the session's project env (ProjectEnv), as the model's execute does" do
       Samagotchi::ProjectEnv.install!(Samagotchi::ProjectEnv::NONE.with(env: { "PROJECT_PROBE" => "a" }.freeze))

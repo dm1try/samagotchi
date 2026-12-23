@@ -246,6 +246,17 @@ RSpec.describe Samagotchi::Worker do
       wait_until(timeout: 0.5) { !@thread.alive? || loop_waiting?(@thread) } # wait-ok: at most what a turn held open lets it
     end
 
+    # What the worker's thread died of (RSpec's raise_error never rescues
+    # a SignalException).
+    # The after hook's join would raise it again: the thread is done with.
+    def death_of(thread)
+      join!(thread, "the worker")
+      nil
+    rescue SignalException => e
+      @thread = nil
+      e
+    end
+
     # Whether the worker's loop sleeps on its Waker (nothing to do).
     def loop_waiting?(thread) = thread.backtrace.to_a.any? { |frame| frame.include?("Waker#wait") }
 
@@ -1122,17 +1133,6 @@ RSpec.describe Samagotchi::Worker do
         worker.send(:signal_hard_exit)
 
         expect(order).to eq([:hard_exit])
-      end
-
-      # What the worker's thread died of (RSpec's raise_error never rescues
-      # a SignalException).
-      # The after hook's join would raise it again: the thread is done with.
-      def death_of(thread)
-        join!(thread, "the worker")
-        nil
-      rescue SignalException => e
-        @thread = nil
-        e
       end
 
       it "stops the running turn as a Stop with reason signal, saves its work and leaves with :signal" do
@@ -3307,6 +3307,45 @@ RSpec.describe Samagotchi::Worker do
           expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).messages.last[:content]).to include("Error: command stopped by the user after")
           expect(stop(command_id).first).to eq("409")
           expect(system("pgrep", "-f", "sleep 31.81", out: File::NULL)).to be(false)
+        end
+      end
+
+      describe "a signal while a shell command runs" do
+        let(:signals) { Samagotchi::WorkerSignals.new(hard_exit: -> {}) }
+        let(:ready) { File.join(tmpdir, "ready") }
+
+        def stop_during(line, **worker)
+          start_worker(poll_interval: 5, signals: signals, **worker)
+          post_command(line)
+          wait_for("the command to be at its sleep") { File.exist?(ready) }
+          waiting = JSON.parse(post_command("!touch #{ready}.next").body)["command_id"]
+          yield if block_given?
+          signals.fire("TERM")
+          expect(death_of(@thread)).to be_nil
+          left = @thread.value
+          expect(events_seen.none? { |e| e[:type] == :command_started && e[:command_id] == waiting }).to be(true)
+          [left, Samagotchi::Session.load(session.id, state_dir: tmpdir).messages.last&.dig(:content)]
+        end
+
+        # The stop's short grace (0.5 s) is a turn's, which the stop already
+        # canceled; nobody had told the command yet, and one that ignores
+        # TERM takes 1 s more to go.
+        it "keeps the line and its output of a session stop's, also when the command ignores TERM" do
+          left, text = stop_during("! trap '' TERM; echo begun; touch #{ready}; for i in $(seq 300); do sleep 0.1; done # 31.82") do
+            Samagotchi::Session.mark_stopped(session.id, state_dir: tmpdir)
+          end
+
+          expect(left).to eq(:stopped)
+          expect(text).to start_with("!(trap '' TERM; echo begun;")
+            .and match(/^Error: command stopped as the session was stopped after \d+s \(killed; rerun it if still needed\)\nstdout:\nbegun$/)
+          expect(system("pgrep", "-f", "sleep 0.1; done # 31.82", out: File::NULL)).to be(false)
+        end
+
+        it "names a bare signal as one" do
+          left, text = stop_during("! echo begun; touch #{ready}; sleep 31.83")
+
+          expect(left).to eq(:signal)
+          expect(text).to match(/^Error: command stopped by a signal to chi after \d+s .*\nstdout:\nbegun$/)
         end
       end
 

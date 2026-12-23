@@ -205,11 +205,11 @@ module Samagotchi
       end
 
       # A shell command, from its :command_started until it ended or a UI
-      # stopped it (POST command/stop: ShellStop).
+      # or a signal stopped it (ShellStop).
       def run_shell_line(command)
         @shell_stop.run(command.command_id) do |cancellation|
           announce_started(command)
-          run_command_line(command, cancelled: cancellation.method(:cancelled?))
+          run_command_line(command, cancellation: cancellation)
         end
       end
 
@@ -227,11 +227,11 @@ module Samagotchi
       # +confirm+ and +user_ui+ come from the client id; only the line the
       # worker runs for the agent's approved plugin switch (PluginSwitchesPart)
       # passes them itself, with +asked_by+ :agent.
-      def run_command_line(command, confirm: confirm?(command), user_ui: user_ui?(command), asked_by: nil, cancelled: nil)
+      def run_command_line(command, confirm: confirm?(command), user_ui: user_ui?(command), asked_by: nil, cancellation: nil)
         @engine.holding_announcements do
           command_result(command) do
             @commands.run(command.run_line, confirm: confirm, as_parent: as_parent?(command), user_ui: user_ui,
-                                            yours: yours?(command), **{ asked_by: asked_by, cancelled: cancelled }.compact)
+                                            yours: yours?(command), **{ asked_by: asked_by, cancellation: cancellation }.compact)
           end
         end
       end

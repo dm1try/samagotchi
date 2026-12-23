@@ -493,7 +493,7 @@ The Bridge exposes:
   (web route `POST /api/sessions/:id/command/stop`, `session_controls`: the Stop on its bubble; Ctrl-C in the attached
   TUI). `202 {status: "stop_requested", command_id}`: its process is killed, and its output so far comes with its
   `:command_ran` and stays in the conversation; `409 not_running` (it ended, still waits, or is another command), `400` without an
-  id. The worker's `Worker::ShellStop` holds the id and the command's own flag, so a stop never reaches a turn. A
+  id. The worker's `Worker::ShellStop` holds the id and the command's own flag, so a stop never reaches a turn; a signal to the worker cancels whichever runs (`#cancel_running`). A
   command that waits can't be taken back.
 - `GET /session/:id/running` — what the session is doing now ([Running now](#running-now)): `200 {session_id, live: true,
   jobs, other_threads}` (`spec/shared/running_now.json` has whole answers), `500 bridge_error` when it can't be read, never

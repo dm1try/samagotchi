@@ -764,7 +764,7 @@ In an attached terminal:
   another command says `(queued: runs after this command)`. Ctrl-C in a
   terminal, or Stop on its bubble in the web, kills it: what it printed so far
   stays in the conversation, under `Error: command stopped by the user after
-  4s`. A stopped session (`chi sessions stop`) still loses a running one's output.
+  4s`. So does a running one's when the session is stopped (`chi sessions stop`).
 - `!commands` and the model's tools run in the session's directory (where it
   was started), whichever terminal you attach from.
 - `-p` sends its prompt once attached, `--model` switches the worker's model
