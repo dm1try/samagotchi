@@ -193,8 +193,8 @@ messages into a new one.
 
 A worker that crashes exits 1 and is not respawned just because input is queued. A later delivery may start a new
 worker; under its owner lock, startup settles a turn checkpoint and stale running status rather than replaying the
-dead turn. Interrupted continue intents are repaired separately by session listing/the web hub or before another
-continue (`SessionContinue.repair_interrupted`), not by worker startup. A pass tries each intent's lock before it
+dead turn. Interrupted continue intents are repaired separately by session listing/the web hub, by a schedule tick with
+something due, or before another continue (`SessionContinue.repair_interrupted`), not by worker startup. A pass tries each intent's lock before it
 reads anything: held (a continue runs), the intent is left unread; taken, it loads that one session and lists the
 fleet only for an older intent's descendants (no `archived_ids`), once per pass. A non-system error in the undo (bad
 data) sets the intent aside as `continue.json.bad` with `continue_repair_failed`, as a corrupt intent.

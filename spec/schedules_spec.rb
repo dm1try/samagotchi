@@ -2378,19 +2378,51 @@ RSpec.describe Samagotchi::Schedules do
       end
     end
 
-    it "fails as archived when the intent is stale (no continue holds its lock)" do
-      Dir.mktmpdir("schedules-continuing-stale") do |root|
+    # No continue holds the lock: a crash. The tick repairs it before it
+    # reads any session (its own listing repairs nothing).
+    describe "left behind by a crash" do
+      def crashed(root)
         dir = File.join(root, "sessions")
         anchor = session(dir).id
         schedules = store(dir)
-        entry = schedules.add(target: anchor, prompt: "Audit", recurrence: every("1m"), mode: described_class::SAME)
+        entry = schedules.add(target: anchor, prompt: "Audit", recurrence: every("1m"), mode: described_class::SAME, max_failures: 1)
         Samagotchi::ArchiveStore.archive(anchor, state_dir: dir)
         continuing(dir, anchor, successor, hold: false)
+        [dir, anchor, schedules, entry]
+      end
 
-        outcome = schedules.tick(now: Time.now + 60).outcomes.first
+      it "delivers to the session it brought back: with max_failures 1 the schedule stays on" do
+        Dir.mktmpdir("schedules-continuing-stale") do |root|
+          dir, anchor, schedules, entry = crashed(root)
+          allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(
+            Samagotchi::SessionManager::DeliverResult.new(status: :accepted, via: :file,
+                                                          ack: { "enqueued_id" => "scheduled-turn" })
+          )
 
-        expect([outcome.status, outcome.detail]).to eq(%w[failed archived])
-        expect(schedules.lookup(entry.id).failures).to eq(1)
+          outcome = schedules.tick(now: Time.now + 60).outcomes.first
+
+          expect(outcome).to have_attributes(status: "pending", detail: "queued a turn")
+          expect(Samagotchi::SessionManager).to have_received(:deliver_turn).with(anchor, hash_including(prompt: "Audit"))
+          expect(schedules.lookup(entry.id)).to have_attributes(enabled: true, failures: 0)
+          expect(archived?(dir, anchor)).to be(false)
+        end
+      end
+
+      it "is repaired once, with schedules.lock free, and only by a tick with something due" do
+        Dir.mktmpdir("schedules-continuing-stale") do |root|
+          dir, _anchor, schedules, = crashed(root)
+          free = []
+          allow(Samagotchi::SessionContinue).to receive(:repair_interrupted) do |state_dir:|
+            expect(state_dir).to eq(dir)
+            File.open(schedules.lock_path, File::RDWR | File::CREAT) { |lock| free << (lock.flock(File::LOCK_EX | File::LOCK_NB) == 0) }
+          end
+
+          schedules.tick(now: Time.now)
+          schedules.tick(now: Time.now + 60, dry_run: true)
+          expect(free).to eq([])
+          schedules.tick(now: Time.now + 60)
+          expect(free).to eq([true])
+        end
       end
     end
 

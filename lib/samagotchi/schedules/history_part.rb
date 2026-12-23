@@ -48,6 +48,18 @@ module Samagotchi
 
       private
 
+      # A pending firing that settled (+outcome+: fired or failed), as its entry.
+      def finish_pending(entry, outcome, now: @clock.call)
+        if outcome.status == "fired"
+          settled = entry.with(firing_since: nil, firing_token: nil, due_was: nil, pending_session_id: nil, pending_turn_id: nil,
+                               last_result: outcome.detail, failures: 0, skips: 0)
+          with_history(settled, "fired", outcome.detail, at: now, session_id: entry.pending_session_id)
+        else
+          updated = failed(entry, outcome.detail, now: now, code: outcome.code).with(due_was: nil)
+          entry.recurrence[:kind] == "date" ? updated.with(enabled: false) : updated
+        end
+      end
+
       # #skipped for a check's :skip, else #failed.
       def skipped_or_failed(entry, kind, reason, now, code)
         kind == :skip ? skipped(entry, reason, now: now, code: code) : failed(entry, reason, now: now, code: code)
