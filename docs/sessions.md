@@ -102,6 +102,19 @@ sessions source (`ctx.sessions.list`) read; `Session.list(changed_since:)` skips
 
 Each turn record in `analytics.json` names the model the turn ran on as `model_ref` (the asked `host:model`, from its first generation; `model` stays the name the server says it served); a turn stopped before it asked a model has none. The first turn after a `/model` switch (or a hook's) to another model also records what its first generation prefilled on the new model: `switch_prefill_tokens` (the prompt less the cached reads; none under 128 tokens, or for a generation with estimated counts) and `switch_prefill_cost_estimate` (from the new model's configured price, no completion; none without a price). A session saved before this has no `model_ref` on its records.
 
+It also says what the turn ran with:
+
+- `chi_version`: always.
+- `thinking`: the turn's level as a word (`default`, `off`, `high`…). It is chi's setting, taken before the
+  `before_turn` hooks (one may switch the model): the host may have been sent another effort, or have ignored it.
+- `llm_context`: the active layers (`stale|forget`), `none` for none; left out when the strategy couldn't be resolved.
+- `toolkit`: the kit with the session's own changes (`lean +web_fetch`); `full` in place of a kit that didn't resolve,
+  since the turn runs as full then.
+
+A turn that ended before its first request was built has only `chi_version`. A record from an older chi has none of the
+four: read that as unknown, never as a default (a page's `runtime.sessions` gives nil). They are the owner's: a participant's page never gets them
+(`Web::NonOwnerReads::TURN_RECORD_KEYS`).
+
 What a `/model` switch leaves: the session file's `model_name` (and `model_typed`), and, for a switch to another model
 once the session has a model reply, its line in `cards.json` (the Bridge's CardStore, never `messages`): a between-turns
 hook notice, hook `model`, text `gemma-4 → qwen-3.5 · Dec 3, 09:31` (`ModelSwitchMark`), placed after the turn it

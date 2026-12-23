@@ -19,23 +19,26 @@ require_relative "speaker"
 require_relative "paths"
 
 module Samagotchi
-  # How one project's sessions went over the last days, as counts: the reader
-  # behind a page's `runtime.sessions` (Pages::Runtime#sessions, docs/pages.md).
+  # How one project's sessions (or every project's) went over the last days,
+  # as counts: the reader behind a page's `runtime.sessions`
+  # (Pages::Runtime#sessions, docs/pages.md).
   # It reads the files other parts write, read-only and without a lock: the
   # session file (Session.list's summaries, and each message's kind, source,
   # author and time, never its text), analytics.json (SessionMetrics' turn
   # and tool records) and cards.json (Bridge::CardStore's entries, by its
   # constants). Every field is optional, as AnalyticsFile says every reader
-  # must treat it: a missing one counts as 0. A file that doesn't read adds
-  # 1 to +unreadable+ and the rest counts on.
+  # must treat it: a missing one counts as 0, or is nil where TurnCounts
+  # says so. A file that doesn't read adds 1 to +unreadable+ and the rest
+  # counts on.
   #
-  # Its values hold counts, ids, times, model names, the project's name and
-  # tilded path, failure_kind words and the keys of the name-keyed Hashes:
+  # Its values hold counts, ids, times, model names, chi versions, setting
+  # words (thinking, llm_context, toolkit), the project's name and tilded
+  # path, failure_kind words and the keys of the name-keyed Hashes:
   # no message text, tool output, command, title or failure message
   # (spec/session_stats_spec.rb's allow-list). TurnExcerpts is the one text
   # reader.
   #
-  # The window: the turns that started in the last DAYS days (capped by
+  # The window: the turns that started in the last +days+ days (capped by
   # session.retention_days, SessionWindow), and what belongs to them (tool
   # records and cards by turn id, messages by their own time, a question
   # without a turn id by when it was asked); an entry with neither is left
@@ -43,7 +46,9 @@ module Samagotchi
   # counted after the project filter.
   module SessionStats
     DAYS = 14
-    MAX_SESSIONS = 500
+    # The most days a reader may ask for (above that it is a mistake).
+    MAX_DAYS = 366
+    MAX_SESSIONS = 2000
     DAY_SECONDS = 86_400
     # chi's own bare-word notice hooks (ModelSwitchMark::HOOK, ThinkingNotices):
     # not a plugin's, never counted as one.
@@ -95,9 +100,17 @@ module Samagotchi
     # without the host when the record has no model: a failed turn's),
     # +cost+ reported plus estimated, the tool counts from the turn's tool
     # records, +failure_kind+ one of FAILURE_KINDS (nil unless failed).
+    #
+    # RECORD_NUMBERS and RECORD_WORDS are the record's own fields under its
+    # own names, nil when it has none (an older chi's record): never a
+    # default. +tool_ms+ is the turn's calls' durations summed, +waited_ms+
+    # the time they stood on an approval (#waited_ms).
+    RECORD_NUMBERS = %i[duration_ms gen_ms generations retries prompt_tokens_sum cached_tokens_sum reprefill_tokens_sum
+                        completion_tokens reasoning_tokens decode_ms decode_tokens].freeze
+    RECORD_WORDS = %i[chi_version thinking llm_context toolkit].freeze
     TurnCounts = Data.define(:id, :started_at, :status, :cancel, :cancel_bundle, :automatic, :model, :cost,
                              :tool_calls, :tool_errors, :tool_calls_by_tool, :tool_errors_by_tool, :failure_kind,
-                             :context_used_tokens)
+                             :context_used_tokens, *RECORD_NUMBERS, :tool_ms, :waited_ms, *RECORD_WORDS)
 
     # One session: its windowed turns (TurnCounts) and what else it counts
     # in the window. +approvals_by_rule+ is rule => {"asked", "once", "wide",
@@ -105,35 +118,50 @@ module Samagotchi
     # say its cards.json holds as many cards (or notices) as it keeps, so
     # those counts are lower bounds; +side_cost+ the side requests' cost, a
     # session total (not windowed); +schedule_id+ the schedule whose chain
-    # link it is (system:schedule:<id>), else nil.
+    # link it is (system:schedule:<id>), else nil; +parent_id+ the session a
+    # delegate works for (or a fork came from), +continues+ the chain link
+    # before it, +project+ its project's name: nil for none.
     SessionCounts = Data.define(:id, :created_at, :updated_at, :model_name, :delegate, :chain_link, :turns,
                                 :tool_calls_by_tool, :tool_errors_by_tool, :blocked, :auto_allowed, :mid_turn_lines,
                                 :steers_by_source, :approvals_by_rule, :cards_at_cap, :hook_notices_by_bundle,
-                                :notices_at_cap, :context_window, :side_cost, :schedule_id)
+                                :notices_at_cap, :context_window, :side_cost, :schedule_id, :parent_id, :continues,
+                                :project)
 
     # What runtime.sessions returns. +project+ nil when no session in the
-    # window has one; +picked_by+ "folder" (the folder asked for named it)
-    # or "newest" (the newest session a person started); +projects+ the
-    # other projects seen, most sessions first; +sessions+ newest updated
-    # first; +since+ the window's start (ISO 8601 UTC); +sessions_capped+
-    # when more matched than were read; +unreadable+ the files that didn't read.
-    Listing = Data.define(:project, :picked_by, :projects, :sessions, :since, :sessions_capped, :unreadable)
+    # window has one, and for project: :all; +picked_by+ "folder" (the
+    # folder asked for named it), "newest" (the newest session a person
+    # started) or "all"; +projects+ the other projects seen (every one for
+    # :all), most sessions first; +sessions+ newest updated first; +days+
+    # the days really read, +since+ their start (ISO 8601 UTC);
+    # +sessions_capped+ when more matched than were read; +unreadable+ the
+    # files that didn't read.
+    Listing = Data.define(:project, :picked_by, :projects, :sessions, :days, :since, :sessions_capped, :unreadable)
 
     # The listing step (SessionStats.window): the project's kept summaries
-    # (Session.list's, newest updated first) and the full root they share.
+    # (Session.list's, newest updated first), the full root they share (nil
+    # for :all) and each one's own (+roots+, id => root or nil).
     # Core API, not a page value: other readers of "this project's sessions
     # in the window" start here.
-    Window = Data.define(:project_root, :project, :picked_by, :projects, :summaries, :since, :capped, :unreadable)
+    Window = Data.define(:project_root, :project, :picked_by, :projects, :summaries, :roots, :days, :since, :capped,
+                         :unreadable)
 
     module_function
 
-    # @param project [String, nil] a folder: its project (a worktree's
-    #   repository, a `chi project init` folder) is read; nil, or a folder in
-    #   no project, reads the newest session a person started's project
+    # @param project [String, :all, nil] a folder: its project (a worktree's
+    #   repository, a `chi project init` folder) is read; :all, every
+    #   project's sessions and the ones in none; nil, or a folder in no
+    #   project, reads the newest session a person started's project
+    # @param days [Integer] 1..MAX_DAYS, lowered by session.retention_days
     # @param now [Time]
     # @return [Window]
-    def window(project: nil, now: Time.now)
-      since = now - (SessionWindow.days(DAYS) * DAY_SECONDS)
+    # @raise [ArgumentError] any other +days+
+    def window(project: nil, days: DAYS, now: Time.now)
+      unless days.is_a?(Integer) && days.between?(1, MAX_DAYS)
+        raise ArgumentError, "days: takes a whole number from 1 to #{MAX_DAYS}, not #{days.inspect}"
+      end
+
+      days = SessionWindow.days(days, max: MAX_DAYS)
+      since = now - (days * DAY_SECONDS)
       max = SessionWindow.max_sessions(max: MAX_SESSIONS)
       state_dir = Session.default_state_dir
       files = Dir.glob(File.join(state_dir, "*#{SessionPaths::FILE_EXT}")).size
@@ -141,13 +169,14 @@ module Samagotchi
       cache = {}
       kept = keep(listed, :all, cache).select { |s| (at = time(s.updated_at)) && at >= since }
       roots = kept.to_h { |s| [s.id, s.project_root(cache: cache)] }
-      root, picked_by = pick_root(project, kept, roots, cache)
-      mine = root ? kept.select { |s| roots[s.id] == root } : []
+      root, picked_by = project == :all ? [nil, "all"] : pick_root(project, kept, roots, cache)
+      mine = kept.select { |s| project == :all || (root && roots[s.id] == root) }
       others = kept.group_by { |s| roots[s.id] }.except(nil, root)
                    .map { |other, sessions| project_of(other, sessions.size) }
                    .sort_by { |p| [-p.session_count, p.name, p.path] }
       Window.new(project_root: root, project: root && project_of(root, mine.size), picked_by: picked_by,
-                 projects: others.freeze, summaries: mine.first(max).freeze, since: since.utc.iso8601,
+                 projects: others.freeze, summaries: mine.first(max).freeze, roots: roots.freeze, days: days,
+                 since: since.utc.iso8601,
                  capped: mine.size > max, unreadable: [files - listed.size, 0].max)
     end
 
@@ -190,20 +219,20 @@ module Samagotchi
       end
     end
 
-    # The window and each kept session's counts.
+    # The window (.window's parameters) and each kept session's counts.
     # @return [Listing]
-    def read(project: nil, now: Time.now)
-      found = window(project: project, now: now)
+    def read(project: nil, days: DAYS, now: Time.now)
+      found = window(project: project, days: days, now: now)
       since = Time.iso8601(found.since)
       hosts = configured_hosts
       unreadable = found.unreadable
       sessions = found.summaries.map do |summary|
-        counts, unread = session_counts(summary, since: since, hosts: hosts)
+        counts, unread = session_counts(summary, since: since, hosts: hosts, root: found.roots[summary.id])
         unreadable += unread
         counts
       end
       Listing.new(project: found.project, picked_by: found.picked_by, projects: found.projects,
-                  sessions: sessions.freeze, since: found.since, sessions_capped: found.capped, unreadable: unreadable)
+                  sessions: sessions.freeze, days: found.days, since: found.since, sessions_capped: found.capped, unreadable: unreadable)
     end
 
     # One session's counts over the window (what .read does per kept
@@ -211,9 +240,10 @@ module Samagotchi
     # @param summary [Session] a Session.list summary
     # @param since [Time]
     # @param hosts [Hash] config.yml's hosts (a model ref's host prefix)
+    # @param root [String, nil] its project's root (Window#roots)
     # @return [Array(SessionCounts, Integer)] the counts, and how many of its
     #   files didn't read
-    def session_counts(summary, since:, hosts: configured_hosts)
+    def session_counts(summary, since:, hosts: configured_hosts, root: nil)
       dir = Session.session_dir(summary.id)
       analytics = AnalyticsFile.read(dir)
       unreadable = analytics.nil? && File.exist?(AnalyticsFile.path(dir)) ? 1 : 0
@@ -232,7 +262,8 @@ module Samagotchi
         blocked: tools.count { |r| r["status"] == "blocked" }, auto_allowed: tools.count { |r| r["guardrail"] },
         mid_turn_lines: lines, steers_by_source: steers, **cards,
         context_window: analytics["context"].is_a?(Hash) ? number(analytics["context"]["window_tokens"]) : nil,
-        side_cost: side_cost(analytics["side"]), schedule_id: schedule_id(summary.first_turn_client_id)
+        side_cost: side_cost(analytics["side"]), schedule_id: schedule_id(summary.first_turn_client_id),
+        parent_id: word(summary.parent_id), continues: word(summary.continues), project: root && File.basename(root)
       )
       [counts, unreadable + unread_messages + unread_cards]
     end
@@ -280,8 +311,24 @@ module Samagotchi
         tool_calls: tools.size, tool_errors: tools.count { |r| r["status"] == "error" },
         tool_calls_by_tool: tally(tools), tool_errors_by_tool: tally(tools.select { |r| r["status"] == "error" }),
         failure_kind: status == "failed" ? failure_kind(record["failure"]) : nil,
-        context_used_tokens: number(record["context_used_tokens"])
+        context_used_tokens: number(record["context_used_tokens"]),
+        **RECORD_NUMBERS.to_h { |key| [key, number(record[key.to_s])] },
+        tool_ms: tools.sum { |r| number(r["duration_ms"]) || 0 }, waited_ms: tools.sum { |r| waited_ms(r) },
+        **RECORD_WORDS.to_h { |key| [key, word(record[key.to_s])] }
       )
+    end
+
+    # How long a call stood on an approval (System 1's judging included):
+    # what its duration leaves out of its start to its end, to a few ms of
+    # rounding. A call cut while its card was open has none: its duration
+    # holds the wait.
+    def waited_ms(tool)
+      duration = number(tool["duration_ms"])
+      started = time(tool["started_at"])
+      completed = time(tool["completed_at"])
+      return 0 unless duration && started && completed
+
+      [((completed - started) * 1000).round - duration, 0].max
     end
 
     # CANCELS' word for a turn, nil for one that wasn't canceled.
@@ -445,6 +492,8 @@ module Samagotchi
     def hashes(value) = value.is_a?(Array) ? value.grep(Hash) : []
 
     def number(value) = value.is_a?(Numeric) ? value : nil
+
+    def word(value) = value.is_a?(String) && !value.empty? ? value : nil
 
     def time(value)
       value.is_a?(String) ? Time.iso8601(value) : nil

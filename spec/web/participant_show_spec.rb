@@ -63,7 +63,9 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
         "status" => "running", "event_seq" => 12,
         "metrics" => { "turn_records" => [{ "id" => "t0", "started_at" => "2026-11-13T10:00:00Z", "duration_ms" => 1200,
                                             "decode_tps" => 42.0, "tps_source" => "server", "cost" => 4.32,
-                                            "model" => "RECORD-MODEL", "author" => "p:other", "cancellation_reason" => "x" }],
+                                            "model" => "RECORD-MODEL", "author" => "p:other", "cancellation_reason" => "x",
+                                            "chi_version" => "CHI-VERSION", "thinking" => "THINKING-LEVEL",
+                                            "llm_context" => "CONTEXT-LAYERS", "toolkit" => "TOOLKIT-LABEL" }],
                        "tool_records" => [{ "id" => "r1", "guardrail" => { "judgment_id" => "JUDGMENT-ID" } }],
                        "active_turn" => { "id" => "live-1", "started_at" => "2026-11-13T10:01:00Z", "duration_ms" => 900,
                                           "model" => "ACTIVE-MODEL" },
@@ -428,8 +430,9 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     expect(timing["context"]).to eq("used_tokens" => 1800, "window_tokens" => 10_000)
     expect(timing.values_at("tool_records", "active_tools", "model_segments")).to eq([[], [], []])
     expect(timing.values_at("tokens", "memory_index", "side")).to eq([nil, nil, nil])
-    # Never sent: cost, model, author, a cancel's reason, guardrail judgments, memory names, side requests' cost.
-    %w[4.32 RECORD-MODEL p:other cancellation_reason JUDGMENT-ID ACTIVE-MODEL SOURCE-X 9.87 6.54 INDEX-MEMORY 3.21].each do |leak|
+    # Never sent: cost, model, author, a cancel's reason, what the turn ran with, guardrail judgments, memory names,
+    # side requests' cost.
+    %w[chi_version CHI-VERSION THINKING-LEVEL llm_context CONTEXT-LAYERS toolkit TOOLKIT-LABEL 4.32 RECORD-MODEL p:other cancellation_reason JUDGMENT-ID ACTIVE-MODEL SOURCE-X 9.87 6.54 INDEX-MEMORY 3.21].each do |leak|
       expect(JSON.generate(timing)).not_to include(leak), leak
     end
   end

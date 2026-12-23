@@ -490,7 +490,7 @@ schedules). It is read-only and runs no model: the script reads `runtime.session
   chi web shows the last run whichever project it was for; the header says which, and how it was picked. The stored
   result keeps its excerpts until the next run, even of sessions the retention sweep has since deleted.
 - **Left out.** The sessions of a schedule titled "reflect…" (its anchor and its links), counted on the header. The
-  window is 14 days and 500 sessions (lower with `session.retention_days` / `session.max_count`).
+  window is 14 days and 2,000 sessions (lower with `session.retention_days` / `session.max_count`).
 - **"At least".** A session's cards keep only its last 20 questions and cards, and 20 notices: when one is full the
   page says the approval or notice counts are lower bounds. Side cost is a session total, so it can include requests
   from before the window (the cost line says so).
