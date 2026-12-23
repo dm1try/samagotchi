@@ -12,6 +12,7 @@ and commands may change between minor versions. How releases are made:
 
 - A message that waits (behind a `!` command or a running turn) stays on the page when the session stops, marked `queued: runs when the session starts again`. A terminal says that it waits.
 - A message sent after a waiting one is shown below it, not above.
+- Stopping a session while a turn runs no longer starts the message queued behind that turn and cuts it off: it runs when the session starts again.
 
 ## [0.220.0] - 2026-12-23
 

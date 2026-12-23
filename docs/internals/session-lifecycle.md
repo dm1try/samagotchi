@@ -342,7 +342,7 @@ archive.
 
 - **A stop** (`SessionManager.stop_session`) takes `exclusive([id], kind: :stop, deadline: lock_wait,
   refuse_transitions: true)` (`STOP_LOCK_WAIT` 10 s for a short hold; a continue naming its new link, a delete or an
-  archive refused at once) for the turn cancel, the owner read, the stop marker, the reminders hand-off and the
+  archive refused at once) for the stop marker, the reminders hand-off, the turn cancel (after the marker, so the worker starts no message queued behind it), the owner read and the
   TERM/CONT; the owner wait after it (`wait:`) runs unheld. The turn cancel (a Bridge call whose read timeout is
   `STOP_CANCEL_WAIT`, then up to `STOP_CANCEL_WAIT` for the worker's save) is the one deliberate, bounded exception
   to "never a Bridge wait under a hold": a refused stop leaves the turn running, and no deadlock follows, because
