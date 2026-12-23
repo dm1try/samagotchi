@@ -41,6 +41,15 @@ RSpec.describe Samagotchi::RunningNow::Tasks do
       ))
     end
 
+    it "gives the user's own ! line that became a task as the user's" do
+      record = start
+      runtime.write_record(record.with(handed_over_by: "shell"))
+
+      expect(source.jobs.map(&:actor)).to eq(["client"])
+      runtime.write_record(record.with(handed_over_by: "execute"))
+      expect(source.jobs.map(&:actor)).to eq(["model"])
+    end
+
     it "leaves out another conversation's task, an ended one and one whose process is gone" do
       start
       ids.clear

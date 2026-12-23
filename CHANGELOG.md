@@ -22,6 +22,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- A `!` command still running at the 120 s limit is no longer killed: it goes on as a background task and what waited for it runs. The status in the session bar counts it, Running now stops it, and chi adds a note when it ends. `execute.on_timeout: kill` now counts for `!` too and brings the kill back ([docs/cli.md](docs/cli.md)).
 - A wrong `chi send` command line prints one line with `(see chi send --help)`, not the whole help.
 
 ### Fixed

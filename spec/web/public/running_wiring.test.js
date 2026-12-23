@@ -128,6 +128,19 @@ test("the end of a turn and a page back in view read again; a replayed event doe
   assert.equal(h.reads.length, 5);
 });
 
+// Its command may have moved to a background task, which the chip counts.
+test("a ! command's end reads again; another command's and a replayed one's don't", (t) => {
+  const h = page(t);
+  h.open("s1");
+  const handlers = h.observe({ command_ran: (data) => data.line });
+  assert.equal(handlers.command_ran({ line: "! npm run dev" }), "! npm run dev");
+  assert.equal(h.reads.length, 2);
+  handlers.command_ran({ line: "/help" });
+  handlers.command_ran({ line: "!rollback" });
+  handlers.command_ran({ line: "! npm run dev", replayed: true });
+  assert.equal(h.reads.length, 2);
+});
+
 test("closed, every 15 s only while tasks run, the page is in view and a worker answered", async (t) => {
   const h = page(t);
   h.open("s1");

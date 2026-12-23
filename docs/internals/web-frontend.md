@@ -716,8 +716,8 @@ bottom sheet on a phone. A row per job of `GET /api/sessions/:id/running` (the t
 background tasks and setup), its label and sub line the worker's, its time ticking on the page between two reads, a Stop
 where the job has one, and chi's own threads behind a fold, closed at each opening.
 - **When it reads.** Open: at once, then 2 s after each answer. Closed, for the chip's "idle · N": once the session's
-  payload is drawn, when its worker comes or goes (`store.on("infoBar")`), at a turn's end (`observe`, around the stream's
-  handlers), when the page is in view again, and every 15 s while tasks run and a worker answered (with none, each read
+  payload is drawn, when its worker comes or goes (`store.on("infoBar")`), at a turn's end and a `!` command's, which may have moved to a
+  background task (`observe`, around the stream's handlers; not a replayed event), when the page is in view again, and every 15 s while tasks run and a worker answered (with none, each read
   loads the session's file) or the last read failed. After a Stop in both. A page out of view reads nothing, nor does a session whose chip is
   plain text or a viewer without `session_controls`.
 - **A failed read** is never an empty list: open, "Could not read what is running." over the last rows, their Stops off;

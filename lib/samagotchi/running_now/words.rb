@@ -78,7 +78,7 @@ module Samagotchi
         return "task, record unreadable" if job.unreadable
         return "task, may still be running" if job.state == :unknown
 
-        "task, started by the model#{"; start the session to stop it" if !live && job.state == :running}"
+        "task, started by #{job.actor == "client" ? "you" : "the model"}#{"; start the session to stop it" if !live && job.state == :running}"
       end
 
       def wait_words(job, jobs)

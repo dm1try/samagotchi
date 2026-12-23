@@ -759,6 +759,21 @@ RSpec.describe Samagotchi::SessionCommands do
 
     def cancelled(reason) = Samagotchi::CancellationController.new.tap { |controller| controller.cancel!(reason) }
 
+    it "hands a slow one over as a task with hand_over_shell: (a worker's): the message names it in its field" do
+      worker = described_class.new(engine: engine, turn_flow: turn_flow, default_model: nil, hand_over_shell: true)
+      text = "#{Samagotchi::Tools::Execute.handed_over_line(120)}\ntask_id: 20261223101500-3f9a2c1d\n"
+      allow(Samagotchi::Tools::Execute).to receive(:call).and_return(text, "stdout:\n#{text}")
+
+      expect(worker.run("!npm run dev")).to have_attributes(status: :ok, output: text, shell: true)
+      expect(Samagotchi::Tools::Execute).to have_received(:call)
+        .with("npm run dev", env: {}, handed_over_by: "shell",
+                             hand_over_note: "chi adds a note here when it ends on its own, while this session runs.")
+      expect(session.messages.last).to eq(role: "user", content: "!(npm run dev)\n#{text}", task_id: "20261223101500-3f9a2c1d")
+      # The same words, printed by a command, are only its output.
+      worker.run("!cat log")
+      expect(session.messages.last.keys).to eq(%i[role content])
+    end
+
     it "runs in the session's project env (ProjectEnv), as the model's execute does" do
       Samagotchi::ProjectEnv.install!(Samagotchi::ProjectEnv::NONE.with(env: { "PROJECT_PROBE" => "a" }.freeze))
       allow(Samagotchi::Tools::Execute).to receive(:call).and_return("ok\n")

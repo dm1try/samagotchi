@@ -27,6 +27,14 @@
       ],
       "other_threads": ["bridge", "heartbeat"]
     },
+    "a ! command that moved to a task": {
+      "session_id": "0123abcd-4567-4890-abcd-ef0123456789",
+      "live": true,
+      "jobs": [
+        { "id": "task:20261223101500-3f9a2c1d", "parent": null, "label": "bundle install", "code": true, "detail": "task, started by you", "waits": false, "link_session_id": null, "state": "running", "elapsed_ms": 150000, "stop": true, "pid": 48377 }
+      ],
+      "other_threads": ["bridge", "heartbeat"]
+    },
     "an unknown task": {
       "session_id": "0123abcd-4567-4890-abcd-ef0123456789",
       "live": true,

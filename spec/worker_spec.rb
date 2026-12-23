@@ -17,6 +17,7 @@ require "samagotchi/bridge_client"
 require "samagotchi/worker"
 require "support/participants_bundle"
 require "support/edit_cases"
+require "support/task_dirs"
 
 RSpec.describe Samagotchi::Worker do
   include BridgeAuth
@@ -3187,7 +3188,7 @@ RSpec.describe Samagotchi::Worker do
       end
 
       it "runs !cmd in the worker and keeps its output for the next turn" do
-        allow(Samagotchi::Tools::Execute).to receive(:call).with("echo hi", hash_including(env: {}, on_timeout: :kill)).and_return("hi\n")
+        allow(Samagotchi::Tools::Execute).to receive(:call).with("echo hi", hash_including(env: {}, handed_over_by: "shell")).and_return("hi\n")
         start_worker(poll_interval: 5)
 
         done = ran(JSON.parse(post_command("!echo hi").body)["command_id"])
@@ -3310,6 +3311,127 @@ RSpec.describe Samagotchi::Worker do
         end
       end
 
+      describe "a shell command past its time limit (it goes on as a background task)" do
+        include TaskDirs
+
+        let(:runtime) { Samagotchi::Tools::TaskRuntime }
+        let(:line) { "! echo begun; until [ -e go ]; do sleep 0.05; done; echo over" }
+
+        around { |example| with_task_dir { example.run } }
+
+        before do
+          stub_const("Samagotchi::Worker::WAKE_START_GRACE", 0)
+          allow(Samagotchi::Tools::Execute).to receive(:timeout_seconds).and_return(1)
+        end
+
+        def id_of(reply) = JSON.parse(reply.body)["command_id"]
+        def saved = Samagotchi::Session.load(session.id, state_dir: tmpdir).messages
+        def record(id) = runtime.get_record(id).first
+        def note = engine.messages_checkpoint.find { |m| m[:source].to_s.start_with?("task ") }
+
+        def stop(command_id)
+          Net::HTTP.post(URI("http://127.0.0.1:#{port}/session/#{session.id}/command/stop"),
+                         JSON.generate(command_id: command_id), "Content-Type" => "application/json", **bridge_auth(sidecar)).code
+        end
+
+        def moved
+          done = ran(id_of(post_command(line)))
+          [done, Samagotchi::TaskTranscript.handed_over_id(done[:output])]
+        end
+
+        it "is the session's task, in the list too; what waited runs; its end leaves a note and starts no turn" do
+          start_worker(poll_interval: 0.05)
+          first = post_command(line)
+          waiting = id_of(post_command("!echo next"))
+          done = ran(id_of(first))
+          id = Samagotchi::TaskTranscript.handed_over_id(done[:output])
+
+          expect(done[:output]).to eq("Still running at the 1s limit: moved to a background task, not killed.\ntask_id: #{id}\n" \
+                                      "chi adds a note here when it ends on its own, while this session runs.\n" \
+                                      "stdout (so far, tail):\nbegun")
+          expect(ran(waiting)[:output]).to include("next")
+          expect(record(id)).to have_attributes(running?: true, handed_over_by: "shell")
+          expect(saved.find { |m| m[:task_id] }).to include(role: "user", task_id: id, content: "!(#{line.delete_prefix("! ")})\n#{done[:output]}")
+          expect(ran(id_of(post_command("/running")))[:output]).to match(/echo begun.*task, started by you, pid \d+$/)
+          expect(@worker.send(:input_pending?)).to be(false)
+          expect(@worker.instance_variable_get(:@task_wakes).watch.holding).to eq([])
+
+          FileUtils.touch("go")
+          wait_for("the note of its end") { note }
+          expect(note[:content]).to match(/finished: exit 0 after \ds \(your user's ! command, moved to a background task at its 1s limit\)\.$/)
+            .and include("over").and(satisfy { |text| !text.include?("chi started this turn") })
+          expect(turns).to be_empty
+        end
+
+        # The session owns the task by the saved message alone.
+        it "is saved before its command_ran goes out" do
+          start_worker(poll_interval: 5)
+          saves = []
+          allow(@worker).to receive(:announce_command).and_wrap_original do |original, *args, **fields|
+            saves << saved.any? { |m| m[:task_id] }
+            original.call(*args, **fields)
+          end
+          moved
+          expect(saves).to eq([true])
+        end
+
+        it "leaves no note with session.task_wakes: off, and doesn't promise one" do
+          allow(Samagotchi::TaskWatch).to receive(:mode).and_return("off")
+          start_worker(poll_interval: 5)
+          done, id = moved
+
+          expect(done[:output].lines[2]).to eq("stdout (so far, tail):\n")
+          expect(@worker.instance_variable_get(:@task_wakes).watch.ids).to eq([])
+          expect(record(id)).to be_running
+        end
+
+        it "is killed at the limit with execute.on_timeout: kill" do
+          allow(Samagotchi::Config).to receive(:get).and_call_original
+          allow(Samagotchi::Config).to receive(:get).with("execute.on_timeout").and_return("kill")
+          start_worker(poll_interval: 5)
+          done = ran(id_of(post_command(line)))
+
+          expect(done[:output]).to start_with("Error: command timed out after 1s\n").and end_with("stdout:\nbegun\n")
+          wait_for("the command to be saved") { saved.last }
+          expect(saved.last).not_to have_key(:task_id)
+          expect(runtime.list_records).to eq([])
+        end
+
+        it "is ended by a Stop that comes while it is handed over (answered 202), with no note" do
+          start_worker(poll_interval: 5)
+          command_id = nil
+          codes = []
+          allow(runtime).to(receive(:adopt).and_wrap_original { |original, task| original.call(task).tap { codes << stop(command_id) } })
+          command_id = id_of(post_command(line))
+          id = Samagotchi::TaskTranscript.handed_over_id(ran(command_id, timeout: 10)[:output])
+
+          expect(codes).to eq(["202"])
+          expect(record(id)).to have_attributes(status: "stopped", stopped_by_user?: true)
+          expect(Samagotchi::ProcessGroup.alive?(record(id).pid)).to be(false)
+          expect(@worker.instance_variable_get(:@task_wakes).watch.ids).to eq([])
+          expect(stop(command_id)).to eq("409")
+        end
+
+        it "runs on when the session is stopped while it is handed over, as every task does" do
+          signals = Samagotchi::WorkerSignals.new(hard_exit: -> {})
+          start_worker(poll_interval: 5, signals: signals)
+          allow(runtime).to receive(:adopt).and_wrap_original do |original, task|
+            original.call(task).tap do
+              signals.fire("TERM")
+              wait_for("the signal to reach the command") do
+                @worker.instance_variable_get(:@shell_stop).instance_variable_get(:@cancellation).cancelled?
+              end
+            end
+          end
+          post_command(line)
+
+          expect(death_of(@thread)).to be_nil
+          Samagotchi::BackgroundThread.list(name: "signal:TERM").each { |thread| join!(thread, "the signal's thread") }
+          id = saved.last[:task_id]
+          expect(record(id)).to be_running
+        end
+      end
+
       describe "a signal while a shell command runs" do
         let(:signals) { Samagotchi::WorkerSignals.new(hard_exit: -> {}) }
         let(:ready) { File.join(tmpdir, "ready") }
@@ -3322,6 +3444,7 @@ RSpec.describe Samagotchi::Worker do
           yield if block_given?
           signals.fire("TERM")
           expect(death_of(@thread)).to be_nil
+          Samagotchi::BackgroundThread.list(name: "signal:TERM").each { |thread| join!(thread, "the signal's thread") }
           left = @thread.value
           expect(events_seen.none? { |e| e[:type] == :command_started && e[:command_id] == waiting }).to be(true)
           [left, Samagotchi::Session.load(session.id, state_dir: tmpdir).messages.last&.dig(:content)]

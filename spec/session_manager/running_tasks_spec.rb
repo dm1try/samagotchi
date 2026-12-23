@@ -87,5 +87,16 @@ RSpec.describe Samagotchi::SessionManager::RunningTasks do
       expect(listing.running.map(&:to_wire)).to eq([{ "session_id" => session.id, "id" => record.id, "command" => "sleep 30" }])
       expect(listing.unreadable.map(&:to_wire)).to eq([{ "session_id" => session.id, "id" => broken, "command" => nil }])
     end
+
+    # So a delete or an archive names it and asks, and retention stops it.
+    it "lists the user's own ! line that became a task" do
+      state_dir = Dir.mktmpdir
+      record, = runtime.create_task("sleep 30")
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: @root)
+      session.messages << { role: "user", content: "!(sleep 30)\nmoved", task_id: record.id }
+      session.save(state_dir: state_dir)
+
+      expect(described_class.of([session.id], state_dir: state_dir).running.map(&:id)).to eq([record.id])
+    end
   end
 end

@@ -493,7 +493,7 @@ The Bridge exposes:
   (web route `POST /api/sessions/:id/command/stop`, `session_controls`: the Stop on its bubble; Ctrl-C in the attached
   TUI). `202 {status: "stop_requested", command_id}`: its process is killed, and its output so far comes with its
   `:command_ran` and stays in the conversation; `409 not_running` (it ended, still waits, or is another command), `400` without an
-  id. The worker's `Worker::ShellStop` holds the id and the command's own flag, so a stop never reaches a turn; a signal to the worker cancels whichever runs (`#cancel_running`). A
+  id. A Stop that comes while the command is being handed over as a background task (its limit) is a `202` too, and ends the task. The worker's `Worker::ShellStop` holds the id and the command's own flag, so a stop never reaches a turn; a signal to the worker cancels whichever runs (`#cancel_running`). A
   command that waits can't be taken back.
 - `GET /session/:id/running` — what the session is doing now ([Running now](#running-now)): `200 {session_id, live: true,
   jobs, other_threads}` (`spec/shared/running_now.json` has whole answers), `500 bridge_error` when it can't be read, never
@@ -804,7 +804,7 @@ their own words (`Bridge::StopRoutes`); the stop between the two is the source's
 |---|---|---|
 | `RunningNow::Turn` | the running turn (`turn:<turn id>`), then each tool call it runs now (`step:…`, its `parent` the turn, no stop) | `stop(turn_id, reason:)` → `TurnState#cancel!`; a nil id cancels whichever runs |
 | `RunningNow::Shell` | the `!cmd` the loop runs (`command:<command id>`) | `stop(command_id)` → `Worker::ShellStop#stop` |
-| `RunningNow::Tasks` | a background task this conversation started (`task:<task id>`) | `stop(task_id)` → `TaskRuntime.stop_task by: "user"`; answers once it is gone |
+| `RunningNow::Tasks` | a background task this conversation started (`task:<task id>`), its `actor` `client` for the user's own `!cmd` past its limit | `stop(task_id)` → `TaskRuntime.stop_task by: "user"`; answers once it is gone |
 | `RunningNow::Init` | a bundle's setup (`init:<init task id>`, `Engine#running_init_tasks`), not a quiet one | none |
 
 - **`#jobs`** returns `Job` values (`job.rb` says what each field holds). It **only reads**: no write, no signal, no

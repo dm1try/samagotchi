@@ -3186,6 +3186,33 @@ test("the status chip lists the background task still running, and its Stop ends
   await expect(chip).toHaveText("idle");
 });
 
+// A `!` command past the limit goes on as a background task: the chip counts
+// it without a reload, and the list stops it as your own.
+test("a ! command past its time limit moves to a background task: the chip counts it at once, and the list stops it", async ({ page, script, configExtra }) => {
+  configExtra("execute:\n  timeout_sec: 3\n");
+  script("plain");
+  await send(page, "Say pong");
+  await turnEnded(page, 1);
+  await page.locator("#prompt").fill("! echo E2E_MOVED; sleep 100");
+  await page.locator("#actionBtn").click();
+  const bubble = page.locator(`${H} .bubble.command`);
+  await expect(bubble.locator(".command-output")).toHaveText("running…");
+  await expect(bubble.locator(".command-output")).toContainText(
+    /Still running at the 3s limit: moved to a background task, not killed\.\s+task_id: \S+\s+chi adds a note here when it ends on its own, while this session runs\.[\s\S]*E2E_MOVED/);
+  await expect(bubble.locator("button.command-stop")).toHaveCount(0);
+
+  const chip = page.locator("#infoText button.status");
+  await expect(chip).toHaveText("idle · 1");
+  await chip.click();
+  const row = page.locator("#runningNow .rn-row");
+  await expect(row.locator("b")).toHaveText("echo E2E_MOVED; sleep 100");
+  await expect(row.locator("small")).toHaveText("task, started by you");
+  page.once("dialog", (dialog) => dialog.accept());
+  await row.getByRole("button", { name: /^Stop / }).click();
+  await expect(row).toHaveCount(0);
+  await expect(chip).toHaveText("idle");
+});
+
 // A phone's bottom sheet, by touch: a tap outside it only closes it. The +
 // button under the dimmed page is not pressed (it would leave the session),
 // and the focus is back on what opened the sheet, as after Esc.

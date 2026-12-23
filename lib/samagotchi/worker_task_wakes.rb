@@ -50,6 +50,12 @@ module Samagotchi
       end
     end
 
+    # Watch the user's own `!` line that went on as the task +id+: its end is
+    # a plain note, never a turn, and it doesn't keep the worker up.
+    def watch_shell(id, limit_sec:)
+      @watch.add(id, limit_sec: limit_sec, note_only: true) unless TaskWatch.mode == "off"
+    end
+
     # Whether a finished task would start a wake turn now: the Engine skips
     # the turn-end warm-up then (next_turn_waiting).
     def due?

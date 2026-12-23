@@ -9,7 +9,7 @@ module Samagotchi
 
   class RunningNow
     # The background tasks this conversation started (task_create, an execute
-    # handed over at its limit), which outlive the turn that started them.
+    # or the user's `!` line handed over at its limit), which outlive the turn that started them.
     class Tasks
       PREFIX = "task:"
 
@@ -68,7 +68,7 @@ module Samagotchi
         record = reading.record
         known = reading.kind == :running
         command = record&.command.to_s
-        Job.new(id: "#{PREFIX}#{id}", backend: :process, actor: "model",
+        Job.new(id: "#{PREFIX}#{id}", backend: :process, actor: record&.from_shell? ? "client" : "model",
                 label: command.strip.empty? ? "task #{SessionManager::RunningTasks.short_task(id)}" : command,
                 state: state(known, record), elapsed_ms: record && Job.elapsed_ms(record.started_at, now: @now.call),
                 stop: known, pid: known ? record.pid : nil, unreadable: record.nil?)
