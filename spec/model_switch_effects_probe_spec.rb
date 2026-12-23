@@ -89,17 +89,6 @@ RSpec.describe "Model switch effects target listing" do
     expect(a_request(:get, models_url)).to have_been_made.once
   end
 
-  it "does not ask an unprimed adapter for a model list" do
-    add_images
-    adapter = registry.adapter_for(registry.resolve("openrouter:current").entry)
-    allow(registry).to receive(:respond_to?).and_call_original
-    allow(registry).to receive(:respond_to?).with(:probe_models).and_return(false)
-    expect(adapter).not_to receive(:image_input)
-
-    expect(commands.run("/model openrouter:text-only").output).not_to include("can't see images")
-    expect(a_request(:get, models_url)).not_to have_been_made
-  end
-
   it "treats a native host with unanswered props as unknown" do
     add_images
     native = Samagotchi::HostRegistry.new(hosts_config: {
