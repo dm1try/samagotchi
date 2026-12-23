@@ -194,11 +194,10 @@ uses them (the reflect bundle's) settles.
     `chi_version`, `thinking` (chi's setting: the host may have been sent another effort, or have ignored it),
     `llm_context` (`none`, or the layers: `stale|forget`) and `toolkit` (`lean +web_fetch`)
     ([sessions.md](sessions.md)).
-  - **A turn's tool time**: `tool_ms` is its calls' durations added up (calls that ran side by side each count). A
-    question to you (`ask_user_question`) is tool time; a command handed over to a background task counts until the
-    hand-over. `waited_ms` is the time its calls waited on an approval, System 1's judging included, and isn't in
-    `tool_ms`. It is approximate: 1-5 ms of rounding a call, and a call cut while its card was open has its wait in
-    `tool_ms`.
+  - **A turn's tool time**: `tool_ms` is its calls' durations added up. A question to you (`ask_user_question`) is
+    tool time; a command handed over to a background task counts until the hand-over. `waited_ms` is the time its
+    calls waited on an approval, System 1's judging included, and isn't in `tool_ms`. It is approximate: 1-5 ms of
+    rounding a call, and a call cut while its card was open has its wait in `tool_ms`.
   - **The window.** Turns count by when they started; tool records, approvals and notices by their turn; your lines
     and steers by their own time; a question with no turn id by when it was asked. Anything with neither is left out.
   - **No text.** Counts, ids, times, model names, chi versions, setting words, the project's name and path,
