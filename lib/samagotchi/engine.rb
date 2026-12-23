@@ -1236,6 +1236,8 @@ module Samagotchi
                                        fallback_model_key: @model_binding.fallback_model_key,
                                        model_name: guardrail_model_name, surface: surface)
       @turn_state.replace_context(turn.context)
+      @metrics.note_turn_settings(thinking: settings.thinking, llm_context: settings.llm_context&.active_layers,
+                                  toolkit: @toolkit_binding.applied_label)
       log_llm_context(explained)
 
       turn.limit = @no_interrupt ? IterationLimit.for(no_interrupt: true) : max_iterations || IterationLimit.for

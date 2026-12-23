@@ -21,6 +21,7 @@ require_relative "session_metrics/side_totals"
 require_relative "side_usage"
 require_relative "speaker"
 require_relative "turn_origin"
+require_relative "version"
 
 module Samagotchi
   # SessionMetrics is a persistent, error-isolated collector of per-session
@@ -193,6 +194,8 @@ module Samagotchi
       :started_at,
       :started_monotonic,
       :tool_calls_by_id,
+      # The record's thinking, llm_context and toolkit (#note_turn_settings).
+      :settings,
       keyword_init: true
     )
 
@@ -361,6 +364,20 @@ module Samagotchi
         @context_window_tokens = tokens
         @context_window_source = source
       end
+    end
+
+    # What the running turn runs with, for its record (and a checkpoint's):
+    # Engine#generate's, once the turn's settings are frozen. A turn that
+    # ends before has none of them. Nothing without a running turn.
+    # @param thinking [Symbol] the turn's level (LLM::TurnSettings#thinking),
+    #   which a host may be sent another effort for, or ignore
+    # @param llm_context [Array<Symbol>, nil] the active layers; nil when the
+    #   strategy couldn't be resolved (the record then has no llm_context)
+    # @param toolkit [String] ToolkitBinding#applied_label
+    def note_turn_settings(thinking:, llm_context:, toolkit:)
+      layers = llm_context && (llm_context.empty? ? "none" : llm_context.join("|"))
+      settings = { thinking: thinking.to_s, llm_context: layers, toolkit: toolkit }.compact
+      @mutex.synchronize { @turn&.settings = settings }
     end
 
     # The memory indexes the session's prompt holds (SystemPrompt#memory_index:
@@ -1048,12 +1065,15 @@ module Samagotchi
       @turn.gen_first_chunk_at = nil
     end
 
-    # The turn record's model and token fields. The context used at the end
+    # The turn record's chi version, settings (#note_turn_settings), model
+    # and token fields. The context used at the end
     # is the last prompt plus the last answer (an estimated last generation
     # has no prompt count, so the turn's last known prompt stands in).
     def turn_token_fields(turn)
       sources = turn.token_sources
       {
+        chi_version: VERSION,
+        **turn.settings.to_h,
         model: turn.model,
         model_ref: turn.model_ref,
         generations: turn.generations,

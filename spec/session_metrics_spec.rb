@@ -1371,6 +1371,25 @@ RSpec.describe Samagotchi::SessionMetrics do
       expect(metrics.snapshot).to include(turns: 1, cancellations: 0)
     end
 
+    it "has what the turn runs with (#note_turn_settings) in the checkpoint; the next turn's starts without" do
+      metrics.note_turn_settings(thinking: :low, llm_context: [], toolkit: "ignored: no turn runs")
+      run_one_generation(metrics)
+      metrics.note_turn_settings(thinking: :high, llm_context: %i[stale forget], toolkit: "lean +web_fetch")
+      metrics.persist(running_turn: true)
+
+      woken = frozen_metrics
+      woken.state_dir = state_dir
+      woken.call(type: :turn_started, session_id: "killed", prompt: "y", turn_id: "turn-n")
+      woken.call(type: :turn_failed)
+      woken.persist
+      saved = Samagotchi::AnalyticsFile.read(Samagotchi::Session.session_dir("killed", state_dir: state_dir))["turn_records"]
+      expect(saved.map { |r| r.slice("id", "chi_version", "thinking", "llm_context", "toolkit") }).to eq([
+        { "id" => "turn-k", "chi_version" => Samagotchi::VERSION, "thinking" => "high", "llm_context" => "stale|forget",
+          "toolkit" => "lean +web_fetch" },
+        { "id" => "turn-n", "chi_version" => Samagotchi::VERSION }
+      ])
+    end
+
     it "is written over by the turn's own end" do
       run_one_generation(metrics)
       metrics.persist(running_turn: true)

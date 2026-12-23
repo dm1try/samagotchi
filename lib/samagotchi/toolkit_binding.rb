@@ -52,6 +52,13 @@ module Samagotchi
     # @return [Toolkit::PluginKits] the plugins' kits (Plugin::Registries' toolkits:)
     attr_reader :plugin_kits
 
+    # The toolkit the running turn declares, as the UIs name it
+    # (Toolkit#label), as #apply! left it: its turn's record keeps it. A kit
+    # that didn't resolve reads as full, which the turn runs as. The turn
+    # thread's only; nil before the first turn.
+    # @return [String, nil]
+    attr_reader :applied_label
+
     # Publish the Registry as it is now (Tools::Registry#snapshot), on the
     # turn thread or at the Engine's build only: after the tool index is
     # declared, after a turn's staged tool sets and its toolkit apply.
@@ -237,7 +244,9 @@ module Samagotchi
     # @return [Boolean] whether the declared tools (or the kit's prompt text) changed
     def apply!(session, on_event = nil)
       errors = []
-      resolved = Toolkit.of(session&.toolkit).resolve(kits(errors))
+      toolkit = Toolkit.of(session&.toolkit)
+      resolved = toolkit.resolve(kits(errors))
+      @applied_label = (resolved.fallback ? toolkit.with(name: Toolkit::FULL) : toolkit).label
       warn_unresolved(session, resolved, errors, on_event)
       warn_unknown_groups(resolved, on_event)
       warn_unknown_tools(resolved, @tools.call, on_event)
