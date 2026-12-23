@@ -247,7 +247,7 @@ module Samagotchi
 
     # The step that stops what the user can stop (the reminders, the watched
     # tasks and the delegate children the exit ask lists). /exit's 2 uses
-    # it; the web's Stop will too.
+    # it, and the web's Stop all (with #stop_sheet_tasks).
     attr_reader :hold_stop
 
     # How long the lock stays held once #teardown marks it leaving (an
@@ -450,8 +450,8 @@ module Samagotchi
                              exit_stopped: method(:stopped_holds),
                              # chi web's Stop asks about these before TERMed-ing
                              # the worker (its own holds routes).
-                             on_holds: -> { @idle_exit&.stoppable_holds },
-                             on_holds_stop: -> { @hold_stop&.stop_all },
+                             on_holds: -> { @idle_exit&.stoppable_holds(running: stop_sheet_tasks) },
+                             on_holds_stop: -> { @hold_stop&.stop_all(tasks: stop_sheet_tasks) },
                              # `chi schedule tick` asks this before firing.
                              on_activity: method(:activity_snapshot),
                              audiences: audiences)
@@ -470,7 +470,7 @@ module Samagotchi
         # finished since the pass looked holds too, until the next pass
         # wakes for it (#run_task_wake).
         watched_tasks: -> { TaskWatch.mode == "wake" ? @task_wakes.watch.holding : [] },
-        watched_running: -> { TaskWatch.mode == "wake" ? @task_wakes.watch.running : [] },
+        watched_running: method(:watched_running),
         # Never a hold (a child is its own worker), but the exit ask lists
         # them so "stop them and exit" stops them too.
         delegates: method(:live_delegates)

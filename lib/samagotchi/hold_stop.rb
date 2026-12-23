@@ -9,8 +9,8 @@ module Samagotchi
   # to exit: the reminders its Engine holds, the background tasks it watches
   # for a finish wake that still run, and its delegate children with a live
   # worker (docs/sessions.md, "Worker idle exit"). Called by the exit ask's
-  # "stop them and exit" (Worker#exit_request with stop: true), and the same
-  # step the web's Stop will use.
+  # "stop them and exit" (Worker#exit_request with stop: true) and by chi
+  # web's Stop all, which also names the user's own `!` tasks (+tasks:+).
   #
   # What the user can't stop from here (a turn running, prompts queued, a
   # continue offer, another UI attached) is never touched: WorkerIdleExit
@@ -39,9 +39,12 @@ module Samagotchi
     # Stop every hold the user can stop, read again as it is done (one may
     # have ended in the meantime). A stop that fails is logged and left out
     # of the report.
+    # @param tasks [Array<TaskWatch::Running>, nil] the tasks to stop, as the
+    #   caller's list names them (Worker#stop_sheet_tasks); nil: the watched
+    #   ones still running
     # @return [Stopped]
-    def stop_all
-      Stopped.new(reminders: stop_reminders, tasks: stop_tasks, delegates: stop_delegates)
+    def stop_all(tasks: nil)
+      Stopped.new(reminders: stop_reminders, tasks: stop_tasks(tasks || @task_watch&.running || []), delegates: stop_delegates)
     end
 
     private
@@ -57,12 +60,10 @@ module Samagotchi
       names
     end
 
-    # The watched tasks still running, stopped the way task_stop and the
-    # web's stop-task button do (TaskRuntime.stop_task, by: "user").
-    def stop_tasks
-      return [] unless @task_watch
-
-      @task_watch.running.filter_map do |task|
+    # +tasks+ stopped the way task_stop and the web's stop-task button do
+    # (TaskRuntime.stop_task, by: "user").
+    def stop_tasks(tasks)
+      tasks.filter_map do |task|
         record, error = Tools::TaskRuntime.stop_task(task.id, by: "user")
         if record.nil?
           Log.warn(:worker, "exit_stop_task_failed", task_id: task.id, error: error.to_s)

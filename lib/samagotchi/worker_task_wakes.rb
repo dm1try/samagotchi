@@ -65,8 +65,20 @@ module Samagotchi
       Degrade.call(:worker, "shell_tasks_not_watched") do
         shells = Array(@session.messages).filter_map { |message| (id = TaskTranscript.shell_id(message)) && [id, message] }
         unless shells.empty? || TaskWatch.mode == "off"
-          shells.each { |id, message| watch_shell(id, limit_sec: saved_limit(id, message)) if own_running_shell?(id) }
+          shells.each { |id, message| watch_shell(id, limit_sec: saved_limit(id, message)) if own_running_shell(id) }
         end
+      end
+    end
+
+    # The user's own `!` tasks still running, for chi web's Stop
+    # (Worker#stop_sheet_tasks). From the messages, not the watch: a `!` is
+    # note-only there (it holds nothing up), and with session.task_wakes: off
+    # nothing is watched. [] when they can't be read, logged.
+    # @return [Array<TaskWatch::Running>]
+    def running_shells
+      Degrade.call(:worker, "shell_tasks_unreadable", fallback: []) do
+        ids = @engine.messages_checkpoint.filter_map { |message| TaskTranscript.shell_id(message) }.uniq
+        ids.filter_map { |id| (record = own_running_shell(id)) && TaskWatch::Running.of(id, record) }
       end
     end
 
@@ -115,14 +127,16 @@ module Samagotchi
 
     private
 
-    # Whether +id+ is a `!` task that runs and that this session started. A
-    # fork's messages are copies, so a task older than the session is its
-    # parent's, and only the parent notes its end. started_at has whole seconds.
-    def own_running_shell?(id)
+    # The record of +id+ when it is a `!` task that runs and that this session
+    # started, else nil. A fork's messages are copies, so a task older than the
+    # session is its parent's, and only the parent notes its end and stops it.
+    # started_at has whole seconds.
+    # @return [Tools::TaskRecord, nil]
+    def own_running_shell(id)
       record, = Tools::TaskRuntime.get_record(id)
-      return false unless record&.running? && record.from_shell?
+      return nil unless record&.running? && record.from_shell?
 
-      Time.iso8601(record.started_at.to_s).to_i >= Time.iso8601(@session.created_at.to_s).to_i
+      record if Time.iso8601(record.started_at.to_s).to_i >= Time.iso8601(@session.created_at.to_s).to_i
     end
 
     # The limit in the saved message's hand-over line, the one before the

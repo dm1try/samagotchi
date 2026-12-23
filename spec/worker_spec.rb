@@ -3411,6 +3411,47 @@ RSpec.describe Samagotchi::Worker do
           expect(note).to be_nil
         end
 
+        # chi web's Stop: the sheet's list (GET holds) and its Stop all.
+        it "is named first by GET holds and ended by POST holds/stop, with no note" do
+          start_worker(poll_interval: 0.05)
+          _done, id = moved
+          model_task = Samagotchi::TaskWatch::Running.new(id: "t1", command: "npm test", age_seconds: 120)
+          allow(@worker.instance_variable_get(:@task_wakes).watch).to receive(:running).and_return([model_task])
+          allow(runtime).to receive(:stop_task).and_call_original
+          allow(runtime).to receive(:stop_task).with("t1", by: "user").and_return([record(id), nil])
+          url = "http://127.0.0.1:#{port}/session/#{session.id}/holds"
+
+          holds = JSON.parse(Net::HTTP.get(URI(url), bridge_auth(sidecar)))["holds"]
+          expect(holds.map { |hold| [hold["kind"], hold["items"].map { |item| item["id"] }] }).to eq([["background_tasks", [id, "t1"]]])
+          expect(holds.first["items"].first["label"]).to start_with("echo begun")
+
+          reply = Net::HTTP.post(URI("#{url}/stop"), "{}", "Content-Type" => "application/json", **bridge_auth(sidecar))
+          expect(JSON.parse(reply.body)["stopped"]["tasks"]).to match([start_with("echo begun"), "npm test"])
+          expect(record(id)).to be_stopped_by_user
+          expect(Samagotchi::ProcessGroup.alive?(record(id).pid)).to be(false)
+          wait_for("the watch to drop it") { @worker.instance_variable_get(:@task_wakes).watch.ids.empty? }
+          expect(note).to be_nil
+        end
+
+        it "is named and stopped alone with session.task_wakes: queue: Stop all stops only what the list names" do
+          allow(Samagotchi::TaskWatch).to receive(:mode).and_return("queue")
+          start_worker(poll_interval: 0.05)
+          _done, id = moved
+          model_task = Samagotchi::TaskWatch::Running.new(id: "t1", command: "npm test", age_seconds: 120)
+          allow(@worker.instance_variable_get(:@task_wakes).watch).to receive(:running).and_return([model_task])
+
+          expect(@worker.send(:stop_sheet_tasks).map(&:id)).to eq([id])
+        end
+
+        it "neither holds a plain /exit nor is stopped by it" do
+          start_worker(poll_interval: 0.05)
+          _done, id = moved
+
+          expect(@worker.send(:exit_request, "tui:1", stop: true)).to be_nil
+          expect(join!(@thread, "the worker").value).to eq(:exit_requested)
+          expect(record(id)).to be_running
+        end
+
         it "is ended by a Stop that comes while it is handed over (answered 202), with no note" do
           start_worker(poll_interval: 5)
           command_id = nil

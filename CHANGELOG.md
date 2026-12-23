@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- **Stop all** in chi web's stop window also names and stops your own `!` command that became a background task. **Stop session only** leaves it running.
+
 ## [0.220.0] - 2026-12-23
 
 ### Added

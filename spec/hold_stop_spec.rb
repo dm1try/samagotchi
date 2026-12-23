@@ -40,6 +40,21 @@ RSpec.describe Samagotchi::HoldStop do
     expect(asked).to eq([%w[t1 user]])
   end
 
+  it "stops exactly the tasks it is given, in their order, instead of the watch's" do
+    asked = []
+    allow(Samagotchi::Tools::TaskRuntime).to receive(:stop_task) do |id, by:|
+      asked << [id, by]
+      [{ id: id, status: "stopped" }, nil]
+    end
+    tasks = [["s1", "sleep 409"], ["t2", "npm test"]].map do |id, command|
+      Samagotchi::TaskWatch::Running.new(id: id, command: command, age_seconds: 1)
+    end
+
+    expect(stopper.stop_all(tasks: tasks).tasks).to eq(["sleep 409", "npm test"])
+    expect(asked).to eq([%w[s1 user], %w[t2 user]])
+    expect(stopper.stop_all(tasks: []).tasks).to eq([])
+  end
+
   it "leaves a task it could not stop out of the report, logged" do
     allow(Samagotchi::Tools::TaskRuntime).to receive(:stop_task).and_return([nil, "Error: task not found: t1"])
     allow(Samagotchi::Log).to receive(:warn)

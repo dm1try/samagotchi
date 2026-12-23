@@ -315,9 +315,9 @@ module Samagotchi
     end
 
     # POST /session/:id/holds/stop: stop everything this worker's user can
-    # stop (its reminders, the background tasks a finish wake watches that
-    # still run, its delegate children) without the worker exiting
-    # (Bridge#handle_holds_stop). 200 {status: "stopped", stopped:
+    # stop (its reminders, the background tasks a finish wake watches and the
+    # user's own `!` ones that still run, its delegate children) without the
+    # worker exiting (Bridge#handle_holds_stop). 200 {status: "stopped", stopped:
     # {reminders:, tasks:, delegates:}}; 501 for a worker without the route.
     # @return [Response]
     def stop_holds

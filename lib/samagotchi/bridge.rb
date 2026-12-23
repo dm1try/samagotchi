@@ -1008,11 +1008,12 @@ module Samagotchi
     end
 
     # GET /session/:id/holds: what the user could stop in this worker right
-    # now — the same holds the exit ask's 409 carries (reminders, the watched
+    # now — the holds the exit ask's 409 carries (reminders, the watched
     # background tasks still running, the delegate children with a live
-    # worker), whatever else keeps the worker up: chi web's Stop asks about
-    # these before it TERMs the worker, and a Stop cancels a running turn
-    # anyway, so a turn is not a reason to hide them.
+    # worker) and the user's own `!` commands that became background tasks
+    # (Worker#stop_sheet_tasks), whatever else keeps the worker up: chi web's
+    # Stop asks about these before it TERMs the worker, and a Stop cancels a
+    # running turn anyway, so a turn is not a reason to hide them.
     # 200 {session_id, holds: [{kind:, items: [...]}]} (no +holds+ when there
     # are none); 501 holds_unavailable when this worker has no such step.
     # Returns [headers, status, body].
@@ -1023,8 +1024,8 @@ module Samagotchi
     end
 
     # POST /session/:id/holds/stop: stop everything the user can stop (HoldStop#stop_all)
-    # without the worker leaving — the reminders cleared, the watched tasks
-    # killed as task_stop does, the delegate children stopped as
+    # without the worker leaving — the reminders cleared, the tasks GET /holds
+    # names killed as task_stop does, the delegate children stopped as
     # `chi sessions stop` does. What the user can't stop (a turn running,
     # another UI attached) is untouched. The web's Stop's "Stop all" runs
     # this, then stops the worker.

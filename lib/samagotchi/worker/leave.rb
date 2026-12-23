@@ -4,6 +4,7 @@ require_relative "../children_status"
 require_relative "../log"
 require_relative "../reminder_carry"
 require_relative "../session_manager"
+require_relative "../task_watch"
 require_relative "../worker_idle_exit"
 
 module Samagotchi
@@ -294,6 +295,17 @@ module Samagotchi
         SessionManager.discardable?(@session_id, state_dir: @state_dir, default_model: @default_model,
                                                  used_memory_names: @engine.used_memory_names)
       end
+
+      # The watched tasks still running, only when a finish would wake the
+      # session (session.task_wakes: wake): what /exit asks about.
+      # @return [Array<TaskWatch::Running>]
+      def watched_running = TaskWatch.mode == "wake" ? @task_wakes.watch.running : []
+
+      # The tasks chi web's Stop names and its Stop all stops: the user's own
+      # moved `!` commands first (the sheet names three of a kind), then the
+      # watched ones. /exit asks about the watched ones alone.
+      # @return [Array<TaskWatch::Running>]
+      def stop_sheet_tasks = @task_wakes.running_shells + watched_running
 
       # The delegate children of this session that are running a turn or have
       # a live worker. ChildrenStatus.of scans the session files; this runs on
