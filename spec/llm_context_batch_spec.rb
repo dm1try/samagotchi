@@ -19,11 +19,62 @@ RSpec.describe Samagotchi::LLMContextBatch do
      { role: "tool_response", content: "[#{name}]\n#{output}", tool_call_id: "c#{n}", tool_ids: ["t#{n}"] }]
   end
 
-  describe ".new_id" do
-    it "is a 5-char id with a b and 4 hex chars, and unique" do
-      id = described_class.new_id
-      expect(id).to match(/\Ab[0-9a-f]{4}\z/)
-      expect(described_class.new_id).not_to eq(id)
+  # Batch ids drawn in this order (the rest of SecureRandom.hex untouched).
+  def draw(*ids)
+    allow(SecureRandom).to receive(:hex).and_wrap_original do |original, *args|
+      args == [2] && !ids.empty? ? ids.shift : original.call(*args)
+    end
+  end
+
+  def edit(kind, *refs, **fields)
+    request = described_class::Request.new(ops: [described_class::Op.new(kind: kind, refs: refs)], note: "n", **fields)
+    described_class.call(conversation, request, actor: "user", now: now)
+  end
+
+  describe "a batch's id" do
+    it "is a b and 4 hex chars" do
+      expect(edit(:drop, "t1").batch_id).to match(/\Ab[0-9a-f]{4}\z/)
+    end
+
+    it "is drawn again while an edit of the conversation has it: two edits stay two in the list" do
+      draw("aaaa", "aaaa", "aaaa", "bbbb")
+
+      expect([edit(:drop, "t1"), edit(:drop, "t2")].map(&:batch_id)).to eq(%w[baaaa bbbbb])
+      list = described_class.list(conversation, strategy: Samagotchi::LLMContextView::NONE)
+      expect(list.edits.map(&:id)).to eq(%w[baaaa bbbbb])
+    end
+
+    it "leaves a restore by id its own edit only" do
+      draw("aaaa", "aaaa", "bbbb")
+      first = edit(:drop, "t1")
+      edit(:drop, "t2")
+
+      expect(edit(:restore, first.batch_id).taken.map { |_index, taken| taken.id }).to eq(%w[t1])
+      expect(conversation[2]).not_to have_key(:edits)
+      expect(conversation[4][:edits].keys).to eq(%w[t2])
+    end
+
+    it "is not that of an edit under a newer one either (its was, which a restore puts back)" do
+      draw("aaaa", "bbbb", "cccc", "aaaa", "bbbb", "dddd")
+      3.times { edit(:drop, "t1") }
+
+      expect(edit(:drop, "t2").batch_id).to eq("bdddd")
+    end
+
+    it "reads the edits of a session file (string or symbol keys)" do
+      conversation[2][:edits] = { "t1" => { kind: "drop", batch: "baaaa", was: { "kind" => "forget", "batch" => "bbbbb" } } }
+      draw("aaaa", "bbbb", "cccc")
+
+      expect(edit(:drop, "t2").batch_id).to eq("bcccc")
+    end
+
+    it "stops drawing after a bound, saving nothing" do
+      edit(:drop, "t1")
+      taken = conversation[2][:edits]["t1"]["batch"].delete_prefix("b")
+      allow(SecureRandom).to receive(:hex).with(2).and_return(taken)
+
+      expect { edit(:drop, "t2") }.to raise_error(/no free edit id/)
+      expect(conversation[4]).not_to have_key(:edits)
     end
   end
 

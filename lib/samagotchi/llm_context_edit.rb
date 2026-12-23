@@ -222,5 +222,19 @@ module Samagotchi
         edits[edit.id] = edit if edit
       end
     end
+
+    # The batch ids the edits of +conversation+ hold, those under a newer
+    # edit too (its +was+, which a restore puts back).
+    # @return [Set<String>]
+    def self.batches(conversation)
+      conversation.each_with_object(Set.new) do |entry, ids|
+        on(entry).each_value do |edit|
+          while edit
+            ids << edit.batch if edit.batch
+            edit = from_h(edit.id, edit.was)
+          end
+        end
+      end
+    end
   end
 end
