@@ -26,6 +26,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- chi web: the answer to a command you type (`/help`, `/stats`, `/running`) shows from its first line, also in the running turn's box and below an earlier answer. Before, a long one showed only its last lines there, or landed out of sight.
 - chi web's stop on a background task no longer signals a process chi can't confirm is that task's (its start time isn't known, or its record can't be read). Before, it could stop another program that had taken over the process id.
 - chi web: a `!` command typed with a space after the `!` (`! ls`), or two sent one after the other, no longer shows its output twice.
 - chi web on a phone: a continued session with no message yet gives its message box the full width, with the model picker, image button and Send in a row under it. A long draft there is no longer cut off after a reload.

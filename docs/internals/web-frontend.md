@@ -220,6 +220,12 @@ in place. Bubbles are found by `command_id`, never by the line: the saved messag
 sits in the stage's queued slot (`stage_model.js QUEUED_ROWS`) when it starts before the stage let its turn go. Its
 Stop (`command_stop.js`) posts that id to `…/command/stop` and stays off once tapped; the `command_ran` redraws the bubble.
 
+**A typed command's answer shows from its top** (`typed_answer.js`): a command bubble of this tab's own (`own` isn't
+false, no snapshot's `replayed`), placed (`addCommandBubble`) or filled in place (`stream_handlers.js fillCommand`), is
+scrolled into view as little as shows it, never past its first line: in the stage's rows and the stage's scroll always, in
+the history only for a reader at its end or at the last typed answer. It is marked `data-typed`: when it is the last piece
+of a hand-off, the history's follow stops at its top (`followEnd`). Every other bubble keeps the plain follow.
+
 **A cache confirm's warning block** (`confirm_block.js`): this tab's own `command_ran` with a `confirm` that has the
 worker's `title`/`body`/`button` is drawn by `commands.js drawCommandBubble` as a `.bubble.command.cache-confirm`, so the
 kept-bubble walkers (`keptCommandBubbles`, `restoreCommandBubbles`, `historyAnchors`) find it as any command bubble;
