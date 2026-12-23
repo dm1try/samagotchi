@@ -383,7 +383,7 @@ test("the schedule notice: none without marks, or from an older chi web's card (
 
 // The chip's word: the first of these that fits. +statusText+ is the word when
 // it isn't the CSS class itself (+status+).
-test("the status chip's word: unreachable, waiting, running, command, then the saved status with the tasks of an idle one", () => {
+test("the status chip's word: unreachable, waiting, running, command, then the saved status with the tasks of an idle or stopped one", () => {
   const word = (state, over = {}) => {
     const { bar } = sessionBar(args({ state: { ...emptySessionState(), status: "idle", ...state }, ...over }));
     return [bar.status, bar.statusText || bar.status];
@@ -395,8 +395,9 @@ test("the status chip's word: unreachable, waiting, running, command, then the s
   assert.deepEqual(word({ runningCommand: command, runningTasks: 2, status: "running" }, { running: true }), ["running", "running"]);
   assert.deepEqual(word({ runningCommand: command, status: "running" }, { running: true, waiting: true }), ["waiting", "waiting"]);
   assert.deepEqual(word({ reach: "offline", runningCommand: command, runningTasks: 1 }), ["offline", "offline"]);
-  // Only an idle session says its tasks.
-  assert.deepEqual(word({ status: "stopped", runningTasks: 2 }), ["stopped", "stopped"]);
+  assert.deepEqual(word({ status: "stopped", runningTasks: 1 }), ["stopped", "stopped · 1"]);
+  assert.deepEqual(word({ status: "stopped" }), ["stopped", "stopped"]);
+  assert.deepEqual(word({ status: "error", runningTasks: 1 }), ["error", "error"]);
 });
 
 test("the status chip opens Running now for its owner, but not on a terminal's session or an older worker", () => {

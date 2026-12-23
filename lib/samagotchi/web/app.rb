@@ -1621,7 +1621,9 @@ module Samagotchi
       def session_to_json(s, status: s.status, owner: nil)
         SessionSummary.build(s, status: status, owner: owner,
                                 session_dir: @session_class.session_dir(s.id, state_dir: default_state_dir),
-                                registry: host_registry, compat_version: @hub&.installed || VERSION)
+                                registry: host_registry, compat_version: @hub&.installed || VERSION,
+                                # The hub looked already: a request asks no ps.
+                                left_tasks: ->(_ids) { @hub&.summary(s.id)&.dig(:running_tasks) })
       end
 
       def parse_json(str)

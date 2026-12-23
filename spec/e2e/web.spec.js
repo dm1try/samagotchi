@@ -3206,6 +3206,10 @@ test("the status chip lists the background task still running, and its Stop ends
   await turnEnded(page, 1);
   const chip = page.locator("#infoText button.status");
   await expect(chip).toHaveText("idle · 1");
+  // Its card too: the worker says it on disk, the session hub reads it.
+  const card = page.locator("#topStrip .card[data-id]").first();
+  await expect(card.locator(".tasks")).toHaveText("1 task", { timeout: 10_000 });
+  await expect(card.locator(".owner")).toHaveText("live");
   await chip.click();
   const list = page.locator("#runningNow");
   await expect(list).toBeVisible();
@@ -3220,6 +3224,7 @@ test("the status chip lists the background task still running, and its Stop ends
   expect(asked).toEqual(["Stop task sleep 120; echo E2E_TASK_DONE?"]);
   await expect(list).toContainText("Nothing is running.");
   await expect(chip).toHaveText("idle");
+  await expect(card.locator(".tasks")).toHaveCount(0, { timeout: 10_000 });
 });
 
 // A `!` command past the limit goes on as a background task: the chip counts

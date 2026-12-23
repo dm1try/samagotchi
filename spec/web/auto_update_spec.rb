@@ -85,7 +85,7 @@ RSpec.describe Samagotchi::Web::AutoUpdate do
 
   describe "the idle gate" do
     it "waits while a turn runs anywhere, and goes once none does" do
-      summaries << { id: "a", status: "idle" } << { id: "b", status: "running" }
+      summaries << { id: "a", status: "idle", running_tasks: 2 } << { id: "b", status: "running" }
       auto_update.step
       expect(ops).not_to have_received(:install)
 

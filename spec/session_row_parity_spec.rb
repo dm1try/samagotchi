@@ -54,7 +54,7 @@ RSpec.describe "SessionRow parity" do
   def child_in(state)
     running = Samagotchi::Session::STATUS_RUNNING
     child = case state
-            when :live_idle, :kindless then make_session(prompt: "work", parent_id: parent.id)
+            when :live_idle, :live_tasks, :kindless then make_session(prompt: "work", parent_id: parent.id)
             when :live_running, :dead_running, :tui then make_session(prompt: "work", parent_id: parent.id, status: running)
             when :question_live, :question_dead
               make_session(prompt: "work", parent_id: parent.id, pending: question)
@@ -65,12 +65,13 @@ RSpec.describe "SessionRow parity" do
             when :archived, :scratch then make_session(prompt: "work", parent_id: parent.id, scratch: state == :scratch)
             end
     case state
-    when :live_idle, :live_running, :question_live, :relayed
+    when :live_idle, :live_tasks, :live_running, :question_live, :relayed
       lock(child, "worker")
       # A worker on its way (no sidecar, the hub's live state) hides any
       # question; the states named "live" stand on a Bridge.
       dir = dir_of(child)
       File.write(File.join(dir, "bridge.json"), JSON.generate("port" => 4321, "pid" => Process.pid))
+      File.write(File.join(dir, "work.json"), JSON.generate("pid" => Process.pid, "tasks" => ["t1"])) if state == :live_tasks
     when :tui then lock(child, "tui")
     when :kindless then lock(child, nil)
     when :archived then Samagotchi::ArchiveStore.archive(child.id, state_dir: tmpdir)
@@ -81,6 +82,7 @@ RSpec.describe "SessionRow parity" do
 
   STATES = {
     live_idle: { status: "idle", live: true, busy: false, waiting: nil },
+    live_tasks: { status: "idle", live: true, busy: false, waiting: nil },
     live_running: { status: "running", live: true, busy: true, waiting: nil },
     dead_running: { status: "idle", live: false, busy: false, waiting: nil },
     question_live: { status: "idle", live: true, busy: false, waiting: "question" },
@@ -105,6 +107,7 @@ RSpec.describe "SessionRow parity" do
 
       web = Samagotchi::Web::SessionSummary.build(Samagotchi::Session.load(child.id, state_dir: tmpdir), owner: owner,
                                                                                                          session_dir: dir)
+      expect([row[:running_tasks], web[:running_tasks]]).to eq([state == :live_tasks ? 1 : nil] * 2)
       expect([web[:status], web[:pending_question]&.dig(:kind)]).to eq([want[:status], want[:waiting]])
 
       kid = Samagotchi::ChildrenStatus.of(parent.id, state_dir: tmpdir, include_archived: true).find { |c| c.id == child.id }
@@ -128,6 +131,7 @@ RSpec.describe "SessionRow parity" do
 
       word = if state == :relayed then "waiting (in parent pppppppp)"
              elsif want[:waiting] then "waiting"
+             elsif state == :live_tasks then "idle · 1"
              else want[:status]
              end
       expect(Samagotchi::SessionRow.from_summary_h(row).cli_line).to start_with("#{child.id}  #{word.ljust(8)}  ")

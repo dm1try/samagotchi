@@ -443,7 +443,7 @@ RSpec.describe "chi sessions list" do
                                        "live" => true, "busy" => false, "owner" => "worker", "recap" => nil, "auto_title" => nil, "parent_id" => nil, "continues" => nil, "delegate" => false,
                                        "archived" => false, "scratch" => false, "ctx_pct" => nil, "waiting" => nil,
                                        "waiting_id" => nil, "relayed_to" => nil, "stopped_by" => nil, "damaged" => nil,
-                                       "model_name" => "gemma4", "model_alias" => nil }])
+                                       "model_name" => "gemma4", "model_alias" => nil, "running_tasks" => nil }])
     end
 
     it "prints a broken session (its messages file short) as damaged, with why, in the text and the json" do

@@ -680,6 +680,132 @@ RSpec.describe Samagotchi::Web::SessionHub do
       lock&.release
     end
 
+    it "emits the background tasks' number once as work.json changes, and reads no work.json on a scan with no change" do
+      a = save_session
+      lock = acquire(a)
+      hub.scan
+      events.clear
+
+      Samagotchi::AtomicFile.write(File.join(lock_dir(a), "work.json"), JSON.generate(pid: Process.pid, tasks: %w[t1 t2]))
+      hub.scan
+      expect(events.map { |e| e.data[:session].slice(:status, :running_tasks) }).to eq([{ status: "idle", running_tasks: 2 }])
+
+      expect(Samagotchi::WorkMark).not_to receive(:saved)
+      hub.scan
+      expect(events.size).to eq(1)
+    ensure
+      lock&.release
+    end
+
+    describe "the tasks a gone worker left (work.json)" do
+      let(:session) { save_session }
+      let(:looks) { [] }
+      let(:answer) { { count: 1, open: true } }
+
+      before do
+        # What each look at the tasks finds, in place of the processes.
+        allow(Samagotchi::RunningNow::Tasks).to receive(:new) do |own_ids:, root:|
+          looks << [own_ids.call, root.call]
+          states = ([:running] * answer[:count].to_i) + (answer[:open] ? [:unknown] : [])
+          jobs = states.each_with_index.map do |state, n|
+            Samagotchi::RunningNow::Job.new(id: "task:t#{n}", backend: :process, actor: "model", label: "t", state: state)
+          end
+          instance_double(Samagotchi::RunningNow::Tasks, jobs: jobs)
+        end
+      end
+
+      def write_mark(ids: %w[t1], pid: 1)
+        FileUtils.mkdir_p(lock_dir(session))
+        Samagotchi::AtomicFile.write(File.join(lock_dir(session), "work.json"), JSON.generate(pid: pid, tasks: ids))
+      end
+
+      def shown = hub.summary(session.id)[:running_tasks]
+
+      def full_scan
+        clock[0] += described_class::FULL_PROBE_INTERVAL
+        hub.scan
+      end
+
+      it "are counted at the first scan, again every full probe while one goes on, and never after they ended" do
+        write_mark
+        hub.scan
+        expect([shown, looks]).to eq([1, [[%w[t1], "/tmp/proj"]]])
+        hub.scan
+        expect(looks.size).to eq(1)
+        full_scan
+        expect(looks.size).to eq(2)
+        events.clear
+
+        answer.replace(count: 0, open: false)
+        full_scan
+        expect(events.map { |e| [e.type, e.data[:session][:running_tasks]] }).to eq([["session", nil]])
+        looks.clear
+        3.times { full_scan }
+        # The folder changed, the file didn't: still ended.
+        FileUtils.touch(lock_dir(session), mtime: Time.now + 5)
+        full_scan
+        expect(looks).to be_empty
+        expect(shown).to be_nil
+      end
+
+      it "asks again about one chi couldn't tell about" do
+        write_mark
+        answer.replace(count: 0, open: true)
+        hub.scan
+        expect(shown).to be_nil
+        answer.replace(count: 1, open: true)
+        full_scan
+        expect(shown).to eq(1)
+      end
+
+      it "keep their number as the worker leaves, with no event that drops it, and as the session is stopped" do
+        lock = acquire(session)
+        write_mark(pid: Process.pid)
+        hub.scan
+        expect([shown, looks]).to eq([1, []])
+        events.clear
+
+        lock.release
+        hub.scan
+        Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
+        hub.scan
+        expect(events.map { |e| e.data[:session].slice(:status, :owner, :running_tasks) })
+          .to eq([{ status: "idle", owner: nil, running_tasks: 1 }, { status: "stopped", owner: nil, running_tasks: 1 }])
+        expect(looks.size).to eq(1)
+      ensure
+        lock&.release
+      end
+
+      it "are never looked at by a touch (the page's requests), nor under the projection's lock" do
+        write_mark
+        hub.touch(session.id)
+        expect([shown, looks]).to eq([nil, []])
+
+        free = nil
+        allow(Samagotchi::RunningNow::Tasks).to receive(:new) do
+          free = !join!(Thread.new { hub.snapshot }, "a page's read").nil?
+          instance_double(Samagotchi::RunningNow::Tasks, jobs: [])
+        end
+        hub.scan
+        expect(free).to be(true)
+      end
+
+      it "drops an answer that comes after a worker took the session" do
+        write_mark
+        lock = nil
+        allow(Samagotchi::RunningNow::Tasks).to receive(:new) do
+          lock = acquire(session)
+          write_mark(pid: Process.pid, ids: %w[t1 t2])
+          hub.touch(session.id)
+          instance_double(Samagotchi::RunningNow::Tasks, jobs: [])
+        end
+        hub.scan
+        expect(shown).to eq(2)
+      ensure
+        lock&.release
+      end
+    end
+
     it "sees the owner go, on the next tick, with no file change: owner nil, bridge_up false, a 'running' shown idle" do
       a = save_session(status: "running")
       lock = acquire(a)

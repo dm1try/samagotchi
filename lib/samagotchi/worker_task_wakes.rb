@@ -12,6 +12,7 @@ require_relative "tool_output_cut"
 require_relative "task_transcript"
 require_relative "worker_inbound"
 require_relative "worker_wakes"
+require_relative "work_mark"
 
 module Samagotchi
   # A worker's finish wake (docs/internals/background-tasks.md, Finish
@@ -19,6 +20,8 @@ module Samagotchi
   # the TASK FINISHED notes for the tasks that finished unseen. #take
   # writes them and hands back the wake turn to run, which the Worker runs
   # (Worker#run_wake); #absorb gives them to a prompt's turn as plain notes.
+  # Beside the watch it keeps the session's WorkMark, which the lists read:
+  # every running task, watched or not, whatever session.task_wakes says.
   # On the loop's thread, like WorkerInbound.
   class WorkerTaskWakes
     # @return [TaskWatch]
@@ -30,7 +33,8 @@ module Samagotchi
     # @param idle [#call] nothing queued and no exit asked for: a finish
     #   may start a turn
     # @param save [#call] saves the session (a failure is the callee's to log)
-    def initialize(engine:, event_log:, session:, wakes:, awaiting_continue:, idle:, save:)
+    # @param session_dir [String] the session's folder (WorkMark's file)
+    def initialize(engine:, event_log:, session:, wakes:, awaiting_continue:, idle:, save:, session_dir:)
       @engine = engine
       @event_log = event_log
       @session = session
@@ -39,18 +43,24 @@ module Samagotchi
       @idle = idle
       @save = save
       @watch = TaskWatch.new
+      @work_mark = WorkMark.new(session_dir: session_dir, messages: -> { @engine.messages_checkpoint })
     end
 
     # The Engine's raw events feed the task watch (session.task_wakes not
     # off): a result that started a task or showed its end, a turn's start,
-    # a user's Stop of it (M5).
+    # a user's Stop of it (M5). The work mark hears them all.
     def observe(event)
+      @work_mark.observe(event)
       case event[:type]
       when :tool_call_completed then @watch.observe(event) unless TaskWatch.mode == "off"
       when :turn_started then @watch.turn_started
       when :turn_canceled then @watch.turn_canceled(event[:cancellation_reason])
       end
     end
+
+    # Say on disk which background tasks go on (WorkMark#tick): on the loop's
+    # thread, before it sleeps and as the worker leaves.
+    def mark_work = @work_mark.tick
 
     # Watch the user's own `!` line that went on as the task +id+: its end is
     # a plain note, never a turn, and it doesn't keep the worker up.
