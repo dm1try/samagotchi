@@ -113,6 +113,7 @@ test("foldSignature: the live chips' ticks leave it; a status, a set count, a de
   const base = sig(bare);
   assert.equal(sig({ ...bare, clock: "1m 13s", ctx: { text: "ctx 9%", tip: "t" }, speed: { text: "50 tok/s", tip: "s" } }), base);
   assert.notEqual(sig({ ...bare, status: "running" }), base);
+  assert.notEqual(sig({ ...bare, statusText: "idle · 2" }), base);
   assert.notEqual(sig({ ...bare, workingSet: { chip: { n: 9 } } }), sig({ ...bare, workingSet: { chip: { n: 10 } } }));
   assert.notEqual(sig({ ...bare, kids: { text: "⑂ 1", waitingText: "" } }), sig({ ...bare, kids: { text: "⑂ 1", waitingText: "1 waiting" } }));
   assert.equal(foldSignature(null, null), "");
@@ -174,7 +175,8 @@ function harness({ phone = false, width = 2000, bar = bare } = {}) {
 
 test("the watcher: a wide bar folds only the menu's own; the attributes are on #infoBar", () => {
   const h = harness();
-  const { folded } = h.draw();
+  const { folded, phone } = h.draw();
+  assert.equal(phone, false);
   assert.deepEqual(sorted(folded), ["archive", "delete"]);
   assert.equal(h.barEl.getAttribute("data-folded"), "archive delete");
   assert.equal(h.barEl.getAttribute("data-empty-groups"), "relations");
@@ -224,7 +226,7 @@ test("the watcher: a text first seen while folded is measured by unfolding, befo
 
 test("the watcher: the phone folds its menu items with ⚙ compact; a status change recomputes", () => {
   const h = harness({ phone: true, width: 380, bar: { ...bare, settings: { thinking: { level: "low", source: "session", own: "low" } } } });
-  h.draw();
+  assert.equal(h.draw().phone, true);
   assert.ok(h.folded().includes("id"));
   assert.ok(h.folded().includes("model"));
   assert.ok(!h.folded().includes("speed"));

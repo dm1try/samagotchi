@@ -304,3 +304,27 @@ test("an anchor with no box is placed and focused at the page's stand-in", () =>
   standIn.remove();
   done();
 });
+
+// A chip under the phone's delivery line is visibility:hidden: it has a box, but nothing shows there and it takes no focus.
+test("an anchor that is visibility:hidden is placed and focused at the page's stand-in too", () => {
+  const standIn = document.createElement("button");
+  standIn.setAttribute("data-anchor-stand-in", "");
+  document.body.append(standIn);
+  standIn.getClientRects = () => [{}];
+  standIn.getBoundingClientRect = () => ({ left: 300, top: 700, bottom: 730 });
+  const { ctl, chip, done } = shell({ win: { innerWidth: 1000, innerHeight: 800, getComputedStyle: (el) => window.getComputedStyle(el) } });
+  chip.getClientRects = () => [{}];
+  chip.getBoundingClientRect = () => ({ left: 40, top: 700, bottom: 730 });
+
+  chip.click();
+  assert.equal(ctl.pop.style.left, "40px");
+  ctl.close();
+  chip.style.visibility = "hidden";
+  chip.click();
+  assert.equal(ctl.pop.style.left, "300px");
+  assert.equal(standIn.getAttribute("aria-expanded"), "true");
+  document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  assert.ok(document.activeElement === standIn);
+  standIn.remove();
+  done();
+});

@@ -118,3 +118,9 @@ test("statusWrite: the rule per source", () => {
   assert.deepEqual(statusWrite("stop"), { apply: true, card: null });
   assert.throws(() => statusWrite("elsewhere"), /no source elsewhere/);
 });
+
+test("what the status chip says redraws the bar", () => {
+  assert.deepEqual(FIELDS.runningCommand.redraws, ["infoBar"]);
+  assert.deepEqual(FIELDS.runningTasks.redraws, ["infoBar"]);
+  assert.equal(FIELDS.runningTasks.source, undefined);
+});

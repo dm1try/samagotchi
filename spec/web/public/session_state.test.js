@@ -266,3 +266,12 @@ test("turnStarted is the page's, never a payload's: a resync of the same session
   Object.assign(current, st);
   assert.equal(current.turnStarted, true);
 });
+
+test("the running ! command: from the payload, none without; the tasks' count is the page's own", () => {
+  assert.equal(emptySessionState().runningCommand, null);
+  assert.equal(emptySessionState().runningTasks, 0);
+  const command = { command_id: "c1", client_id: "web:x", line: "!make", at: "2026-12-23T10:00:00Z" };
+  assert.deepEqual(sessionStateFrom(payload({ running_command: command })).runningCommand, { command_id: "c1", line: "!make" });
+  assert.equal(sessionStateFrom(payload()).runningCommand, null, "a missed command_ran heals on the next read");
+  assert.equal("runningTasks" in sessionStateFrom(payload()), false, "a resync of the same session keeps it");
+});

@@ -187,3 +187,19 @@ test("watch: unwatch stops the calls; a re-watch sees the next change", async ()
   await s.stop(ID);
   assert.deepEqual(again, [true, false]);
 });
+
+// Running now's Stop posts elsewhere, but it is the same stop: one in-flight set, one confirm, every view in step.
+test("a caller's own poster shares the in-flight set, the confirm and the watchers", async () => {
+  const asked = [];
+  const { s, calls, alerts } = stopper({ confirm: (text) => { asked.push(text); return true; } });
+  const seen = [];
+  s.watch(ID, (busy) => seen.push(busy));
+  const posted = [];
+  const post = (id, taskId) => { posted.push([id, taskId]); return Promise.reject(Object.assign(new Error("no"), { status: 502 })); };
+  const first = s.stop(ID, "npm test", { post });
+  assert.equal(await s.stop(ID), false, "the stage's button meanwhile does nothing");
+  assert.equal(await first, false);
+  assert.deepEqual([posted, calls, asked, seen, alerts], [[["s1", ID]], [], ["Stop task npm test?"], [true, false], ["no"]]);
+  assert.equal(await s.stop(ID), true, "and by default it is today's route");
+  assert.deepEqual(calls, [["s1", ID]]);
+});

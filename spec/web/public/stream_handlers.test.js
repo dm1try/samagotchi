@@ -844,3 +844,13 @@ test("a peer bundle's card or line reads the peers again (/claude pair's list, a
   handlers.hook_notice({ hook: "plugin.rb (bundle vibe-peer)", text: "waiting" });
   assert.equal(reads, 4);
 });
+
+test("a ! command is the session's running one from its start to its own end", async () => {
+  const { handlers, page } = fakePage();
+  handlers.command_started({ command_id: "c1", line: "!make", client_id: ME });
+  assert.deepEqual(page.current.runningCommand, { command_id: "c1", line: "!make" });
+  await handlers.command_ran({ command_id: "other", line: "/help", status: "ok" });
+  assert.deepEqual(page.current.runningCommand, { command_id: "c1", line: "!make" }, "another command's end leaves it");
+  await handlers.command_ran({ command_id: "c1", line: "!make", status: "ok" });
+  assert.equal(page.current.runningCommand, null);
+});
