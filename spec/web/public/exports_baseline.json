@@ -327,6 +327,17 @@
   "command_list.js": [
     "createCommandList"
   ],
+  "command_running.js": [
+    "RUNNING_TEXT",
+    "WAITS_TEXT",
+    "runningRow",
+    "waitsText"
+  ],
+  "command_stop.js": [
+    "createCommandStopper",
+    "stopCommand",
+    "wireCommandStop"
+  ],
   "command_view.js": [
     "commandBlockTemplate",
     "heredocChip",
@@ -1368,12 +1379,30 @@
     "sessionHash",
     "sessionIdFromHash"
   ],
+  "running_now.js": [
+    "createRunningNow"
+  ],
+  "running_now_data.js": [
+    "getRunning",
+    "stopRunning"
+  ],
+  "running_now_model.js": [
+    "runningNowOpens",
+    "runningRows",
+    "runningTaskCount",
+    "runningTime",
+    "taskIdOf",
+    "threadsText"
+  ],
   "running_tasks.js": [
     "NAMED_MAX",
     "cutCommand",
     "tasksCount",
     "tasksLine",
     "tasksStoppedSuffix"
+  ],
+  "running_wiring.js": [
+    "wireRunningNow"
   ],
   "schedule_marks.js": [
     "SCHEDULE_BADGE_TEXT",
@@ -1502,6 +1531,9 @@
     "segmentsTemplate",
     "sentAnywayTemplate",
     "thinkingSegments"
+  ],
+  "sheet_veil.js": [
+    "createSheetVeil"
   ],
   "shell_command.js": [
     "isShellCommandItem",
@@ -1669,6 +1701,11 @@
     "toolkitLabel",
     "toolkitOverride",
     "toolkitRows"
+  ],
+  "stats_command.js": [
+    "createStatsCommand",
+    "getStats",
+    "isStatsLine"
   ],
   "stop_sheet.js": [
     "MAX_NAMED",
@@ -1873,6 +1910,10 @@
   ],
   "turn_settle.js": [
     "settleOrder"
+  ],
+  "typed_answer.js": [
+    "followEnd",
+    "showTyped"
   ],
   "unqueue.js": [
     "createUnqueue",

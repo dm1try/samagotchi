@@ -32,7 +32,7 @@
     "restart": "idle",
     "start_dir": "/compat-fixture",
     "update_blocked": null,
-    "version": "0.217.0"
+    "version": "0.220.0"
   },
   "request": null,
   "status": 200

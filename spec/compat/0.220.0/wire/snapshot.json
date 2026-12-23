@@ -372,7 +372,7 @@
           "type": "hook_notice"
         }
       ],
-      "chi_version": "0.217.0",
+      "chi_version": "0.220.0",
       "commands": [
         {
           "anytime": false,
@@ -510,6 +510,15 @@
           "uis": null
         },
         {
+          "anytime": true,
+          "description": "list what this session is running now (stop PID ends a task)",
+          "local": false,
+          "mid_turn": "anytime",
+          "name": "/running",
+          "source": "core",
+          "uis": null
+        },
+        {
           "anytime": false,
           "description": "switch a bundle's plugin: NAME (as installed), --from PATH, --back, --to HASH; alone, list them",
           "local": false,
@@ -561,7 +570,10 @@
           "mid_turn": "refuse",
           "name": "/stats",
           "source": "core",
-          "uis": null
+          "uis": [
+            "attached",
+            "web"
+          ]
         },
         {
           "anytime": true,
@@ -777,6 +789,7 @@
       "queued": [],
       "queued_commands": [],
       "recap": null,
+      "running_command": null,
       "saved_recap": null,
       "working_set": null
     }

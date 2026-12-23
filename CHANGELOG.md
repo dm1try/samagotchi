@@ -8,36 +8,38 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.220.0] - 2026-12-23
+
 ### Added
 
-- `/claude` also lists the Claude Code sessions open in your other projects, each with Show and Pair, so one Claude can work with chi sessions of several projects. They pair only when you tap or type it. chi's note then says Claude works in another project, and what chi sends names chi's folder. Run `/claude install-skill` (Replace) once, so Claude knows what that line means ([docs/peers.md](docs/peers.md#pairing)).
-- A slow `!` command shows at once in every open tab and terminal, with `running…` in chi web until its output comes. A tab opened or reloaded meanwhile shows it too. A command sent while it runs says `queued: runs after this command`.
+- The status in the session bar opens **Running now**: the turn and its step, your `!` command, background tasks and setup, each with its time and a Stop where it can be stopped. The MCP servers a session has started are listed under Services. `/running` prints the same in a terminal, and `/running stop PID` ends a background task there ([docs/cli.md](docs/cli.md#session-commands)).
 - A running `!` command can be stopped: Stop on its bubble in chi web, Ctrl-C in a terminal (what you typed stays). What it printed so far stays in the conversation.
-- The log names a hook that took 1 s or more: one `slow_step` line with its bundle, event and time ([docs/hooks.md](docs/hooks.md#watching-the-stream)).
-- github-pr 0.6.8: the log names a `git` or `gh` command that took 1 s or more, and says whether it worked, failed or was stopped at the 20 s limit.
-- The log says why the model server read a conversation again. `prompt_changed` names what chi changed in the prompt and why, before the request goes out. `cache_miss` says after the answer whether chi or the server caused it ([docs/internals/prompt-caching.md](docs/internals/prompt-caching.md#reading-the-numbers)).
-- `/stats`, in a terminal and chi web, and `chi sessions stats` of a running session, show the last cache miss: when it was, whether chi or the server caused it, and how much was read again ([docs/cli.md](docs/cli.md#session-commands)).
-- The status in the session bar opens Running now: the turn, your `!` command and background tasks, with a Stop. `/running` lists the same, and `/running stop PID` ends a background task from the terminal.
-- Running now and `/running` show the MCP servers a session has started, in a Services part, with how long each has run.
-- `/stats` works in chi web: the same text as in the terminal, on desktop and phone. With no worker running it shows the saved numbers and says so.
+- A slow `!` command shows at once in every open tab and terminal, with `running…` in chi web until its output comes, also in a tab opened or reloaded meanwhile. A command sent while it runs says `queued: runs after this command`.
+- `/stats` works in chi web, on desktop and phone: the same text as in the terminal. With no worker running it shows the saved numbers and says so.
+- `/stats` and `chi sessions stats` of a running session show the last cache miss: when it was, whether chi or the server caused it, and how much was read again.
+- The log says why the model server read a conversation again: `prompt_changed` names what chi changed in the prompt and why, `cache_miss` says whether chi or the server caused it ([docs/internals/prompt-caching.md](docs/internals/prompt-caching.md#reading-the-numbers)).
+- `/claude` also lists the Claude Code sessions open in your other projects, each with Show and Pair. They pair only when you tap or type it. chi's note then says Claude works in another project, and what chi sends names chi's folder. Run `/claude install-skill` (Replace) once, so Claude knows what that line means ([docs/peers.md](docs/peers.md#pairing)).
+- The log names a hook that took 1 s or more (`slow_step`: its bundle, event and time), and a `git` or `gh` command of github-pr that did ([docs/hooks.md](docs/hooks.md#watching-the-stream)).
 
 ### Changed
 
-- A `!` command still running at the 120 s limit is no longer killed: it goes on as a background task and what waited for it runs. The status in the session bar counts it, Running now stops it, and chi adds a note when it ends. `execute.on_timeout: kill` now counts for `!` too and brings the kill back ([docs/cli.md](docs/cli.md)).
+- A `!` command still running at the 120 s limit is no longer killed: it goes on as a background task and what waited for it runs. Running now shows and stops it, and chi adds a note when it ends, while the session runs. `execute.on_timeout: kill` now counts for `!` too and brings the kill back ([docs/cli.md](docs/cli.md)).
 - A wrong `chi send` command line prints one line with `(see chi send --help)`, not the whole help.
 
 ### Fixed
 
-- chi web: the answer to a command you type (`/help`, `/stats`, `/running`) shows from its first line, also in the running turn's box and below an earlier answer. Before, a long one showed only its last lines there, or landed out of sight.
+- Stopping a session while a `!` command runs keeps the line and what it printed so far. Before, both were lost.
+- chi web's stop on a background task no longer signals a process chi can't confirm is that task's. Before, it could stop another program that had taken over the process id.
+- chi web: the answer to a command you type (`/help`, `/stats`, `/running`) shows from its first line. Before, a long one could show only its last lines, or land out of sight.
 - chi web: a page that stands at the end stays there when you type `/help`, `/stats` or another command in a second tab or a terminal. Before, the answer grew out of sight, and the page no longer followed what came after.
-- chi web's stop on a background task no longer signals a process chi can't confirm is that task's (its start time isn't known, or its record can't be read). Before, it could stop another program that had taken over the process id.
 - chi web: a `!` command typed with a space after the `!` (`! ls`), or two sent one after the other, no longer shows its output twice.
-- chi web on a phone: a continued session with no message yet gives its message box the full width, with the model picker, image button and Send in a row under it. A long draft there is no longer cut off after a reload.
-- Only one `chi update` runs at a time, chi web's updates included. Two at once could break each other's gem install. The second one now says another update is running and stops; an automatic update tries again later.
-- When the gem install fails, `chi update` shows gem's own error, not the last line of a backtrace. `chi bootstrap` too.
-- chi web: a session with long answers or code, opened from another one, now stands at its very end instead of a few lines above it.
-- chi web on a phone: a tap outside an open sheet (⋯, settings, working set and the others) only closes it. Before, the tap also pressed what was under it, for example `+`, which left the session.
-- Stopping a session while a `!` command runs keeps the line and what it printed so far in the conversation. Before, both were lost.
+- chi web: a session with long answers or code, opened from another one, stands at its very end instead of a few lines above it.
+- chi web on a phone: a tap outside an open sheet only closes it. Before, the tap also pressed what was under it, for example `+`, which left the session.
+- chi web on a phone: a continued session with no message yet gives its message box the full width, and a long draft there is no longer cut off after a reload.
+- Only one `chi update` runs at a time, chi web's included. Two at once could break each other's gem install. The second says another update is running and stops; an automatic one tries again later.
+- When the gem install fails, `chi update` and `chi bootstrap` show gem's own error, not the last line of a backtrace.
+
+Update with `chi update` (claude-peer 0.11.0, github-pr 0.6.8, mcp 0.9.7, the dev profile 0.7.20).
 
 ## [0.219.0] - 2026-12-22
 
@@ -8080,7 +8082,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.219.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.220.0...HEAD
+[0.220.0]: https://github.com/dm1try/samagotchi/compare/v0.219.0...v0.220.0
 [0.219.0]: https://github.com/dm1try/samagotchi/compare/v0.218.0...v0.219.0
 [0.218.0]: https://github.com/dm1try/samagotchi/compare/v0.217.0...v0.218.0
 [0.217.0]: https://github.com/dm1try/samagotchi/compare/v0.216.0...v0.217.0
