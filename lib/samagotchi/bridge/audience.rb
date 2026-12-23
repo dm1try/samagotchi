@@ -28,8 +28,9 @@ module Samagotchi
     # notifies them into the generation's own log, whose subscribers are
     # the ring, the fold and the writers. At each turn's end the turn's
     # items are re-read from the session's messages (the projector's
-    # #turn_items, gated) and settled into the fold; a :turn_settled event
-    # says so when they differ from what streamed.
+    # #turn_items, gated) and settled into the fold in one step with the
+    # end event; a :turn_settled event says so when they differ from what
+    # streamed.
     #
     # A Generation is one epoch: its log, ring, fold and writers. A gap in
     # the feed or a raise starts a new one (#poison: a new epoch, a new
@@ -82,7 +83,7 @@ module Samagotchi
       # The type of the event that says a turn's items were settled (built
       # here, never by a projector; not an owner event).
       TURN_SETTLED = :turn_settled
-      # A settle owed to a turn whose answer display is still to come.
+      # A turn to settle: its kept range in +messages+.
       Settle = Data.define(:turn_id, :from, :to, :messages)
 
       attr_reader :registration, :viewer
@@ -116,7 +117,7 @@ module Samagotchi
         @mutex = Mutex.new
         @closed = false
         @strikes = []
-        @pending = nil
+        @displayed = nil
         @persist_owed = false
       end
 
@@ -329,51 +330,44 @@ module Samagotchi
         detach(join: false, struck_out: true)
       end
 
-      # One owner event: a settle it releases first, then its outputs, then
-      # the settle it owes (now, or at its answer's display).
+      # One owner event: its outputs, and at a turn's end the turn's settle
+      # with them. An answer's display settles its turn again.
       def handle(item)
         event = item.event
         type = event[:type]
-        owed_display = @pending
-        release_pending(type, item.messages)
-        @pipeline.event(round_trip(ClientEvent.project(event))).each { |out| emit(out) }
-        if @fold_failed
-          failed = @fold_failed
-          @fold_failed = nil
-          raise failed
+        displayed = @displayed
+        @displayed = nil if type == :answer_display || type == :turn_started || Events::TURN_END.include?(type)
+        outputs = @pipeline.event(round_trip(ClientEvent.project(event)))
+        if Events::TURN_END.include?(type)
+          owed = Settle.new(turn_id: event[:turn_id], from: event[:kept_from], to: event[:kept_to], messages: item.messages)
+          @displayed = owed if event[:display_pending]
+          return settle(owed, outputs)
         end
-        # An answer's display with no settle owed to it (the instance
-        # attached or poisoned after its turn's end): the last turn of the
-        # messages it carries is the one it changed (the display goes on the
-        # last message).
-        return settle_last(item.messages) if type == :answer_display && owed_display.nil? && item.messages
-        return unless Events::TURN_END.include?(type)
 
-        owed = Settle.new(turn_id: event[:turn_id], from: event[:kept_from], to: event[:kept_to], messages: item.messages)
-        if event[:display_pending]
-          @pending = owed
-        else
-          settle(owed)
-        end
+        emit(outputs)
+        settle_displayed(displayed, item.messages) if type == :answer_display && item.messages
       end
 
-      # A turn whose end said display_pending is settled at the
-      # :answer_display that follows (from the messages it carries: the
-      # answer with its display), else at the next turn's start or end
-      # (from its own end's messages).
-      def release_pending(type, messages)
-        return unless @pending
-        return unless type == :answer_display || type == :turn_started || Events::TURN_END.include?(type)
+      # An :answer_display's turn, from the messages it carries (the answer
+      # with its display): the one whose end said display_pending (+owed+;
+      # nothing to do when the hooks presented nothing: the same messages),
+      # else (the instance attached or poisoned after that end) their last
+      # turn: the display goes on the last message.
+      def settle_displayed(owed, messages)
+        return settle_last(messages) if owed.nil?
 
-        owed = @pending
-        @pending = nil
-        settle(type == :answer_display && messages ? owed.with(messages: messages) : owed)
+        settle(owed.with(messages: messages)) unless messages.equal?(owed.messages)
       end
 
-      def emit(event)
-        return unless event
+      # The outputs into the generation's log; a raise in its fold is raised
+      # here (#run poisons on it).
+      def emit(outputs)
+        outputs.each { |out| current&.log&.notify(out) if out }
+        return unless @fold_failed
 
-        current&.log&.notify(event)
+        failed = @fold_failed
+        @fold_failed = nil
+        raise failed
       end
 
       # The projector's input as chi web gets it today: the event as JSON
@@ -388,11 +382,17 @@ module Samagotchi
       # in place of what streamed; :turn_settled when they differ. No kept
       # range, no items or a failure keeps what streamed (one degrade).
       #
+      # +outputs+: the turn's end event (and what it releases), notified in
+      # the same hold of the log, once the items and the drawing are made:
+      # a snapshot that shows the turn ended has its drawing. No event says
+      # a drawing came later, so a page that read the turn without one would
+      # draw it as plain rows until its next read.
+      #
       # A fold that has #retain(ids) is told the turns the messages hold
       # now (and the one settled): a turn the messages no longer hold (a
       # rollback's, a turn that kept nothing) leaves it, with a
       # :turn_settled for it.
-      def settle(owed)
+      def settle(owed, outputs = [])
         generation = current or return
         ranges = owed.messages ? TurnRanges.of(owed.messages) : nil
         range = ranges && turn_range(owed, ranges)
@@ -400,6 +400,7 @@ module Samagotchi
         drawing = items && range ? turn_drawing(owed.messages, range, items) : nil
         key = range&.id || owed.turn_id
         generation.log.synchronize do
+          emit(outputs)
           fold = generation.fold
           if items
             same = fold.respond_to?(:same?) ? fold.same?(key, items) : fold.turn(key) == items
@@ -610,7 +611,7 @@ module Samagotchi
           @previous
         end
         @pipeline = pipeline
-        @pending = nil
+        @displayed = nil
         @fold_failed = nil
         writers(old).each(&:close!)
         @mutex.synchronize { @previous = nil if @previous.equal?(old) }

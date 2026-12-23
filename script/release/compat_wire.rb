@@ -222,7 +222,26 @@ module CompatWire
   # recap, no cache warm-up, no update notice, no keychain; the worker writes
   # the session inline, then record! splits the normalized sample. UTC makes
   # a local time the same on any machine (two recordings on one Mac can't tell).
-  def with_isolated_env(tmp)
+  def with_isolated_env(tmp, &)
+    without_log_file { with_isolated_homes(tmp, &) }
+  end
+
+  # No debug log file for the block. The log is the process's: one opened in
+  # a recording's temp home stays open after the block, and any thread's late
+  # record makes the folder again while it is deleted (Errno::ENOTEMPTY).
+  # The next record after the block opens the process's own file again.
+  def without_log_file
+    require_relative "../../lib/samagotchi/log"
+    saved = ENV.fetch("SAMAGOTCHI_LOG_DISABLE", nil)
+    ENV["SAMAGOTCHI_LOG_DISABLE"] = "true"
+    Samagotchi::Log.invalidate!
+    yield
+  ensure
+    saved ? ENV["SAMAGOTCHI_LOG_DISABLE"] = saved : ENV.delete("SAMAGOTCHI_LOG_DISABLE")
+    Samagotchi::Log.invalidate!
+  end
+
+  def with_isolated_homes(tmp)
     saved = ENV_KEYS.to_h { |name| [name, ENV.fetch(name, nil)] }
     ENV["XDG_CONFIG_HOME"] = File.join(tmp, "config")
     ENV["XDG_STATE_HOME"] = File.join(tmp, "state")

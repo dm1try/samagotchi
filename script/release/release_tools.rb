@@ -66,8 +66,14 @@ module ReleaseTools
   end
 
   # A release's small canonical files, produced through the current readers'
-  # corresponding writers. The corpus root is isolated from user state.
+  # corresponding writers. The corpus root is isolated from user state, and
+  # no log file is open in its temp homes (CompatWire.without_log_file).
   def write_compat_corpus!(root, version)
+    CompatWire.without_log_file { record_compat_corpus!(root, version) }
+  end
+  private_class_method :write_compat_corpus!
+
+  def record_compat_corpus!(root, version)
     raise Error, "#{version.inspect} isn't a version (x.y.z)" unless version.match?(VERSION_PATTERN)
 
     corpus_dir = File.join(root, "spec", "compat", version)
@@ -202,7 +208,7 @@ module ReleaseTools
     end
     corpus_dir
   end
-  private_class_method :write_compat_corpus!
+  private_class_method :record_compat_corpus!
 
   # A worker's answers to its clients (CompatWire: state, snapshot, tail, its
   # session file) and chi web's to chi --remote (CompatRemote: remote/) in
