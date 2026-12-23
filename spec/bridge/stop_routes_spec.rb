@@ -24,7 +24,7 @@ RSpec.describe Samagotchi::Bridge::StopRoutes do
     host.new(ivar => source, :@session_id => "s1").send(handler, "s1", JSON.generate(body)).drop(1)
   end
 
-  it "answers a task's stop: 200, 409, 404 and 500, each as its result says" do
+  it "answers a task's stop: 200, two 409s, 404 and 500, each as its result says" do
     record = Struct.new(:status, :stop_reason).new("stopped", "stopped_by_user")
     ended = Struct.new(:status).new("failed")
     stop = lambda do |result|
@@ -34,6 +34,9 @@ RSpec.describe Samagotchi::Bridge::StopRoutes do
 
     expect(stop.call(result(:stopped, record: record))).to eq([200, { status: "stopped", stop_reason: "stopped_by_user", task_id: "t" }])
     expect(stop.call(result(:not_running, record: ended))).to eq([409, { error: "not_running", status: "failed", task_id: "t" }])
+    running = Struct.new(:status).new("running")
+    expect(stop.call(result(:not_verified, record: running))).to eq([409, { error: "not_verified", status: "running", task_id: "t" }])
+    expect(stop.call(result(:not_verified))).to eq([409, { error: "not_verified", task_id: "t" }])
     expect(stop.call(result(:not_found))).to eq([404, { error: "task_not_found", task_id: "t" }])
     expect(stop.call(result(:failed, error: "Error: no"))).to eq([500, { error: "bridge_error", detail: "Error: no" }])
   end

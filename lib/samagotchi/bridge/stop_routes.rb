@@ -48,7 +48,9 @@ module Samagotchi
       # tmp/tasks are shared by every session in the cwd. Those are in the
       # saved conversation, or, created in the running turn, only in the
       # accumulator's task_create parts. 200 {status, stop_reason, task_id},
-      # 404 task_not_found, 409 not_running (it already ended), 400 no id.
+      # 404 task_not_found, 409 not_running (it already ended), 409
+      # not_verified (chi can't confirm its process is the task's: nothing is
+      # signalled; no status when its record can't be read), 400 no id.
       # Answers once the task is gone: up to STOP_GRACE_SEC.
       def handle_task_stop(_session_id, body)
         parsed = parse_json(body)
@@ -60,6 +62,7 @@ module Samagotchi
         case result.outcome
         when :stopped then [{}, 200, { status: record.status, stop_reason: record.stop_reason, task_id: task_id }]
         when :not_running then [{}, 409, { error: "not_running", status: record.status, task_id: task_id }]
+        when :not_verified then [{}, 409, { error: "not_verified", status: record&.status, task_id: task_id }.compact]
         when :failed then [{}, 500, { error: "bridge_error", detail: result.error }]
         else [{}, 404, { error: "task_not_found", task_id: task_id }]
         end

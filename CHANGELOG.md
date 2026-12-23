@@ -15,6 +15,7 @@ and commands may change between minor versions. How releases are made:
 - A running `!` command can be stopped: Stop on its bubble in chi web, Ctrl-C in a terminal (what you typed stays). What it printed so far stays in the conversation.
 - The log names a hook that took 1 s or more: one `slow_step` line with its bundle, event and time ([docs/hooks.md](docs/hooks.md#watching-the-stream)).
 - github-pr 0.6.8: the log names a `git` or `gh` command that took 1 s or more, and says whether it worked, failed or was stopped at the 20 s limit.
+- The status in the session bar opens Running now: the turn, your `!` command and background tasks, with a Stop. `/running` lists the same.
 
 ### Changed
 
@@ -22,6 +23,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- chi web's stop on a background task no longer signals a process chi can't confirm is that task's (its start time isn't known, or its record can't be read). Before, it could stop another program that had taken over the process id.
 - chi web: a `!` command typed with a space after the `!` (`! ls`), or two sent one after the other, no longer shows its output twice.
 - chi web on a phone: a continued session with no message yet gives its message box the full width, with the model picker, image button and Send in a row under it. A long draft there is no longer cut off after a reload.
 - Only one `chi update` runs at a time, chi web's updates included. Two at once could break each other's gem install. The second one now says another update is running and stops; an automatic update tries again later.

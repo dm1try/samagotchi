@@ -236,6 +236,7 @@ RSpec.describe Samagotchi::Web::App, "participant gate" do
       participant = Samagotchi::Web::Principal.new(kind: :participant, grant: issued.grant)
       rows = described_class.const_get(:ROUTES).reject { |row| participant.permits?(row[3]) }
       expect(rows.size).to be >= 40
+      expect(rows.map { |row| row[2] }).to include(:handle_running, :handle_running_stop)
       rows.each do |verb, pattern, handler|
         path = path_for(pattern, session.id)
         expect(pattern).to match(path), "#{handler}: #{path} isn't its own route"

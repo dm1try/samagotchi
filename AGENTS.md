@@ -97,7 +97,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - A new conversation kind (a bubble, note or sender opening: whether it starts open or folded; `history_levels.js`) → `docs/internals/web-frontend.md` (How each kind starts)
 - Session objectives (`Objectives`, `/objectives`, the note entry, the continue copy, `ObjectivesCheck`, `ObjectivesAudit`) → `docs/internals/objectives.md`
 - Task tools (`task_create`/`task_wait`…) → `docs/internals/background-tasks.md`
-- What runs in a session and how it stops (`RunningNow`: `Job`, `StopResult`, the Turn, Shell and Tasks sources, `Bridge::StopRoutes`) → `docs/internals/bridge.md` (Running now)
+- What runs in a session and how it stops (`RunningNow#list`/`#stop`: `Job`, `Words`, `Threads`, `StopResult`, the Turn, Shell, Tasks and Init sources; `Bridge::RunningRoute`, `Bridge::StopRoutes`, `Web::RunningRoutes`, `/running`) → `docs/internals/bridge.md` (Running now)
 - Background threads (`BackgroundThread`, `# thread-ok:`, the `Samagotchi/RawThread` cop, the snapshot, the spec suite's leftover-thread report) → `docs/internals/threads.md`
 - read/execute limits (size, timeout, hand-over) → `docs/internals/tool-output-limits.md`; allow/ask/deny, approvals, rules → `docs/guardrails.md`
 - System 1, the approval judge (`lib/samagotchi/system_one/`, `GuardrailWiring#request_approval`, `chi guardrails replay`) → `docs/guardrails.md` (System 1)

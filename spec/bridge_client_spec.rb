@@ -146,6 +146,15 @@ RSpec.describe Samagotchi::BridgeClient do
     expect(finish.call).to start_with("POST /session/s1/tasks/stop HTTP/1.1\r\n").and end_with('{"task_id":"t1"}')
   end
 
+  it "asks the worker to stop a Running now row by its id" do
+    port, finish = serve_once(json_reply("202 Accepted", '{"status":"stop_requested","id":"task:t1"}'))
+
+    reply = described_class.new(session_id: "s1", port: port, secret: nil).stop_running("task:t1")
+
+    expect(reply.status).to eq(202)
+    expect(finish.call).to start_with("POST /session/s1/running/stop HTTP/1.1\r\n").and end_with('{"id":"task:t1"}')
+  end
+
   it "asks the worker to stop a shell command by its id" do
     port, finish = serve_once(json_reply("202 Accepted", '{"status":"stop_requested","command_id":"c1"}'))
 

@@ -59,8 +59,9 @@ RSpec.describe Samagotchi::RunningNow::Tasks do
       File.write("tmp/tasks/#{broken}/task.json", "{")
 
       expect(source.jobs).to match([
-        have_attributes(state: :unknown, label: "sleep 40", stop: false, pid: nil),
-        have_attributes(state: :unknown, label: "task #{broken[-8..]}", stop: false, pid: nil, elapsed_ms: nil)
+        have_attributes(state: :unknown, label: "sleep 40", stop: false, pid: nil, unreadable: false),
+        have_attributes(state: :unknown, label: "task #{broken[-8..]}", stop: false, pid: nil, elapsed_ms: nil,
+                        unreadable: true)
       ])
     end
 
@@ -92,6 +93,21 @@ RSpec.describe Samagotchi::RunningNow::Tasks do
       expect(source.stop(record.id)).to have_attributes(outcome: :stopped,
                                                         record: have_attributes(status: "stopped", stop_reason: "stopped_by_user"))
       expect(source.jobs).to eq([])
+    end
+
+    it "refuses a task chi can't confirm is still its own: nothing is signalled or written" do
+      live = start
+      ids.clear
+      # Its pid leads a group, but no start time says it is still chi's.
+      unverified = hand_record(pid: live.pid)
+      broken = hand_record(pid: live.pid)
+      File.write("tmp/tasks/#{broken}/task.json", "{")
+      before = record_files
+
+      expect(source.stop(unverified)).to have_attributes(outcome: :not_verified, record: have_attributes(status: "running"))
+      expect(source.stop(broken)).to have_attributes(outcome: :not_verified, record: nil)
+      expect(record_files).to eq(before)
+      expect(Samagotchi::ProcessGroup.leader?(live.pid)).to be(true)
     end
 
     it "keeps not found, already ended and an error apart" do
