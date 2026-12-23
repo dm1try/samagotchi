@@ -58,51 +58,51 @@ RSpec.describe Samagotchi::IdleRecap do
   describe Samagotchi::IdleRecap::TranscriptFilter do
     describe ".build" do
       it "keeps user messages" do
-        messages = [{ "role" => "user", "content" => "Hello" }]
+        messages = [{ role: "user", content: "Hello" }]
         expect(described_class.build(messages)).to eq("Hello")
       end
 
       it "marks a delegate report as chi's news, not the user's words" do
-        messages = [{ "role" => "user", "kind" => "input", "source" => "delegate_report", "content" => "session: c1" }]
+        messages = [{ role: "user", kind: "input", source: "delegate_report", content: "session: c1" }]
         expect(described_class.build(messages)).to eq("(a delegate session's report, delivered by chi; not the user's words)\nsession: c1")
       end
 
       it "leaves a plugin's steer out: it is a prod to the model, not what the user said" do
-        messages = [{ "role" => "user", "content" => "Hello" },
-                    { "role" => "user", "kind" => "steer", "source" => "check-in", "content" => "status?" },
-                    { "role" => "model", "content" => "Hi" }]
+        messages = [{ role: "user", content: "Hello" },
+                    { role: "user", kind: "steer", source: "check-in", content: "status?" },
+                    { role: "model", content: "Hi" }]
         expect(described_class.build(messages)).to eq("Hello\n\nHi")
       end
 
       it "keeps a continue steer from the user or the parent agent: it was an instruction" do
-        messages = [{ "role" => "user", "content" => "fix the tests" },
-                    { "role" => "user", "kind" => "steer", "source" => "parent_agent", "content" => "leave div alone" },
-                    { "role" => "user", "kind" => "steer", "source" => "user", "content" => "skip the docs" },
-                    { "role" => "model", "content" => "Done" }]
+        messages = [{ role: "user", content: "fix the tests" },
+                    { role: "user", kind: "steer", source: "parent_agent", content: "leave div alone" },
+                    { role: "user", kind: "steer", source: "user", content: "skip the docs" },
+                    { role: "model", content: "Done" }]
         expect(described_class.build(messages)).to eq("fix the tests\n\nleave div alone\n\nskip the docs\n\nDone")
       end
 
       it "names a user message's images, and never carries their bytes" do
-        ref = { "file" => "images/0123456789abcdef.png", "name" => "shot.png", "mime" => "image/png", "width" => 3, "height" => 2 }
-        messages = [{ "role" => "user", "content" => "what is this?", "images" => [ref] },
-                    { "role" => "tool_response", "content" => "[read]\nImage a.png attached.", "images" => [ref] },
-                    { "role" => "model", "content" => "A red square." }]
+        ref = { file: "images/0123456789abcdef.png", name: "shot.png", mime: "image/png", width: 3, height: 2 }
+        messages = [{ role: "user", content: "what is this?", images: [ref] },
+                    { role: "tool_response", content: "[read]\nImage a.png attached.", images: [ref] },
+                    { role: "model", content: "A red square." }]
         result = described_class.build(messages)
         expect(result).to eq("what is this?\n[image shot.png]\n\nA red square.")
       end
 
       it "names an image once in a turn of images alone (the web's placeholder text)" do
-        refs = [{ "file" => "images/0123456789abcdef.png", "name" => "a.png" },
-                { "file" => "images/fedcba9876543210.png", "name" => "b.png" }]
-        messages = [{ "role" => "user", "content" => "[image: a.png] [image: b.png]", "images" => refs },
-                    { "role" => "model", "content" => "Two cats." }]
+        refs = [{ file: "images/0123456789abcdef.png", name: "a.png" },
+                { file: "images/fedcba9876543210.png", name: "b.png" }]
+        messages = [{ role: "user", content: "[image: a.png] [image: b.png]", images: refs },
+                    { role: "model", content: "Two cats." }]
         expect(described_class.build(messages)).to eq("[image: a.png] [image: b.png]\n\nTwo cats.")
       end
 
       it "keeps model messages and strips think tokens" do
         messages = [
-          { "role" => "user", "content" => "Hi" },
-          { "role" => "model", "content" => "<|think|>thinking<|think|> I am ready" }
+          { role: "user", content: "Hi" },
+          { role: "model", content: "<|think|>thinking<|think|> I am ready" }
         ]
         result = described_class.build(messages)
         expect(result).to include("I am ready")
@@ -113,17 +113,17 @@ RSpec.describe Samagotchi::IdleRecap do
         open_tag = "[[" + "SAMAGOTCHI_LITERAL_THINK_OPEN" + "]]"
         close_tag = "[[" + "SAMAGOTCHI_LITERAL_THINK_CLOSE" + "]]"
         content = open_tag + "thinking" + close_tag + " done"
-        messages = [{ "role" => "assistant", "content" => content }]
+        messages = [{ role: "assistant", content: content }]
         result = described_class.build(messages)
         expect(result).to eq("done")
       end
 
       it "drops system, tool_response, and any unknown roles" do
         messages = [
-          { "role" => "system", "content" => "You are helpful" },
-          { "role" => "user", "content" => "Tell me something" },
-          { "role" => "tool_response", "content" => "result" },
-          { "role" => "model", "content" => "Here is info" }
+          { role: "system", content: "You are helpful" },
+          { role: "user", content: "Tell me something" },
+          { role: "tool_response", content: "result" },
+          { role: "model", content: "Here is info" }
         ]
         result = described_class.build(messages)
         expect(result).to eq("Tell me something\n\nHere is info")
@@ -131,24 +131,24 @@ RSpec.describe Samagotchi::IdleRecap do
 
       it "drops inline tool-call markup (and its arguments) from model prose" do
         messages = [
-          { "role" => "user", "content" => "write it" },
-          { "role" => "model", "content" => "Writing now <|tool_call>call:write_file{content:<|\"|>SECRET BODY<|\"|>}<tool_call|>" },
-          { "role" => "model", "content" => "<tool_call>\n<function=execute>\nls\n</function>\n</tool_call>" },
-          { "role" => "model", "content" => "Done." }
+          { role: "user", content: "write it" },
+          { role: "model", content: "Writing now <|tool_call>call:write_file{content:<|\"|>SECRET BODY<|\"|>}<tool_call|>" },
+          { role: "model", content: "<tool_call>\n<function=execute>\nls\n</function>\n</tool_call>" },
+          { role: "model", content: "Done." }
         ]
         result = described_class.build(messages)
         expect(result).to eq("write it\n\nWriting now\n\nDone.")
       end
 
       it "rejects non-Hash entries" do
-        messages = [nil, "string", { "role" => "user", "content" => "ok" }]
+        messages = [nil, "string", { role: "user", content: "ok" }]
         expect(described_class.build(messages)).to eq("ok")
       end
 
       it "returns empty string when all entries are empty or filtered" do
         messages = [
-          { "role" => "system", "content" => "bye" },
-          { "role" => "user", "content" => "  " }
+          { role: "system", content: "bye" },
+          { role: "user", content: "  " }
         ]
         expect(described_class.build(messages)).to eq("")
       end
@@ -158,9 +158,9 @@ RSpec.describe Samagotchi::IdleRecap do
   describe "Samagotchi::IdleRecap::TranscriptFilter.tool_names" do
     it "reads one name per call from both joined and per-call tool responses" do
       messages = [
-        { "role" => "tool_response", "content" => "[execute]\nstdout:\nok\n\n---\n\n[read_file]\nbody" },
-        { "role" => "tool_response", "content" => "[execute] Error: boom" },
-        { "role" => "user", "content" => "[not_a_tool] hi" }
+        { role: "tool_response", content: "[execute]\nstdout:\nok\n\n---\n\n[read_file]\nbody" },
+        { role: "tool_response", content: "[execute] Error: boom" },
+        { role: "user", content: "[not_a_tool] hi" }
       ]
       expect(Samagotchi::IdleRecap::TranscriptFilter.tool_names(messages)).to eq(%w[execute read_file execute])
     end
@@ -875,7 +875,7 @@ RSpec.describe Samagotchi::IdleRecap do
   end
 
   describe "incremental recaps" do
-    def msg(role, content) = { "role" => role, "content" => content }
+    def msg(role, content) = { role: role, content: content }
     let(:first) { [msg("user", "My project is Bluefin"), msg("model", "Noted."), msg("user", "What is 2+2?"), msg("model", "4")] }
     let(:prompts) { [] }
     let(:recording_client) do
@@ -1022,7 +1022,7 @@ RSpec.describe Samagotchi::IdleRecap do
   end
 
   describe "with a store (recap.json)" do
-    def msg(role, content) = { "role" => role, "content" => content }
+    def msg(role, content) = { role: role, content: content }
     let(:history) { [msg("user", "My project is Bluefin"), msg("model", "Noted."), msg("user", "2+2?"), msg("model", "4")] }
     let(:prompts) { [] }
     let(:recording_client) do
@@ -1045,6 +1045,19 @@ RSpec.describe Samagotchi::IdleRecap do
       host = recap_host(messages: JSON.generate(messages), last_activity: base_time.to_f - 5)
       described_class.new(**parts(host), model: model_name, base_url: base_url, inactivity: 0.0,
                                          timeout: 5.0, client: recording_client, clock: -> { base_time }, store: store)
+    end
+
+    # A recap saved by any chi is matched by this digest: literals, so a change of how a message is read can't move them.
+    it "digests a message as it always did: a parts list, an answer with and without its thinking, a prompt" do
+      saved = [{ role: "user", content: [{ type: "text", text: "look" }, { type: "image_url", image_url: { url: "x" } }] },
+               { role: "model", content: "<think>hmm</think>All done." }, { role: "model", content: "<|channel>thought\nhmm<channel|>All done." },
+               { role: "assistant", content: "All done." }, { role: "user", content: "hi" }]
+      messages = Samagotchi::SessionMessages.restore(JSON.parse(JSON.generate(saved)))
+      expect(messages.map { |message| described_class.digest(message) }).to eq(
+        %w[54ba7a7cf28983a8a3d9d2831618a9cf91e028a4 f408b1a747c21fac482852b71ac48982df0164e0
+           f408b1a747c21fac482852b71ac48982df0164e0 9d339f863468dfada560a72cdc561f51aea6e475
+           04380556f85e554ad484ce22b7fcba704e85c206]
+      )
     end
 
     it "saves each recap with what it covers, the model and when" do

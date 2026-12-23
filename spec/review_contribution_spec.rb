@@ -162,7 +162,7 @@ RSpec.describe "a participant's review contribution" do
   end
 
   describe "the transcripts a side model reads" do
-    let(:saved) { JSON.parse(JSON.generate(history)) }
+    let(:saved) { Samagotchi::SessionMessages.restore(JSON.parse(JSON.generate(history))) }
 
     it "the idle recap's: a participant's message is theirs, not the user's words" do
       text = Samagotchi::IdleRecap::TranscriptFilter.build(saved)

@@ -11,7 +11,7 @@ RSpec.describe "Engine saved recap", :recap do
 
   after { FileUtils.rm_rf(state_dir) }
 
-  def msg(role, content) = { "role" => role, "content" => content }
+  def msg(role, content) = { role: role, content: content }
 
   def session_with(messages)
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "box:m", working_directory: Dir.pwd)

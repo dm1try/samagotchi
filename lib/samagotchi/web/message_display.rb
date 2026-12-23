@@ -94,8 +94,7 @@ module Samagotchi
         []
       end
 
-      # @param msgs [Array<Hash>] a session's messages; symbol keys from disk,
-      #   string keys from a Bridge snapshot
+      # @param msgs [Array<Hash>] a session's messages (symbol keys)
       # @param parts [Boolean] the participant review's: each assistant
       #   message also carries what it did (MessageParts: thinking, tool
       #   calls with params and output), and a message with nothing to show
@@ -272,22 +271,21 @@ module Samagotchi
       # "step:t41" (messages-edit P4c: on every item, so the page's pill names
       # any entry), and its Model's view form (+forms+, LLMContextForms:
       # messages-edit P4b), only in a session that holds an edit (its rows'
-      # forms, by output id, merged into its marks as +llm+). A ref is made on the whole conversation (symbol keys at the
-      # top, as LLMContextRefs reads them), so it resolves on it. Anything
+      # forms, by output id, merged into its marks as +llm+). A ref is made on the whole conversation, so it resolves on
+      # it. Anything
       # that fails leaves the items as they were: no edit data, never a
       # blank history.
       def with_forms(items, origins, list, forms)
-        entries = WorkingSetPart.symbolized(list)
         items.each_with_index.map do |item, i|
           index = origins[i]
-          entry = entries[index]
+          entry = list[index]
           roles = FORM_ROLES.fetch(item[:role], [])
           next item unless entry.is_a?(Hash) && (roles.nil? || roles.include?(entry[:role].to_s))
 
           step = LLMContextView.step?(entry)
-          ref = step ? LLMContextRefs.step_ref(entries, index) : LLMContextRefs.entry_ref(entries, index)
+          ref = step ? LLMContextRefs.step_ref(list, index) : LLMContextRefs.entry_ref(list, index)
           out = ref ? item.merge(ref: ref) : item
-          next with_output_forms(out, entries, index, forms) if step
+          next with_output_forms(out, list, index, forms) if step
 
           forms.entries[index] ? out.merge(llm: forms.entries[index]) : out
         end
@@ -418,8 +416,11 @@ module Samagotchi
       def without_file_refs(answer)
         return answer unless answer.is_a?(Hash)
 
-        key = [AnswerRefs::KEY.to_s, AnswerRefs::KEY].find { |name| answer[name].is_a?(Array) } or return answer
-        answer.merge(key => answer[key].reject { |ref| ref.is_a?(Hash) && (ref["kind"] || ref[:kind]).to_s == Ref::FILE })
+        refs = answer[AnswerRefs::KEY]
+        return answer unless refs.is_a?(Array)
+
+        # The live tail's answer alone: its refs are JSON (a nested hash keeps its string keys, SessionMessages.symbolize).
+        answer.merge(AnswerRefs::KEY => refs.reject { |ref| ref.is_a?(Hash) && ref["kind"].to_s == Ref::FILE })
       end
 
       # The worker's last cards and between-turns notices (Bridge

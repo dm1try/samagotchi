@@ -154,7 +154,9 @@ module Samagotchi
       pairs = slice && pair(records, slice)
       opening = slice&.find { |m| m["role"] == "user" && m["turn_id"] == turn_id }
       # A participant's turn: no text of theirs (a call's args can carry it).
-      participant = Speaker.of(opening) == :participant
+      # Speaker reads a session's symbol keys: given these string ones it
+      # would miss the author, and the text would go out.
+      participant = opening && Speaker.of(SessionMessages.symbolize(opening)) == :participant
       failing = participant ? [] : records.select { |r| FAILING.include?(r["status"]) }.first(MAX_CALLS_PER_TURN)
 
       failure = failure_line(record)

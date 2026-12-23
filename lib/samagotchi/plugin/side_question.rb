@@ -38,7 +38,7 @@ module Samagotchi
       # "User: …" and "Assistant: …" paragraphs; the tail when it is long.
       # @return [String]
       def transcript(messages)
-        text = stringified(messages).filter_map do |message|
+        text = saved_form(messages).filter_map do |message|
           line = IdleRecap::TranscriptFilter.build([message])
           next if line.strip.empty?
 
@@ -52,14 +52,17 @@ module Samagotchi
       # Who a paragraph is: a participant's message is a Participant's (the
       # filter's line names them), any other user message the User's.
       def speaker(message)
-        return "Assistant" unless message["role"] == "user"
+        return "Assistant" unless message[:role] == "user"
 
         Speaker.participant_message?(message) ? "Participant" : "User"
       end
 
-      # String keys, as TranscriptFilter reads a saved session.
-      def stringified(messages)
-        JSON.parse(JSON.generate(Array(messages)))
+      # The messages a bundle passed (either key type, any values) as a
+      # saved session reads back: what TranscriptFilter and Speaker take.
+      def saved_form(messages)
+        # In the call: the testing kit loads this file and counts its requires.
+        require_relative "../session_messages"
+        SessionMessages.restore(JSON.parse(JSON.generate(Array(messages))).grep(Hash))
       rescue StandardError
         []
       end

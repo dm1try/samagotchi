@@ -339,7 +339,8 @@ module Samagotchi
 
         case message["kind"]
         when Speaker::INPUT_KIND
-          lines += 1 if Speaker.of(message) == :owner && !message["turn_start"]
+          # Converted for Speaker alone: most messages of the many files read here are outside the window.
+          lines += 1 if Speaker.of(SessionMessages.symbolize(message)) == :owner && !message["turn_start"]
         when Speaker::KIND then steers[message["source"].to_s] += 1
         end
       end

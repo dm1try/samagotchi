@@ -4,6 +4,7 @@ require "time"
 require_relative "../../log"
 require_relative "../../message_time"
 require_relative "../../session"
+require_relative "../../session_messages"
 require_relative "../../session_row"
 require_relative "../../speaker"
 
@@ -50,14 +51,15 @@ module Samagotchi
         private
 
         def read(path)
-          message = SessionMessages.read(path).reverse_each.find do |entry|
-            Speaker.of(entry) == :owner && !Speaker.closed_sender?(entry["client_id"]) && !text_of(entry).empty?
+          # Newest first, converted one by one: the line is near the end.
+          message = SessionMessages.read(path).grep(Hash).reverse_each.lazy.map { |entry| SessionMessages.symbolize(entry) }.find do |entry|
+            Speaker.of(entry) == :owner && !Speaker.closed_sender?(entry[:client_id]) && !text_of(entry).empty?
           end
-          message && Line.new(text: cut(text_of(message)), at: time(message[MessageTime::KEY.to_s]))
+          message && Line.new(text: cut(text_of(message)), at: time(message[MessageTime::KEY]))
         end
 
         def text_of(message)
-          content = message["content"]
+          content = message[:content]
           content = content.filter_map { |part| part["text"] if part.is_a?(Hash) }.join(" ") if content.is_a?(Array)
           SessionRow.one_line(content)
         end

@@ -206,7 +206,7 @@ RSpec.describe "Presenting the answer from after_turn" do
 
       expect(json).not_to include(marker)
       expect(json).not_to include(refs_marker)
-      expect(Samagotchi::IdleRecap::TranscriptFilter.build(JSON.parse(json))).to include("ok")
+      expect(Samagotchi::IdleRecap::TranscriptFilter.build(Samagotchi::SessionMessages.restore(JSON.parse(json)))).to include("ok")
     end
 
     it "is not in a plugin's ctx.messages" do
