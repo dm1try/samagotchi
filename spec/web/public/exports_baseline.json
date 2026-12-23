@@ -1751,6 +1751,11 @@
     "MIN_CALLS",
     "tallyText"
   ],
+  "task_badge.js": [
+    "statusWords",
+    "taskBadge",
+    "taskBadgeTemplate"
+  ],
   "task_stop.js": [
     "confirmText",
     "createTaskStopper",

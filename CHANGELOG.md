@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.221.0] - 2026-12-23
+
 ### Added
 
 - The session lists say when a session still has background tasks running with no turn, also after its worker left or you stopped it: `2 tasks` on its card in chi web, `idle · 2` or `stopped · 2` in `chi sessions list` and on the status in the session bar, `running_tasks` in `--format json` ([docs/sessions.md](docs/sessions.md)).
@@ -23,6 +25,8 @@ and commands may change between minor versions. How releases are made:
 - A message that waits (behind a `!` command or a running turn) stays on the page when the session stops, marked `queued: runs when the session starts again`. A terminal says that it waits.
 - A message sent after a waiting one is shown below it, not above.
 - Stopping a session while a turn runs no longer starts the message queued behind that turn and cuts it off: it runs when the session starts again.
+
+Update with `chi update` (knowledge 0.3.6, reflect 0.2.1).
 
 ## [0.220.0] - 2026-12-23
 
@@ -8098,7 +8102,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.220.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.221.0...HEAD
+[0.221.0]: https://github.com/dm1try/samagotchi/compare/v0.220.0...v0.221.0
 [0.220.0]: https://github.com/dm1try/samagotchi/compare/v0.219.0...v0.220.0
 [0.219.0]: https://github.com/dm1try/samagotchi/compare/v0.218.0...v0.219.0
 [0.218.0]: https://github.com/dm1try/samagotchi/compare/v0.217.0...v0.218.0

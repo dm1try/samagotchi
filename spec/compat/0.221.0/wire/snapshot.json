@@ -2,9 +2,9 @@
   "body": {
     "session_state_snapshot": {
       "context_status": null,
-      "event_id": "22-0c0ffee0",
-      "event_seq": 22,
-      "last_prompt": "compatibility corpus again",
+      "event_id": "12-0c0ffee0",
+      "event_seq": 12,
+      "last_prompt": "compatibility corpus",
       "llm_context": {
         "apply": "payoff",
         "apply_source": "config",
@@ -20,11 +20,7 @@
       "message_count": 5,
       "metrics": {
         "active_tools": [],
-        "active_turn": {
-          "duration_ms": 1000,
-          "id": "compat-turn-running",
-          "started_at": "2026-01-01T00:00:00Z"
-        },
+        "active_turn": null,
         "cancellations": 0,
         "capped": 0,
         "context": {
@@ -62,7 +58,7 @@
           "avg_decode_tps": null,
           "cache_write_sum": 0,
           "cached_sum": 0,
-          "completion_sum": 8,
+          "completion_sum": 6,
           "cost_estimate_sum": 0,
           "cost_sum": 0,
           "decode_ms_sum": 1000,
@@ -76,9 +72,9 @@
           "tps_source": null
         },
         "tool_calls_by_tool": {
-          "read": 2
+          "read": 1
         },
-        "tool_calls_total": 2,
+        "tool_calls_total": 1,
         "tool_errors": 0,
         "tool_records": [
           {
@@ -91,17 +87,6 @@
             "status": "ok",
             "tool": "read",
             "turn_id": "compat-turn"
-          },
-          {
-            "call_index": 1,
-            "completed_at": "2026-01-01T00:00:00Z",
-            "duration_ms": 1000,
-            "id": "compat-turn-running:1:1",
-            "iteration": 1,
-            "started_at": "2026-01-01T00:00:00Z",
-            "status": "ok",
-            "tool": "read",
-            "turn_id": "compat-turn-running"
           }
         ],
         "turn_records": [
@@ -139,7 +124,7 @@
             "tps_source": null
           }
         ],
-        "turns": 2
+        "turns": 1
       },
       "model_alias": null,
       "model_name": "compat:model",
@@ -362,7 +347,7 @@
       "served_expected_by": null,
       "served_model": null,
       "served_model_for": null,
-      "status": "running",
+      "status": "idle",
       "thinking": {
         "level": "default",
         "own": null,
@@ -385,21 +370,9 @@
           "text": "compatibility corpus",
           "turns_since": 0,
           "type": "hook_notice"
-        },
-        {
-          "calls": 1,
-          "current": true,
-          "hook": "compat",
-          "in_turn": true,
-          "iteration": 1,
-          "of_turn": "compat-turn-running",
-          "opening_id": "compat-turn",
-          "text": "compatibility corpus",
-          "turns_since": 0,
-          "type": "hook_notice"
         }
       ],
-      "chi_version": "0.218.0",
+      "chi_version": "0.221.0",
       "commands": [
         {
           "anytime": false,
@@ -537,6 +510,15 @@
           "uis": null
         },
         {
+          "anytime": true,
+          "description": "list what this session is running now (stop PID ends a task)",
+          "local": false,
+          "mid_turn": "anytime",
+          "name": "/running",
+          "source": "core",
+          "uis": null
+        },
+        {
           "anytime": false,
           "description": "switch a bundle's plugin: NAME (as installed), --from PATH, --back, --to HASH; alone, list them",
           "local": false,
@@ -588,7 +570,10 @@
           "mid_turn": "refuse",
           "name": "/stats",
           "source": "core",
-          "uis": null
+          "uis": [
+            "attached",
+            "web"
+          ]
         },
         {
           "anytime": true,
@@ -682,62 +667,28 @@
         }
       ],
       "continue_offer": null,
-      "current_turn": {
-        "at": "2026-01-01T00:00:00Z",
-        "continue": false,
-        "cut_after": 20,
-        "event_seq": 22,
-        "generation": {
-          "age": null,
-          "thinking_only": false
-        },
-        "origin": {
-          "client_id": "web:compat"
-        },
-        "parts": [
-          {
-            "iteration": 1,
-            "kind": "generation"
-          },
-          {
-            "iteration": 1,
-            "kind": "text",
-            "text": "Reading."
-          },
-          {
-            "action": "reading file",
-            "call_index": 1,
-            "duration_ms": 1000,
-            "iteration": 1,
-            "kind": "tool",
-            "output": "[read]\ncompat",
-            "output_truncated": false,
-            "params": "path=\"README.md\"",
-            "status": "ok",
-            "title": "README.md",
-            "tool": "read",
-            "tool_id": "compat-t1"
-          },
-          {
-            "event": {
-              "hook": "compat",
-              "text": "compatibility corpus",
-              "type": "hook_notice"
-            },
-            "kind": "notice"
-          },
-          {
-            "iteration": 2,
-            "kind": "generation"
-          }
-        ],
-        "pending_question": null,
-        "prompt": "compatibility corpus again",
-        "turn_id": "compat-turn-running"
-      },
-      "event_id": "22-0c0ffee0",
-      "event_seq": 22,
+      "current_turn": null,
+      "event_id": "12-0c0ffee0",
+      "event_seq": 12,
       "guardrail_warning": null,
+      "idle_working_set": {
+        "at": 5,
+        "items": [
+          {
+            "count": 1,
+            "first_id": "compat-t1",
+            "has_drop": false,
+            "key": "/compat-fixture/README.md",
+            "kind": "file",
+            "ops": [
+              "read"
+            ],
+            "pinned": false,
+            "state": "live",
+            "tokens": 4
+          }
+        ]
+      },
       "init_tasks": [],
       "last_turn_drawing": {
         "drawing": {
@@ -835,35 +786,12 @@
       "objectives": null,
       "pending_question": null,
       "plugin_warning": null,
-      "queued": [
-        {
-          "client_id": "web:compat",
-          "delivery": "queue",
-          "enqueued_id": "00000000-0000-4000-8000-000000000002",
-          "prompt": "queued behind the running turn"
-        }
-      ],
+      "queued": [],
       "queued_commands": [],
       "recap": null,
+      "running_command": null,
       "saved_recap": null,
-      "working_set": {
-        "at": 8,
-        "items": [
-          {
-            "count": 2,
-            "first_id": "compat-t1",
-            "has_drop": false,
-            "key": "/compat-fixture/README.md",
-            "kind": "file",
-            "ops": [
-              "read"
-            ],
-            "pinned": false,
-            "state": "live",
-            "tokens": 7
-          }
-        ]
-      }
+      "working_set": null
     }
   },
   "route": "snapshot",
