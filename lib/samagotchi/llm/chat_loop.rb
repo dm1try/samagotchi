@@ -24,6 +24,7 @@ require_relative "../context_window"
 require_relative "../context_note"
 require_relative "../reply_for"
 require_relative "../tool_output_cut"
+require_relative "../task_transcript"
 require_relative "../tool_runner"
 require_relative "../tool_response"
 require_relative "../tool_ids"
@@ -377,6 +378,8 @@ module Samagotchi
           message[:client_id] = entry[:client_id] if entry[:client_id].is_a?(String)
           message[:opening_id] = entry[:opening_id] if entry[:opening_id].is_a?(String)
           message[:turn_start] = true if entry[:turn_start] == true
+          # The task a `!` line became (never sent).
+          message[TaskTranscript::SHELL_KEY] = entry[TaskTranscript::SHELL_KEY] if entry[TaskTranscript::SHELL_KEY].is_a?(String)
           message[:verify] = entry[:verify] if entry[:verify].is_a?(Hash)
           message[:revises] = entry[:revises] if entry[:revises].is_a?(Hash)
           # An opener's surface (ReplyFor) and the line baked from it, which the wire reads.

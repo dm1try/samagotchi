@@ -5,7 +5,8 @@ require_relative "tool_names"
 module Samagotchi
   # Which background tasks a conversation started, read from its tool
   # results: a task_create's "task_id:" and an execute's hand-over at its
-  # limit (or early, for a message). Text only: no record is read and no
+  # limit (or early, for a message); and from the SHELL_KEY field of the
+  # user's own `!` line that became one. Messages only: no record is read and no
   # process looked at (Tools::TaskRuntime.running_created_in adds the
   # refresh). The worker's finish wake (TaskWatch, WorkerTaskWakes), the
   # Bridge's stop-task check, a turn's cancel note and SessionManager's
@@ -18,15 +19,22 @@ module Samagotchi
     CREATED_BLOCK = /\A#{RAN_AS_LINE}\[task_create\]\ntask_id: (\S+)/
     CREATED_OUTPUT = /\A#{RAN_AS_LINE}(?:\[task_create\]\n)?task_id: (\S+)/
 
+    # The field a `!` line's saved message names its task in (SessionCommands
+    # #shell sets it; ChatLoop#plain keeps it, no request has it). A field,
+    # never the message's text: anyone may type or print a hand-over's words.
+    SHELL_KEY = :task_id
+
     module_function
 
     # The ids of every task this conversation started (task_create, a
-    # handed-over execute), whatever their status now, oldest first.
+    # handed-over execute, the user's `!` line past its limit), whatever their status now, oldest first.
     # A native tool_response joins its calls' results with "---".
     # @return [Array<String>]
     def created_ids_in(messages)
       Array(messages).flat_map do |message|
-        next [] unless (message[:role] || message["role"]).to_s == "tool_response"
+        role = (message[:role] || message["role"]).to_s
+        next [message[SHELL_KEY] || message[SHELL_KEY.to_s]].grep(String) if role == "user"
+        next [] unless role == "tool_response"
 
         utf8(message[:content] || message["content"]).split("\n\n---\n\n").filter_map do |block|
           block[CREATED_BLOCK, 1] || handed_over_id(block)
