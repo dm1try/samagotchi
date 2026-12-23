@@ -12,8 +12,9 @@ module Samagotchi
     # runner (spec/pages_runtime_spec.rb loads one to check).
     #
     #   runtime.schedules            every durable schedule (ScheduleList)
-    #   runtime.sessions(project:)   a project's sessions over the last 14
-    #                                days, as counts (SessionStats::Listing)
+    #   runtime.sessions(project:, days:) a project's sessions (or every
+    #                                project's) over the last days, as counts
+    #                                (SessionStats::Listing)
     #   runtime.turn_excerpts(turns) the failing calls of given turns
     #                                (TurnExcerpts::Result)
     #   runtime.launch_dir           the folder `chi page run` was typed in
@@ -98,15 +99,17 @@ module Samagotchi
         raise Unreadable, e.message
       end
 
-      # A project's sessions over the last 14 days (capped by the
-      # retention), as counts: SessionStats.read's value as it is. Read-only,
-      # local files only.
-      # @param project [String, nil] a folder (its project is read); nil, or
-      #   a folder in no project: the newest session you started's project
+      # A project's sessions over the last days, as counts:
+      # SessionStats.read's value as it is. Read-only, local files only.
+      # @param project [String, :all, nil] a folder (its project is read);
+      #   :all, every project; nil, or a folder in no project: the newest
+      #   session you started's project
+      # @param days [Integer] 1 to 366; the retention may give fewer
+      #   (Listing#days)
       # @return [SessionStats::Listing]
-      def sessions(project: nil)
+      def sessions(project: nil, days: 14)
         require_relative "../session_stats"
-        SessionStats.read(project: project)
+        SessionStats.read(project: project, days: days)
       end
 
       # The failing tool calls of the given turns (worst first), redacted

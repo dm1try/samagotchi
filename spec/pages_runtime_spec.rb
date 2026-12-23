@@ -104,15 +104,17 @@ RSpec.describe Samagotchi::Pages::Runtime do
   end
 
   describe "#sessions" do
-    it "returns SessionStats.read's Listing as it is, and passes the folder" do
+    it "returns SessionStats.read's Listing as it is, and passes the project and the days (14)" do
       require "samagotchi/session_stats"
-      listing = Samagotchi::SessionStats::Listing.new(project: nil, picked_by: nil, projects: [], sessions: [],
+      listing = Samagotchi::SessionStats::Listing.new(project: nil, picked_by: nil, projects: [], sessions: [], days: 14,
                                                       since: "2026-11-16T12:00:00Z", sessions_capped: false, unreadable: 0)
       allow(Samagotchi::SessionStats).to receive(:read).and_return(listing)
       expect(described_class.new.sessions).to be(listing)
       expect(described_class.new.sessions(project: "/work/proj")).to be(listing)
-      expect(Samagotchi::SessionStats).to have_received(:read).with(project: nil)
-      expect(Samagotchi::SessionStats).to have_received(:read).with(project: "/work/proj")
+      expect(described_class.new.sessions(project: :all, days: 90)).to be(listing)
+      expect(Samagotchi::SessionStats).to have_received(:read).with(project: nil, days: Samagotchi::SessionStats::DAYS)
+      expect(Samagotchi::SessionStats).to have_received(:read).with(project: "/work/proj", days: 14)
+      expect(Samagotchi::SessionStats).to have_received(:read).with(project: :all, days: 90)
     end
 
     it "reads the sessions under the state folder (none here)" do

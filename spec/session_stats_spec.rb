@@ -5,6 +5,7 @@ require "json"
 require "open3"
 require "tmpdir"
 require "spec_helper"
+require "samagotchi/session_metrics"
 require "samagotchi/session_stats"
 
 # The counts reader behind runtime.sessions (docs/pages.md): fixture session
@@ -112,6 +113,31 @@ RSpec.describe Samagotchi::SessionStats do
       expect(listing.sessions.first.turns.map(&:id)).to eq(["b"])
     end
 
+    it "reads the days asked for, 1 to 366, and says how many" do
+      write_session(1, analytics: { "turn_records" => [turn("a", now - (80 * 86_400)), turn("b", now - (6 * 86_400))] })
+      write_session(2, updated: now - (60 * 86_400), analytics: { "turn_records" => [turn("c", now - (60 * 86_400))] })
+      allow(Samagotchi::Config).to receive(:get).and_call_original
+      allow(Samagotchi::Config).to receive(:get).with("session.retention_days").and_return(0)
+      seen = lambda do |**options|
+        listing = read(**options)
+        [listing.days, listing.since, listing.sessions.flat_map { |s| s.turns.map(&:id) }]
+      end
+      expect(seen.call).to eq([14, since.iso8601, ["b"]])
+      expect(seen.call(days: 1)).to eq([1, (now - 86_400).iso8601, []])
+      expect(seen.call(days: 366)).to eq([366, (now - (366 * 86_400)).iso8601, %w[a b c]])
+
+      # The retention caps what was asked: there is nothing older to read.
+      allow(Samagotchi::Config).to receive(:get).with("session.retention_days").and_return(70)
+      expect(seen.call(days: 90)).to eq([70, (now - (70 * 86_400)).iso8601, %w[b c]])
+    end
+
+    it "refuses any other days with one plain message" do
+      [0, -1, 367, 7.5, "30", nil].each do |days|
+        expect { read(days: days) }
+          .to raise_error(ArgumentError, "days: takes a whole number from 1 to 366, not #{days.inspect}")
+      end
+    end
+
     it "keeps a session updated in the window though created before it, and leaves out one updated before it" do
       write_session(1, created: since - 86_400)
       write_session(2, updated: since - 60, created: since - 120)
@@ -215,6 +241,66 @@ RSpec.describe Samagotchi::SessionStats do
       expect([tc.id, tc.tool_calls, tc.tool_errors]).to eq(["a", 4, 2])
       expect(tc.tool_calls_by_tool).to eq("read" => 1, "execute" => 2, "grep" => 1)
       expect(tc.tool_errors_by_tool).to eq("execute" => 2)
+    end
+  end
+
+  describe "a turn's own numbers and what it ran with" do
+    # The fields SessionMetrics writes, read back by the names it writes them under.
+    it "gives them from a record written now" do
+      record = turn("a", now - 60, duration_ms: 9000, gen_ms: 7000, generations: 3, retries: 1, prompt_tokens: 900,
+                                   prompt_tokens_sum: 2400, cached_tokens_sum: 1500, reprefill_tokens_sum: 200,
+                                   completion_tokens: 300, reasoning_tokens: 120, decode_ms: 5000, decode_tokens: 290,
+                                   chi_version: "0.222.0", thinking: "high", llm_context: "stale|forget",
+                                   toolkit: "lean +web_fetch")
+      write_session(1, analytics: { "turn_records" => [record] })
+      expect(one.turns.first).to have_attributes(
+        duration_ms: 9000, gen_ms: 7000, generations: 3, retries: 1, prompt_tokens_sum: 2400, cached_tokens_sum: 1500,
+        reprefill_tokens_sum: 200, completion_tokens: 300, reasoning_tokens: 120, decode_ms: 5000, decode_tokens: 290,
+        chi_version: "0.222.0", thinking: "high", llm_context: "stale|forget", toolkit: "lean +web_fetch"
+      )
+    end
+
+    it "names each as SessionMetrics writes it" do
+      metrics = Samagotchi::SessionMetrics.new
+      metrics.call(type: :turn_started, session_id: "s", prompt: "p")
+      metrics.note_turn_settings(thinking: :high, llm_context: [], toolkit: "full")
+      metrics.call(type: :generation_completed, reprefill_tokens: 5000)
+      metrics.call(type: :turn_completed)
+      written = metrics.snapshot[:turn_records].last.keys
+      expect(written).to include(*described_class::RECORD_NUMBERS, *described_class::RECORD_WORDS)
+    end
+
+    # Written by 0.221.0's own SessionMetrics#persist, from before the four fields.
+    it "reads an older chi's file with nil for what it ran with, and every number it saved" do
+      write_session(1, analytics: File.read(File.join(__dir__, "fixtures/session_stats/analytics_0.221.0.json")))
+      turn = one.turns.first
+      expect(turn.to_h.slice(*described_class::RECORD_WORDS).values).to eq([nil] * 4)
+      expect(turn).to have_attributes(
+        id: "t-old", status: "completed", model: "m1", context_used_tokens: 2040, tool_calls: 1, duration_ms: 5000,
+        gen_ms: 2000, generations: 2, retries: 0, prompt_tokens_sum: 3000, cached_tokens_sum: 0, reprefill_tokens_sum: 300,
+        completion_tokens: 80, reasoning_tokens: 0, decode_ms: 1600, decode_tokens: 80, tool_ms: 500, waited_ms: 2500
+      )
+    end
+
+    it "gives nil, never 0 or a default, for what the record lacks or has garbled" do
+      write_session(1, analytics: { "turn_records" => [turn("a", now - 60), turn("b", now - 60, gen_ms: "x", thinking: 3, toolkit: "")] })
+      members = described_class::RECORD_NUMBERS + described_class::RECORD_WORDS
+      expect(one.turns.map { |t| t.to_h.slice(*members).compact }).to eq([{}, {}])
+    end
+
+    it "sums the calls' time, and apart from it the time they waited on an approval" do
+      call = lambda do |index, took, duration, **fields|
+        tool("a", "execute", call_index: index, started_at: iso(now - 50), completed_at: iso(now - 50 + took),
+                             duration_ms: duration, **fields)
+      end
+      write_session(1, analytics: { "turn_records" => [turn("a", now - 60), turn("b", now - 60)], "tool_records" => [
+        call.call(1, 32.5, 2000), # 30.5 s on a card
+        call.call(2, 1.0, 1003), # rounding: never below 0, never off another call's wait
+        call.call(3, 20.0, 20_000, status: "stopped"), # cut while its card was open: tool time
+        tool("a", "read", call_index: 4, duration_ms: 10), # no times
+        tool("a", "read", call_index: 5)
+      ] })
+      expect(one.turns.map { |t| [t.id, t.tool_ms, t.waited_ms] }).to eq([["a", 23_013, 30_500], ["b", 0, 0]])
     end
   end
 
@@ -366,6 +452,21 @@ RSpec.describe Samagotchi::SessionStats do
         .to eq([described_class::Project.new(name: "repo", path: Samagotchi::Paths.tilde(repo_root), session_count: 0), "folder", []])
     end
 
+    it "reads every project's sessions, and the ones in none, for :all" do
+      write_session(1, root: repo_root, analytics: { "turn_records" => [turn("a", now - 60)] })
+      write_session(2, root: "/work/other", updated: now - 7200, first_turn_client_id: "agent:x")
+      write_session(3, root: "/work/other", updated: now - 7300)
+      nowhere = File.join(@tmp, "plain").tap { |dir| FileUtils.mkdir_p(dir) }
+      write_session(4, root: nil, "working_directory" => nowhere, updated: now - 7400)
+      write_session(5, root: "/work/other", test_run: true)
+      listing = read(project: :all)
+      expect([listing.project, listing.picked_by, listing.sessions_capped]).to eq([nil, "all", false])
+      expect(listing.sessions.map { |s| [s.id, s.project] })
+        .to eq([[sid(1), "repo"], [sid(2), "other"], [sid(3), "other"], [sid(4), nil]])
+      expect(listing.projects.map { |p| [p.name, p.session_count] }).to eq([["other", 2], ["repo", 1]])
+      expect(read(project: repo).sessions.map(&:project)).to eq(["repo"])
+    end
+
     it "returns from .window the summaries .read counts" do
       write_session(1)
       write_session(2, updated: now - 7300)
@@ -471,6 +572,18 @@ RSpec.describe Samagotchi::SessionStats do
         .to eq([3, [{ name: "other", path: "/work/other", session_count: 4 }]])
     end
 
+    it "reads up to 2,000 sessions when session.max_count allows them" do
+      allow(Samagotchi::Config).to receive(:get).and_call_original
+      { 0 => 2000, 5000 => 2000, 500 => 500 }.each do |max_count, read_at_most|
+        allow(Samagotchi::Config).to receive(:get).with("session.max_count").and_return(max_count)
+        summary = instance_double(Samagotchi::Session, id: "s", updated_at: iso(now), project_root: root, delegate?: false,
+                                                       first_turn_client_id: nil, test_run: false, scratch: false)
+        allow(Samagotchi::Session).to receive(:list).and_return([summary] * 2001)
+        window = described_class.window(now: now)
+        expect([window.summaries.size, window.capped]).to eq([read_at_most, true])
+      end
+    end
+
     it "keeps a session whose analytics.json doesn't read, counting the file" do
       write_session(1, analytics: "[1, 2", messages: [{ "role" => "user", "kind" => "input", "at" => iso(now - 60) }])
       listing = read
@@ -497,6 +610,14 @@ RSpec.describe Samagotchi::SessionStats do
       expect(second.to_h.slice(:delegate, :chain_link, :context_window, :side_cost, :schedule_id))
         .to eq(delegate: false, chain_link: false, context_window: nil, side_cost: 0.0, schedule_id: nil)
     end
+
+    it "names its parent and the link before it, so a page can sum a tree or a chain" do
+      write_session(1, delegate: true, parent_id: sid(3), updated: now - 10)
+      write_session(2, continues: sid(3), updated: now - 20)
+      write_session(3, updated: now - 30)
+      expect(read.sessions.map { |s| [s.id, s.parent_id, s.continues] })
+        .to eq([[sid(1), sid(3), nil], [sid(2), nil, sid(3)], [sid(3), nil, nil]])
+    end
   end
 
   describe "privacy" do
@@ -514,10 +635,11 @@ RSpec.describe Samagotchi::SessionStats do
 
     it "has only allowed String members, and no message, title, command, result or failure text" do
       write_session(
-        1, first_turn_client_id: "system:schedule:abcd",
+        1, first_turn_client_id: "system:schedule:abcd", parent_id: sid(8), continues: sid(9),
            messages: [{ "role" => "user", "kind" => "input", "content" => "SECRET-PROMPT", "at" => iso(now - 60) },
                       { "role" => "tool_response", "content" => "SECRET-RESULT", "tool_call_id" => "c1" }],
-           analytics: { "turn_records" => [turn("a", now - 60, status: "failed",
+           analytics: { "turn_records" => [turn("a", now - 60, status: "failed", chi_version: "0.222.0", thinking: "high",
+                                                               llm_context: "none", toolkit: "full",
                                                 failure: { "summary" => "SECRET-SUMMARY", "message" => "SECRET-FAILURE" }),
                                            turn("b", now - 60, status: "canceled", cancellation_reason: "hook",
                                                 cancelled_by: "loop-guard")],
@@ -531,11 +653,12 @@ RSpec.describe Samagotchi::SessionStats do
       turn = %i[sessions item turns item]
       allowed = [
         [:since], [:picked_by], %i[project name], %i[project path], %i[projects item name], %i[projects item path],
-        *%i[id created_at updated_at model_name schedule_id].map { |m| session + [m] },
+        *%i[id created_at updated_at model_name schedule_id parent_id continues project].map { |m| session + [m] },
         *%i[tool_calls_by_tool tool_errors_by_tool steers_by_source approvals_by_rule hook_notices_by_bundle]
           .map { |m| session + [m, :key] },
         session + %i[approvals_by_rule value key],
-        *%i[id started_at status cancel cancel_bundle model failure_kind].map { |m| turn + [m] },
+        *%i[id started_at status cancel cancel_bundle model failure_kind chi_version thinking llm_context toolkit]
+          .map { |m| turn + [m] },
         *%i[tool_calls_by_tool tool_errors_by_tool].map { |m| turn + [m, :key] }
       ]
       seen = []
@@ -543,21 +666,26 @@ RSpec.describe Samagotchi::SessionStats do
         seen << path
         expect(allowed).to include(path), "#{path.inspect} => #{text.inspect}"
       end
-      expect(seen).to include(turn + [:failure_kind], turn + [:cancel_bundle], session + [:schedule_id])
+      expect(seen).to include(turn + [:failure_kind], turn + [:cancel_bundle], session + [:schedule_id],
+                              *%i[parent_id continues project].map { |m| session + [m] },
+                              *%i[chi_version thinking llm_context toolkit].map { |m| turn + [m] })
       secret_words.each { |word| expect(listing.inspect).not_to include(word) }
     end
 
     it "pins each value's members" do
-      expect(described_class::Listing.members).to eq(%i[project picked_by projects sessions since sessions_capped unreadable])
+      expect(described_class::Listing.members).to eq(%i[project picked_by projects sessions days since sessions_capped
+                                                        unreadable])
       expect(described_class::Project.members).to eq(%i[name path session_count])
       expect(described_class::SessionCounts.members).to eq(
         %i[id created_at updated_at model_name delegate chain_link turns tool_calls_by_tool tool_errors_by_tool blocked
            auto_allowed mid_turn_lines steers_by_source approvals_by_rule cards_at_cap hook_notices_by_bundle notices_at_cap
-           context_window side_cost schedule_id]
+           context_window side_cost schedule_id parent_id continues project]
       )
       expect(described_class::TurnCounts.members).to eq(
         %i[id started_at status cancel cancel_bundle automatic model cost tool_calls tool_errors tool_calls_by_tool
-           tool_errors_by_tool failure_kind context_used_tokens]
+           tool_errors_by_tool failure_kind context_used_tokens duration_ms gen_ms generations retries prompt_tokens_sum
+           cached_tokens_sum reprefill_tokens_sum completion_tokens reasoning_tokens decode_ms decode_tokens tool_ms
+           waited_ms chi_version thinking llm_context toolkit]
       )
     end
   end
