@@ -727,7 +727,8 @@ any, the answer's `services` (a bundle's servers) in a part titled Services: the
 not in the list's number, the chip's count or its "Nothing is running.".
 - **When it reads.** Open: at once, then 2 s after each answer. Closed, for the chip's "idle · N": once the session's
   payload is drawn, when its worker comes or goes (`store.on("infoBar")`), at a turn's end and a `!` command's, which may have moved to a
-  background task (`observe`, around the stream's handlers; not a replayed event), when the page is in view again, and every 15 s while tasks run and a worker answered (with none, each read
+  background task, after a `/running` line with words (`stop PID`) and once a finished task's note is drawn (`observe`,
+  around the stream's handlers; not a replayed event), when the page is in view again, and every 15 s while tasks run and a worker answered (with none, each read
   loads the session's file) or the last read failed. After a Stop in both. A page out of view reads nothing, nor does a session whose chip is
   plain text or a viewer without `session_controls`.
 - **A failed read** is never an empty list: open, "Could not read what is running." over the last rows, their Stops off;
