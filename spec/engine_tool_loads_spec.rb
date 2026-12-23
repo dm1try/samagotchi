@@ -166,7 +166,7 @@ RSpec.describe "ctx.load_tools" do
     body = server.requests.find { |r| r.path == "/v1/chat/completions" }.json
     expect(body["messages"].map { |m| m["role"] }).to eq(%w[system user])
     expect(session.messages.none? { |m| m[:kind] == "tool_change" }).to be(true)
-    expect(logged).to eq([{ tools: "delegate", model: "oai:gpt-x" }])
+    expect(logged).to eq([{ tools: "delegate", model: "gpt-x", model_configured: "oai:gpt-x" }])
   end
 
   it "takes no Array as an ArgumentError" do

@@ -947,7 +947,7 @@ class Plugin
       @turn_searches[ctx.session_id].tap { @turn_searches[ctx.session_id] = at }
     end
     record = {
-      at: at, session_id: ctx.session_id, toolkit: ctx.toolkit, model: ctx.model, catalog: catalog.label,
+      at: at, session_id: ctx.session_id, toolkit: ctx.toolkit, **QueryLog.model_fields(ctx), catalog: catalog.label,
       query: args["query"].to_s, words: words, sources: Array(args["sources"]), since: args["since"],
       hits: hits.size, top: hits.map { |hit| hit["ptr"] }, stale: states.keys,
       ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round,

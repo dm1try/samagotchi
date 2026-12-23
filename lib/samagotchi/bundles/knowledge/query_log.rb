@@ -37,6 +37,17 @@ class Plugin
       nil
     end
 
+    # The model a line names: the id the session's host runs (the last of its
+    # names), and the configured ref when it isn't that ("main:served");
+    # model_unknown while there is no id.
+    def self.model_fields(ctx)
+      id = ctx.model_names.last
+      fields = { model: id }
+      fields[:model_configured] = ctx.model if ctx.model && ctx.model != id
+      fields[:model_unknown] = true if id.nil?
+      fields
+    end
+
     # A plugin call's (args:) path / name / url / open / query arg, or
     # only +keys+; a built-in's (Tools::BuiltinCalls.build: no args:) path,
     # else its content (read's path, execute's command; path first, so a

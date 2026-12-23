@@ -59,7 +59,7 @@ module Samagotchi
         LLMContextPlugin::Place.new(where: :turn, conversation: turn.conversation,
                                     layers: context.settings&.llm_context&.active_layers || [], guard: edit_guard,
                                     turn_context: context, emit: turn.emit, tally: turn.tally, turn_id: context.id,
-                                    model: effective_model_ref)
+                                    model: running_model_ref)
       end
 
       # After the turn's end (after_turn, session_end): the ended turn's wipe
@@ -90,7 +90,7 @@ module Samagotchi
         end
         LLMContextPlugin::Place.new(where: :stored, conversation: captured,
                                     layers: LLMContextView.new(strategy: working_set_strategy).layers, guard: edit_guard,
-                                    turn_context: context, commit: commit, turn_id: context&.id, model: effective_model_ref,
+                                    turn_context: context, commit: commit, turn_id: context&.id, model: running_model_ref,
                                     notice: method(:announce_stored_edit), **{ tally: tally }.compact)
       end
 

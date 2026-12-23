@@ -11,6 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Changed
 
 - **Stop all** in chi web's stop window also names and stops your own `!` command that became a background task. **Stop session only** leaves it running.
+- Logs and saved records name the model that answered, also when config says `served` or an alias: System 1's judgments and runs, objective checks, recaps, broadcasts, plugins' side requests and knowledge searches. When it isn't known the record says `model_unknown` and keeps the configured word in `model_configured`.
 
 ### Fixed
 

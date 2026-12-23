@@ -359,6 +359,16 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
   end
 
   describe "the query log" do
+    it "names the model that searched, the configured ref beside it" do
+      bundle.set(model_name: "main:served", model_names: %w[splash q8])
+      search("login")
+      bundle.set(model_names: [])
+      search("login")
+      expect(log_lines.map { |line| line.slice("model", "model_configured", "model_unknown") })
+        .to eq([{ "model" => "q8", "model_configured" => "main:served" },
+                { "model" => nil, "model_configured" => "main:served", "model_unknown" => true }])
+    end
+
     it "logs each search raw, then the next 3 tool calls of the turn, and starts again at the next turn" do
       search("login callback")
       %w[read memory_read web_fetch execute].each_with_index do |tool, i|
@@ -439,7 +449,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
                 .map { |row| row["name"] }).to eq(%w[chunk_map items meta])
     expect(store.select("select name from pragma_table_info('chunk_map');").map { |row| row["name"] }).to eq(%w[chunk item line])
     expect(store.select("select k from meta;").map { |row| row["k"] }).to eq(["schema"])
-    expect(log_lines.first.keys).to eq(%w[at session_id toolkit model catalog query words sources since hits top stale ms author prev])
+    expect(log_lines.first.keys).to eq(%w[at session_id toolkit model model_configured catalog query words sources since hits top stale ms author prev])
     expect(log_lines.map { |line| line["prev"] }).to eq([nil, log_lines.first["at"]])
     expect(bundle.command("/knowledge")).not_to include("meaning")
     expect(bundle.http.requests).to eq([])

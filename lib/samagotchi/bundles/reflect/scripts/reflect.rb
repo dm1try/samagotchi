@@ -146,6 +146,12 @@ Turn = Struct.new(:session, :counts, :at) do
   def you? = counts.cancel == "you"
 end
 
+# The model a session's last turn ran on, else the one chosen for it (which
+# may be "main:served").
+def ran_on(session)
+  session.turns.filter_map { |t| t.model }.last || session.model_name
+end
+
 def turn_row(label, turns, lines: nil, recent: false)
   row = { "what" => label, "turns" => turns.size, "failed" => turns.count(&:failed?),
           "failed_pct" => pct(turns.count(&:failed?), turns.size), "you" => turns.count(&:you?),
@@ -374,7 +380,7 @@ page title do |ui|
   worst = worst.sort_by { |s, f, y, e, c| [-f, -y, -e, -c, s.id] }.first(WORST_SESSIONS)
   rows = worst.map do |s, f, y, e, c|
     { "session" => s.id, "failed" => f, "you" => y, "errors" => e, "cost" => c, "turns" => s.turns.size,
-      "model" => names.show(s.model_name), "updated" => clock(s.updated_at),
+      "model" => names.show(ran_on(s)), "updated" => clock(s.updated_at),
       "context" => s.turns.filter_map(&:context_used_tokens).max }
   end
   blocks.table rows, columns: { "session" => "Worst session", "failed" => "Failed", "you" => "Canceled by you",

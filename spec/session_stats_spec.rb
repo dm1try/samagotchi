@@ -162,6 +162,11 @@ RSpec.describe Samagotchi::SessionStats do
       expect(one.turns.map(&:model)).to eq(["org/m2-GGUF:Q4_K_M", "org/m3-GGUF:UD-Q4_K_M", "served-m"])
     end
 
+    it "names no model for a turn that failed while its served ref was unknown" do
+      write_session(1, analytics: { "turn_records" => [turn("a", now - 60, status: "failed", model: nil, model_ref: "main:served")] })
+      expect(one.turns.map(&:model)).to eq([nil])
+    end
+
     it "names each failure by kind from its summary, else message, else error class, and keeps no line" do
       lines = {
         "host_model_not_found" => { "summary" => "host main rejected the request: HTTP 404: model x not found" },

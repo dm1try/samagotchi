@@ -1136,6 +1136,9 @@ model_aliases:
   (not a broadcast's), within what is left of the first ask's time. A host that is down fails these fast for 30 s
   after a failed listing (a turn's start always lists). A `base_url:` recap or triage names no host, so
   `served` means nothing there.
+- **Records name the id that answered**, never the word: System 1's judgments and runs, objective checks, recaps,
+  broadcasts, `ask_model`'s log lines. When it isn't known a record says `model_unknown` and keeps the word in
+  `model_configured`.
 - **Where you see it:** chi web's model picker, `chi models` and `/models` offer `host:served` for a host whose own
   listing names exactly one model, as its host's first row: the picker shows `served` with `now <id>` (its tooltip
   says the id is as of the hosts' last listing, up to 60 s old), `chi models` prints `main:served → <id>`,

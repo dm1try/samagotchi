@@ -1899,7 +1899,7 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   12,000 chunks. Remove `embed_url` and nothing of it runs. To try another ranking on your own data, set
   `meaning_rank: or_fill`: the words side also takes hits that match only some of the words, and the last line ends
   `, or-fill).` The default, `and`, takes only hits that match every word.
-- **The query log:** each catalog keeps `queries.jsonl` (what was searched, what it found, the next 3 tool calls,
+- **The query log:** each catalog keeps `queries.jsonl` (what was searched, by which model, what it found, the next 3 tool calls,
   the turn's previous search, and with meaning search how it ranked and how long the embedding and the scan took).
   Nothing leaves the machine but the hits the model reads, and the GitHub pulls.
 - **The Knowledge page:** in chi web under the `pages` pill (`#/p/knowledge`), and `chi page run knowledge` in a
