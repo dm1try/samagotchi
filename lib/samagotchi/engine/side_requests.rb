@@ -90,7 +90,7 @@ module Samagotchi
       # client), said once per failure as before.
       # @return [SystemOne::Recorder]
       def system_one_recorder
-        SystemOne::Recorder.new(runs: system_one_runs, session_model: effective_model_name)
+        SystemOne::Recorder.new(runs: system_one_runs, session_model: running_model_ref)
       rescue StandardError => e
         SystemOne::Recorder.failed(e)
         SystemOne::Recorder::NONE

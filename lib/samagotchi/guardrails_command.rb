@@ -2,6 +2,7 @@
 
 require "json"
 
+require_relative "answered_model"
 require_relative "cli/command"
 require_relative "cli/exit"
 require_relative "cli/flags"
@@ -328,26 +329,29 @@ module Samagotchi
     # null, exactly as the live audit writes it.
     def judge(ask, client, log, threshold, sessions_dir)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      told = {}
       answers = begin
         client.ask(state: SystemOne::ApprovalQuestion.state(ask.approval, session_title: session_title(ask, sessions_dir)),
-                   questions: { SystemOne::ApprovalQuestion::ID => SystemOne::ApprovalQuestion.question })
+                   questions: { SystemOne::ApprovalQuestion::ID => SystemOne::ApprovalQuestion.question },
+                   observer: ->(**facts) { told.merge!(facts) })
       rescue StandardError => e
         Samagotchi::Log.warn(:guardrails, "system_one_replay_ask_failed", error: "#{e.class}: #{e.message}")
         nil
       end
       latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
       p = answers && answers[SystemOne::ApprovalQuestion::ID]&.noul
+      model = AnsweredModel.told(told, configured: client.model)
 
       unless @dry_run
         id = log.judgment(session_id: ask.session_id, rule: ask.approval.rule, source: ask.approval.source,
                           tool: ask.approval.tool, **SystemOne::ApprovalQuestion.call_fields(ask.approval),
-                          repo_name: ask.approval.repo_name, p: p, threshold: threshold, model: client.model,
+                          repo_name: ask.approval.repo_name, p: p, threshold: threshold, **model.to_fields,
                           latency_ms: latency_ms, decision: "replay", origin: "replay",
                           question_id: ask.question_id, asked_at: ask.asked_at)
         log.label(id, ask.label)
       end
 
-      { rule: ask.approval.rule.to_s, label: ask.label, p: p, session: ask.session_id }
+      { rule: ask.approval.rule.to_s, label: ask.label, p: p, session: ask.session_id, model: model.label }
     end
 
     # The session's title, as the ask's state carries it; nil when there is
@@ -381,9 +385,10 @@ module Samagotchi
       rows.each { |row| @stdout.puts(row_line(row, widths)) }
       @stdout.puts(row_line(totals, widths))
 
+      judges = stats.map { |row| row[:model] }.uniq
       sessions = stats.map { |row| row[:session] }.uniq.size
       @stdout.puts("#{stats.size} asks replayed from #{sessions} session#{"s" unless sessions == 1} " \
-                   "· threshold #{threshold} · model #{client.model || "the host's default"}")
+                   "· threshold #{threshold} · model #{judges.empty? ? client.model || "the host's default" : judges.join(", ")}")
       notes = skipped.map { |reason, count| "#{count} #{SKIP_WORDS[reason] || reason}" }
       notes << "#{malformed} unreadable cards file#{"s" unless malformed == 1}" if malformed.positive?
       @stdout.puts("skipped: #{notes.sort.join(", ")}") unless notes.empty?

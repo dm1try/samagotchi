@@ -16,7 +16,7 @@ module Samagotchi
     #
     # +runs+ [Runs, nil] where the runs go (Runs#on? false: system_one.runs
     #   off); nil: NONE
-    # +session_model+ [String, nil] Engine#effective_model_name at the call
+    # +session_model+ [String, nil] Engine#running_model_ref at the call
     Recorder = Data.define(:runs, :session_model) do
       # +client+ (nil for none) saving its asks as +judgment+'s runs. Anything
       # going wrong here leaves the client as it was: a run is never worth a

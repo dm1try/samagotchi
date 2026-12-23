@@ -152,6 +152,25 @@ RSpec.describe Samagotchi::ContextJudge do
       end
     end
 
+    it "names the model that answered, or says it is unknown" do
+      Dir.mktmpdir("context-judge") do |dir|
+        log = Samagotchi::ContextCandidatesLog.log_for(File.join(dir, "sessions"))
+        client = instance_double(Samagotchi::SystemOne::Client, host: "main", model: "served")
+        told = [{ model: "q8" }, {}]
+        allow(client).to receive(:ask) do |observer:, **|
+          observer.call(**told.shift)
+          { "about" => answer("about", 0.7), "task" => answer("task", 0.9) }
+        end
+
+        2.times { described_class.ask(client: client, job: job, log: log, settings: settings) }
+
+        named, unknown = log.records
+        expect(named).to include("model" => "q8", "model_configured" => "served")
+        expect(unknown).to include("model_configured" => "served", "model_unknown" => true)
+        expect(unknown["model"]).to be_nil
+      end
+    end
+
     it "defers when no task is stated yet, and writes nothing without an answer" do
       Dir.mktmpdir("context-judge") do |dir|
         log = Samagotchi::ContextCandidatesLog.log_for(File.join(dir, "sessions"))

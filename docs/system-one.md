@@ -44,7 +44,7 @@ for approvals alone would inherit a clean record and could auto-allow. Before an
 `system_one.model: served` changes the judge whenever the host loads another model, under the same model-blind record (the owner's
 choice: the speed of a hand edit, no new kind of risk); each saved run's `model` is the id that answered (after a not-served retry, the
 retried one), and the change logs `system_one_model_changed`. A run whose listing failed or was refused (nothing was asked)
-records `served`, the configured value, with the failure.
+names no model: it has `model_unknown: true` and `model_configured: "served"`, with the failure.
 
 Core's uses keep their own threads (`ToolkitSuggest::Pending`, `ContextJudge`, the approval path) and contention; only the ask-and-save
 seam is common. A bundle's `judge_later` runs on the Engine's `SideJudgments` under its full name as the kind, so `SideJudgments#join`
@@ -83,8 +83,13 @@ may answer an ask about it. A label here may one day train a model.
 A `run` line: `id`, `judgment`, `at`, `instructions_digest`, `criteria_digest`, `state` as sent, `asked`,
 `origin` (`live`), `mode` (the use's own: toolkit and context build an `on` client in audit too),
 `host`, `model` (resolved), `served_model`, `answers` (raw, as the backend sent them), `usage`,
+`model_configured` (`system_one.model`, when it isn't the id: `served`), `model_unknown` (`true` when no id is known, then `model` is absent),
 `failure` and `failure_text`, `latency_ms`, `session_id`, `chain_link`, `session_model`, `test_run`, `truncated`.
-Nil fields are left out. A bundle's run may add `positive` and `negative`, the label values it declared.
+Nil fields are left out. `session_model` is the ref the session runs on (`main:q8`); while its host has listed nothing the
+run has `session_model_configured` (`main:served`) and `session_model_unknown: true` instead. A bundle's run may add `positive` and `negative`, the label values it declared.
+
+`guardrails/judgments.jsonl` names models the same way. A line there from 0.220.0 or before may say `"model":"served"`: the
+run with the same `id` names the model that answered, as long as runs are kept (`session.retention_days`).
 
 A skipped ask is a run too, written at once: `asked: false` and `skipped` (`busy`: a `judge_later` whose last one still
 runs), with its state, host and model but no answers, so a later replay can answer it.

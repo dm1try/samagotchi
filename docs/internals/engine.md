@@ -77,7 +77,7 @@ the private `judge_late_candidates`, `show_objective_proposals`); each stage's b
 **The recorder.** A stage saves its System 1 asks as runs through a `SystemOne::Recorder` (`system_one/recorder.rb`,
 `Data.define(:runs, :session_model)`; `#wrap(client, judgment, session, mode:)`, `#saving?`), which
 `Engine#system_one_recorder` builds **fresh at each stage call**, never kept: `runs` from `#system_one_runs` (Config's
-`system_one.runs` read then), `session_model` from `effective_model_name` then, so `outgoing` after a before_turn
+`system_one.runs` read then), `session_model` from `running_model_ref` then, so `outgoing` after a before_turn
 hook's model switch names the new model and `incoming` the old one. Building one never raises: on a failure
 `Recorder::NONE` (no runs, every client as it was, no audit ask; `system_one_recording_failed`). Not the
 `TurnContext`'s model fields: those are frozen at `generate` with the bare guardrail name.

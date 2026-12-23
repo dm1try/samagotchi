@@ -124,6 +124,36 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
     expect(lines[1]["question_id"]).to eq("q1")
   end
 
+  describe "the judge a line names, with system_one.model: served" do
+    # A backend that tells what HttpBackend tells: +told+ in order, then the
+    # answer; no +told+: it fails before it knows a model.
+    def telling(*told)
+      backend = Object.new
+      backend.define_singleton_method(:ask) do |questions:, observer: nil, **|
+        raise S1::BackendError, "splash: couldn't list its models" if told.empty?
+
+        told.each { |facts| observer&.call(**facts) }
+        questions.to_h { |question| [question.id, S1::Answer.new(id: question.id, type: :noul, noul: 0.97)] }
+      end
+      S1::Client.new(backend: backend, mode: "audit", host: "splash", model: "served")
+    end
+
+    it "is the one that answered, after a swap too, with the configured word beside it" do
+      wiring(system_one: telling({ model: "q4" }, { model: "q8" })).request_approval(verdict_for)
+      expect(log_lines.first).to include("model" => "q8", "model_configured" => "served")
+      expect(log_lines.first).not_to include("model_asked", "model_unknown")
+
+      wiring(system_one: telling({ model: "q4" }, { served_model: "q4-long" })).request_approval(verdict_for)
+      expect(log_lines[2]).to include("model" => "q4-long", "model_asked" => "q4", "model_configured" => "served")
+    end
+
+    it "is unknown when nothing named one" do
+      allow(Samagotchi::Log).to receive(:warn)
+      wiring(system_one: telling).request_approval(verdict_for)
+      expect(log_lines.first).to include("model" => nil, "p" => nil, "model_configured" => "served", "model_unknown" => true)
+    end
+  end
+
   it "labels a wider scope allow_wide and a declined call deny" do
     wide = wiring(ask: ->(_) { Samagotchi::QuestionAnswer.new(id: "q1", selected: ["Allow this call in this repo (#{base})"], selected_indices: [1]) })
     verdict = wide.request_approval(verdict_for)
@@ -235,7 +265,7 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
     it "opens no card when the cancel reaches the judge call, and logs no failed judgment" do
       stopped = false
       judge = Object.new
-      judge.define_singleton_method(:ask) do |state:, questions:, cancel_controller: nil|
+      judge.define_singleton_method(:ask) do |state:, questions:, cancel_controller: nil, observer: nil|
         stopped = true
         raise Samagotchi::LLM::RequestCancelled, "user"
       end

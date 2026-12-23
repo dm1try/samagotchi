@@ -1282,7 +1282,7 @@ module Samagotchi
                                         model: settings.client_model, tag: :plugins)
         },
         runs: -> { @session&.scratch ? SystemOne::Runs.new : system_one_runs },
-        where: -> { @session && SystemOne::Recording::Context.of(@session, session_model: effective_model_name) },
+        where: -> { @session && SystemOne::Recording::Context.of(@session, session_model: running_model_ref) },
         side: @side_judgments,
         participant: -> { !turn_author.nil? }
       )

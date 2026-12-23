@@ -2,6 +2,7 @@
 
 require "yaml"
 
+require_relative "answered_model"
 require_relative "config"
 require_relative "log"
 require_relative "guardrails"
@@ -396,11 +397,13 @@ module Samagotchi
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       # A scratch session saves no run, so nothing hangs a later line on one.
       run_id = SystemOne::Runs.new_id(SystemOne::ApprovalQuestion::JUDGMENT) unless @session_lookup.call&.scratch
+      told = {}
       answers = begin
         client.ask(state: SystemOne::ApprovalQuestion.state(approval, session_title: @session_lookup.call&.title,
                                                             entries: entries),
                    questions: { SystemOne::ApprovalQuestion::ID => SystemOne::ApprovalQuestion.question },
-                   cancel_controller: @cancel_controller.call, run_id: run_id)
+                   cancel_controller: @cancel_controller.call, run_id: run_id,
+                   observer: ->(**facts) { told.merge!(facts) })
       rescue LLM::RequestCancelled
         raise
       rescue StandardError => e
@@ -417,7 +420,7 @@ module Samagotchi
       fields = { session_id: @session_lookup.call&.id, rule: approval.rule, source: approval.source,
                  tool: approval.tool, **SystemOne::ApprovalQuestion.call_fields(approval),
                  repo_name: approval.repo_name, repo: targets&.repo, p: p,
-                 threshold: Config.get("guardrails.system_one.threshold"), model: client.model,
+                 threshold: Config.get("guardrails.system_one.threshold"), **AnsweredModel.told(told, configured: client.model).to_fields,
                  latency_ms: latency_ms, decision: decision, origin: "live" }
       # A call two rules ask about names only one; the others ride along so
       # each rule's record (SystemOne::Record) counts this ask.

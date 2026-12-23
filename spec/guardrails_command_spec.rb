@@ -219,6 +219,19 @@ RSpec.describe Samagotchi::GuardrailsCommand do
     expect(out.string).to include("6 asks replayed from 1 session · threshold 0.8 · model judge-model")
   end
 
+  it "names the models that answered, on the lines and under the table, when system_one.model is served" do
+    session([question("q-1", "git-push", answer: answer(0)), question("q-2", "git-push", answer: answer(0))])
+    ids = %w[q4 q8]
+    backend = Object.new
+    backend.define_singleton_method(:ask) do |questions:, observer: nil, **|
+      observer&.call(model: ids.shift)
+      questions.to_h { |question| [question.id, S1::Answer.new(id: question.id, type: :noul, noul: 0.9)] }
+    end
+    run(["replay"], judge: S1::Client.new(backend: backend, mode: "audit", host: "splash", model: "served"))
+    expect(lines.map { |line| line.values_at("model", "model_configured") }).to eq([%w[q4 served], %w[q8 served]])
+    expect(out.string).to include("· model q4, q8\n")
+  end
+
   it "counts auto and false allows against --threshold" do
     fixture
     run(["replay", "--threshold", "0.98"])

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "answered_model"
 require_relative "model_ref"
 
 module Samagotchi
@@ -24,10 +25,8 @@ module Samagotchi
     # Whether +ref+, a stored ref (ModelRef#ref: its alias applied, "host:id"
     # when it names a host), is a served one: `served` or `<host>:served`.
     # No hosts needed: what the UIs ask of a session's model_name.
-    def stored?(ref)
-      text = ref.to_s.strip
-      word?(text) || text.match?(/\A[^:]+:#{WORD}\z/i)
-    end
+    # (AnsweredModel holds the pattern: no record names a model by it.)
+    def stored?(ref) = AnsweredModel.moving?(ref)
 
     # Whether +name+ is written as a served ref (`served`, `main:served`)
     # before any alias: what HostRegistry#lookup_names leaves out (an alias

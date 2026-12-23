@@ -152,8 +152,8 @@ module Samagotchi
       # SERVED_MAX_AGE, within what is left of the deadline.
       # @raise [UnsupportedHost] it lists none or several models
       # @raise [BackendError] the listing failed and no id is known
-      # A run whose listing failed or was refused records `served` as its
-      # model (the configured value; nothing was asked).
+      # A run whose listing failed or was refused names no model: it says
+      # model_unknown, `served` in model_configured (AnsweredModel).
       def served_model(started, cancel_controller)
         resolution = @host_registry.refresh_served!(SERVED, max_age: SERVED_MAX_AGE, host: @host,
                                                             timeout: remaining(started), cancel_controller: cancel_controller)

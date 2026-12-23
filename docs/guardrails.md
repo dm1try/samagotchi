@@ -1258,6 +1258,12 @@ the whole call:
 {"kind":"label","id":"…","at":"…","answer":"allow_once","question_id":"…"}
 ```
 
+`model` is the one that answered, else the one asked, never the word `served`.
+`model_asked` is there when the reply named another id than the request,
+`model_configured` when `system_one.model` isn't the id (`served`), and
+`model_unknown: true` (with `model` null) when no id is known: the host's
+listing failed.
+
 `decision` is what the judgment led to: `audit` (audit mode), `asked` (on
 mode, the user was asked), `auto` (on mode, System 1 answered for the user).
 When two rules ask about one call the line's `rule` is the one the card names

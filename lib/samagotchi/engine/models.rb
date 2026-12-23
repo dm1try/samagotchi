@@ -47,6 +47,17 @@ module Samagotchi
         model_ref_for(effective_model_name)
       end
 
+      # A session's model as a record names it: +name+'s ref, its alias
+      # applied, a served one as the host and the id it runs on (the session's
+      # pin, else the host's last listing; HostRegistry#turn_ref). "main:served"
+      # while nothing is known, which AnsweredModel says is unknown. No request.
+      # @return [String, nil]
+      def running_model_ref(name = effective_model_name)
+        return nil if name.to_s.strip.empty?
+
+        @host_registry.turn_ref(name, served_id: (@model_binding.served_id if name == effective_model_name))
+      end
+
       # The id a served model (main:served) runs on now (EffectiveModel#served_id:
       # the turn's pin, else the host's last listing; no request), nil for
       # any other model, while nothing is known, or when it doesn't resolve.
