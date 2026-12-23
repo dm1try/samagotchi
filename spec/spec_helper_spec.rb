@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "net/http"
+require_relative "support/fake_provider_server"
+
 # The suite's own isolation from the developer's shell and files.
 RSpec.describe "spec_helper" do
   it "starts the suite without the shell's log settings" do
@@ -9,6 +12,42 @@ RSpec.describe "spec_helper" do
   it "keeps config and state in temp dirs" do
     expect(ENV["XDG_CONFIG_HOME"]).to eq(SPEC_XDG_CONFIG_HOME)
     expect(ENV["XDG_STATE_HOME"]).to eq(SPEC_XDG_STATE_HOME)
+  end
+
+  describe "the real servers' ports (SpecRealPorts)" do
+    around { |example| FakeProviderServer.without_webmock { example.run } }
+
+    { "a raw TCPSocket" => ->(port) { TCPSocket.new("127.0.0.1", port) },
+      "Socket.tcp" => ->(port) { Socket.tcp("localhost", port) },
+      "Net::HTTP" => ->(port) { Net::HTTP.get_response("127.0.0.1", "/", port) } }.each do |name, connect|
+      it "refuses #{name}, and notes the example by name for the around hook to fail" do |example|
+        SpecRealPorts::PORTS.each do |port|
+          expect { connect.call(port) }.to raise_error(Errno::ECONNREFUSED)
+          expect(SpecRealPorts.take).to start_with("#{example.location} (#{example.full_description}) connected to port #{port}, ")
+        end
+        expect(SpecRealPorts.take).to be_nil
+      end
+    end
+
+    it "notes a fork's connect, rescued there" do
+      Process.wait(fork do
+        TCPSocket.new("127.0.0.1", 4567)
+      rescue SystemCallError
+        exit!(0)
+      end)
+
+      expect(SpecRealPorts.take).to include("connected to port 4567")
+    end
+
+    it "leaves a spec's own server on a free port alone" do
+      server = TCPServer.new("127.0.0.1", 0)
+      TCPSocket.new("127.0.0.1", server.local_address.ip_port).close
+      Socket.tcp("127.0.0.1", server.local_address.ip_port, &:close)
+
+      expect(SpecRealPorts.take).to be_nil
+    ensure
+      server&.close
+    end
   end
 
   describe "the leftover-thread report (SpecThreadLeftovers)" do

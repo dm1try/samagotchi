@@ -55,6 +55,10 @@ adapters load, so a run from `git rebase --exec`, `bisect run` or a hook can't r
 chose spawn with `GitEnv::UNSET`, in any run.
 `SAMAGOTCHI_TAILSCALE_CLI` points at a file that does not exist (`spec_helper.rb`), so no spec reaches a real `tailscale`; a
 `chi web --tunnel tailscale` spec writes a fake one and sets the variable.
+No spec connects to your own chi web or model server: `spec/support/real_ports.rb` refuses a connect to port 4567 or 8000
+(raw sockets too, which WebMock doesn't see) and fails the example that made it, by name, even when the code rescued the
+refusal. It sees the rspec process and its forks, not a `bin/chi` a spec spawns; `SAMAGOTCHI_INTEGRATION=1` allows 8000.
+`rake bundles:specs` runs without it (no `spec_helper`); the full suite runs the same specs with it.
 No spec reaches a running kitty either (Panes opens tabs and pastes into windows): the spec config has no
 `kitty.listen_on` and `spec_helper.rb` drops `SAMAGOTCHI_KITTY_LISTEN_ON`; a pane spec stubs `Config.get("kitty.*")`
 with `spec/fixtures/desktop/fake_kitty` (`ls`, `launch`, `focus-window`, `send-text`, `send-key`). It drops
@@ -468,6 +472,7 @@ any other file requires it, so a spec file run alone still finds its requires. E
 | `mcp_bundle.rb` | The shipped mcp bundle's path and the fake MCP server its specs start (`MCP_FAKE_COMMAND`, no RubyGems) |
 | `model_setting_ladders.rb` | shared context "model setting ladders": per setting a config, env and CLI with every layer set, peeled top down (`peel`), against `spec/fixtures/model_setting_precedence/` |
 | `no_console.rb` | Loaded first (`ruby -r`) by spawned bin/chi children: `IO.console` is nil, so output never wraps at a terminal's width |
+| `real_ports.rb` | `SpecRealPorts`: a connect to port 4567 or 8000 is refused and fails its example (loaded by `spec_helper`) |
 | `recording_surface.rb` | `RecordingSurface`: a `TerminalUI::Surface` that records commits and slots instead of drawing |
 | `remote_backend.rb` | `RemoteBackend`: `SessionAccess::Remote` against chi web's Rack app in this process (no socket, LAN token gate) |
 | `reply_wait_looks.rb` | `ReplyWaitLooks`: counts a `ReplyWait`'s polls, so a step waits for the looks instead of a delay |
