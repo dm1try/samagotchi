@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "open3"
 require "samagotchi/plugin/service"
 
 RSpec.describe Samagotchi::Plugin::Service do
@@ -40,6 +41,71 @@ RSpec.describe Samagotchi::Plugin::Service do
     service.stop(:reload)
     expect(log).to eq([%i[new reload], :old])
     expect(service.state).to eq(:stopped)
+  end
+
+  describe "#process=" do
+    let(:service) { described_class.new("mcp:chrome") { :client } }
+    let(:children) { [] }
+
+    after { children.each { |child| finish(child) } }
+
+    def child = Open3.popen3("cat").tap { |started| children << started }
+
+    def finish(child)
+      child.first(3).each { |io| io.close unless io.closed? }
+      join!(child.last, "a child process")
+    end
+
+    it "is what runs, with its pid and time, while its waiter lives; another one starts the time again" do
+      expect(service.running_process).to be_nil
+      first = child
+      allow(service).to receive(:monotonic_now).and_return(100.0)
+      service.process = first.last
+      allow(service).to receive(:monotonic_now).and_return(160.0)
+      expect(service.running_process).to eq(pid: first.last.pid, elapsed_ms: 60_000)
+
+      finish(first)
+      expect(service.running_process).to be_nil
+
+      second = child
+      service.process = second.last
+      expect(service.running_process).to eq(pid: second.last.pid, elapsed_ms: 0)
+    end
+
+    it "takes a bundle's own word for it: an object with alive? and a pid, which may be unknown" do
+      server = Struct.new(:up, :pid) { alias_method :alive?, :up }.new(true, nil)
+      service.process = server
+      expect(service.running_process).to include(pid: nil, elapsed_ms: be_between(0, 5000))
+      server.up = false
+      expect(service.running_process).to be_nil
+    end
+
+    it "refuses what can't say whether it runs" do
+      [Thread.current, 4242, nil].each do |other|
+        expect { service.process = other }
+          .to raise_error(ArgumentError, "service mcp:chrome: process= takes the waiter thread of Open3.popen3 or Process.detach, " \
+                                         "or an object with pid and alive?")
+      end
+    end
+
+    it "is read while a start still runs" do
+      gate = Thread::Queue.new
+      started = Thread::Queue.new
+      waiter = child.last
+      slow = described_class.new("mcp:slow") do |svc|
+        svc.process = waiter
+        started << true
+        gate.pop
+      end
+      start = Thread.new { slow.value }
+      started.pop(timeout: 5)
+
+      read = Thread.new { slow.running_process }
+      expect(join!(read, "a read during a start", timeout: 5).value).to include(pid: waiter.pid)
+    ensure
+      gate&.close
+      join!(start, "the start") if start
+    end
   end
 
   it "stops a service that never started without running anything" do

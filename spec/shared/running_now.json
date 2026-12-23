@@ -1,5 +1,5 @@
 {
-  "description": "Running now, the contract of GET /session/:id/running on the Bridge and GET /api/sessions/:id/running on chi web, read by the Ruby specs and by npm test. `answers`: one whole 200 answer per situation. A page counts a session's background tasks as the jobs whose id starts with task: and whose state is running or stopping. `times`: an elapsed_ms and its words, the same in the page and in /running (parts are cut, never rounded up).",
+  "description": "Running now, the contract of GET /session/:id/running on the Bridge and GET /api/sessions/:id/running on chi web, read by the Ruby specs and by npm test. `answers`: one whole 200 answer per situation. A page counts a session's background tasks as the jobs whose id starts with task: and whose state is running or stopping. `services`: the processes a bundle keeps for the session (an MCP server), rows like a job's; they are not in the chip's count nor in the list's number. `times`: an elapsed_ms and its words, the same in the page and in /running (parts are cut, never rounded up).",
   "answers": {
     "a turn waits for a task": {
       "session_id": "0123abcd-4567-4890-abcd-ef0123456789",
@@ -8,6 +8,7 @@
         { "id": "turn:t-1", "parent": null, "label": "Turn: fix the flaky spec", "code": false, "detail": "waits for task npm test", "waits": true, "link_session_id": null, "state": "running", "elapsed_ms": 192000, "stop": true, "pid": null },
         { "id": "task:20261223101500-1a2b3c4d", "parent": null, "label": "npm test", "code": true, "detail": "task, started by the model", "waits": false, "link_session_id": null, "state": "running", "elapsed_ms": 190000, "stop": true, "pid": 4242 }
       ],
+      "services": [],
       "other_threads": ["attached context", "bridge", "heartbeat"]
     },
     "a turn runs a step": {
@@ -17,6 +18,7 @@
         { "id": "turn:t-2", "parent": null, "label": "Turn: why is the import slow?", "code": false, "detail": "step 6", "waits": false, "link_session_id": null, "state": "running", "elapsed_ms": 41000, "stop": true, "pid": null },
         { "id": "step:t-2:6.1", "parent": "turn:t-2", "label": "ruby bench/import.rb", "code": true, "detail": "execute, started by the model", "waits": false, "link_session_id": null, "state": "running", "elapsed_ms": 22000, "stop": false, "pid": null }
       ],
+      "services": [],
       "other_threads": ["bridge", "heartbeat"]
     },
     "a ! command is stopping": {
@@ -25,6 +27,7 @@
       "jobs": [
         { "id": "command:c-1", "parent": null, "label": "! bundle install", "code": true, "detail": "started by you, the next message waits for it", "waits": false, "link_session_id": null, "state": "stopping", "elapsed_ms": 34000, "stop": true, "pid": null }
       ],
+      "services": [],
       "other_threads": ["bridge", "heartbeat"]
     },
     "an unknown task": {
@@ -34,7 +37,19 @@
         { "id": "task:20261217081500-5e6f7a8b", "parent": null, "label": "npm run dev", "code": true, "detail": "task, may still be running", "waits": false, "link_session_id": null, "state": "unknown", "elapsed_ms": 525600000, "stop": false, "pid": null },
         { "id": "task:20261223093000-9c0d1e2f", "parent": null, "label": "task 9c0d1e2f", "code": false, "detail": "task, record unreadable", "waits": false, "link_session_id": null, "state": "unknown", "elapsed_ms": null, "stop": false, "pid": null }
       ],
+      "services": [],
       "other_threads": ["bridge"]
+    },
+    "a service beside a task": {
+      "session_id": "0123abcd-4567-4890-abcd-ef0123456789",
+      "live": true,
+      "jobs": [
+        { "id": "task:20261223111500-7a8b9c0d", "parent": null, "label": "npm run build", "code": true, "detail": "task, started by the model", "waits": false, "link_session_id": null, "state": "running", "elapsed_ms": 50000, "stop": true, "pid": 48377 }
+      ],
+      "services": [
+        { "id": "service:mcp:chrome", "parent": null, "label": "chrome", "code": false, "detail": "service, started by the mcp bundle", "waits": false, "link_session_id": null, "state": "running", "elapsed_ms": 4320000, "stop": false, "pid": 47100 }
+      ],
+      "other_threads": ["bridge", "heartbeat"]
     },
     "no worker": {
       "session_id": "0123abcd-4567-4890-abcd-ef0123456789",
@@ -42,6 +57,7 @@
       "jobs": [
         { "id": "task:20261223101000-3a4b5c6d", "parent": null, "label": "npm run build", "code": true, "detail": "task, started by the model; start the session to stop it", "waits": false, "link_session_id": null, "state": "running", "elapsed_ms": 260000, "stop": false, "pid": 48377 }
       ],
+      "services": [],
       "other_threads": []
     }
   },

@@ -3,6 +3,7 @@
 require "spec_helper"
 require "tmpdir"
 require "json"
+require "open3"
 require "support/bridge_parts"
 require "support/task_dirs"
 require "support/test_kernel"
@@ -68,11 +69,33 @@ RSpec.describe Samagotchi::Bridge, "Running now routes" do
     status, body = read
 
     expect(status).to eq(200)
-    expect(body.keys).to eq(%w[session_id live jobs other_threads])
+    expect(body.keys).to eq(%w[session_id live jobs services other_threads])
     expect(body).to include("session_id" => "s1", "live" => true)
     expect(body["jobs"]).to contain_exactly(include("id" => "task:#{record.id}", "label" => "sleep 30 # build", "state" => "running",
                                                     "detail" => "task, started by the model", "stop" => true, "pid" => record.pid))
     expect(body["other_threads"]).to include("bridge")
+  end
+
+  it "answers a bundle's running service, also while another one starts" do
+    child = Open3.popen3("cat")
+    gate = Thread::Queue.new
+    starting = Thread::Queue.new
+    services = engine.instance_variable_get(:@services)
+    chrome = services.add(Samagotchi::Plugin::Service.new("mcp:chrome") { |svc| svc.process = child.last })
+    chrome.value
+    slow = services.add(Samagotchi::Plugin::Service.new("mcp:slow") { starting << true; gate.pop })
+    start = Thread.new { slow.value }
+    starting.pop(timeout: 5)
+
+    status, body = read
+
+    expect(status).to eq(200)
+    expect(body["services"]).to contain_exactly(include("id" => "service:mcp:chrome", "label" => "chrome", "pid" => child.last.pid,
+                                                        "detail" => "service, started by the mcp bundle", "stop" => false))
+  ensure
+    gate&.close
+    join!(start, "the slow start") if start
+    child&.first(3)&.each(&:close)
   end
 
   it "answers while the event log is held: neither ps nor a file is read under it" do

@@ -295,6 +295,14 @@ bundles:
   4. The native prompts (Gemma, Qwen) render a flatter schema, so there they
   take less. The log records each server's estimate when it changes
   (`mcp_tools_estimated`).
+- **Running now** (the status in chi web's session bar, and `/running`)
+  lists the local servers this session has started, in a Services part, with
+  how long each has run; `/running` adds the pid. One that is only cached, or
+  a remote one, has no line. There is no Stop: the next call starts a server
+  again. To restart a stuck one, kill its pid: chi says it stopped, the line
+  goes, and its next call starts it (at most 3 times a session). A server
+  whose launcher leaves (a script, some `npx` setups) keeps its line while
+  it is connected, without a pid.
 - **Reload:** `/reload mcp` swaps the source and restarts its servers cold;
   lazy servers start on their next call, while `start: eager` servers start
   again during setup. A reload is refused while a sign-in is waiting: finish

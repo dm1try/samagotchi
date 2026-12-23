@@ -164,6 +164,13 @@ RSpec.describe "The mcp bundle" do
       end
     end
 
+    it "is no running service while only cached; one after its first call" do
+      next_engine
+      expect(engine.running_services).to eq([])
+      expect(mcp("echo", { "text" => "x" })).to eq("echo: x")
+      expect(engine.running_services).to contain_exactly(include(id: "mcp:fake", pid: server_pid))
+    end
+
     it "stops a start that hangs when the turn is cancelled, and leaves the server cached for the next call" do
       File.write(mode_file, "hang")
       settings["startup_timeout"] = 30
@@ -174,6 +181,7 @@ RSpec.describe "The mcp bundle" do
       allow(engine).to receive(:active_cancel_controller) { double(cancelled?: cancel.call) }
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       expect(mcp("echo", { "text" => "x" })).to eq("Error: initialize was cancelled")
+      expect(engine.running_services).to eq([])
       # not the 30 s startup_timeout: the cancel ended the start
       expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < time_bound(10, below: 30)
       File.write(mode_file, "")
@@ -185,6 +193,13 @@ RSpec.describe "The mcp bundle" do
       before do
         File.write(cache_file, JSON.generate(cache.merge("saved_at" => (Time.now - (25 * 3600)).utc.iso8601)))
         File.write(tools_file, "echo\n")
+      end
+
+      it "never lists the refresh's own server as a running service" do
+        expect_any_instance_of(Samagotchi::Plugin::Service).not_to receive(:process=)
+        next_engine
+        expect(spawned).to eq(2)
+        expect(engine.running_services).to eq([])
       end
 
       it "still indexes the cached tools; a quiet refresh lists them with a server of its own and replaces them" do

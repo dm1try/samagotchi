@@ -33,7 +33,7 @@ module Samagotchi
       list = running_now.list(except: Thread.current)
       jobs = list[:jobs].map { |row| line(row) }
       jobs = [NOTHING] if jobs.empty?
-      [[jobs.join("\n"), threads(list[:other_threads].size)].compact.join("\n\n"), :ok]
+      [[jobs.join("\n"), services(list[:services]), threads(list[:other_threads].size)].compact.join("\n\n"), :ok]
     rescue RunningNow::Unreadable => e
       [e.message, :error]
     end
@@ -47,6 +47,10 @@ module Samagotchi
       time = RunningNow::Words.time(row[:elapsed_ms]).rjust(TIME_COLUMN)
       detail = [row[:detail], ("pid #{row[:pid]}" if row[:pid])].compact.join(", ")
       "#{label.ljust(LABEL_COLUMN)}#{time}   #{detail}".rstrip
+    end
+
+    def services(rows)
+      ["  Services", *rows.map { |row| line(row) }].join("\n") if rows.any?
     end
 
     def threads(count)

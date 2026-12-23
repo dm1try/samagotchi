@@ -38,6 +38,15 @@ class Plugin
 
     attr_reader :pid
 
+    # The server as chi's Running now reads it (Plugin::Service#process=):
+    # it runs until #dead, not until the process chi started ends. That one
+    # may be a launcher (npx, a script) that left while its server goes on
+    # over the same pipes; its pid is no longer the server's then, so nil.
+    ServerProcess = Data.define(:client, :waiter) do
+      def alive? = client.dead.nil?
+      def pid = (waiter.pid if waiter.alive?)
+    end
+
     # @param command [Array<String>]
     # @param env [Hash] added to the environment
     # @param cwd [String]
@@ -69,6 +78,9 @@ class Plugin
 
     # @return [String, nil] why the server is gone, or nil while it runs
     def dead = @mutex.synchronize { @dead }
+
+    # @return [ServerProcess]
+    def process = ServerProcess.new(client: self, waiter: @wait)
 
     # What /mcp's running line shows for it.
     def label = "pid #{pid}"
