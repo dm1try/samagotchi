@@ -68,7 +68,7 @@ module Samagotchi
       end
 
       head = Array(messages).first
-      text = head.is_a?(Hash) && ContextNote.system_head?(head) ? (head[:content] || head["content"]) : nil
+      text = head.is_a?(Hash) && ContextNote.system_head?(head) ? head[:content] : nil
       return shown.merge(note: WORDS[:no_prompt], reason: "no_prompt") unless text.is_a?(String)
 
       if PromptPart.digest_of(text, 16) != part.head
@@ -252,7 +252,7 @@ module Samagotchi
     # built with, else nil.
     def sent_text(part, parts, messages)
       head = Array(messages).first
-      text = head.is_a?(Hash) && ContextNote.system_head?(head) ? (head[:content] || head["content"]) : nil
+      text = head.is_a?(Hash) && ContextNote.system_head?(head) ? head[:content] : nil
       return nil unless text.is_a?(String) && part.at && PromptPart.digest_of(text, 16) == part.head
 
       sent_of(part, parts, text)[:text]

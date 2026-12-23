@@ -29,10 +29,10 @@ RSpec.describe Samagotchi::Web::App, "the show's turn drawings" do
   before { Samagotchi::Bridge::TurnDrawings::Synth::MEMO.clear }
   after { FileUtils.rm_rf(state_dir) }
 
-  # A session loader whose file has +messages+ (symbol keys on top, as
-  # Session.load leaves them) in +state_dir+/s1.
+  # A session loader whose file has +messages+ (as Session.load leaves them)
+  # in +state_dir+/s1.
   def loader_for(messages)
-    list = messages.map { |m| m.transform_keys(&:to_sym) }
+    list = Samagotchi::SessionMessages.restore(messages)
     Class.new do
       define_singleton_method(:load) do |_id, state_dir: nil|
         Samagotchi::Session.new_session(mode: "assist", model_name: "TestModel", working_directory: "/work").tap { |s| s.messages = list }

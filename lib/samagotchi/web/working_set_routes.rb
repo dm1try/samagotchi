@@ -168,7 +168,7 @@ module Samagotchi
         return false unless part && part.at && WorkingSet::Locator::FETCHED.include?(part.kind)
 
         head = Array(messages).first
-        text = head.is_a?(Hash) && ContextNote.system_head?(head) ? (head[:content] || head["content"]) : nil
+        text = head.is_a?(Hash) && ContextNote.system_head?(head) ? head[:content] : nil
         text.is_a?(String) && (now || PromptPart.digest_of(text, 16) != part.head)
       end
 
@@ -230,6 +230,7 @@ module Samagotchi
       # The strategy an llm_context summary names ("none", "stale,forget"), as
       # LLMContextView takes it; none when there is no chip.
       def working_set_strategy(llm_context)
+        # both-keys: the worker's JSON has strings, chi web's own summary symbols
         named = llm_context.is_a?(Hash) ? (llm_context[:strategy] || llm_context["strategy"]).to_s : ""
         layers = named.split(",").map(&:strip).reject { |layer| layer.empty? || layer == "none" }
         layers.empty? ? LLMContextView::NONE : layers.map(&:to_sym)

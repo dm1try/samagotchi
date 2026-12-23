@@ -706,17 +706,17 @@ module Samagotchi
       # running_turn), which is only true once the worker is gone.
       def without_running_turn(records, live_metrics)
         active = live_metrics["active_turn"]
-        id = active.is_a?(Hash) ? active["id"] || active[:id] : nil
+        id = active.is_a?(Hash) ? active["id"] : nil
         return records if id.nil?
 
-        Array(records).reject { |record| record.is_a?(Hash) && (record["id"] || record[:id]) == id }
+        Array(records).reject { |record| record.is_a?(Hash) && record["id"] == id }
       end
 
       def merge_timing_records(persisted, live)
         (Array(persisted) + Array(live)).each_with_object({}) do |record, records|
           next unless record.is_a?(Hash)
 
-          id = record["id"] || record[:id]
+          id = record["id"]
           records[id] = record if id
         end.values
       end

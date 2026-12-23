@@ -1195,8 +1195,10 @@ RSpec.describe Samagotchi::Web::App do
     # would (nil: no worker).
     def tail_from(live, turn_id: nil)
       snap = live["snapshot"]
+      # The worker finds it in its own messages and sends it as JSON.
+      answer = Samagotchi::AnswerTail.find(Samagotchi::SessionMessages.restore(snap["messages"] || []), turn_id: turn_id)
       { "session_id" => "s1", "session_state_snapshot" => live["session_state_snapshot"],
-        "answer" => Samagotchi::AnswerTail.find(snap["messages"], turn_id: turn_id), "cards" => snap["cards"] || [],
+        "answer" => JSON.parse(JSON.generate(answer)), "cards" => snap["cards"] || [],
         "event_seq" => live.dig("session_state_snapshot", "event_seq"), "event_id" => snap["event_id"] }
     end
 
@@ -1408,7 +1410,7 @@ RSpec.describe Samagotchi::Web::App do
 
     it "includes the sender client id in a reloaded user message" do
       app = build_app(state_dir: Dir.mktmpdir)
-      message = { "role" => "user", "content" => "fix the build", "client_id" => "agent:claude", "turn_id" => "t1" }
+      message = { role: "user", content: "fix the build", client_id: "agent:claude", turn_id: "t1" }
 
       expect(app.send(:messages_for_display, [message]))
         .to eq([{ role: "user", content: "fix the build", client_id: "agent:claude", turn_id: "t1", agent: true }])
@@ -1419,7 +1421,7 @@ RSpec.describe Samagotchi::Web::App do
                   { role: "assistant", content: "<tool_call>" },
                   { role: "user", kind: Samagotchi::Speaker::RECOVERY_KIND, content: "Continue the previous assistant message" },
                   { role: "assistant", content: "done" },
-                  { "role" => "user", "content" => "I chose not to continue", "opening_id" => "o-1" },
+                  { role: "user", content: "I chose not to continue", opening_id: "o-1" },
                   { role: "user", content: "a merged line", kind: "input", opening_id: "o-2" }]
 
       shown = build_app(state_dir: Dir.mktmpdir).send(:messages_for_display, messages)
@@ -1428,12 +1430,12 @@ RSpec.describe Samagotchi::Web::App do
       expect(shown[3]).not_to have_key(:opening_id)
     end
 
-    it "passes a turn opening's Revise stamp (prompt or wake note), string-keyed too; never a malformed one or a merged line's" do
+    it "passes a turn opening's Revise stamp (prompt or wake note); never a malformed one or a merged line's" do
       v1 = "123e4567-e89b-12d3-a456-426614174000"
       note = Samagotchi::ContextNote.message(note_id: "ctx-pr-1-2-ab", text: "Updated: pr-1.", source: "context pr-1",
                                              context_source: "pr-1", turn_start: true, turn_id: "T4")
       messages = [{ role: "user", content: "write it", turn_id: "T1" },
-                  { "role" => "user", "content" => "shorter", "turn_id" => "T2", "revises" => { "turn_id" => v1 } },
+                  { role: "user", content: "shorter", turn_id: "T2", revises: { "turn_id" => v1 } },
                   { role: "user", content: "again", turn_id: "T3", revises: { turn_id: "T1" } },
                   note.merge(revises: { turn_id: v1 })]
 
@@ -1470,11 +1472,11 @@ RSpec.describe Samagotchi::Web::App do
                            { role: "assistant", content: "found it" }])
     end
 
-    it "names a participant's prompt (author, author_name), string-keyed too; the owner's carries no author" do
-      messages = [{ "role" => "user", "content" => "is step 3 safe?", "turn_id" => "t1", "author" => "p:p_1", "author_name" => "Alex" },
+    it "names a participant's prompt (author, author_name); the owner's carries no author" do
+      messages = [{ role: "user", content: "is step 3 safe?", turn_id: "t1", author: "p:p_1", author_name: "Alex" },
                   { role: "model", content: "yes" },
                   { role: "user", content: "thanks", turn_id: "t2", author: "owner" },
-                  { "role" => "user", "content" => "fix it", "turn_id" => "t3", "author" => "p:p_1", "participant_mode" => "pair" }]
+                  { role: "user", content: "fix it", turn_id: "t3", author: "p:p_1", participant_mode: "pair" }]
 
       shown = build_app(state_dir: Dir.mktmpdir).send(:messages_for_display, messages)
 
@@ -1483,23 +1485,23 @@ RSpec.describe Samagotchi::Web::App do
                            { role: "user", content: "fix it", turn_id: "t3", author: "p:p_1", participant_mode: "pair" }])
     end
 
-    it "gives a reload's tool parts their ✂ marks from the session's saved edits, string-keyed (a snapshot) too" do
-      messages = [{ "role" => "user", "content" => "look" },
-                  { "role" => "model", "content" => "", "tool_calls" => [{ "id" => "c1", "name" => "read", "arguments" => { "path" => "a.rb" } }] },
-                  { "role" => "tool_response", "content" => "[read]\nx", "tool_call_id" => "c1", "tool_ids" => ["t1"],
-                    "edits" => { "t1" => { "kind" => "forget", "note" => "a.rb is empty", "by" => "model", "staged_at" => "s",
-                                           "applied_at" => "a" } } },
-                  { "role" => "model", "content" => "found it" }]
+    it "gives a reload's tool parts their ✂ marks from the session's saved edits (strings inside, as a reload has them)" do
+      messages = [{ role: "user", content: "look" },
+                  { role: "model", content: "", tool_calls: [{ id: "c1", name: "read", arguments: { "path" => "a.rb" } }] },
+                  { role: "tool_response", content: "[read]\nx", tool_call_id: "c1", tool_ids: ["t1"],
+                    edits: { "t1" => { "kind" => "forget", "note" => "a.rb is empty", "by" => "model", "staged_at" => "s",
+                                       "applied_at" => "a" } } },
+                  { role: "model", content: "found it" }]
 
       shown = build_app(state_dir: Dir.mktmpdir).send(:messages_for_display, messages, parts: true)
 
       expect(shown[1][:parts][:tools].first).to include(tool_id: "t1", edit: { kind: "forget", note: "a.rb is empty" })
     end
 
-    it "forwards each entry's wall time (at: the page's hover and gap dividers), string-keyed (a snapshot) too, and none when unstamped" do
+    it "forwards each entry's wall time (at: the page's hover and gap dividers), and none when unstamped" do
       at = "2026-10-24T14:32:05.000+02:00"
       messages = [{ role: "user", content: "look", turn_id: "T1", at: at },
-                  { "role" => "model", "content" => "found it", "at" => at },
+                  { role: "model", content: "found it", at: at },
                   { role: "user", content: "old one" }]
 
       shown = build_app(state_dir: Dir.mktmpdir).send(:messages_for_display, messages)
@@ -1509,7 +1511,7 @@ RSpec.describe Samagotchi::Web::App do
     end
 
     it "keeps a prompt's turn id, which pairs it with its turn record" do
-      messages = [{ role: "user", content: "look", turn_id: "T1" }, { "role" => "user", "content" => "again", "turn_id" => "T2" }]
+      messages = [{ role: "user", content: "look", turn_id: "T1" }, { role: "user", content: "again", turn_id: "T2" }]
 
       shown = build_app(state_dir: Dir.mktmpdir).send(:messages_for_display, messages)
 
@@ -1549,8 +1551,8 @@ RSpec.describe Samagotchi::Web::App do
     it "marks an opening the owner didn't type (an agent's, a session's question, a plugin's, a schedule's, a child brief), never the owner's, a participant's or a merged line" do
       messages = [{ role: "user", content: "drive", turn_id: "T1", client_id: "agent:claude" },
                   { role: "user", content: "visit", turn_id: "T2", client_id: "agent:codex", source: "agent:codex" },
-                  { "role" => "user", "content" => "ask", "turn_id" => "T3", "client_id" => "session:ab12cd34",
-                    "source" => "session:ab12cd34" },
+                  { role: "user", content: "ask", turn_id: "T3", client_id: "session:ab12cd34",
+                    source: "session:ab12cd34" },
                   { role: "user", content: "typed", turn_id: "T4", client_id: "web:tab" },
                   { role: "user", content: "theirs", turn_id: "T5", client_id: "participant:g1", author: "p:g1" },
                   { role: "user", content: "plugin's", turn_id: "T6", client_id: "plugin", source: "plugin_send" },
@@ -2245,7 +2247,8 @@ RSpec.describe Samagotchi::Web::App do
         end
         # The show keeps the text-less step (an empty item); its parts are the participant review's.
         expect(live_read("").map { |m| m["content"] }.last).to eq("")
-        parts = JSON.parse(JSON.generate(build_app(state_dir: Dir.mktmpdir).send(:messages_for_display, live["snapshot"]["messages"], parts: true)))
+        restored = Samagotchi::SessionMessages.restore(live["snapshot"]["messages"])
+        parts = JSON.parse(JSON.generate(build_app(state_dir: Dir.mktmpdir).send(:messages_for_display, restored, parts: true)))
         expect(parts[2]["content"]).to eq("")
         expect(parts[1]["parts"]).to include("thinking" => "weighing it")
         expect(parts[1]["parts"]["tools"].length).to eq(1)
@@ -2698,9 +2701,9 @@ RSpec.describe Samagotchi::Web::App do
         JSON.parse(app.call(env_for(path))[2].first)
       end
 
-      # As JSON has them, the way a payload carries them.
+      # Of messages as a file has them; as JSON has the items, the way a payload carries them.
       def parts_of(app, messages, cwd: Dir.pwd)
-        JSON.parse(JSON.generate(app.send(:messages_for_display, messages, parts: true, cwd: cwd)))
+        JSON.parse(JSON.generate(app.send(:messages_for_display, Samagotchi::SessionMessages.restore(messages), parts: true, cwd: cwd)))
       end
 
       it "hands each assistant message its parts and keeps a text-less step" do
@@ -2757,7 +2760,7 @@ RSpec.describe Samagotchi::Web::App do
                  { "role" => "model", "content" => " ", "thinking" => "" },
                  { "role" => "model", "content" => "", "tool_calls" => [] }]
         steps.each do |step|
-          messages = [{ "role" => "user", "content" => "go", "turn_id" => "t1" }, step]
+          messages = Samagotchi::SessionMessages.restore([{ "role" => "user", "content" => "go", "turn_id" => "t1" }, step])
           review = app.send(:messages_for_display, messages, parts: true, markdown: false).count { |m| m[:role] == "assistant" }
           owner = app.send(:messages_for_display, messages, markdown: false, drawings: []).count { |m| m[:role] == "assistant" }
           expect([owner, review]).to eq([review, review]), "step #{step.inspect}"

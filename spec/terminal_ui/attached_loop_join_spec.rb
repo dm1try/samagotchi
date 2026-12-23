@@ -631,7 +631,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop do
           event = Samagotchi::Bridge::TurnAccumulator.from_wire(raw)
           store.call(event.merge(type: event[:type].to_sym))
         end
-        JSON.parse(JSON.generate(store.list(messages: data["messages"])))
+        JSON.parse(JSON.generate(store.list(messages: Samagotchi::SessionMessages.restore(data["messages"]))))
       end
 
       # No line in the snapshot: an older worker (no field), a line over the
