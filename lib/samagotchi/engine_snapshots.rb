@@ -18,14 +18,14 @@ module Samagotchi
     # State lookups, each [#call] → the Engine's object:
     # @param session, metrics, observer, question_desk, used_memories, muted,
     #   prompt_builder, participants, participants_watch, recap,
-    #   last_context_status, model_settings
+    #   last_context_status, last_cache_miss, model_settings
     # Engine calls (the Engine keeps these; specs stub some on it):
     # @param effective_model, effective_model_name, effective_model_ref,
     #   bare_model_name (ref), served_model (probe:), prompt_notes, preloaded,
     #   saved_context_status (context, **opts), context_window (model),
     #   profile_resolution, toolkit_summary, toolkit_explained
     def initialize(session:, metrics:, observer:, question_desk:, used_memories:, muted:, prompt_builder:,
-                   participants:, participants_watch:, recap:, last_context_status:, model_settings:,
+                   participants:, participants_watch:, recap:, last_context_status:, last_cache_miss:, model_settings:,
                    effective_model:, effective_model_name:, effective_model_ref:, model_alias:, bare_model_name:, served_model:,
                    prompt_notes:, preloaded:, saved_context_status:, context_window:, profile_resolution:,
                    toolkit_summary:, toolkit_explained:)
@@ -40,6 +40,7 @@ module Samagotchi
       @participants_watch = participants_watch
       @recap = recap
       @last_context_status = last_context_status
+      @last_cache_miss = last_cache_miss
       @model_settings = model_settings
       @effective_model = effective_model
       @effective_model_name = effective_model_name
@@ -66,6 +67,8 @@ module Samagotchi
     # prompt text ({kit:, tokens:}), only when its toolkit has one.
     # prompt_sections: the plugins' sections the built prompt holds, only
     # when it holds some.
+    # cache_miss: this worker's last one (ReprefillMeter#last_miss), only
+    # when there was one.
     # settings: the session's own settings ({"recap.enabled" => false}),
     # only when it has some.
     # @return [Hash] @metrics.snapshot, filled in
@@ -83,6 +86,8 @@ module Samagotchi
       # A served model: its ref and the id it runs on now (/stats' model line).
       served_id = served_id_of(model)
       snapshot = snapshot.merge(served_ref: model.ref, model_served: served_id) if served_id
+      miss = @last_cache_miss.call
+      snapshot = snapshot.merge(cache_miss: miss) if miss
       kit_prompt = kit_prompt_stats
       snapshot = snapshot.merge(kit_prompt: kit_prompt) if kit_prompt
       # The plugins' prompt sections the built prompt holds ({bundle:, name:}).

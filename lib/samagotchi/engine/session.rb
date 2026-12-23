@@ -9,8 +9,8 @@ module Samagotchi
     # The bound session and its prompt: #session= (its recap, metrics and
     # memories), its state dir, the relay's view, and the system prompt with
     # the memory names it holds. Writes @session, @session_state_dir,
-    # @running_turn_messages; reads @prompt_builder, @metrics, @used_memories,
-    # @question_desk, @state_dir.
+    # @running_turn_messages; reads @prompt_builder, @reprefill, @metrics,
+    # @used_memories, @question_desk, @state_dir.
     module SessionPart
       # @return [Array<String>] deduped used memory names (thread-safe copy)
       def used_memory_names
@@ -84,12 +84,14 @@ module Samagotchi
         model ||= effective_model
         chat = model.chat?
         level = chat ? nil : @model_settings.thinking_level(model)
+        layers = model.llm_context_layers(@model_settings.llm_context_session_args)
+        # The resets so far are this build's reasons (ReprefillMeter).
+        @reprefill.take_words if record
         # One Built: a #reset! on another thread right after the build leaves it whole.
-        built = @prompt_builder.built_for(chat: chat, thinking: level,
-                                          layers: model.llm_context_layers(@model_settings.llm_context_session_args),
-                                          record: record)
+        built = @prompt_builder.built_for(chat: chat, thinking: level, layers: layers, record: record)
         return built.prompt unless record
 
+        @reprefill.head(parts: built.prompt_parts, layers: layers, thinking: level)
         # The memory indexes this prompt holds: /stats, the snapshot, analytics.json.
         @metrics.memory_index = built.memory_index
         # The model notes it carries: the session records them (/stats, /model, the web).
@@ -98,6 +100,15 @@ module Samagotchi
         record_prompt_parts(built.prompt_parts)
         built.prompt
       end
+
+      # Drops the built system prompts, so the next turn builds them again,
+      # and says why for the log (ReprefillMeter#changing: :model, :toolkit,
+      # :plugin…). Any thread; both are nil while the Engine is built.
+      def reset_prompt!(why)
+        @reprefill&.changing(why)
+        @prompt_builder&.reset!
+      end
+      private :reset_prompt!
 
       # The base prompt (specs, plugins' declarations).
       def assist_system_prompt(chat: false)
@@ -143,6 +154,7 @@ module Samagotchi
         rebuild_recap!
         # A woken worker's /stats and status line count the turns before it.
         bind_metrics(session)
+        keep_sent_prompt(session) if session
         @used_memories.absorb(session)
         # Loaded on another model than its last turn ran on (a --resume
         # one-shot's --model, a worker woken after a /model with no turn since):
@@ -156,6 +168,16 @@ module Samagotchi
         @metrics.forget_model_reports!
         announce_switched_context!(configured_only: true)
       end
+
+      # What the session's last worker sent, for the first request of this
+      # one to be compared with. Taken here: a /model or a served model's
+      # first listing empties the session's parts before the first build.
+      def keep_sent_prompt(session)
+        written_by = session.written_by
+        @reprefill.saved(parts: session.prompt_parts.to_a.dup, new_version: !written_by.nil? && written_by != VERSION,
+                         cached: @metrics.snapshot.dig(:tokens, :cached_sum).to_i.positive?)
+      end
+      private :keep_sent_prompt
     end
   end
 end

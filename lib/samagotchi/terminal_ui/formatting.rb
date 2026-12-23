@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "time"
 require_relative "../client_id"
 require_relative "../served_model"
 require_relative "../image_store"
@@ -763,6 +764,7 @@ module Samagotchi
           lines << "context used:     #{context[:used_tokens]} tokens#{pct}"
         end
         lines << "context window:   #{context[:window_tokens]} tokens (#{context[:window_source]})" if context[:window_tokens]
+        lines << "last cache miss:  #{cache_miss_text(snapshot[:cache_miss])}" if snapshot[:cache_miss]
         lines << "prompt profile:   #{snapshot[:profile]} (#{snapshot[:profile_source]})" if snapshot[:profile]
         memory_index = memory_index_text(snapshot[:memory_index])
         lines << "memory index:     #{memory_index}" unless memory_index.empty?
@@ -817,6 +819,43 @@ module Samagotchi
 
         format(" (%.1f%% of the %d budget)", used / budget, budget)
       end
+
+      # What a cache miss's +at+ and +why+ (ReprefillMeter) say in /stats.
+      CACHE_MISS_PLACES = { "model" => "model changed", "tools" => "tools changed", "system" => "system prompt changed",
+                            "thinking" => "thinking level changed", "history" => "history changed" }.freeze
+      CACHE_MISS_REASONS = {
+        "model" => "/model", "served" => "the host serves another model", "profile" => "prompt profile", "toolkit" => "toolkit",
+        "participants" => "participants", "plugin" => "a plugin", "reload" => "/reload", "layers" => "LLM context layers",
+        "thinking" => "thinking level", "new_worker" => "new worker", "new_version" => "another chi version",
+        "old_thinking" => "old thinking dropped", "old_images" => "old images left out"
+      }.freeze
+
+      # "12-21 18:57, by chi: tools changed (LLM context layers), 347k tokens
+      # read again" for /stats (ReprefillMeter#last_miss; the attached TUI's
+      # comes as JSON).
+      def cache_miss_text(miss)
+        at = Time.parse(miss[:time]).localtime.strftime("%m-%d %H:%M")
+        again = "#{rounded_tokens(miss[:prompt] - miss[:cached])} tokens read again"
+        case miss[:by].to_s
+        when "chi"
+          why = Array(miss[:why]).map { |word| CACHE_MISS_REASONS.fetch(word.to_s, word) }
+          "#{at}, by chi: #{CACHE_MISS_PLACES[miss[:at].to_s]}#{" (#{why.join(", ")})" unless why.empty?}, #{again}"
+        when "server"
+          "#{at}, by the server#{cache_pause_text(miss[:idle_s])}: chi kept about #{rounded_tokens(miss[:kept_est])} tokens, " \
+          "#{rounded_tokens(miss[:cached])} were reused"
+        else "#{at}, first request of a new worker, the prompt's head was the same, #{again}"
+        end
+      end
+
+      # " after a 21 min pause", "" under a minute.
+      def cache_pause_text(seconds)
+        return "" if seconds < 60
+
+        pause = seconds < 3_600 ? "#{seconds / 60} min" : "#{seconds / 3_600} h"
+        " after #{pause.match?(/\A(8|11 |18 )/) ? "an" : "a"} #{pause} pause"
+      end
+
+      def rounded_tokens(count) = count >= 1000 ? "#{(count / 1000.0).round}k" : count.to_s
 
       # "stale,forget (the session); apply turn_end (models: x); budget
       # 64000 (the session)" for /stats (Explained#summary; symbol or

@@ -885,7 +885,7 @@ answer.
 3. **Each loop works on its own copy of the conversation** (see "The model↔tool loop").
 4. **Events are the contract.** UIs read events, not internal state. `on_event` is per turn; observers persist.
 5. **A stable system prompt for the cache.** `SystemPrompt#build` caches per Engine, keyed by
-   `[chat, thinking, layers]`, reset only on a model switch, a tools change, `Engine#prompt_changed!`, a profile
+   `[chat, thinking, layers]`, reset only (`Engine#reset_prompt!`, with the reason) on a model switch, a tools change, `Engine#prompt_changed!`, a profile
    change or `Engine#apply_toolkit!`. The section order and the stable/volatile split are prompt-caching.md's.
 
 ## Key files
@@ -927,7 +927,8 @@ are in [architecture.md](../architecture.md)'s file table.
 | `steer.rb`, `steer_cut.rb`, `generation_phase.rb`, `waiting_steer.rb`, `steer_cut_after.rb`, `cut_policy.rb` | Steers at boundaries; the cut seam and its parts; the cut wait; the loops' cut path |
 | `kernel_loop.rb`, `kernel_loop/tool_context.rb` | The native loop; what a tool handler gets (`KernelLoop::ToolContext`) |
 | `llm_context_pass.rb` | `LLMContextPass`: measure, apply, measure again before each request of both loops; the trims after a too long one |
-| `reprefill_meter.rb` | `ReprefillMeter`: the Engine's one re-prefill baseline, given to both loops (prompt-caching.md, "Reading the numbers") |
+| `reprefill_meter.rb` | `ReprefillMeter`: the Engine's one re-prefill baseline, given to both loops, and the log's `prompt_changed` and `cache_miss` lines (prompt-caching.md, "Reading the numbers") |
+| `request_prefix.rb` | `RequestPrefix`: what a request sent, as hashes and sizes, and where the next one first differs from it |
 | `llm/chat_loop.rb`, `llm/chat_wire.rb`, `llm/adapters.rb`, `llm/openai_chat.rb`, `llm/adapter_common.rb`, `llm/refusal_memo.rb` | The chat loop; its wire messages (`LLM::ChatWire`); `BY_API`; the OpenAI adapter; what both adapters share; refusals remembered |
 | `llm/anthropic_messages.rb`, `llm/anthropic_wire.rb`, `llm/anthropic_assembly.rb`, `llm/dialect.rb`, `llm/prompt_cache.rb` | The Messages adapter ([anthropic.md](anthropic.md)); cache breakpoints |
 | `llm/backend.rb`, `llm/native_backend.rb`, `llm/model_result.rb`, `llm/turn_settings.rb` | `ModelBackend`; `NativeBackend`; `ModelResult`; `TurnSettings` |

@@ -208,6 +208,53 @@ RSpec.describe Samagotchi::TerminalUI do
       expect(Samagotchi::TerminalUI::Formatting.format_session_metrics(metrics.snapshot)).to include("context window:   128000 tokens (server)")
     end
 
+    describe "the last cache miss in /stats" do
+      around { |example| with_env("TZ" => "UTC") { example.run } }
+
+      def line(**miss)
+        miss = { by: :chi, prompt: 346_507, cached: 0, time: "2026-12-21T18:57:46Z", **miss }
+        context = { window_tokens: 400_000, window_source: "server" }
+        # The attached TUI's snapshot comes as JSON (strings for symbols).
+        texts = [miss, JSON.parse(JSON.generate(miss), symbolize_names: true)].map do |one|
+          Samagotchi::TerminalUI::Formatting.format_session_metrics({ turns: 1, context: context, cache_miss: one })
+        end
+        expect(texts.uniq.size).to eq(1)
+        expect(texts.first).to include("context window:   400000 tokens (server)\nlast cache miss:  ")
+        texts.first.lines.map(&:chomp).last.delete_prefix("last cache miss:  ")
+      end
+
+      it "says what chi changed and why, in words" do
+        expect(line(at: :tools, changed: %w[tools], why: %i[layers], prev: 344_844, kept_est: 0, idle_s: 11_160))
+          .to eq("12-21 18:57, by chi: tools changed (LLM context layers), 347k tokens read again")
+        expect(line(at: :system, changed: %w[indexes@project], why: %i[new_worker new_version], cached: 9_000))
+          .to eq("12-21 18:57, by chi: system prompt changed (new worker, another chi version), 338k tokens read again")
+        expect(line(at: :history, prompt: 9_500, cached: 9_000)).to eq("12-21 18:57, by chi: history changed, 500 tokens read again")
+      end
+
+      it "says how much chi kept when it is the server's, and the pause before it from a minute on" do
+        server = { by: :server, prompt: 120_500, prev: 120_000, kept_est: 120_000 }
+        expect(line(**server, idle_s: 1_260)).to eq("12-21 18:57, by the server after a 21 min pause: chi kept about 120k tokens, 0 were reused")
+        expect(line(**server, idle_s: 59, cached: 5_000)).to eq("12-21 18:57, by the server: chi kept about 120k tokens, 5k were reused")
+        expect(line(**server, idle_s: 28_800)).to include("after an 8 h pause:")
+      end
+
+      it "says it can't tell for a new worker's first request with the same head" do
+        expect(line(by: :unknown, prompt: 210_000))
+          .to eq("12-21 18:57, first request of a new worker, the prompt's head was the same, 210k tokens read again")
+      end
+
+      it "has words for every place and reason the meter can give" do
+        words = Samagotchi::TerminalUI::Formatting
+        expect(words::CACHE_MISS_PLACES.keys).to match_array(%w[model tools system thinking history])
+        expect(words::CACHE_MISS_REASONS.keys)
+          .to match_array(%w[model served profile toolkit participants plugin reload layers thinking new_worker new_version old_thinking old_images])
+      end
+
+      it "has no line before one" do
+        expect(Samagotchi::TerminalUI::Formatting.format_session_metrics(agent.engine.metrics.snapshot)).not_to include("cache miss")
+      end
+    end
+
     it "shows the generations plugins cut and the output cap ended in /stats" do
       output = Samagotchi::TerminalUI::Formatting.format_session_metrics(agent.engine.metrics.snapshot.merge(cuts: 2, capped: 1))
 

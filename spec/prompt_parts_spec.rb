@@ -52,6 +52,39 @@ RSpec.describe Samagotchi::PromptPart, "place fields and keys" do
   end
 end
 
+RSpec.describe Samagotchi::PromptPart, ".changes" do
+  def part(kind, digest, ref: nil, scope: nil, params: nil)
+    described_class.build(kind: kind, label: "SECRET-label", chars: 8, ref: ref, scope: scope, digest: digest, params: params)
+  end
+
+  def tools(*names) = part(:tools, nil, params: { "tools" => names.map { |name| { "name" => name, "chars" => 9 } } })
+
+  let(:before) do
+    [tools("read"), part(:base, "b"), part(:notes, "n1", ref: "SECRET-one", scope: "project"),
+     part(:notes, "n2", ref: "SECRET-two", scope: "project"), part(:agents, "a", ref: "/SECRET/AGENTS.md"),
+     part(:plugins, "p", ref: "bundle/section"), part(:indexes, "i", ref: "project"), part(:indexes, "j", ref: "system")]
+  end
+
+  it "names nothing for equal parts, saved ones too" do
+    saved = described_class.list(JSON.parse(JSON.generate(before.map(&:to_file))))
+    expect(described_class.changes(saved, before)).to eq([])
+  end
+
+  it "names each changed kind once, with its scope or a plugin section's name, in prompt order" do
+    after = [tools("read", "forget_outputs"), part(:base, "b"), part(:notes, "n1", ref: "SECRET-one", scope: "project"),
+             part(:notes, "x", ref: "SECRET-two", scope: "project"), part(:agents, "x", ref: "/SECRET/AGENTS.md"),
+             part(:plugins, "x", ref: "bundle/section"), part(:indexes, "x", ref: "project"), part(:indexes, "j", ref: "system")]
+    expect(described_class.changes(before, after)).to eq(%w[tools notes@project agents bundle/section indexes@project])
+  end
+
+  it "names a part that came or went, and one that only moved within its kind" do
+    expect(described_class.changes(before, before.reject { |one| one.kind == "agents" })).to eq(%w[agents])
+    expect(described_class.changes(before, [*before, part(:kit, "k")])).to eq(%w[kit])
+    swapped = before.dup.tap { |parts| parts[2], parts[3] = parts[3], parts[2] }
+    expect(described_class.changes(before, swapped)).to eq(%w[notes@project])
+  end
+end
+
 RSpec.describe Samagotchi::SystemPrompt, "#prompt_parts" do
   around do |example|
     Dir.mktmpdir do |tmp|

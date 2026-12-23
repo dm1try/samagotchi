@@ -93,7 +93,7 @@ module Samagotchi
         return if line == @participants_line
 
         @participants_line = line
-        @prompt_builder.reset!
+        reset_prompt!(:participants)
       end
       private :refresh_participants!
 
