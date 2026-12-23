@@ -76,6 +76,11 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "commands and the continue 
 
   before { feed(joined) }
 
+  it "starts an answer of indented rows (/running's) under its label, so the columns line up" do
+    feed(ran(line: "/running", output: "  npm run build   0:03\n  npm run dev     0:41", anytime: true))
+    expect(screen.lines).to eq(["chi>\n  npm run build   0:03\n  npm run dev     0:41"])
+  end
+
   it "shows its own command's output: chi> lines, a !cmd's own output as is" do
     feed(ran(line: "/model", output: "runtime model: m1 (profile=qwen36)"), ran(line: "!ls", output: "a\nb\n"))
 
