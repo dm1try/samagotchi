@@ -469,7 +469,8 @@ module Samagotchi
       # The turn-end warm-up; the kernel asks it for a slot pin per request.
       @prompt_warmup = PromptWarmup.new
       # One re-prefill baseline for both loops (the native kernel's and the
-      # chat loop's requests), reset by the warm-up (KernelLoop#warmed_up!).
+      # chat loop's requests), reset by the warm-up (KernelLoop#warmed_up!),
+      # and what the log says of a cache miss.
       @reprefill = ReprefillMeter.new
       services = KernelLoop::Services.new(
         hooks: @hooks, tools: @tools, reminder_store: @reminder_store, muted_memory_names: @muted_memory_names,
@@ -591,7 +592,7 @@ module Samagotchi
     # The model choice and its prompt profile (see #initialize for when).
     def build_model_binding(choice, given_profile)
       ModelBinding.new(choice: choice, given_profile: given_profile, registry: @host_registry,
-                       kernel: -> { @kernel }, prompt_builder: -> { @prompt_builder },
+                       kernel: -> { @kernel }, reset_prompt: -> { reset_prompt!(:profile) },
                        bare_name: ->(name) { bare_model_name(name) })
     end
     private :build_model_binding
@@ -1294,7 +1295,7 @@ module Samagotchi
         session: -> { @session },
         state_dir: -> { session_state_dir },
         can_stage: -> { !turn_running? && !history? },
-        reset_prompt: -> { @prompt_builder&.reset! },
+        reset_prompt: -> { reset_prompt!(:toolkit) },
         refresh_index: -> { @tool_index.refresh! },
         emit: ->(sink, event) { emit_event(sink, event) },
         notify: ->(text, level, source, extra:) { hook_notify(text, level, source, extra: extra) }

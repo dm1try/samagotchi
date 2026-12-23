@@ -75,9 +75,11 @@ right-hand column happens.
   index from the one `Built` (`SystemPrompt#built_for`), and the turn-end warm-up builds with `record: false`.
 - The system prompt is built **once per key** and kept (`SystemPrompt#build`, keyed by `[chat, thinking, layers]`:
   the loop, the thinking level, the turn's LLM context layers; a `/thinking` change builds under another key). All
-  of them are dropped only on `@prompt_builder.reset!`: a model switch (`Engine#switch_model!`), a plugin's
-  `tools_changed!` or `prompt_changed!` (`Engine#prompt_changed!`), a profile change, or a toolkit change
-  (`Engine#apply_toolkit!`). A per-turn rebuild would break everything below it. `reset!` swaps in a new cache
+  of them are dropped only on `@prompt_builder.reset!`, through `Engine#reset_prompt!(why)`, whose word the log's
+  `prompt_changed` line names: a model switch (`Engine#switch_model!`: `model`), a served model's change
+  (`#follow_served!`: `served`), a plugin's `tools_changed!` or `prompt_changed!` (`Engine#prompt_changed!`:
+  `plugin`), a `/reload` (`reload`), a profile change (`profile`), a toolkit change (`Engine#apply_toolkit!`:
+  `toolkit`), or the first participant joining and the last leaving (`participants`). A per-turn rebuild would break everything below it. `reset!` swaps in a new cache
   (no lock; it runs on plugin and Bridge threads, and inside a build through the profile lookup): a build it lands
   in returns the same bytes but is not kept, so the next build reads the sources again.
 - The tools layer is shared **per toolkit** (configuration.md, "Toolkits"): sessions on the same toolkit share it,
@@ -274,6 +276,47 @@ is prefilled once. The native and the chat loop use the same plan.
   host's client (`KernelLoop#client`, `ChatLoop#client`), so a switch to another host and back starts over on the
   way back; the turn-end warm-up resets it (`KernelLoop#warmed_up!`). The `http` line of a
   remote Claude or Messages request shows `cache=on` (or `cache=1h`) when it carried breakpoints.
+- **"Why was the cache lost?"** Two `info` lines of the debug log, tag `model`, written only when something
+  happened (`ReprefillMeter`; `RequestPrefix` keeps the last answered request as hashes and sizes):
+  - `prompt_changed`, before a request goes out that doesn't just add to the last answered one, so it is there
+    during a long prefill.
+  - `cache_miss`, after an answer that read under half of the last prompt from the cache (of this one, when it is
+    smaller or there is no last one), from 8,000 tokens on.
+
+  ```
+  prompt_changed iteration=1 at=tools changed=tools,indexes@project why=layers kept_est=0 prev=344844
+  cache_miss iteration=1 by=chi at=tools changed=tools,indexes@project why=layers prompt=346507 cached=0 prev=344844 kept_est=0 idle_s=11160
+  ```
+
+  | Field | Says |
+  |---|---|
+  | `by` | `chi`: what chi changed is enough for the miss. `server`: chi kept at least half of the last prompt. `unknown`: a new worker's first request with the same system prompt and tools (the history can't be compared) |
+  | `at` | The first that differs: `model` (the model, its host or the loop), `tools`, `system`, `thinking` (the request's thinking fields), `history`. On the native loop the tools are in the system prompt |
+  | `changed` | For `tools` and `system`: the prompt parts that differ, by kind and scope (`indexes@project`), a plugin section as `bundle/name`. Never a memory's name or a path |
+  | `why` | The reset's word (above), `layers` (the LLM context layers), `thinking` (the native level), `new_worker`, `new_version` (another chi version saved the session). For `history`, `old_thinking`: a new turn dropped the last one's thinking; `old_images`: the image window left out a message's images; without either, look for an `llm_context_apply` or `llm_context_edit` line beside it |
+  | `kept_est`, `prev` | About how many tokens of the last prompt are still the same, and how many it had |
+  | `idle_s` | The seconds since this worker's last answered request |
+
+  A history change is logged from 4,096 lost tokens on. A change is logged once, however often its request is asked
+  again. A host that never reports a cached count gets no `cache_miss`, but for the first request after a switch to
+  it. A new worker's first request is compared with the parts its last one saved (`prompt_parts`), and names only
+  the reasons its own start doesn't also give (`model`, `served`, `profile`, `reload`).
+
+  What can mislead:
+  - `by=server` means "chi kept enough", not "a server bug". A server that resumes only from a restore point can lose
+    everything after a late change: `kept_est` is then under `prev`. A template can also drop old thinking itself,
+    which chi can't see. A long `idle_s` points at an idle release or a provider's TTL.
+  - `by=chi` after `/model` and back: the pause may be the real reason. Only the last request is known, not each
+    model's.
+  - `by=chi` for a new worker: the server may have dropped the cache in the pause as well. chi's change alone was
+    enough.
+  - `kept_est` is a guess from bytes, not tokens.
+  - An `at=history` with no `why` and no `llm_context_*` line beside it can be the image window leaving out a tool
+    result's images (they go in a message of their own, after the result that changes first).
+  - The native loop's prompt is one text: dropped thinking or images are `at=history` with no `why`.
+  - A Messages host's adapter may ask again by itself after a 400 with another form of the request
+    (`AnthropicMessages#chat`: tools, thinking, `cache_control`). That is not seen here, so a miss from it says
+    `by=server`; the fix logs its own line.
 - The warm-up logs `model warmup` with `cached=`, `prefilled=` and `prefill_ms=`.
 - `/stats`: "cached N (P%)", "cache writes" and "re-prefilled" for the session.
 - A healthy session: from the second request on `cached=` is close to `prompt=`; a second fresh session in the

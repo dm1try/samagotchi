@@ -239,7 +239,7 @@ module Samagotchi
         warn_undeclared_judgments if judgments_changed
         start_init_tasks!(init_tasks) if init_tasks
       ensure
-        prompt_changed! if tools_changed || prompt_changed
+        prompt_changed!(:reload) if tools_changed || prompt_changed
       end
       private :after_plugin_switch
 
@@ -387,9 +387,9 @@ module Samagotchi
       # (chi.prompt_changed!): the system prompts are built again at their
       # next build (the next turn's start; a running turn keeps the prompt it
       # started with). One cache restart: the plugin's command asked first
-      # (Plugin::Context#cache_confirm).
-      def prompt_changed!
-        @prompt_builder&.reset!
+      # (Plugin::Context#cache_confirm). +why+: the log's word for it.
+      def prompt_changed!(why = :plugin)
+        reset_prompt!(why)
       end
       public :prompt_changed!
 

@@ -204,6 +204,9 @@ module Samagotchi
       # loop's host (#client): ReprefillMeter#tokens.
       def reprefilled_tokens(model, **) = @reprefill.tokens(model, client: @client, **)
 
+      # A request is about to go out on this loop's host: ReprefillMeter#sending.
+      def sending(model, iteration, &) = @reprefill.sending(model, client: @client, iteration: iteration, &)
+
       # The LLMContextView under the turn's strategy (LLMContextView.for).
       def llm_context_view = LLMContextView.for(llm_context)
 
@@ -788,8 +791,10 @@ module Samagotchi
         def request(iteration, retry_generation, streamed, thought, generation_controller, streamed_any = nil)
           definitions = @loop.tool_definitions(@conversation, model: @model_name)
           @deferred = definitions.filter_map { |tool| tool.dig(:function, :name) if tool[:defer_loading] }
+          messages = @loop.wire_messages(@conversation, since: @reasoning_start, reasoning: reasoning_level)
+          @loop.sending(@model_name, iteration) { RequestPrefix.chat(messages: messages, tools: definitions, thinking: @loop.thinking_fields(@model_name)) }
           @loop.adapter.chat(
-            messages: @loop.wire_messages(@conversation, since: @reasoning_start, reasoning: reasoning_level), tools: definitions, model: @model_name,
+            messages: messages, tools: definitions, model: @model_name,
             cancel_controller: generation_controller || @cancel_controller, session_id: @loop.session_id,
             options: @loop.request_options(retry_generation: retry_generation, model: @model_name),
             on_delta: lambda { |content:, reasoning:, payload:|

@@ -24,14 +24,14 @@ module Samagotchi
     # @param given_profile  [ModelProfile, nil] a caller's profile (until a switch)
     # @param registry       [HostRegistry]
     # @param kernel         [#call] → KernelLoop
-    # @param prompt_builder [#call] → SystemPrompt, nil while the Engine is built
+    # @param reset_prompt   [#call] → build the system prompts again
     # @param bare_name      [#call] (ref) → the model id sent for +ref+
-    def initialize(choice:, given_profile:, registry:, kernel:, prompt_builder:, bare_name:)
+    def initialize(choice:, given_profile:, registry:, kernel:, reset_prompt:, bare_name:)
       @choice = choice
       @given_profile = given_profile
       @registry = registry
       @kernel = kernel
-      @prompt_builder = prompt_builder
+      @reset_prompt = reset_prompt
       @bare_name = bare_name
       # Guards the model choice and the profile cached for it (#store_profile).
       @mutex = Mutex.new
@@ -148,7 +148,7 @@ module Samagotchi
     # prompt format and parser, and the system prompts built for the old one.
     def apply_profile(resolution)
       kept = @resolution&.last
-      @prompt_builder.call&.reset! if kept && kept.profile.name != resolution.profile.name
+      @reset_prompt.call if kept && kept.profile.name != resolution.profile.name
       @kernel.call.use_profile!(resolution)
       resolution
     end

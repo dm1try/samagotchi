@@ -535,6 +535,10 @@ module Samagotchi
       # this ask is shown it stays shown: a held-back partial marker after
       # real text must not clear it, or the drop below won't ask again.
       streamed_any = false
+      unless uncached
+        head = turn.conversation.first&.dig(:content)
+        @reprefill.sending(turn.model_name, client: @client, iteration: turn.iteration) { RequestPrefix.native(prompt: request.prompt, head: head) }
+      end
       request_generation(
         request.prompt,
         generation_controller: generation_controller,

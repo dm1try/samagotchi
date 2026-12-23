@@ -12,10 +12,10 @@ module Samagotchi
     # at: the first that differs: :model (the other loop's request), :tools,
     # :system, :thinking, :history. kept: the bytes of the earlier request
     # before it, nil when that can't be said (:thinking: a template may
-    # render it anywhere). old_thinking: the first changed message had
-    # thinking and now has none.
-    Change = Data.define(:at, :kept, :old_thinking) do
-      def initialize(at:, kept:, old_thinking: false) = super
+    # render it anywhere). dropped: what the first changed message had and
+    # now has not, :old_thinking or :old_images (nil: neither).
+    Change = Data.define(:at, :kept, :dropped) do
+      def initialize(at:, kept:, dropped: nil) = super
     end
 
     OTHER_LOOP = Change.new(at: :model, kept: 0)
@@ -26,8 +26,8 @@ module Samagotchi
     # The first and largest step #common_bytes compares in.
     PIECE = 4_096
 
-    # A chat request. messages: [hash, bytes, has thinking] of each one after
-    # the system message.
+    # A chat request. messages: [hash, bytes, has thinking, has an image] of
+    # each one after the system message.
     Chat = Data.define(:tools, :tools_bytes, :system, :thinking, :messages) do
       def bytes = tools_bytes + system.bytesize + messages.sum { |message| message[1] }
 
@@ -51,8 +51,14 @@ module Samagotchi
         index = previous.messages.each_index.find { |at| messages[at]&.first != previous.messages[at].first } or return
 
         kept = tools_bytes + system.bytesize + previous.messages.first(index).sum { |message| message[1] }
-        now = messages[index]
-        Change.new(at: :history, kept: kept, old_thinking: !now.nil? && previous.messages[index][2] && !now[2])
+        Change.new(at: :history, kept: kept, dropped: dropped(previous.messages[index], messages[index]))
+      end
+
+      def dropped(before, now)
+        return nil unless now
+        return :old_thinking if before[2] && !now[2]
+
+        :old_images if before[3] && !now[3]
       end
     end
 
@@ -81,7 +87,9 @@ module Samagotchi
       def chat(messages:, tools:, thinking:)
         system = messages.first&.dig(:role) == "system" ? messages.first[:content].to_s : nil
         deferred, declared = tools.partition { |tool| tool[:defer_loading] }
-        rest = (system ? messages.drop(1) : messages).map { |message| [message.hash, size(message), thinking?(message)].freeze }
+        rest = (system ? messages.drop(1) : messages).map do |message|
+          [message.hash, size(message), thinking?(message), image?(message)].freeze
+        end
         Chat.new(tools: [declared, deferred.any?].hash, tools_bytes: size(declared), system: system.to_s, thinking: thinking.hash,
                  messages: rest.freeze)
       end
@@ -119,6 +127,8 @@ module Samagotchi
         !message[:reasoning_content].nil? ||
           Array(message[:anthropic_content]).any? { |block| LLM::AnthropicWire.thinking_block?(block) }
       end
+
+      def image?(message) = message[:content].is_a?(Array) && message[:content].any? { |part| part[:type] == "image_url" }
     end
   end
 end

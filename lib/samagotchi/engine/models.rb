@@ -308,7 +308,7 @@ module Samagotchi
         # A served ref keys with the id known now; the next turn start compares with it.
         @model_binding.pin_served!(@host_registry.cached_served_id(resolved))
         sync_model_key!
-        @prompt_builder.reset!
+        reset_prompt!(:model)
         # The notes the new model's prompt loads at its next build, so /model,
         # /stats and the web name them before the next turn does.
         record_prompt_notes(model_notes) if @session
@@ -370,7 +370,8 @@ module Samagotchi
         previous_model = effective_model
         @model_binding.follow!(now.id)
         sync_model_key!
-        @prompt_builder.reset!
+        # A worker's first listing is no change of what it sent.
+        was ? reset_prompt!(:served) : @prompt_builder.reset!
         record_prompt_notes(model_notes) if @session
         record_prompt_parts([])
         sync_kernel_client!

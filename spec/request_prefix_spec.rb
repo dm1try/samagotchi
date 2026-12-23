@@ -56,10 +56,16 @@ RSpec.describe Samagotchi::RequestPrefix do
     it "says when the first changed message lost its thinking, as a field or as Messages blocks" do
       thought = reply("a", reasoning_content: "hmm")
       blocks = reply("a", anthropic_content: [{ "type" => "thinking", "thinking" => "hmm" }, { "type" => "text", "text" => "a" }])
-      expect(change(chat(thought), chat(reply("a"))).old_thinking).to be(true)
-      expect(change(chat(blocks), chat(reply("a"))).old_thinking).to be(true)
-      expect(change(chat(thought), chat(reply("b", reasoning_content: "hmm"))).old_thinking).to be(false)
-      expect(change(chat(reply("a")), chat(reply("b"))).old_thinking).to be(false)
+      expect(change(chat(thought), chat(reply("a"))).dropped).to eq(:old_thinking)
+      expect(change(chat(blocks), chat(reply("a"))).dropped).to eq(:old_thinking)
+      expect(change(chat(thought), chat(reply("b", reasoning_content: "hmm"))).dropped).to be_nil
+      expect(change(chat(reply("a")), chat(reply("b"))).dropped).to be_nil
+    end
+
+    it "says when the first changed message lost its image (the image window moved on)" do
+      picture = { role: "user", content: [{ type: "text", text: "look" }, { type: "image_url", image_url: { url: "data:x" } }] }
+      expect(change(chat(picture), chat(user("look\n[image a.png not sent]"))).dropped).to eq(:old_images)
+      expect(change(chat(user("look")), chat(picture)).dropped).to be_nil
     end
 
     it "takes the deferred tools as some or none, not by name" do
