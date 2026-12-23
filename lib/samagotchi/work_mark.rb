@@ -4,10 +4,15 @@ require "fileutils"
 require "json"
 require_relative "atomic_file"
 require_relative "degrade"
-require_relative "running_now/tasks"
 require_relative "task_transcript"
 
 module Samagotchi
+  # Not at load: SessionRow's own readers load this file, and a part of
+  # SessionManager's among them (Tasks reads through SessionManager).
+  class RunningNow
+    autoload :Tasks, File.expand_path("running_now/tasks", __dir__)
+  end
+
   # Which background tasks of a session go on, as work.json in its folder,
   # for the session lists (SessionRow's running_tasks): nobody asks a worker,
   # and nobody reads a whole conversation for a number. The worker is its one

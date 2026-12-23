@@ -87,6 +87,33 @@ RSpec.describe Samagotchi::SessionRow do
       expect(row(session, budgets: ->(_) { 20_000 }).ctx_pct).to eq(61.7)
     end
 
+    describe "running_tasks" do
+      def mark(session, ids: %w[a b], pid: Process.pid)
+        File.write(File.join(dir_of(session), "work.json"), JSON.generate(pid: pid, tasks: ids))
+      end
+
+      def running_tasks(owner: self.owner("worker"), **fields)
+        session = make(**fields).tap { |s| mark(s) }
+        row(session, owner: owner).running_tasks
+      end
+
+      it "is the live worker's count while the session is idle" do
+        expect(running_tasks).to eq(2)
+        expect(running_tasks(pending: question(kind: "continue"))).to eq(2)
+        expect(row(make, owner: owner("worker")).running_tasks).to be_nil
+      end
+
+      it "is nil while a turn runs, after a failed one, and under a one-turn run" do
+        expect(running_tasks(status: Samagotchi::Session::STATUS_RUNNING)).to be_nil
+        expect(running_tasks(status: Samagotchi::Session::STATUS_ERROR)).to be_nil
+        expect(running_tasks(status: Samagotchi::Session::STATUS_RUNNING, owner: owner("tui"))).to be_nil
+      end
+
+      it "is nil with no worker" do
+        expect(running_tasks(owner: nil)).to be_nil
+      end
+    end
+
     it "derives the short ids" do
       session = make(parent_id: "p" * 36, continues: "c" * 36)
 
@@ -145,6 +172,11 @@ RSpec.describe Samagotchi::SessionRow do
       expect(line(waiting: "approval", relayed_to: "pppppppp")).to include("  waiting (in parent pppppppp)  ")
     end
 
+    it "says how many background tasks an idle session has going, after what it waits for" do
+      expect(line(running_tasks: 2)).to include("  idle · 2  ")
+      expect(line(running_tasks: 2, waiting: "continue")).to include("  waiting   ")
+    end
+
     it "takes a title, else the recap's auto title, else its first sentence, else the prompt; 60 characters" do
       expect(line(title: "Named", preview: "Named", auto_title: "Auto")).to end_with("  Named")
       expect(line(auto_title: "Auto", recap: "Recap.")).to end_with("  Auto")
@@ -160,11 +192,11 @@ RSpec.describe Samagotchi::SessionRow do
   end
 
   describe "#to_summary_h" do
-    it "has the summaries route's 29 keys, in order" do
+    it "has the summaries route's keys, in order" do
       expect(row(make).to_summary_h.keys).to eq(
         %i[id short_id desc preview title cwd project updated_at status saved_status live busy owner recap auto_title
            ctx_pct parent_id parent_short_id continues continues_short_id delegate archived scratch test_run stopped_by
-           waiting waiting_id relayed_to damaged model_name model_alias]
+           waiting waiting_id relayed_to damaged model_name model_alias running_tasks]
       )
     end
 
@@ -179,27 +211,27 @@ RSpec.describe Samagotchi::SessionRow do
       expect(described_class.from_summary_h(wire)).to eq(original)
     end
 
-    it "keeps the web summary's 40 keys in their order (Web::SessionSummary::WEB_KEYS)" do
+    it "keeps the web summary's keys in their order (Web::SessionSummary::WEB_KEYS)" do
       require "samagotchi/web/session_summary"
       expect(Samagotchi::Web::SessionSummary::WEB_KEYS).to eq(
         %i[id status mode model_name model_alias working_directory created_at updated_at last_prompt short_id test_run
            used_memory_names preloaded_memory_names muted_memory_names prompt_notes parent_id delegate continues
            first_preview title owner recap auto_title ctx_pct tokens memory_index side archived project_root bridge_up
            worker_version worker_features worker_compat pending_question pending_card last_turn verdicts verify_fresh last_verdict
-           schedule_marks damaged now]
+           schedule_marks damaged running_tasks now]
       )
     end
 
-    it "gives chi sessions list --format json 23 of them, no status (JSON_KEYS)" do
+    it "gives chi sessions list --format json most of them, no status (JSON_KEYS)" do
       expect(described_class::JSON_KEYS).to eq(
         %i[id short_id desc title auto_title cwd project updated_at live busy owner recap parent_id continues delegate
-           archived scratch ctx_pct waiting waiting_id relayed_to stopped_by damaged model_name model_alias]
+           archived scratch ctx_pct waiting waiting_id relayed_to stopped_by damaged model_name model_alias running_tasks]
       )
       expect(described_class::JSON_KEYS - described_class::SUMMARY_KEYS).to be_empty
     end
 
     it "reads a missing key as nil" do
-      expect(described_class.from_summary_h({ id: "x" })).to have_attributes(id: "x", live: nil, status: nil)
+      expect(described_class.from_summary_h({ id: "x" })).to have_attributes(id: "x", live: nil, status: nil, running_tasks: nil)
     end
   end
 end

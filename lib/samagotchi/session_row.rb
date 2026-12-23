@@ -9,6 +9,7 @@ require_relative "session_metrics"
 require_relative "archive_store"
 require_relative "effective_model"
 require_relative "host_registry"
+require_relative "work_mark"
 
 module Samagotchi
   # A session as the lists see it: the one row every listing builds and
@@ -16,7 +17,7 @@ module Samagotchi
   # the picker, list_sessions, a broadcast's recipients, a parent's
   # children, chi web's summaries route and Web::SessionSummary). Only
   # scalar facts that go on the wire: #to_summary_h is the summaries route's
-  # body (29 keys, this order) and .from_summary_h reads it back, so a
+  # body (SUMMARY_KEYS, this order) and .from_summary_h reads it back, so a
   # remote row prints the same #cli_line as a local one.
   #
   # The liveness rule: +live+ is WorkerLink's worker_owned? (a worker holds
@@ -26,7 +27,8 @@ module Samagotchi
   # SessionSummary.shown (the lifecycle state).
   SessionRow = Data.define(:id, :desc, :preview, :title, :cwd, :project, :updated_at, :status, :saved_status, :live,
                            :busy, :owner, :recap, :auto_title, :ctx_pct, :parent_id, :continues, :delegate, :archived,
-                           :scratch, :test_run, :stopped_by, :waiting, :waiting_id, :relayed_to, :damaged, :model_name, :model_alias)
+                           :scratch, :test_run, :stopped_by, :waiting, :waiting_id, :relayed_to, :damaged, :model_name, :model_alias,
+                           :running_tasks)
 
   class SessionRow
     DESC_LIMIT = 60
@@ -38,7 +40,8 @@ module Samagotchi
     # The summaries route's keys, in their order (#to_summary_h).
     SUMMARY_KEYS = %i[id short_id desc preview title cwd project updated_at status saved_status live busy owner recap
                       auto_title ctx_pct parent_id parent_short_id continues continues_short_id delegate archived
-                      scratch test_run stopped_by waiting waiting_id relayed_to damaged model_name model_alias].freeze
+                      scratch test_run stopped_by waiting waiting_id relayed_to damaged model_name model_alias
+                      running_tasks].freeze
     DERIVED_KEYS = %i[short_id parent_short_id continues_short_id].freeze
     # `chi sessions list --format json`'s keys (of SUMMARY_KEYS: no status).
     # owner: "worker", "tui" (a one-turn chi run: it takes no notes or
@@ -55,9 +58,12 @@ module Samagotchi
     # hook), or nil; waiting_id: its id, for chi answer --question;
     # relayed_to: the parent session (short id) whose card it also waits in
     # (the approval relay), or nil; damaged: why its messages can't be
-    # read (Session#damaged: a broken row, which no turn can open), or nil.
+    # read (Session#damaged: a broken row, which no turn can open), or nil;
+    # running_tasks: how many background tasks go on while no turn runs
+    # (WorkMark: the status chip's number), or nil for none.
     JSON_KEYS = %i[id short_id desc title auto_title cwd project updated_at live busy owner recap parent_id continues
-                   delegate archived scratch ctx_pct waiting waiting_id relayed_to stopped_by damaged model_name model_alias].freeze
+                   delegate archived scratch ctx_pct waiting waiting_id relayed_to stopped_by damaged model_name model_alias
+                   running_tasks].freeze
 
     # @param session [Session] a saved session
     # @param session_dir [String] its folder
@@ -81,16 +87,18 @@ module Samagotchi
         saved = SessionMetrics.saved_summary(session_dir, budget_tokens: -> { budgets.call(session) })
       end
       waiting = session.waiting_question(live: live)
+      status = session.displayed_status(owner: owner)
       new(id: session.id, desc: desc_of(session), preview: cut(summary_text(session), PREVIEW_LIMIT),
           title: session.title, cwd: session.working_directory, project: session.project_root(cache: roots),
-          updated_at: session.updated_at, status: session.displayed_status(owner: owner), saved_status: session.status,
+          updated_at: session.updated_at, status: status, saved_status: session.status,
           live: live, busy: live && session.status == Session::STATUS_RUNNING, owner: owner&.kind,
           recap: card.preview, auto_title: card.title, ctx_pct: saved&.ctx_pct&.round(1),
           parent_id: session.parent_id, continues: session.continues, delegate: session.delegate?,
           archived: ArchiveStore.archived?(session_dir), scratch: session.scratch, test_run: session.test_run,
           stopped_by: session.stopped_by, waiting: waiting&.dig(:kind), waiting_id: waiting&.dig(:id),
           relayed_to: waiting&.dig(:relayed_to), damaged: session.damaged, model_name: session.model_name,
-          model_alias: session.model_alias)
+          model_alias: session.model_alias,
+          running_tasks: live && status == Session::STATUS_IDLE ? WorkMark.read(session_dir, pid: owner.pid) : nil)
     end
 
     # A row read back from #to_summary_h's hash (symbol keys; a remote's
@@ -179,7 +187,8 @@ module Samagotchi
 
     # The session as `chi sessions list` prints it, wherever it runs (the
     # plain list, the --live/--cwd text, a remote's): its id, state (a
-    # question it waits on, else the displayed status), the context's fill,
+    # question it waits on, else the displayed status, with the background
+    # tasks that go on: "idle · 2"), the context's fill,
     # updated_at, its text (a title, else the recap's auto title or first
     # sentence, else the last prompt; 60 characters), its flags, and the
     # parent it was delegated from (↳) and the link it continues (↪). A
@@ -189,6 +198,7 @@ module Samagotchi
       state = if damaged then "damaged: #{damaged}"
               elsif relayed_to then "waiting (in parent #{relayed_to})"
               elsif waiting then "waiting"
+              elsif running_tasks then "#{status} · #{running_tasks}"
               else status.to_s
               end
       text = (title ? preview : auto_title || recap || preview).to_s[0, DESC_LIMIT]

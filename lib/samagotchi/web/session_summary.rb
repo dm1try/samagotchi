@@ -32,7 +32,7 @@ module Samagotchi
                     used_memory_names preloaded_memory_names muted_memory_names prompt_notes parent_id delegate
                     continues first_preview title owner recap auto_title ctx_pct tokens memory_index side
                     archived project_root bridge_up worker_version worker_features worker_compat pending_question pending_card
-                    last_turn verdicts verify_fresh last_verdict schedule_marks damaged now].freeze
+                    last_turn verdicts verify_fresh last_verdict schedule_marks damaged running_tasks now].freeze
 
       # The hub's answer for a session: its lifecycle state, whether its
       # Bridge is up for it (the state, not the link alone), and whether
@@ -170,6 +170,9 @@ module Samagotchi
           # Why its messages can't be read (a broken row: Session#damaged),
           # else nil: the page shows the words and opens nothing.
           damaged: row.damaged,
+          # How many background tasks go on while no turn runs (the card's
+          # "2 tasks"), else nil.
+          running_tasks: row.running_tasks,
           # Where it stands, one line (the cards' line 2, SessionNow): its
           # open question, the running turn's step, the last turn's answer
           # or ending; nil: the card keeps its recap. Owner only.

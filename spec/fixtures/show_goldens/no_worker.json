@@ -41,6 +41,7 @@
     "last_verdict": null,
     "schedule_marks": [],
     "damaged": null,
+    "running_tasks": null,
     "now": null,
     "prompt_parts": [],
     "llm_context": {

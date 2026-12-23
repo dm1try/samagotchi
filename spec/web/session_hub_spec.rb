@@ -680,6 +680,23 @@ RSpec.describe Samagotchi::Web::SessionHub do
       lock&.release
     end
 
+    it "emits the background tasks' number once as work.json changes, and reads no work.json on a scan with no change" do
+      a = save_session
+      lock = acquire(a)
+      hub.scan
+      events.clear
+
+      Samagotchi::AtomicFile.write(File.join(lock_dir(a), "work.json"), JSON.generate(pid: Process.pid, tasks: %w[t1 t2]))
+      hub.scan
+      expect(events.map { |e| e.data[:session].slice(:status, :running_tasks) }).to eq([{ status: "idle", running_tasks: 2 }])
+
+      expect(Samagotchi::WorkMark).not_to receive(:saved)
+      hub.scan
+      expect(events.size).to eq(1)
+    ensure
+      lock&.release
+    end
+
     it "sees the owner go, on the next tick, with no file change: owner nil, bridge_up false, a 'running' shown idle" do
       a = save_session(status: "running")
       lock = acquire(a)

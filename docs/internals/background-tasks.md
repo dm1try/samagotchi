@@ -87,6 +87,22 @@ Behavior:
 - They also pass on a set `XDG_STATE_HOME` / `XDG_CONFIG_HOME` made absolute (`Builtins.xdg_absolute`, via `Paths`), so a chi the command runs in another `cwd` (`chi send`) reads this chi's state and config. These aren't reserved: an XDG dir the model sets in `task_create`'s `env` stays its own.
 - Every runner starts from the session's project env, `ProjectEnv.tools_env`: the overlay a spawned worker computed once at boot (`WorkerBoot.apply_project_env` → `ProjectEnv.compute` → `ProjectEnv.install!`; its folder's `mise env`, and the chi shim's dir first on PATH so `chi` is the chi home's), less `ProjectEnv::TOOLS_DROP` (`RUBYOPT`, `RUBYLIB`, Bundler's: the scrub above sets those). Outside a worker (`ProjectEnv::NONE`) it is `{}`. The sites: `execute` and `task_create` (`Tools::Builtins#project_env`, under the markers and the model's `env`; a participant's turn gets `{}`), the user's `!cmd` (`SessionCommands#shell`), and through `ProjectEnv.spawn_env` (the scrub above, then `tools_env`: what `execute` spawns with, for the runners that don't go through it) a context source's command (`ContextFetch#env_for`) and an MCP server, under the server's own keys (`bundles/mcp/plugin.rb` `server_env`, from mcp 0.7.4; no participant rule: the server is the session's). chi's own process env is never changed, and the project env never enters the prompt. User docs: [Project env](../sessions.md#project-env); the launch side: [How chi launches itself](../architecture.md#how-chi-launches-itself).
 
+## work.json
+
+Which background tasks of a session go on, for the session lists: `{"pid": 4711, "tasks": ["<task id>"]}` in the
+session's folder (`WorkMark`, `work_mark.rb`). Ids only: a command line can carry secrets.
+
+- **Who writes it.** The worker, on its loop's thread between turns (`WorkerTaskWakes#mark_work` in `Worker#idle_pass`)
+  and once more as it leaves, whatever `session.task_wakes` says. After a turn or a command (a `!` line may have moved to a
+  task, a `!rollback` may have dropped one) it reads the ids in the conversation again; each pass it asks for the ones
+  that may still run (one `ps` each, nothing with none) and writes only on a change. No task: no file.
+- **What counts** is the status chip's rule ([bridge.md](bridge.md#running-now), The number). So a fork counts its parent's tasks
+  while its copied messages name them, and a task chi can't check doesn't count (it is asked again).
+- **Who reads it.** `SessionRow` alone (`running_tasks`), for an idle session: `chi sessions list`, the summaries route, the
+  page's cards. A file that another worker wrote counts for nobody, so nothing cleans up after a crash.
+- **How soon.** About a second or two after a turn ends, up to about 6 s after a task ends (the loop's own pace). During
+  a long `!` command the loop is busy: the number waits for it.
+
 ## Finish wake
 
 A task the model leaves running (it ends its turn: "I'll check when it's finished") is reported when it ends, so the result doesn't wait for the user's next message. `session.task_wakes` (env `SAMAGOTCHI_SESSION_TASK_WAKES`): `wake` (default), `queue` or `off` (no watch, as before).
