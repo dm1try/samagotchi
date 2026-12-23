@@ -111,6 +111,10 @@ module Samagotchi
       SEND = "Send"
       DONT_SEND = "Don't send"
 
+      # What a dormant pairing's refusal, question and card line say, so
+      # nobody pairs again to cure it (#still_paired).
+      STILL_PAIRED = "still paired"
+
       # A send that didn't happen; the message says why, for the model or the user.
       class SendError < StandardError; end
 
@@ -511,23 +515,34 @@ module Samagotchi
       # started from the web or a TUI (ctx.turn_interactive?) it asks, Send
       # or Don't send; in any other turn (a schedule's, a delegate's, a wake
       # turn, chi send's) nobody is there to answer, so it is refused at once.
-      # A "Don't send" holds for the rest of the turn.
+      # A "Don't send" holds for the rest of the turn. It runs before the
+      # transport finds a gone peer (#post), so the words check for one.
       # @raise [SendError]
       def quiet_check!(ctx)
         idle = dormant_for(ctx) or return
         peer = self.class
         quiet = "#{peer::NAME} and chi have exchanged nothing for #{duration(idle)}: its session may be cold"
+        still = still_paired(ctx)
         refused = "Don't send to #{peer::NAME} again in this turn: tell your user what you would send, and they " \
                   "send it (#{peer::COMMAND} validate or #{peer::COMMAND} context) if they want to."
+        refused = "#{peer::NAME} is #{still}: no need to pair again. #{refused}" if still
         raise SendError, "your user chose not to send to #{peer::NAME} now (#{quiet}). #{refused}" if @lock.synchronize { @declined }
         raise SendError, "#{quiet}, and only your user decides whether to send now (#{QUIET_KEY}). #{refused}" unless ctx.turn_interactive?
 
-        answer = ctx.ask_user(question: "#{peer::NAME} last heard from chi #{duration(idle)} ago: its session may be cold. Send?",
+        state = [still, "its session may be cold"].compact.join(", but ")
+        answer = ctx.ask_user(question: "#{peer::NAME} last heard from chi #{duration(idle)} ago: #{state}. Send?",
                               header: peer::NAME, options: [SEND, DONT_SEND], effects: { SEND => :spend })
         return if answer && (Array(answer[:selected]).first == SEND || Array(answer[:selected_indices]).first&.zero?)
 
         @lock.synchronize { @declined = true }
         raise SendError, "your user chose not to send to #{peer::NAME} now (#{quiet}). #{refused}"
+      end
+
+      # STILL_PAIRED, or nil when the peer is known to be gone (#link_gone?):
+      # that one does need a new pairing.
+      def still_paired(ctx)
+        link = ctx.peers.link(self.class::PEER)
+        STILL_PAIRED if link && !link_gone?(link)
       end
 
       # The newest time chi and the peer exchanged anything: the pairing,
@@ -606,7 +621,8 @@ module Samagotchi
         rows, row_actions = started_rows(ctx, link) if link
         lines << "last send: #{last_send_line(ctx)}" if id && last_send(ctx)
         if link && !address.empty? && (idle = dormant_for(ctx))
-          lines << "quiet #{duration(idle)}: a send from the model asks first"
+          quiet = ["quiet #{duration(idle)}", still_paired(ctx)].compact.join(", ")
+          lines << "#{quiet}: a send from the model asks first"
         end
         if link
           last = ctx.peers.last_message(peer::PEER)

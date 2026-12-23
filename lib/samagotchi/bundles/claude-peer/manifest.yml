@@ -1,12 +1,12 @@
 ---
 name: claude-peer
-version: 0.11.0
+version: 0.11.1
 scope: system
 description: "Pair this session with a Claude Code session you work with: the claude_send tool and /claude send it a part of the work (a plan step, a diff, a finding) to validate or as context, and Claude's answer comes back as a message with its text (chi peer say); /claude install-skill installs Claude's chi-peer skill, which pairs"
 trust_level: reviewed
 files:
   skill_claude_peer.md:
-    sha256: sha256:d376b42d3a6ece86e53bc58afef8fd5dc0bfbaf06d0e988faed304b05ca72b45
+    sha256: sha256:e120b87026cf9b33e19421c25fa9490585838934b1413b1e9c581712c6e7f4e2
     description: "Send a part of the work to the paired Claude Code session (claude_send): only when the user asks, or to reply to its answer in a peer turn; validate, context or question; Claude's answer comes as a message with its text"
 plugin:
   file: plugin.rb

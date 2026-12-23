@@ -59,6 +59,11 @@ woke you (step 5), and you may reply to it with `codex_send`.
 - "that Codex session is gone": Codex has no record of that thread. Tell the
   user to pair again from Codex. A Codex session that was only closed is not
   "gone": the send succeeds and the message waits for it (below).
+- "its session may be cold" and "Codex is still paired": the pairing is only
+  quiet. Never ask the user to pair again, and don't count Codex as
+  unavailable. Don't send again in this turn. Say in your answer what you
+  would send, that this check is still missing, and that
+  `/codex validate <text>` sends it.
 - "no codex on the PATH" or "no Codex CLI at …": the chi that runs this
   session can't find `codex`; the user installs it or sets `CODEX=` to its
   path where chi runs.
