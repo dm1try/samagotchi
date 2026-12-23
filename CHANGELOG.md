@@ -13,6 +13,11 @@ and commands may change between minor versions. How releases are made:
 - **reflect**: reflect on what you had to correct or repeat. Type "Reflect on my corrections: follow skill_reflect_corrections" and it suggests at most 3 exact changes, and applies none by itself. The new Corrections page (`chi page run corrections`) shows what it reads: the end of each answer and the start of your next message ([docs/bundles.md](docs/bundles.md#your-corrections)).
 - A page can read those pairs too: `runtime.follow_ups` (experimental) ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
 
+### Changed
+
+- Reading long shell commands takes less than half the time, so a big session with many commands opens faster in `chi web`. The guardrails read every command exactly as before.
+- Long sessions prepare each model request a little faster.
+
 ### Fixed
 
 - Peers: when a pairing has been quiet (`peer.quiet_minutes`), the question, the refusal and the `/claude` card now say it is still paired, so you don't pair again for nothing ([docs/peers.md](docs/peers.md#quiet-pairings)).
