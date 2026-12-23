@@ -80,6 +80,18 @@ RSpec.describe Samagotchi::LLMContextPlugin do
     end
   end
 
+  it "logs the model an edit was for, never the word" do
+    logged = []
+    allow(Samagotchi::Log).to receive(:info).and_call_original
+    allow(Samagotchi::Log).to receive(:info).with(:model, "llm_context_edit", anything) { |*_a, **f| logged << f }
+    ["main:q8", "main:served"].each do |model|
+      described_class.edit(place(conversation, commit: ->(list) { list }).with(model: model), [{ op: :drop, refs: ["step:t2"] }],
+                           note: "repeated call", actor: actor, now: now)
+    end
+    expect(logged.map { |f| f.slice(:model, :model_configured, :model_unknown) })
+      .to eq([{ model: "main:q8" }, { model_configured: "main:served", model_unknown: true }])
+  end
+
   describe ".edit" do
     it "drops a step between turns on a copy the commit puts in place, as the plugin, and logs one record" do
       entries = conversation

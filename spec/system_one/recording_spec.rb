@@ -128,6 +128,50 @@ RSpec.describe Samagotchi::SystemOne::Recording do
     expect(line["answers"]["allow"]["extra"]).to eq(1)
   end
 
+  describe "on system_one.model: served" do
+    def served(&) = s1::Client.new(backend: s1::FakeBackend.new(&), mode: "on", host: "judge", model: "served")
+
+    it "names no model for a skipped ask or one whose listing failed, and says so" do
+      allow(Samagotchi::Log).to receive(:warn)
+      recording(served).skip(state: "x", questions: questions, reason: "too_long")
+      expect(line).to include("asked" => false, "model_configured" => "served", "model_unknown" => true)
+      expect(line).not_to have_key("model")
+
+      recording(served { raise s1::BackendError, "no listing" }).ask(state: "x", questions: questions)
+      expect(line).to include("asked" => true, "model_configured" => "served", "model_unknown" => true)
+      expect(line).not_to have_key("model")
+    end
+
+    it "keeps an explicit model as it is" do
+      recording.skip(state: "x", questions: questions, reason: "too_long")
+      expect(line).to include("model" => "jev")
+      expect(line).not_to include("model_configured", "model_unknown")
+    end
+  end
+
+  it "passes what the backend told on to the caller's observer" do
+    fake = Object.new
+    answers = { "allow" => answer }
+    fake.define_singleton_method(:ask) do |observer:, **|
+      observer.call(model: "q4")
+      observer.call(served_model: "q4-long")
+      answers
+    end
+    told = []
+    recording(s1::Client.new(backend: fake, mode: "on", host: "judge", model: "served"))
+      .ask(state: "x", questions: questions, observer: ->(**facts) { told << facts })
+    expect(told).to eq([{ model: "q4" }, { served_model: "q4-long" }])
+    expect(line).to include("model" => "q4", "served_model" => "q4-long", "model_configured" => "served")
+  end
+
+  it "says the session's model is unknown while it is only the word" do
+    moving = described_class::Context.new(session_id: "s1", session_model: "main:served")
+    described_class.wrap(client, judgment: "approvals.allow", runs: runs, context: moving).ask(state: "x", questions: questions)
+    expect(line).to include("session_model_configured" => "main:served", "session_model_unknown" => true)
+    expect(line).not_to have_key("session_model")
+    expect(described_class::Context.new.to_h).to eq("session_id" => nil, "chain_link" => nil, "session_model" => nil, "test_run" => nil)
+  end
+
   describe "Context.of" do
     it "takes the parent, else the session continued" do
       session = Struct.new(:id, :parent_id, :continues, :test_run)

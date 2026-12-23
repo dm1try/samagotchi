@@ -314,7 +314,7 @@ the frame to hold; a model may still be swayed by text inside it, which is why a
 the home folder `~`. That is by pattern, so a secret of another shape still goes.
 
 **State.** `objective_checks.jsonl` beside the session (its lines written and read by `JsonlStore`, `jsonl_store.rb`): a `running` line, then one with `verdict` (confirmed, refuted, unclear,
-`no_answer`), `reason`, `text`, `model` and `mark`: a digest of the item's line as sent and the move itself (`Move#ref`, its run's
+`no_answer`), `reason`, `text`, `model` (the id that answered, else the one asked; `model_configured`, `model_unknown`: `AnsweredModel`) and `mark`: a digest of the item's line as sent and the move itself (`Move#ref`, its run's
 id and its model entry's time, with its words). The start is under `Objectives.with_lock`, so a double tap or a second tab answers "already
 being checked" and asks nothing. A running line stops counting once its worker's pid is gone, so a kill, a shutdown or a restart frees
 the next check at once, and past `RUNNING_SECONDS` in any case. `Objectives.view` puts the last check on its item (`check`), only while `mark`

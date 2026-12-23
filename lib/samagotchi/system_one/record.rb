@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "time"
+
 require_relative "../config"
 require_relative "../model_match"
 
@@ -15,6 +17,10 @@ module Samagotchi
     # guardrails.system_one.repo_rules goes by repository: what the user allowed
     # in one says nothing about another, so its record is built per repo.
     #
+    # It also goes by judge: what one model earned says nothing about another
+    # (a quantisation is another model), so a judge is trusted for its own
+    # clean allows only, and starts from none.
+    #
     # An ask with no label, no probability, or a `none` label counts for
     # neither side: only a judgment the user actually answered teaches
     # anything.
@@ -24,7 +30,9 @@ module Samagotchi
       # A judgment at the threshold that the user did not allow: System 1
       # was wrong, and the rule's record is not clean.
       FALSE_ALLOW_LABELS = %w[deny should_have_asked].freeze
-      # How many of the rule's labelled asks the false-allow check looks at.
+      # How many of the rule's answered asks the false-allow check looks at,
+      # the last ones by when the user was asked (a replay writes old asks at
+      # the file's end).
       WINDOW = 20
 
       # Whether +rule+'s record goes by repository
@@ -40,8 +48,13 @@ module Samagotchi
       # @param repo [String, nil] only this repository's asks (a judgment's
       #   repo: Guardrails::Targets#repo, its common git dir); nil: all of the
       #   rule's. A line with no repo is in no repository's record.
-      def initialize(entries, rule:, repo: nil)
+      # @param judge [AnsweredModel, nil] the model judging now; one with no
+      #   id never qualifies. nil: every judge's asks, for a listing
+      def initialize(entries, rule:, repo: nil, judge: nil)
+        # In the call: the testing kit loads this file and counts its requires.
+        require_relative "../answered_model"
         @rule = rule.to_s
+        @judge = judge && [judge.id, judge.asked || judge.id]
         @entries = Array(entries).select { |entry| asks?(entry) && (repo.nil? || entry["repo"] == repo) }
       end
 
@@ -56,49 +69,95 @@ module Samagotchi
       # @param min_record [Integer] how many clean allows the rule needs
       # @return [Boolean] whether System 1 may answer this rule for the user
       def qualifies?(threshold:, min_record:)
-        clean = high(threshold).count { |entry| ALLOW_LABELS.include?(entry["answer"].to_s) }
-        return false if clean < min_record.to_i
+        return false if @judge && @judge.first.nil?
+        return false if clean(threshold: threshold) < min_record.to_i
 
-        !false_allow?(labeled.last(WINDOW), threshold)
+        !false_allow?(threshold: threshold)
       end
+
+      # @return [Integer] the judge's asks at the threshold the user allowed
+      def clean(threshold:)
+        own.count { |entry| high?(entry, threshold) && ALLOW_LABELS.include?(entry["answer"].to_s) }
+      end
+
+      # Whether a false allow holds the rule back: one of the last WINDOW
+      # answered asks this judge may have judged (either of a line's names is
+      # its own), or, where a line doesn't say who judged, of those and the
+      # unknown ones together. A known other judge's says nothing here. Two
+      # windows, so unknown allows can't push this judge's own out.
+      def false_allow?(threshold:)
+        windows = @judge ? [entries.select { |e| maybe_own?(e) }, entries.select { |e| maybe_own?(e) || unknown?(e) }] : [entries]
+        windows.any? do |list|
+          answered(list).last(WINDOW).any? { |entry| high?(entry, threshold) && FALSE_ALLOW_LABELS.include?(entry["answer"].to_s) }
+        end
+      end
+
+      # @return [Integer] the rule's asks another judge, or an unknown one, had
+      def others = entries.size - own.size
 
       # The counts a `/guardrails` listing shows: how many asks the rule has,
       # how many were answered, and how each was answered.
       # @return [Hash]
       def summary
-        labeled_entries = labeled
+        labeled_size = own.count { |entry| !entry["answer"].nil? }
         {
           rule: rule,
-          asks: entries.size,
-          labelled: labeled_entries.size,
+          asks: own.size,
+          labelled: labeled_size,
           allow_once: count("allow_once"),
           allow_wide: count("allow_wide"),
           deny: count("deny"),
           should_have_asked: count("should_have_asked"),
           none: count("none"),
-          no_label: entries.size - labeled_entries.size,
-          no_p: entries.count { |entry| entry["p"].nil? }
+          no_label: own.size - labeled_size,
+          no_p: own.count { |entry| entry["p"].nil? }
         }
       end
 
       private
 
-      # The asks of the rule the user answered.
-      def labeled
-        entries.reject { |entry| entry["answer"].nil? }
+      # The asks that count for the judge: both names of the line, the one that
+      # answered and the one asked, are its own (a host may answer every model
+      # under one name). Every ask without a judge.
+      def own
+        @own ||= @judge ? entries.select { |entry| names(entry) == @judge } : entries
       end
 
-      # The asks judged at or above +threshold+.
-      def high(threshold)
-        entries.select { |entry| entry["p"] && entry["p"].to_f >= threshold.to_f }
+      def maybe_own?(entry) = names(entry).compact.intersect?(@judge)
+
+      def unknown?(entry) = names(entry).compact.empty?
+
+      # Who judged a line: [answered, asked]; a moving word (0.220.0 wrote
+      # `served`) is no name.
+      def names(entry)
+        answered = entry["model"]
+        [answered, entry["model_asked"] || answered].map { |name| name unless name.to_s.strip.empty? || AnsweredModel.moving?(name) }
       end
 
-      def false_allow?(list, threshold)
-        list.any? { |entry| entry["p"] && entry["p"].to_f >= threshold.to_f && FALSE_ALLOW_LABELS.include?(entry["answer"].to_s) }
+      # The asks that take a place in the window: a judgment the user answered
+      # (not `none`), ordered by when they were asked. A line with no readable
+      # time stays beside the one before it in the file.
+      def answered(list)
+        last = nil
+        list.reject { |entry| entry["p"].nil? || ["", "none"].include?(entry["answer"].to_s) }
+            .each_with_index.map { |entry, index| [(last = asked_at(entry) || last || 0.0), index, entry] }
+            .sort_by { |at, index, _entry| [at, index] }.map(&:last)
       end
+
+      def asked_at(entry)
+        [entry["asked_at"], entry["at"]].each do |text|
+          return Time.iso8601(text.to_s).to_f
+        rescue ArgumentError
+          next
+        end
+        nil
+      end
+
+      # Judged at or above +threshold+.
+      def high?(entry, threshold) = !entry["p"].nil? && entry["p"].to_f >= threshold.to_f
 
       def count(label)
-        entries.count { |entry| entry["answer"].to_s == label }
+        own.count { |entry| entry["answer"].to_s == label }
       end
     end
   end

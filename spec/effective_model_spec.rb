@@ -176,7 +176,7 @@ RSpec.describe Samagotchi::EffectiveModel do
     before do
       %i[warn debug].each do |level|
         allow(Samagotchi::Log).to receive(level).and_wrap_original do |original, tag, event, **fields|
-          lines << [level, tag, event, fields.slice(:model, :error)] if tag == :model && event.to_s.end_with?("_unresolved", "_failed")
+          lines << [level, tag, event, fields.slice(:model, :model_configured, :model_unknown, :error)] if tag == :model && event.to_s.end_with?("_unresolved", "_failed")
           original.call(tag, event, **fields)
         end
       end
@@ -192,7 +192,7 @@ RSpec.describe Samagotchi::EffectiveModel do
       fallbacks = [engine.thinking_explained, engine.turn_sampling, engine.steer_cut_after]
 
       expect(fallbacks).to eq([nil, Samagotchi::SamplingSettings::EMPTY, Samagotchi::SteerCut.cut_after])
-      expected = { model: "box:qwen-small", error: "RuntimeError" }
+      expected = { model: nil, model_configured: "box:qwen-small", model_unknown: true, error: "RuntimeError" }
       expect(lines.first).to eq([:warn, :model, "effective_model_unresolved", expected])
       expect(lines.drop(1).map(&:first).uniq).to eq([:debug])
       expect(lines.size).to eq(6)
@@ -207,10 +207,10 @@ RSpec.describe Samagotchi::EffectiveModel do
       effective.thinking(own: nil)
       described_class.of(registry, choice("box:qwen-small")).sampling
 
-      expect(lines).to eq([[:warn, :model, "sampling_unresolved", { model: "oai:gpt-x", error: "ArgumentError" }],
-                           [:debug, :model, "sampling_unresolved", { model: "oai:gpt-x", error: "ArgumentError" }],
-                           [:warn, :model, "thinking_unresolved", { model: "oai:gpt-x", error: "ArgumentError" }],
-                           [:warn, :model, "sampling_unresolved", { model: "box:qwen-small", error: "ArgumentError" }]])
+      expect(lines).to eq([[:warn, :model, "sampling_unresolved", { model: "gpt-x", model_configured: "oai:gpt-x", error: "ArgumentError" }],
+                           [:debug, :model, "sampling_unresolved", { model: "gpt-x", model_configured: "oai:gpt-x", error: "ArgumentError" }],
+                           [:warn, :model, "thinking_unresolved", { model: "gpt-x", model_configured: "oai:gpt-x", error: "ArgumentError" }],
+                           [:warn, :model, "sampling_unresolved", { model: "qwen-small", model_configured: "box:qwen-small", error: "ArgumentError" }]])
     end
 
     it "logs an alias note that fails, and keeps the plain summary" do
@@ -219,7 +219,7 @@ RSpec.describe Samagotchi::EffectiveModel do
       error = Samagotchi::LLM::ProviderError.new("boom", host: "main")
 
       expect(engine.failure_summary(error)).to eq(error.summary)
-      expect(lines).to eq([[:warn, :model, "alias_note_failed", { model: "splash", error: "RuntimeError" }]])
+      expect(lines).to eq([[:warn, :model, "alias_note_failed", { model: nil, model_configured: "splash", model_unknown: true, error: "RuntimeError" }]])
     end
   end
 

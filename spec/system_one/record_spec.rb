@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "samagotchi/answered_model"
 require "samagotchi/system_one/record"
 
 # One rule's record: the judgments of that rule joined with their last label,
@@ -91,6 +92,82 @@ RSpec.describe Samagotchi::SystemOne::Record do
     expect(record(asks(5) + [ask(p: 0.9, answer: "none")]).qualifies?(threshold: 0.8, min_record: 5)).to be true
     # The window is the last 20 labelled asks: an unlabelled one takes no slot.
     expect(record(asks(30, answer: nil) + [ask(p: 0.95, answer: "deny")] + asks(5)).qualifies?(threshold: 0.8, min_record: 5)).to be false
+  end
+
+  it "gives a place in the window only to an answered ask with a probability" do
+    false_allow = ask(p: 0.95, answer: "deny")
+    expect(record(asks(5) + [false_allow] + asks(25, p: nil)).qualifies?(threshold: 0.8, min_record: 5)).to be false
+    expect(record(asks(5) + [false_allow] + asks(25, answer: "none")).qualifies?(threshold: 0.8, min_record: 5)).to be false
+  end
+
+  it "orders the window by when the user was asked, not by the file: older replayed allows don't hide a live false allow" do
+    replayed = Array.new(20) { |i| ask.merge("asked_at" => format("2026-10-20T10:%02d:00+02:00", i), "at" => "2026-12-02T00:00:00Z") }
+    denied = ask(p: 0.95, answer: "deny").merge("at" => "2026-12-01T00:00:00Z")
+    expect(record([denied] + replayed).qualifies?(threshold: 0.8, min_record: 5)).to be false
+    # asked_at has an offset, at is UTC: 11:30+02:00 is before 10:00Z.
+    late = Array.new(20) { ask.merge("asked_at" => "2026-12-01T11:30:00+02:00") }
+    expect(record([ask(p: 0.95, answer: "deny").merge("at" => "2026-12-01T10:00:00Z")] + late)
+      .qualifies?(threshold: 0.8, min_record: 5)).to be false
+    # A line with no readable time stays beside its neighbours in the file.
+    newer = Array.new(20) { ask.merge("at" => "2026-12-03T00:00:00Z") }
+    expect(record([denied, ask(p: 0.95, answer: "deny").merge("at" => "soon")] + newer).qualifies?(threshold: 0.8, min_record: 5)).to be true
+    expect(record([denied] + newer + [ask(p: 0.95, answer: "deny")]).qualifies?(threshold: 0.8, min_record: 5)).to be false
+  end
+
+  describe "by judge" do
+    def judge(id, asked: id) = Samagotchi::AnsweredModel.of(answered: id, asked: asked)
+
+    def by(model, count = 1, asked: nil, **fields)
+      asks(count, **fields).map { |entry| entry.merge("model" => model, "model_asked" => asked).compact }
+    end
+
+    def unknown(count = 1, **fields) = asks(count, **fields)
+    def trusts?(list, judge) = described_class.new(list, rule: "git-push", judge: judge).qualifies?(threshold: 0.8, min_record: 5)
+
+    it "counts only this judge's clean allows, a quantisation being another judge" do
+      list = by("org/m:Q4", 5) + by("org/m:Q8", 4)
+      expect(trusts?(list, judge("org/m:Q4"))).to be true
+      expect(trusts?(list, judge("org/m:Q8"))).to be false
+      expect(trusts?(list + by("org/m:Q8"), judge("org/m:Q8"))).to be true
+    end
+
+    it "gives an unknown line no trust, whatever way it says unknown" do
+      ways = [{}, { "model" => nil }, { "model" => "served" }, { "model" => nil, "model_unknown" => true, "model_configured" => "served" }]
+      expect(trusts?(by("q8", 4) + ways.flat_map { |way| unknown(5).map { |entry| entry.merge(way) } }, judge("q8"))).to be false
+    end
+
+    it "never trusts an unknown judge" do
+      expect(trusts?(unknown(9) + by("q8", 9), Samagotchi::AnsweredModel.of(configured: "served"))).to be false
+    end
+
+    it "is blocked by an unknown model's false allow until 20 asks of this judge or unknown came after it" do
+      denied = unknown(p: 0.95, answer: "deny")
+      expect(trusts?(denied + by("q8", 19), judge("q8"))).to be false
+      expect(trusts?(denied + by("q8", 20), judge("q8"))).to be true
+      expect(trusts?(denied + by("q8", 10) + by("q4", 40), judge("q8"))).to be false
+    end
+
+    it "is not blocked by a known other judge's false allow, and is by its own behind 20 unknown allows" do
+      expect(trusts?(by("q8", 5) + by("q4", p: 0.95, answer: "deny"), judge("q8"))).to be true
+      expect(trusts?(by("q8", 5) + by("q8", p: 0.95, answer: "should_have_asked") + unknown(25), judge("q8"))).to be false
+    end
+
+    it "takes one reply name with two asked ids as two judges for trust, and as one for a block" do
+      one = judge("fixed", asked: "q4")
+      two = judge("fixed", asked: "q8")
+      list = by("fixed", 5, asked: "q4")
+      expect([trusts?(list, one), trusts?(list, two)]).to eq([true, false])
+      denied = list + by("fixed", 5, asked: "q8") + by("fixed", asked: "q4", p: 0.95, answer: "deny")
+      expect([trusts?(denied, one), trusts?(denied, two)]).to eq([false, false])
+      # A line that names only the asked id (0.220.0's) blocks too.
+      expect(trusts?(list + by("q4", p: 0.95, answer: "deny"), one)).to be false
+    end
+
+    it "summarises this judge's asks, and says how many are others'" do
+      record = described_class.new(by("q8", 3) + by("q4", 2) + unknown(1), rule: "git-push", judge: judge("q8"))
+      expect(record.summary).to include(asks: 3, labelled: 3)
+      expect([record.clean(threshold: 0.8), record.others]).to eq([3, 3])
+    end
   end
 
   it "ignores other rules' asks" do

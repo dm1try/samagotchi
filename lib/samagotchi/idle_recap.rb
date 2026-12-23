@@ -545,7 +545,7 @@ module Samagotchi
 
       asked = target
       @in_flight = { thread: spawn_summarize(client_for(asked), prompt, asked), generation: gen, deadline: @clock.call + @timeout,
-                     covered: parsed.size, covered_digest: self.class.digest(parsed.last), model: asked.label,
+                     covered: parsed.size, covered_digest: self.class.digest(parsed.last), asked: asked,
                      previous_title: previous&.dig(:title) }
       :started
     rescue StandardError
@@ -570,9 +570,13 @@ module Samagotchi
       recap = safe_value(job[:thread])
       return if recap.nil? || recap.to_s.strip.empty?
 
-      # An IdleClient::Summary names the model that answered; a plain String
-      # (a stubbed client) doesn't, and the asked label stands in.
+      # An IdleClient::Summary names the model that answered (the retry's
+      # after a swap); a plain String (a stubbed client) doesn't, and the one
+      # asked stands in.
       served = recap.model if recap.respond_to?(:model)
+      # In the call: the testing kit loads this file and counts its requires.
+      require_relative "answered_model"
+      model = AnsweredModel.of(answered: served, asked: (job[:asked].model unless served), configured: job[:asked].label)
       # The title line off the recap (RecapTitle): the text is the recap
       # alone. A reply without a title that passes keeps the earlier one, so
       # a broken line doesn't blank the card; a title alone is no recap.
@@ -582,7 +586,7 @@ module Samagotchi
 
       title = split.title || job[:previous_title]
       saved = { text: text, title: title, covered: job[:covered], covered_digest: job[:covered_digest],
-                model: served || job[:model], created_at: Time.now.utc.iso8601 }.compact
+                **model.to_fields, created_at: Time.now.utc.iso8601 }.compact
       # Checked again with the state: a #discard! since the check above
       # (a mask landed while the reply was read) leaves nothing saved.
       kept = @mutex.synchronize do

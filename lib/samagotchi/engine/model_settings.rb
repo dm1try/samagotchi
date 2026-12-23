@@ -109,7 +109,7 @@ module Samagotchi
       # be resolved.
       # @return [ModelPrice, nil]
       def model_price_for(name)
-        Degrade.call(:config, "model_price_unreadable", fallback: nil, model: name) do
+        Degrade.call(:config, "model_price_unreadable", fallback: nil, model_configured: name) do
           effective_model(ModelChoice.new(name: name, typed: name)).price
         end
       end

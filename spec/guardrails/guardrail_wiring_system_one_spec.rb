@@ -65,7 +65,10 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
     end
 
     def earn(rule, repo)
-      5.times { log.label(log.judgment(rule: rule, tool: "execute", p: 0.97, decision: "asked", origin: "live", repo: repo), "allow_once") }
+      5.times do
+        log.label(log.judgment(rule: rule, tool: "execute", p: 0.97, decision: "asked", origin: "live", repo: repo,
+                               model: "judge-model"), "allow_once")
+      end
     end
 
     def verdict_in(dir, rule:)
@@ -122,6 +125,36 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
     # The card's id: the judgment was written before the card existed, and
     # `chi guardrails replay` skips the ask by it.
     expect(lines[1]["question_id"]).to eq("q1")
+  end
+
+  describe "the judge a line names, with system_one.model: served" do
+    # A backend that tells what HttpBackend tells: +told+ in order, then the
+    # answer; no +told+: it fails before it knows a model.
+    def telling(*told)
+      backend = Object.new
+      backend.define_singleton_method(:ask) do |questions:, observer: nil, **|
+        raise S1::BackendError, "splash: couldn't list its models" if told.empty?
+
+        told.each { |facts| observer&.call(**facts) }
+        questions.to_h { |question| [question.id, S1::Answer.new(id: question.id, type: :noul, noul: 0.97)] }
+      end
+      S1::Client.new(backend: backend, mode: "audit", host: "splash", model: "served")
+    end
+
+    it "is the one that answered, after a swap too, with the configured word beside it" do
+      wiring(system_one: telling({ model: "q4" }, { model: "q8" })).request_approval(verdict_for)
+      expect(log_lines.first).to include("model" => "q8", "model_configured" => "served")
+      expect(log_lines.first).not_to include("model_asked", "model_unknown")
+
+      wiring(system_one: telling({ model: "q4" }, { served_model: "q4-long" })).request_approval(verdict_for)
+      expect(log_lines[2]).to include("model" => "q4-long", "model_asked" => "q4", "model_configured" => "served")
+    end
+
+    it "is unknown when nothing named one" do
+      allow(Samagotchi::Log).to receive(:warn)
+      wiring(system_one: telling).request_approval(verdict_for)
+      expect(log_lines.first).to include("model" => nil, "p" => nil, "model_configured" => "served", "model_unknown" => true)
+    end
   end
 
   it "labels a wider scope allow_wide and a declined call deny" do
@@ -235,7 +268,7 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
     it "opens no card when the cancel reaches the judge call, and logs no failed judgment" do
       stopped = false
       judge = Object.new
-      judge.define_singleton_method(:ask) do |state:, questions:, cancel_controller: nil|
+      judge.define_singleton_method(:ask) do |state:, questions:, cancel_controller: nil, observer: nil|
         stopped = true
         raise Samagotchi::LLM::RequestCancelled, "user"
       end
@@ -401,10 +434,10 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
 
     # Seed a rule's record in the log: `count` judged asks, each with the
     # given probability and the user's answer.
-    def seed(rule:, count:, p: 0.9, label: "allow_once")
+    def seed(rule:, count:, p: 0.9, label: "allow_once", model: "judge-model")
       log = S1::Log.new(dir: File.join(base, "guardrails"))
       count.times do
-        id = log.judgment(rule: rule, tool: "execute", p: p, decision: "audit", origin: "live")
+        id = log.judgment(rule: rule, tool: "execute", p: p, decision: "audit", origin: "live", model: model)
         log.label(id, label)
       end
     end
@@ -579,6 +612,35 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
       expect(asked.size).to eq(1)
       expect(verdict.decided_by).to eq("user")
       expect(line["decision"]).to eq("asked")
+    end
+
+    describe "with system_one.model: served, the record of the model that answers" do
+      # The judge answers as +ids+, in turn; nil: it names no model.
+      def served_client(*ids)
+        backend = Object.new
+        backend.define_singleton_method(:ask) do |questions:, observer: nil, **|
+          id = ids.shift
+          observer&.call(model: id, served_model: id) if id
+          questions.to_h { |question| [question.id, S1::Answer.new(id: question.id, type: :noul, noul: 0.97)] }
+        end
+        S1::Client.new(backend: backend, mode: "on", host: "splash", model: "served")
+      end
+
+      before { set_system_one({ "rules" => "git-push", "threshold" => 0.8, "min_record" => 5 }) }
+
+      it "asks the user after the host loaded another model, and is trusted again once the old one is back" do
+        seed(rule: "git-push", count: 5, model: "q4")
+        w = wiring(system_one: served_client("q4", "q8", "q4"), ask: ->(_payload) { answer })
+        expect(Array.new(3) { w.request_approval(verdict_for).decided_by }).to eq(["system one", "user", "system one"])
+        expect(log_lines.select { |line| line["kind"] == "judgment" }.last(3).map { |line| line.values_at("model", "decision") })
+          .to eq([%w[q4 auto], %w[q8 asked], %w[q4 auto]])
+      end
+
+      it "asks the user while nothing says which model answered" do
+        seed(rule: "git-push", count: 5, model: "q4")
+        seed(rule: "git-push", count: 5, model: "served")
+        expect(wiring(system_one: served_client(nil)).request_approval(verdict_for).decided_by).to eq("user")
+      end
     end
 
     it "asks when there is no judgment at all, and writes nothing" do

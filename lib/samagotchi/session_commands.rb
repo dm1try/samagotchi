@@ -412,7 +412,11 @@ module Samagotchi
       # this file too and never need the judgment client.
       require_relative "system_one/client"
       no_judgment = SystemOne::Client.no_judgment_reason(host_registry: @engine.host_registry, mode: mode)
-      lines << (no_judgment ? "System 1 (#{mode}, but nothing is judged: #{no_judgment}):" : "System 1 (#{mode}):")
+      judge = SystemOne::Client.judge(host_registry: @engine.host_registry, mode: mode) unless no_judgment
+      lines << if no_judgment then "System 1 (#{mode}, but nothing is judged: #{no_judgment}):"
+               elsif judge.nil? then "System 1 (#{mode}):"
+               else "System 1 (#{mode}), judge #{judge.id || "not known yet (#{judge.configured})"}:"
+               end
       auto_allows = system_one_auto_allows(entries)
       lines << "  auto-allows (this session, newest first; /guardrails wrong N):"
       if auto_allows.empty?
@@ -426,16 +430,42 @@ module Samagotchi
       end
 
       rules = entries.filter_map { |entry| entry["rule"] }.uniq.sort
-      lines << "  records:"
+      # No judge to go by: the whole record, every judge's.
+      judge = nil if judge&.id.nil?
+      lines << (judge ? "  records (this judge's; another model starts its own):" : "  records:")
       if rules.empty?
         lines << "    (none)"
       else
         rules.each do |rule|
-          summary = SystemOne::Record.new(entries, rule: rule).summary
-          counts = summary.reject { |key, _| key == :rule }.map { |key, value| "#{key}=#{value}" }.join(", ")
-          lines << "    #{rule}#{" (per repo)" if SystemOne::Record.per_repo?(rule)}: #{counts}"
+          lines << "    #{record_line(SystemOne::Record.new(entries, rule: rule, judge: judge), mode, judge)}"
         end
       end
+    end
+
+    # One rule's record. With a judge: whether System 1 answers the rule for
+    # the user, and what is missing; not for a per-repo rule, where that
+    # depends on the repository.
+    def record_line(record, mode, judge)
+      per_repo = SystemOne::Record.per_repo?(record.rule)
+      name = "#{record.rule}#{" (per repo)" if per_repo}"
+      summary = record.summary
+      return "#{name}: no asks by this judge (other judges: #{record.others})" if judge && summary[:asks].zero?
+
+      counts = summary.reject { |key, _| key == :rule }.map { |key, value| "#{key}=#{value}" }.join(", ")
+      "#{name}: #{counts}#{", #{record_verdict(record, mode)}" if judge && !per_repo}"
+    end
+
+    def record_verdict(record, mode)
+      threshold = Config.get("guardrails.system_one.threshold").to_f
+      min_record = Config.get("guardrails.system_one.min_record").to_i
+      clean = record.clean(threshold: threshold)
+      but = if clean < min_record then ""
+            elsif record.false_allow?(threshold: threshold) then ", but a recent false allow"
+            elsif !ModelMatch.parse(Config.get("guardrails.system_one.rules")).include?(record.rule)
+              ", but not in guardrails.system_one.rules"
+            elsif mode != "on" then ", but the mode is #{mode}"
+            end
+      "clean #{clean} of #{min_record}#{but ? "#{but}: asks you" : ": allowed for you"}"
     end
 
     CALL_SHOWN = 100

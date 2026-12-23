@@ -4,6 +4,7 @@ require "digest"
 require "securerandom"
 
 require_relative "answer_text"
+require_relative "answered_model"
 require_relative "config"
 require_relative "jsonl_store"
 require_relative "llm/errors"
@@ -80,8 +81,8 @@ module Samagotchi
     # /objectives track: one read, start to end, on the anytime command's own
     # thread. Never cancelled by a turn.
     # @param engine [Engine] #session, #session_state_dir, #live_conversation,
-    #   #turn_author, #effective_model_ref, #ask_objective_track,
-    #   #announce_objectives, #show_card
+    #   #turn_author, #effective_model_ref, #running_model_ref,
+    #   #ask_objective_track, #announce_objectives, #show_card
     # @return [Array(String, Symbol)] the reply, and :ok or :error
     def run(engine)
       session = engine.session or return [Session::NONE_YET, :error]
@@ -153,9 +154,10 @@ module Samagotchi
 
         name = model || engine.effective_model_ref
         id = SecureRandom.hex(6)
-        STORE.write(dir, id: id, running: true, pid: Process.pid, model: name)
+        asked = AnsweredModel.of(asked: engine.running_model_ref(name), configured: name)
+        STORE.write(dir, id: id, running: true, pid: Process.pid, **asked.to_fields)
         { id: id, dir: dir, items: active.first(MAX_ITEMS), left_out: [active.size - MAX_ITEMS, 0].max,
-          moves: list.moves, model: model, name: name, seen: last_time(conversation) }
+          moves: list.moves, model: model, asked: asked, seen: last_time(conversation) }
       end
     end
     private_class_method :begin_track
@@ -167,36 +169,39 @@ module Samagotchi
     # @return [Array<Reading>]
     def finish(engine, session, started, conversation, cancel:)
       engine.announce_objectives(session)
-      readings = outcome(engine, started, conversation, cancel)
+      readings, model = outcome(engine, started, conversation, cancel)
       cancelled = cancel&.cancelled? && readings.all? { |r| r.reading == NO_ANSWER }
-      write_readings(started, readings, cancelled: cancelled)
+      write_readings(started, readings, model, cancelled: cancelled)
       engine.announce_objectives(session)
-      show(engine, started, readings, cancel) unless cancelled
+      show(engine, started, readings, model, cancel) unless cancelled
       readings
     end
     private_class_method :finish
 
     # Whatever goes wrong before an answer is read, a cancel too, ends the read
     # as no answer for each: no running line stays behind. Only logged.
+    # @return [Array(Array<Reading>, AnsweredModel)] the readings and the model
+    #   that answered (the one asked when nothing came back)
     def outcome(engine, started, conversation, cancel)
-      return none(started) if cancel&.cancelled?
+      return [none(started), started[:asked]] if cancel&.cancelled?
 
       messages = request(started[:items], started[:moves], conversation, left_out: started[:left_out])
-      readings_of(engine.ask_objective_track(messages, model: started[:model], cancel_controller: cancel), started[:items])
+      answer = engine.ask_objective_track(messages, model: started[:model], cancel_controller: cancel)
+      [readings_of(answer, started[:items]), started[:asked].answered_by(answer)]
     rescue LLM::RequestCancelled
-      none(started)
+      [none(started), started[:asked]]
     rescue StandardError => e
       Log.warn(:model, "objectives_track_failed", error: e.class.name, msg: e.message.to_s.scrub[0, 200])
-      none(started)
+      [none(started), started[:asked]]
     end
     private_class_method :outcome
 
     def none(started) = started[:items].map { |item| Reading.new(id: item.id, reading: NO_ANSWER, reason: "") }
     private_class_method :none
 
-    def write_readings(started, readings, cancelled:)
+    def write_readings(started, readings, model, cancelled:)
       lines = started[:items].to_h { |item| [item.id, digest(item.line)] }
-      STORE.write(started[:dir], id: started[:id], model: started[:name], seen: started[:seen], left_out: started[:left_out],
+      STORE.write(started[:dir], id: started[:id], **model.to_fields, seen: started[:seen], left_out: started[:left_out],
                                  readings: readings.to_h { |r| [r.id, { "reading" => r.reading, "reason" => r.reason }] },
                                  lines: lines, mark: digest([*lines.values, started[:seen]].join("\0")),
                                  **(cancelled ? { cancelled: true } : {}))
@@ -206,10 +211,10 @@ module Samagotchi
     # The card's text is plain, one paragraph per line, with no markdown marks:
     # a live card shows its body as text, a reloaded one rendered, and both read
     # the same.
-    def show(engine, started, readings, cancel)
+    def show(engine, started, readings, model, cancel)
       lines = readings.all? { |r| r.reading == NO_ANSWER } ? ["The model gave no answer. Nothing changed; you can ask again."] : readings.map(&:line)
       lines << left_out_text(started[:left_out]) if started[:left_out].positive?
-      lines << "One side request on #{started[:name]}, reading the session's record. Information only: nothing changed, " \
+      lines << "One side request on #{model.label}, reading the session's record. Information only: nothing changed, " \
                "and this isn't in the conversation."
       card = { source: Objectives::SOURCE, id: "objectives-track-#{started[:id]}", title: TITLE, actions: [], level: :info,
                body: lines.join("\n\n") }

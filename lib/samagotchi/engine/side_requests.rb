@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../answered_model"
 require_relative "../block_fix"
 require_relative "../idle_client"
 require_relative "../idle_target"
@@ -90,7 +91,7 @@ module Samagotchi
       # client), said once per failure as before.
       # @return [SystemOne::Recorder]
       def system_one_recorder
-        SystemOne::Recorder.new(runs: system_one_runs, session_model: effective_model_name)
+        SystemOne::Recorder.new(runs: system_one_runs, session_model: running_model_ref)
       rescue StandardError => e
         SystemOne::Recorder.failed(e)
         SystemOne::Recorder::NONE
@@ -136,10 +137,11 @@ module Samagotchi
           left = timeout.to_f - (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
           raise if left < SIDE_RETRY_MIN_SECONDS
 
-          Log.info(:plugins, "ask_model_not_served", model: target.label, was: target.model, now: retried.model)
+          Log.info(:plugins, "ask_model_not_served", model_configured: target.label, was: target.model, now: retried.model)
           ask.call(target = retried, left)
         end
-        Log.info(:plugins, "ask_model", model: target.label, answer_model: answer.model, chars: answer.text.length,
+        Log.info(:plugins, "ask_model", **AnsweredModel.of(answered: answer.model, asked: target.model, configured: target.label).to_fields,
+                                        chars: answer.text.length,
                                         ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round)
         whole ? answer : answer.text
       end

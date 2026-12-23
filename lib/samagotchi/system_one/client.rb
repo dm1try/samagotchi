@@ -77,6 +77,21 @@ module Samagotchi
         e.message
       end
 
+      # The judge an ask under +mode+ would go to, from what is known now (no
+      # request), for a listing: an asked id, or no id while +served+'s host
+      # has listed nothing.
+      # @return [AnsweredModel, nil] nil when nothing would be judged
+      def self.judge(host_registry:, mode:)
+        client = from_config(host_registry: host_registry, mode: mode)
+        return nil unless client
+
+        # In the call: the testing kit loads this file and counts its requires.
+        require_relative "../answered_model"
+        AnsweredModel.of(asked: client.backend.target.last, configured: client.model)
+      rescue UnsupportedHost
+        nil
+      end
+
       # system_one.timeout_ms, else the default: the whole
       # request's limit, and how long a turn waits for an answer (toolkit
       # suggestion's on mode).
@@ -88,8 +103,8 @@ module Samagotchi
 
       # Whether config.yml still sets a key that moved to system_one (the
       # warning names it). A file half moved is no judgment: with the host
-      # moved and the model not, the host's first model would answer under
-      # approvals' clean record (Record is model-blind) and could auto-allow.
+      # moved and the model not, the host's first model would answer, one the
+      # user never chose as the judge.
       def self.moved_keys_left?
         section = ConfigFile.section("guardrails")
         own = section.is_a?(Hash) ? section["system_one"] || section["system-one"] : nil

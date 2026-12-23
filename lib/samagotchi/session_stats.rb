@@ -2,6 +2,7 @@
 
 require "json"
 require "time"
+require_relative "answered_model"
 require_relative "session"
 require_relative "session_paths"
 require_relative "session_messages"
@@ -294,12 +295,14 @@ module Samagotchi
 
     # The record's model, else its model_ref without a configured host's
     # prefix ("main:org/model:Q4" is "org/model:Q4"; "org/model:Q4" stays).
+    # nil for a moving word ("main:served": the turn failed before its host
+    # named a model).
     def model_of(record, hosts)
       model = record["model"]
       return model if model.is_a?(String) && !model.empty?
 
       ref = record["model_ref"]
-      return nil unless ref.is_a?(String) && !ref.empty?
+      return nil if !ref.is_a?(String) || ref.empty? || AnsweredModel.moving?(ref)
 
       ModelRef.split(ref, hosts: hosts).last
     end

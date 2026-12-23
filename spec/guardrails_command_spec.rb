@@ -7,6 +7,7 @@ require "tmpdir"
 require "spec_helper"
 require "samagotchi/guardrails_command"
 require "samagotchi/system_one"
+require_relative "support/fake_provider_server"
 
 # `chi guardrails replay`: the asks this machine's sessions already answered,
 # judged and logged so a rule's record starts with real decisions. The client
@@ -219,6 +220,19 @@ RSpec.describe Samagotchi::GuardrailsCommand do
     expect(out.string).to include("6 asks replayed from 1 session · threshold 0.8 · model judge-model")
   end
 
+  it "names the models that answered, on the lines and under the table, when system_one.model is served" do
+    session([question("q-1", "git-push", answer: answer(0)), question("q-2", "git-push", answer: answer(0))])
+    ids = %w[q4 q8]
+    backend = Object.new
+    backend.define_singleton_method(:ask) do |questions:, observer: nil, **|
+      observer&.call(model: ids.shift)
+      questions.to_h { |question| [question.id, S1::Answer.new(id: question.id, type: :noul, noul: 0.9)] }
+    end
+    run(["replay"], judge: S1::Client.new(backend: backend, mode: "audit", host: "splash", model: "served"))
+    expect(lines.map { |line| line.values_at("model", "model_configured") }).to eq([%w[q4 served], %w[q8 served]])
+    expect(out.string).to include("· model q4, q8\n")
+  end
+
   it "counts auto and false allows against --threshold" do
     fixture
     run(["replay", "--threshold", "0.98"])
@@ -227,14 +241,66 @@ RSpec.describe Samagotchi::GuardrailsCommand do
     expect(out.string).to include("threshold 0.98")
   end
 
-  it "adds nothing on a second run: the question ids are already logged" do
+  it "adds nothing on a second run, but for the ask that got no judgment" do
     fixture
     run(["replay"])
     before = lines.size
     run(["replay"])
-    expect(lines.size).to eq(before)
-    expect(out.string).to include("0 asks replayed from 0 sessions")
-    expect(out.string).to include("6 already replayed")
+    expect(lines.drop(before).map { |line| line.values_at("question_id", "p") }).to eq([["q-none", nil]])
+    expect(out.string).to include("1 asks replayed from 1 session")
+    expect(out.string).to include("5 already replayed")
+  end
+
+  it "judges for a second judge the asks the first one judged, live or replayed, once" do
+    id = session([question("q-1", "git-push", answer: answer(0)), question("q-2", "git-push", answer: answer(0))])
+    log.label(log.judgment(session_id: id, rule: "git-push", p: 0.97, model: "judge-model", origin: "live"), "allow_once", question_id: "q-1")
+    run(["replay"])
+    expect(lines.map { |line| line.values_at("question_id", "model") }).to eq([%w[q-1 judge-model], %w[q-2 judge-model]])
+
+    second = S1::Client.new(backend: client.backend, mode: "audit", host: "splash", model: "q8")
+    2.times { run(["replay"], judge: second) }
+    expect(lines.drop(2).map { |line| line.values_at("question_id", "model") }).to eq([%w[q-1 q8], %w[q-2 q8]])
+  end
+
+  describe "on config's own judge, system_one.model: served" do
+    around { |example| FakeProviderServer.without_webmock { example.run } }
+
+    let(:server) { FakeProviderServer.start }
+
+    before do
+      allow(Samagotchi::Config).to receive(:get).and_call_original
+      { "guardrails.system_one.mode" => "audit", "system_one.host" => "one", "system_one.model" => "served" }.each do |key, value|
+        allow(Samagotchi::Config).to receive(:get).with(key).and_return(value)
+      end
+      allow(Samagotchi::HostRegistry).to receive(:current)
+        .and_return(Samagotchi::HostRegistry.new(hosts_config: { "one" => { url: server.base_url, api: :openai } }))
+      session([question("q-1", "git-push", answer: answer(0)), question("q-2", "git-push", answer: answer(0))])
+    end
+
+    after { server.stop }
+
+    def judged(model) = { "model" => model, "answers" => { "allow" => { "type" => "noul", "noul" => 0.97 } } }
+
+    it "asks every card with the one id the host lists at the start: a swap in the middle is no judgment, not a second judge" do
+      server.default("/v1/models", json: { "data" => [{ "id" => "q4" }] })
+      server.enqueue("/v1/systemone", json: judged("q4"))
+      server.default("/v1/systemone", status: 422, json: { "detail" => [{ "msg" => "model q4 is not served by this endpoint" }] })
+      expect(run(["replay"], judge: nil)).to eq(0)
+      asked = server.requests.select { |request| request.path == "/v1/systemone" }.map { |request| request.json["model"] }
+      expect(asked).to eq(%w[q4 q4])
+      expect(lines.map { |line| line.values_at("model", "p") }).to eq([["q4", 0.97], ["q4", nil]])
+
+      server.default("/v1/systemone", json: judged("q4"))
+      run(["replay"], judge: nil)
+      expect(lines.drop(2).map { |line| line.values_at("question_id", "model", "p") }).to eq([["q-2", "q4", 0.97]])
+    end
+
+    it "says why and writes nothing when the judge can't be named" do
+      server.default("/v1/models", json: { "data" => [{ "id" => "a" }, { "id" => "b" }] })
+      expect(run(["replay"], judge: nil)).to eq(1)
+      expect(err.string).to match(/chi guardrails replay: .*lists 2 models/)
+      expect(File.exist?(File.join(tmpdir, "samagotchi", "guardrails", "judgments.jsonl"))).to be(false)
+    end
   end
 
   describe "asks already judged live (audit or on mode)" do
@@ -246,7 +312,7 @@ RSpec.describe Samagotchi::GuardrailsCommand do
       ids.each do |qid|
         judgment = log.judgment(session_id: id, rule: "git-push", tool: "execute",
                                 **S1::ApprovalQuestion.call_fields(approval("git-push").transform_keys(&:to_sym)),
-                                p: 0.97, decision: "audit", origin: "live")
+                                p: 0.97, decision: "audit", origin: "live", model: "judge-model")
         log.label(judgment, "allow_once", question_id: (qid if with_question_id))
       end
       id

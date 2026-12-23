@@ -477,8 +477,8 @@ module Samagotchi
     JUDGMENT_ENTRY_KEYS = %w[mode host model].freeze
     JUDGMENT_MODES = %w[off audit on].freeze
     # Names core keeps, as a judgment's first word: a bundle can't declare one and
-    # system_one.judgments can't set one (Record and Similar are model-blind, so a
-    # swapped model would inherit a clean record and could auto-allow).
+    # system_one.judgments can't set one (one judge for all of core; an approvals'
+    # judge of its own would only start its own clean record).
     RESERVED_JUDGMENTS = %w[approvals context guardrails objectives toolkit].freeze
 
     # What a :bool value reads as (Config.coerce!), YAML 1.1's words and 1/0.

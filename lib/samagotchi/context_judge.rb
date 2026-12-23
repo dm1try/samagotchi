@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "answered_model"
 require_relative "config"
 require_relative "context_candidates_log"
 require_relative "log"
@@ -172,8 +173,10 @@ module Samagotchi
     # @return [Hash, nil] the line's fields
     def ask(client:, job:, log:, settings:, cancel_controller: nil)
       run_id = SystemOne::Runs.new_id(JUDGMENT)
+      told = {}
       answers = client.ask(state: state(job), questions: questions(child: !job.parent_attached.nil?),
-                           cancel_controller: cancel_controller, run_id: run_id)
+                           cancel_controller: cancel_controller, run_id: run_id,
+                           observer: ->(**facts) { told.merge!(facts) })
       about = answers&.dig(ABOUT_ID)&.noul
       task = answers&.dig(TASK_ID)&.noul
       return nil if about.nil? || task.nil?
@@ -183,7 +186,8 @@ module Samagotchi
                  "p" => about.round(4), "task_p" => task.round(4), "stated" => stated,
                  "would" => stated ? would(about, settings) : nil, "mode" => settings.mode,
                  "threshold" => settings.threshold, "offer_threshold" => settings.offer_threshold,
-                 "host" => client.host, "model" => client.model, "child" => job.parent_attached ? true : nil,
+                 "host" => client.host, **AnsweredModel.told(told, configured: client.model).to_fields.transform_keys(&:to_s),
+                 "child" => job.parent_attached ? true : nil,
                  "conversation" => job.conversation.map { |text| ContextCandidatesLog.short(text) } }
       ContextCandidatesLog.event("judged", session_id: job.session_id, name: job.name, log: log, **fields.transform_keys(&:to_sym))
       fields

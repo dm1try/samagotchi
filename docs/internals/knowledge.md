@@ -226,7 +226,8 @@ is a 403 already, so `/knowledge` is the owner's.
 
 ## The query log
 
-`queries.jsonl` beside the index, 0600, one line per search: `at, session_id, toolkit, model, catalog, query, words,
+`queries.jsonl` beside the index, 0600, one line per search: `at, session_id, toolkit, model (the id the session's host runs; `model_configured` beside it when the
+session's ref is another text, `model_unknown: true` when no id is known), catalog, query, words,
 sources, since, hits, top (pointers), stale (names), ms, author (owner|participant), prev` (the `at` of the same
 session's previous search in this turn, in any catalog; `null` for a turn's first: kept apart from the follow-up
 count, cleared by `before_turn`, so a line with the key is one "searched again" can be said of exactly), and, only when `embed_url` is

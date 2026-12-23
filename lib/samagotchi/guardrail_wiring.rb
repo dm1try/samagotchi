@@ -2,6 +2,7 @@
 
 require "yaml"
 
+require_relative "answered_model"
 require_relative "config"
 require_relative "log"
 require_relative "guardrails"
@@ -396,11 +397,13 @@ module Samagotchi
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       # A scratch session saves no run, so nothing hangs a later line on one.
       run_id = SystemOne::Runs.new_id(SystemOne::ApprovalQuestion::JUDGMENT) unless @session_lookup.call&.scratch
+      told = {}
       answers = begin
         client.ask(state: SystemOne::ApprovalQuestion.state(approval, session_title: @session_lookup.call&.title,
                                                             entries: entries),
                    questions: { SystemOne::ApprovalQuestion::ID => SystemOne::ApprovalQuestion.question },
-                   cancel_controller: @cancel_controller.call, run_id: run_id)
+                   cancel_controller: @cancel_controller.call, run_id: run_id,
+                   observer: ->(**facts) { told.merge!(facts) })
       rescue LLM::RequestCancelled
         raise
       rescue StandardError => e
@@ -411,13 +414,14 @@ module Samagotchi
       end
       latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
       p = answers && answers[SystemOne::ApprovalQuestion::ID]&.noul
-      auto = !ask_user && system_one_auto_allow?(client, approval, p, entries, targets: targets)
+      judge = AnsweredModel.told(told, configured: client.model)
+      auto = !ask_user && system_one_auto_allow?(client, approval, p, entries, judge: judge, targets: targets)
       decision = system_one_decision(client, auto)
 
       fields = { session_id: @session_lookup.call&.id, rule: approval.rule, source: approval.source,
                  tool: approval.tool, **SystemOne::ApprovalQuestion.call_fields(approval),
                  repo_name: approval.repo_name, repo: targets&.repo, p: p,
-                 threshold: Config.get("guardrails.system_one.threshold"), model: client.model,
+                 threshold: Config.get("guardrails.system_one.threshold"), **judge.to_fields,
                  latency_ms: latency_ms, decision: decision, origin: "live" }
       # A call two rules ask about names only one; the others ride along so
       # each rule's record (SystemOne::Record) counts this ask.
@@ -461,13 +465,14 @@ module Samagotchi
 
     # Every gate an auto-allow must pass, in order: the mode, the rule the
     # user opted in, the never-list and chi's own files, the probability, and
-    # the rule's record (this repo's for a rule that goes by repo; with no repo
-    # that is none). Any one that fails leaves the ask to the user. The
+    # the rule's record (the model's that answered, and this repo's for a rule
+    # that goes by repo; with no model known, or no repo, that is none). Any one that fails leaves the ask to the user. The
     # entries are the judgment log read once for this ask.
     # @param approval [Guardrails::ApprovalFacts] the ask's facts
     # @param entries [Array<Hash>] SystemOne::Log#entries
+    # @param judge [AnsweredModel] the model that answered
     # @param targets [Guardrails::Targets, nil] the call's, for its env:
-    def system_one_auto_allow?(client, approval, p, entries, targets: nil)
+    def system_one_auto_allow?(client, approval, p, entries, judge:, targets: nil)
       return false unless client.mode == "on"
 
       rule = approval.rule.to_s
@@ -482,7 +487,8 @@ module Samagotchi
       per_repo = SystemOne::Record.per_repo?(rule)
       return false if per_repo && targets&.repo.nil?
 
-      SystemOne::Record.new(entries, rule: rule, repo: (targets.repo if per_repo)).qualifies?(threshold: threshold, min_record: min_record)
+      SystemOne::Record.new(entries, rule: rule, repo: (targets.repo if per_repo), judge: judge)
+                       .qualifies?(threshold: threshold, min_record: min_record)
     rescue StandardError => e
       Samagotchi::Log.warn(:guardrails, "system_one_gate_failed", error: "#{e.class}: #{e.message}")
       false

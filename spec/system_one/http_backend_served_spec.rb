@@ -85,7 +85,8 @@ RSpec.describe Samagotchi::SystemOne::HttpBackend, "with system_one.model: serve
     backend.ask(state: "x", questions: questions)
     backend.ask(state: "x", questions: questions)
 
-    expect(Samagotchi::Log).to have_received(:warn).with(:guardrails, "system_one_model_changed", hash_including(was: "q4", now: "q8")).once
+    expect(Samagotchi::Log).to have_received(:warn).with(:guardrails, "system_one_model_changed", hash_including(was: "q4", now: "q8",
+                                                                                                                 echo: a_string_ending_with("its own record counts now"))).once
   end
 
   it "doesn't retry when the re-list names the same id, nor for an explicit model" do

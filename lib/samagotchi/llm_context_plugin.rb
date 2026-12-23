@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "time"
+require_relative "answered_model"
 require_relative "llm_context_batch"
 require_relative "llm_context_edit"
 require_relative "llm_context_refs"
@@ -288,7 +289,8 @@ module Samagotchi
 
     def log(event, place, actor, result, refs:, tail:, freed: nil)
       fields = { via: VIA, by: actor, batch: result.batch_id, refs: refs.join(","), where: place.where.to_s,
-                 tail_tokens: LLMContextBatch::List.tokens(tail), turn_id: place.turn_id, model: place.model }
+                 tail_tokens: LLMContextBatch::List.tokens(tail), turn_id: place.turn_id,
+                 **AnsweredModel.of(asked: place.model, configured: place.model).to_fields }
       fields[:freed_tokens] = LLMContextBatch::List.tokens(freed) if freed
       fields[:sent] = true if freed
       Log.info(:model, event, **fields.compact)

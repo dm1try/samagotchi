@@ -1136,6 +1136,9 @@ model_aliases:
   (not a broadcast's), within what is left of the first ask's time. A host that is down fails these fast for 30 s
   after a failed listing (a turn's start always lists). A `base_url:` recap or triage names no host, so
   `served` means nothing there.
+- **Records name the id that answered**, never the word: System 1's judgments and runs, objective checks, recaps,
+  broadcasts, `ask_model`'s log lines. When it isn't known a record says `model_unknown` and keeps the word in
+  `model_configured`.
 - **Where you see it:** chi web's model picker, `chi models` and `/models` offer `host:served` for a host whose own
   listing names exactly one model, as its host's first row: the picker shows `served` with `now <id>` (its tooltip
   says the id is as of the hosts' last listing, up to 60 s old), `chi models` prints `main:served → <id>`,
@@ -2161,8 +2164,7 @@ system_one:
 ```
 
 A name no loaded bundle declares gets a notice at the session's first turn. Core's judgments (`approvals.*`, `context.*`, `guardrails.*`,
-`toolkit.*`) take no settings here and warn if named: `SystemOne::Record` and `Similar` don't look at the model, so a
-model swapped for approvals alone would inherit a clean record and could auto-allow.
+`toolkit.*`) take no settings here and warn if named: one judge, `system_one.model`, does all of core's.
 A bundle's judgments on a hosted host aren't under any cost cap: they stay out of the session's spend, as all of System 1's do.
 
 ## Opening files from chi web
@@ -2641,7 +2643,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `guardrails.system_one.rules` | none | | The rule ids System 1 may answer for in `on` mode: `"git-push|git-rebase"` or a YAML list, parsed like `guardrails.small_models`. Nothing is auto-allowed while it is unset; the `chi-answer-piped`, `chi-answer-http`, `chi-command-http`, `chi-broadcast`, `chi-schedule-if` and `plugin-switch` rules never are, however they are listed. config.yml only. |
 | `guardrails.system_one.repo_rules` | `git-merge` | | The rule ids whose record goes by repository: only this repository's asks count toward a clean record, and the rule never qualifies outside one. Other rules keep one record, so a deny in one repo holds them back everywhere. Same grammar as `rules`; `[]` for none. config.yml only. |
 | `guardrails.system_one.threshold` | `0.8` | | The probability an auto-allow needs. config.yml only. |
-| `guardrails.system_one.min_record` | `5` | | How many clean records a rule needs before System 1 is trusted for it: labelled asks of that rule at the threshold the user allowed. config.yml only. |
+| `guardrails.system_one.min_record` | `5` | | How many clean records a rule needs before System 1 is trusted for it: labelled asks of that rule, judged by the model that judges now, at the threshold the user allowed. Another model starts its own record. config.yml only. |
 | `system_one.host` | none | | The `hosts:` entry serving `/v1/systemone` (a local Splash, or the hosted Jev API); unset: no judgment, by any use of System 1, so nothing auto-allows and every ask goes to the user. Moved from `guardrails.system_one.host`: while any of host, model and timeout_ms is still under `guardrails.system_one`, chi warns and nothing is judged. config.yml only. |
 | `system_one.model` | none | | The judgment model; `served` is the one model `system_one.host` lists now (re-listed at most every 30 s; a not-served 422 is asked again once with the new id); unset uses the host's first model, and a host that names none has no judgment. Moved from `guardrails.system_one.model`. config.yml only. |
 | `system_one.timeout_ms` | `2000` | | Milliseconds one judgment may take; a slower one is no judgment and the ask goes to the user. Moved from `guardrails.system_one.timeout_ms`. config.yml only. |

@@ -3,6 +3,7 @@
 require "digest"
 require "securerandom"
 
+require_relative "answered_model"
 require_relative "config"
 require_relative "jsonl_store"
 require_relative "log"
@@ -58,8 +59,8 @@ module Samagotchi
     # One check, start to end, on the caller's thread. The start is under the
     # objectives' lock, so a repeat from a second tab or a double tap asks nothing.
     # @param engine [Engine] #session, #session_state_dir, #live_conversation,
-    #   #turn_author, #effective_model_ref, #ask_objective_check,
-    #   #announce_objectives, #show_card
+    #   #turn_author, #effective_model_ref, #running_model_ref,
+    #   #ask_objective_check, #announce_objectives, #show_card
     # @param args [String] the objective's id
     # @return [Array(String, Symbol)] the reply, and :ok or :error
     def run(engine, args)
@@ -89,34 +90,37 @@ module Samagotchi
 
         move = list.moves[id] or next ["#{id} has no move to check yet", :error]
         name = model || engine.effective_model_ref
-        check_id = start(dir, objective: id, mark: mark_of(item, move), model: name)
+        asked = AnsweredModel.of(asked: engine.running_model_ref(name), configured: name)
+        check_id = start(dir, objective: id, mark: mark_of(item, move), **asked.to_fields)
         next ["#{id} is already being checked", :ok] unless check_id
 
-        { id: check_id, item: item, move: move, model: model, name: name }
+        { id: check_id, item: item, move: move, model: model, asked: asked }
       end
     end
     private_class_method :begin_check
 
     def finish(engine, session, dir, started, conversation)
       item = started[:item]
-      verdict, reason, text = outcome(engine, started, conversation)
-      write(dir, id: started[:id], objective: item.id, mark: mark_of(item, started[:move]), model: started[:name],
+      verdict, reason, text, model = outcome(engine, started, conversation)
+      write(dir, id: started[:id], objective: item.id, mark: mark_of(item, started[:move]), **model.to_fields,
                  verdict: verdict, reason: reason, text: text)
       engine.announce_objectives(session)
-      show(engine, item.id, verdict, reason, text, started[:name], started[:id])
+      show(engine, item.id, verdict, reason, text, model.label, started[:id])
       ["#{item.id}: #{word(verdict)}#{" — #{reason}" unless reason.empty?} (information only)", :ok]
     end
     private_class_method :finish
 
     # Whatever goes wrong before an answer is read ends the check as no answer:
     # no running line stays behind. Only logged.
-    # @return [Array(String, String, String)] #reading's
+    # @return [Array(String, String, String, AnsweredModel)] #reading's, and the
+    #   model that answered (the one asked when nothing came back)
     def outcome(engine, started, conversation)
       messages = request(started[:item], started[:move], conversation)
-      reading(engine.ask_objective_check(messages, model: started[:model]))
+      answer = engine.ask_objective_check(messages, model: started[:model])
+      [*reading(answer), started[:asked].answered_by(answer)]
     rescue StandardError => e
       Log.warn(:model, "objectives_check_failed", error: e.class.name, msg: e.message.to_s.scrub[0, 200])
-      [NO_ANSWER, "", ""]
+      [NO_ANSWER, "", "", started[:asked]]
     end
     private_class_method :outcome
 
@@ -172,12 +176,13 @@ module Samagotchi
     def mark_of(item, move) = Digest::SHA256.hexdigest([item.line, move.ref, move.note, move.evidence].join("\0").scrub)[0, 12]
 
     # A running line, unless one still runs for this objective. Under the lock.
+    # @param model [Hash] the model's fields (AnsweredModel#to_fields)
     # @return [String, nil] the check's id, nil when one runs
-    def start(session_dir, objective:, mark:, model:, now: Time.now)
+    def start(session_dir, objective:, mark:, now: Time.now, **model)
       return nil if latest(session_dir)[objective]&.fetch("running", nil)
 
       id = SecureRandom.hex(6)
-      write(session_dir, id: id, objective: objective, mark: mark, model: model, running: true, pid: Process.pid, now: now)
+      write(session_dir, id: id, objective: objective, mark: mark, **model, running: true, pid: Process.pid, now: now)
       id
     end
 

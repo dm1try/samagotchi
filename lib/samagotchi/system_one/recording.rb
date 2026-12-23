@@ -22,7 +22,16 @@ module Samagotchi
       Context = Data.define(:session_id, :chain_link, :session_model, :test_run) do
         def initialize(session_id: nil, chain_link: nil, session_model: nil, test_run: nil) = super
 
-        def to_h = super.transform_keys(&:to_s)
+        # A session's model that is still a moving word (its host has listed
+        # nothing) is no name: session_model_configured keeps the word.
+        def to_h
+          # In the call, as below: the testing kit loads this file and counts its requires.
+          require_relative "../answered_model"
+          fields = super.transform_keys(&:to_s)
+          return fields unless AnsweredModel.moving?(session_model)
+
+          fields.merge(AnsweredModel.of(configured: session_model).to_fields(:session_model).transform_keys(&:to_s))
+        end
 
         def self.of(session, session_model: nil)
           new(session_id: session&.id, chain_link: session&.parent_id || session&.continues,
@@ -59,11 +68,16 @@ module Samagotchi
       # @param run_id [String, nil] the run's id when the caller needs it at
       #   once (it is passed in, not read back: one client serves several
       #   threads); nil: a new one
-      def ask(state:, questions:, cancel_controller: nil, run_id: nil)
+      # @param observer [#call, nil] told what the client's own observer is
+      #   (Client#ask): the model it resolved, the reply's
+      def ask(state:, questions:, cancel_controller: nil, run_id: nil, observer: nil)
         facts = {}
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         answers = @client.ask(state: state, questions: questions, cancel_controller: cancel_controller,
-                              observer: ->(**told) { facts.merge!(told) })
+                              observer: lambda { |**told|
+                                facts.merge!(told)
+                                observer&.call(**told)
+                              })
         record(run_id, state, questions, answers, facts, started)
         answers
       rescue LLM::RequestCancelled
@@ -79,7 +93,7 @@ module Samagotchi
       # @param reason [String] why: the run's +skipped+
       def skip(state:, questions:, reason:, run_id: nil)
         save(questions) do
-          { id: run_id || Runs.new_id(@judgment), state: state, asked: false, skipped: reason, model: said(:model) }
+          { id: run_id || Runs.new_id(@judgment), state: state, asked: false, skipped: reason, **model_fields({}) }
         end
       end
 
@@ -87,11 +101,18 @@ module Samagotchi
 
       def record(run_id, state, questions, answers, facts, started)
         save(questions) do
-          { id: run_id || Runs.new_id(@judgment), state: state, asked: true, model: facts[:model] || said(:model),
+          { id: run_id || Runs.new_id(@judgment), state: state, asked: true, **model_fields(facts),
             served_model: facts[:served_model], answers: facts[:raw] || answers&.transform_values(&:to_h), usage: facts[:usage],
             failure: facts[:failure], failure_text: facts[:failure_text]&.to_s&.slice(0, 500),
             latency_ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round }
         end
+      end
+
+      # The model asked (the reply's is the run's served_model); while it
+      # isn't known (`served`, not listed) model_unknown says so.
+      def model_fields(facts)
+        require_relative "../answered_model"
+        AnsweredModel.told(facts.slice(:model), configured: said(:model)).to_fields
       end
 
       # One run: the block's fields, and what every run says.

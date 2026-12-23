@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "answered_model"
 require_relative "host_registry"
 require_relative "log"
 require_relative "context_window"
@@ -391,7 +392,10 @@ module Samagotchi
       def self.fallback(event, model, error, value)
         name = model.respond_to?(:name) ? model.name : model.to_s
         first = @mutex.synchronize { @seen.add?([event, name, error.class.name]) }
-        fields = { model: name, error: error.class.name, msg: error.message.to_s[0, 200] }
+        # The id sent when the model resolved; for a name alone nothing is known
+        # (no #turn_ref: this is the error path, and that can raise).
+        asked = model.target&.bare_model if model.respond_to?(:target)
+        fields = { **AnsweredModel.of(asked: asked, configured: name).to_fields, error: error.class.name, msg: error.message.to_s[0, 200] }
         first ? Log.warn(:model, event.to_s, **fields) : Log.debug(:model, event.to_s, **fields)
         value
       end

@@ -200,7 +200,7 @@ RSpec.describe "A second rule's ask on one call" do
       allow(Samagotchi::Config).to receive(:get).with("guardrails.system_one.rules").and_return("git-merge")
       allow(Samagotchi::Config).to receive(:get).with("guardrails.system_one.repo_rules").and_return(nil)
       5.times do |i|
-        id = log.judgment(rule: "git-merge", tool: "execute", p: 0.99, decision: "asked", origin: "live", call_digest: "d#{i}")
+        id = log.judgment(rule: "git-merge", tool: "execute", p: 0.99, decision: "asked", origin: "live", call_digest: "d#{i}", model: "jev")
         log.label(id, "allow_once")
       end
     end

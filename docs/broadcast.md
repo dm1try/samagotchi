@@ -159,7 +159,9 @@ may take up to 15872 bytes.
 Each broadcast (not a `--dry-run`) leaves one line in
 `$XDG_STATE_HOME/samagotchi/broadcast/log.jsonl` (`~/.local/state/…`): its
 id, time, your text, the note's tags and each recipient's verdict (result,
-reason, P(yes), who decided, the session's tags). Scope cards are not kept:
+reason, P(yes), who decided, the session's tags), and `triage_model`, the id that
+was asked (`triage_model_configured` beside it when config names it another way,
+an alias or `main:served`). Scope cards are not kept:
 they quote your prompts. Past 2 MiB the file becomes `log.jsonl.1`, one old
 file kept (`log.jsonl.lock` keeps two broadcasts at once from both rotating
 it). Sessions don't read it: a broadcast stays fire-and-forget.
