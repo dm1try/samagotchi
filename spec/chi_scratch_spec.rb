@@ -59,8 +59,9 @@ RSpec.describe "chi scratch" do
     # deletes the session too, so chi may exit first, and whichever
     # deletes it second finds it gone (scratch_kept, NotFound), or the
     # other still at it (DeleteRefused: the deleting lock held, which the
-    # refusal words as a running worker). Nothing is left either way (+left+).
-    gone = /scratch_deleted|scratch_kept.*(NotFound|DeleteRefused.*worker is running)/
+    # refusal words as a running worker), or chi's stop before its delete
+    # still at it (Busy). Nothing is left either way (+left+).
+    gone = /scratch_deleted|scratch_kept.*(NotFound|SessionTransition::Busy|DeleteRefused.*worker is running)/
     out, err, status, left, log = chi_scratch("scratch", "-p", "Reply with exactly: PONG", server: server, spawn: true,
                                                                                            log_until: gone)
 
