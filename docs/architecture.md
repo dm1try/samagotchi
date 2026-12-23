@@ -525,7 +525,9 @@ stats the sessions dir (every session writer goes tmp + rename, which bumps the 
 each `<id>/` folder (recap.json, bridge.json, the stopped and archived markers), re-parsing only the files whose mtime or size
 moved through `Session.summary_from_file`. Liveness is probed, since a killed owner leaves no
 file trace: the owner lock every tick for the sessions the projection believes owned, and every
-session every 10 s, so a `kill -9` shows within a second. The summary (`Web::SessionSummary`,
+session every 10 s, so a `kill -9` shows within a second. That 10 s pass (the first scan too) also repairs an
+interrupted continue first (`SessionContinue.repair_interrupted`, a search of every session folder), so the session a
+crashed continue left archived is back on the page within 10 s. The summary (`Web::SessionSummary`,
 shared with `/api/sessions` and the session view; built on the session's `SessionRow`, the one row every list
 reads, so the page, `chi sessions list` and `/children` agree on status, liveness, a waiting question and the background tasks that go on (`running_tasks`, from the worker's `work.json`)) carries `owner`, `project_root` and
 `bridge_up` (`WorkerLink` answers Live: a worker holds the lock and its sidecar names its pid; the page attaches its stream on it), and

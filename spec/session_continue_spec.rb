@@ -665,7 +665,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       described_class.repair_interrupted(state_dir: tmpdir)
     end
 
-    # chi web's hub runs the repair every second: while a continue holds
+    # chi web's hub runs the repair every 10 s: while a continue holds
     # its lock, a pass reads nothing; a repair lists the fleet only for an
     # older intent's descendants, once per pass (the undo's own chain
     # lookup, SessionChain.next_of, lists apart: a sorted listing).

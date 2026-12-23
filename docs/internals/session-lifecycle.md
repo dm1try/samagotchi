@@ -203,7 +203,7 @@ A `SystemCallError` in one intent's repair (the undo's marker write on a full di
 refused, the lock file's open, the set-aside's rename) is never raised from `repair_interrupted`: the intent stays,
 the pass goes on with the next one, and `ContinueRepairBackoff` (`continue_repair_backoff.rb`) leaves that intent alone, unread, for 60 s
 after the first failure, doubling to 600 s. It lives in the process's memory, keyed by the intent's path (a CLI run
-starts fresh; chi web's hub stops retrying each second); `continue_repair_deferred` (sid, error, msg, retry_in) is a
+starts fresh; chi web's hub, a pass every 10 s, stops retrying at each); `continue_repair_deferred` (sid, error, msg, retry_in) is a
 WARN once per intent and error class, DEBUG while it repeats, and a success or the intent gone forgets it. A continue
 of a session whose own intent is still there under the lock is refused (`SessionContinue::Refused`, `:undo_pending`:
 "an earlier continue of X hasn't been undone yet (Errno::ENOSPC); try again in a minute"), so the crashed continue's
