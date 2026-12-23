@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- `gem install samagotchi` no longer hangs at "Parsing documentation": the gem builds no ri pages for chi's code.
+
 ## [0.221.0] - 2026-12-23
 
 ### Added
