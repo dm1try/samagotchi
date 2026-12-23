@@ -52,6 +52,27 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "on a link" do
     expect(Array.new(3) { attached.send(:live_worker) }).to eq([[found, nil], [nil, "worker_gone"], [:gone, "stopped"]])
   end
 
+  describe "the closing line with messages that wait" do
+    def closed(waiting:, remote: false, reason: "unreachable")
+      allow(via).to receive_messages(remote?: remote, remote: (remote ? "studio" : nil))
+      allow(link).to receive_messages(failure: nil, waiting_messages: waiting)
+      attached.handle_event({ "type" => "stream_closed", "reason" => reason })
+      screen.lines
+    end
+
+    it "says how many run at the next start" do
+      lost = "Lost the session's worker (unreachable). Resume it with: chi -r x --resume s-1234"
+      expect(closed(waiting: 1).last).to eq("#{lost}\n1 message waits: it runs when the session starts again.")
+      expect(closed(waiting: 2).last).to eq("#{lost}\n2 messages wait: they run when the session starts again.")
+      expect(closed(waiting: 0).last).to eq(lost)
+    end
+
+    it "says nothing of them on another machine" do
+      expect(closed(waiting: 1, remote: true, reason: "stopped").last)
+        .to eq("The session was stopped on studio. Resume it with: chi -r x --resume s-1234")
+    end
+  end
+
   it "sends requests to the client the link switched to" do
     moved = instance_double(Samagotchi::BridgeClient, session_id: "s-1234")
     allow(link).to receive(:switched).and_return(moved)

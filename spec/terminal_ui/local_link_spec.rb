@@ -50,6 +50,14 @@ RSpec.describe Samagotchi::TerminalUI::LocalLink do
     end
   end
 
+  it "counts the messages that wait in the session's folder, not a session command's line" do
+    expect(link.waiting_messages).to eq(0)
+    ["run the tests", "! ls", "/model fake", "and lint"].each_with_index do |prompt, index|
+      Samagotchi::SessionInbox.write_input(session_dir, prompt: prompt, enqueued_id: "q#{index}", now: Time.at(index))
+    end
+    expect(link.waiting_messages).to eq(2)
+  end
+
   it "switches to the new worker's port, for its client from then on" do
     hold_worker(session_dir)
     sidecar(4200, "ab" * 32)

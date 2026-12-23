@@ -6,6 +6,8 @@ require_relative "../bridge_client"
 require_relative "../worker_link"
 require_relative "../delivery"
 require_relative "../session_inbox"
+require_relative "../session_command_catalog"
+require_relative "../degrade"
 require_relative "../image_store"
 require_relative "../session_metrics"
 require_relative "../children_status"
@@ -137,6 +139,14 @@ module Samagotchi
       end
 
       def children_counts = @children_counts.call(@client.session_id)
+
+      # The ones on disk but a session command's line, which runs as a
+      # command (as chi web's show counts them: SessionShow#queued_prompts).
+      def waiting_messages
+        Degrade.call(:attached, "waiting_inputs_unreadable", fallback: 0) do
+          SessionInbox.waiting_inputs(session_dir).count { |entry| !SessionCommandCatalog.builtin_registry.command?(entry[:prompt]) }
+        end
+      end
 
       def delete_session = @delete_session.call(@client.session_id)
 

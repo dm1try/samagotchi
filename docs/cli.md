@@ -765,6 +765,9 @@ In an attached terminal:
   terminal, or Stop on its bubble in the web, kills it: what it printed so far
   stays in the conversation, under `Error: command stopped by the user after
   4s`. So does a running one's when the session is stopped (`chi sessions stop`).
+  A message that waited behind it runs when the session starts again: a terminal
+  attached here says so under its closing line (`1 message waits: it runs when
+  the session starts again.`), and the web page keeps the message's bubble.
 - A `!command` still running at the limit (`execute.timeout_sec`, 120 s) isn't
   killed: it goes on as a background task, what waited for it runs, and the
   model can read that it still runs. Its line then says:
