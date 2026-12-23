@@ -44,9 +44,19 @@ module Samagotchi
   module LLMContextBatch
     module_function
 
-    # Short id, one per call (e.g. "b7k2": "b" + 4 hex chars).
-    def new_id
-      "b#{SecureRandom.hex(2)}"
+    # How many times a call draws an id before it gives up.
+    ID_DRAWS = 100
+
+    # Short id, one per call (e.g. "b7f2a": "b" + 4 hex chars), that no edit
+    # of +conversation+ has: two edits with one id would list as one and be
+    # restored together.
+    def new_id(conversation)
+      taken = LLMContextEdit.batches(conversation)
+      ID_DRAWS.times do
+        id = "b#{SecureRandom.hex(2)}"
+        return id unless taken.include?(id)
+      end
+      raise "no free edit id in #{ID_DRAWS} draws (#{taken.size} taken)"
     end
 
     # One op: a forget, a drop, a replace or a restore.
@@ -160,7 +170,7 @@ module Samagotchi
 
       require_note!(request)
 
-      work = Work.new(conversation: conversation, request: request, actor: actor, now: now, batch_id: new_id,
+      work = Work.new(conversation: conversation, request: request, actor: actor, now: now, batch_id: new_id(conversation),
                       built: [], removals: [], refused: [], stored: [])
       request.ops.each do |op|
         raise ArgumentError, "unknown op #{op.kind.inspect}" unless KINDS.include?(op.kind)
@@ -365,7 +375,7 @@ module Samagotchi
       end
     end
 
-    private_class_method :save, :edit_op, :uncut, :uncut_step?, :add, :refuse, :build, :restore_op, :step_self, :emit_always_on
+    private_class_method :new_id, :save, :edit_op, :uncut, :uncut_step?, :add, :refuse, :build, :restore_op, :step_self, :emit_always_on
 
     # Who may edit what (messages-edit design 4 and 6): one place asked on
     # every way in. P3 has the agent's way (forget_outputs): its refusals

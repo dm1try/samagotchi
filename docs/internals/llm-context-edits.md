@@ -17,7 +17,8 @@ same list.
   (`LLMContextView#sends?`). An edit saved before batches had ids is grouped by the view's key (kind, note, author,
   staged_at: `LLMContextNotice.key`); its id is then its first output's id, which `/edits restore` takes for the
   whole group. What an edit covers comes from `LLMContextNotice.groups` (steps, outputs, answers, messages), so the
-  list and the turn's ✂ row name the same things.
+  list and the turn's ✂ row name the same things. A batch's id ("b" and 4 hex) is one no edit of the conversation has,
+  nor one kept under a newer edit (`was`): `LLMContextBatch.call` draws again while it is taken.
 - **The turn** an edit is listed under: the last turn whose opening's time (`MessageTime`, local) is not after the
   edit's `staged_at` (UTC); both are read as Times. An edit made between turns sits under the turn before it. In a
   session whose openings carry no time, the turn that holds its first entry (`LLMContextListing.turn_numbers`).
