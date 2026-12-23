@@ -35,12 +35,13 @@ export function clearSession() {
 // +questions+: question_cards.js wired as app.js wires it (the stage cuts).
 // +onStageCleared+: the stage's hook for "the stage just went empty"
 // (stage_missing.js); null: none. +resync+: the session's re-read (true: drawn).
-export function livePage({ questions = false, onStageCleared = null, resync = async () => {} } = {}) {
+// +atEnd+: the reader is at the history's end, for the stage's hand-off.
+export function livePage({ questions = false, onStageCleared = null, resync = async () => {}, atEnd = false } = {}) {
   document.body.innerHTML = '<div id="center"><div id="history"></div><div id="dock"><div id="composer"></div></div></div>';
   const historyEl = document.getElementById("history");
   const shownTexts = createShownTexts();
   const turnDom = createStageView({
-    historyEl, isNearBottom: () => false, sawText: (k) => shownTexts.saw(k), sessionId: () => "s1",
+    historyEl, isNearBottom: () => atEnd, sawText: (k) => shownTexts.saw(k), sessionId: () => "s1",
     dockEl: document.getElementById("dock"), centerEl: document.getElementById("center"),
     onStageCleared,
   });
