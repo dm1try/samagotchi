@@ -45,7 +45,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop, "a reply that is only a tool call" do
   let(:fake_kernel) do
     kernel = test_kernel
     allow(kernel).to receive(:strip_model_thought) { |text| text.to_s }
-    allow(kernel).to receive(:dispatch_tool_call) do |call|
+    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
       { output: "[#{call[:name]}] done: #{call[:content]}",
         activity: { action: "ran #{call[:name]}", tool: call[:name], params: nil, status: "ok" } }
     end

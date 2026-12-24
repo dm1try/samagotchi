@@ -28,12 +28,12 @@ RSpec.describe Samagotchi::KernelLoop, "thinking level" do
   end
 
   # The run's settings: the kernel's own, as a spec changes them (#use_settings).
-  def settings = @settings ||= kernel.turn_settings
+  def settings = @settings ||= kernel.tool_host.turn_settings
   def use_settings(**) = @settings = settings.with(**)
 
   def run
     kernel.run([{ role: "user", content: "hi" }], on_stream_event: ->(e) { events << e },
-                                                  context: run_context(settings: settings, tools: kernel.tools))
+                                                  context: run_context(settings: settings, tools: kernel.tool_host.tools))
   end
 
   it "prefills the empty thought after the cue for off, and keeps it in the turn's model messages" do

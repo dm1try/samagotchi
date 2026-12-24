@@ -21,7 +21,7 @@ RSpec.describe Samagotchi::Tools::PluginReload do
     allow(seat).to receive(:call).and_return("approved")
     services = Samagotchi::ToolHost::Services.none(plugin_switch: seat)
     kernel = Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), services: services)
-    kctx = Samagotchi::ToolHost::ToolContext.new(kernel, turn)
+    kctx = Samagotchi::ToolHost::ToolContext.new(kernel.tool_host, turn)
     handler = Samagotchi::Tools::Builtins::HANDLERS.fetch("plugin_reload")
 
     expect(handler.call(call, kctx)).to eq("approved")

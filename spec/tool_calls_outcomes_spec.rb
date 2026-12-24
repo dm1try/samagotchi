@@ -38,7 +38,7 @@ RSpec.describe "Tool call outcomes per model format" do
 
   after { FileUtils.rm_rf(dir) }
 
-  def run(call) = kernel.dispatch_tool_call(call)[:output].sub(dir, "DIR")
+  def run(call) = kernel.tool_host.dispatch_tool_call(call)[:output].sub(dir, "DIR")
 
   # [format, output, file after]
   {

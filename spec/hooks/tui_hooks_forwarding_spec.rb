@@ -84,7 +84,7 @@ RSpec.describe "TUI hooks forwarding regression" do
 
       engine_hooks = engine.hooks
       expect(engine_hooks).to be_a(Samagotchi::Hooks::Registry)
-      expect(kernel.hooks).to be(engine_hooks)
+      expect(kernel.tool_host.hooks).to be(engine_hooks)
     end
 
     it "hook registered via Engine fires during a KernelLoop run driven directly (not Engine#run_turn)" do
@@ -101,13 +101,13 @@ RSpec.describe "TUI hooks forwarding regression" do
       engine.register_hook(:before_tool_call) { |ev| tool_fired << ev[:type] }
 
       # KernelLoop driven directly, not via Engine#run_turn.
-      # Before the fix kernel.hooks is nil, so no kernel-level hooks fire.
+      # Before the fix kernel.tool_host.hooks is nil, so no kernel-level hooks fire.
       result = kernel.run([{ role: "system", content: "sys" }, { role: "user", content: "hi" }])
       expect(result).to be_a(Samagotchi::LLM::ModelResult)
       expect(gen_fired).to include(:before_generation)
 
       # Also verify that mutating hooks via Engine is reflected live in Kernel
-      expect(kernel.hooks).to be(engine.hooks)
+      expect(kernel.tool_host.hooks).to be(engine.hooks)
       expect(tool_fired).to be_empty # no tools in this stub, but at least no error
     end
   end

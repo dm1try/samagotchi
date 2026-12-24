@@ -555,7 +555,7 @@ RSpec.describe "Engine: YAML guardrail rules from config.yml" do
   end
 
   def evaluate(engine, call)
-    engine.instance_variable_get(:@kernel).guardrail_gate.evaluate(call, context: engine_turn_context(engine), iteration: 1, params: "")
+    engine.instance_variable_get(:@tool_host).guardrail_gate.evaluate(call, context: engine_turn_context(engine), iteration: 1, params: "")
   end
 
   it "votes with the config's rules" do

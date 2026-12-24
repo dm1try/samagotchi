@@ -49,8 +49,8 @@ RSpec.describe "Prompt snapshots" do
   it "keeps the chat path's tool definitions on the lean toolkit" do
     kernel = test_kernel(tools: Samagotchi::Tools::Builtins.registry)
     index = Samagotchi::Tools::ToolIndex.new
-    index.declare(kernel.tools)
-    kernel.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
+    index.declare(kernel.tool_host.tools)
+    kernel.tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
     index.refresh!
     backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel)
     expect_snapshot("chat_tools_lean.json", JSON.pretty_generate(backend.tool_definitions) + "\n")

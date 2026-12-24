@@ -33,10 +33,10 @@ RSpec.describe "The slow-commands bundle" do
     let(:output) { ["[execute]\n#{timed_out}"] }
     let(:runner) do
       out = output
-      kernel = Struct.new(:hooks, :tools, :guardrail_gate) do
+      tool_host = Struct.new(:hooks, :tools, :guardrail_gate) do
         define_method(:dispatch_tool_call) { |c, _context| { output: out.first, activity: { tool: c[:name], status: "error" } } }
       end
-      Samagotchi::ToolRunner.new(kernel.new(hooks))
+      Samagotchi::ToolRunner.new(tool_host.new(hooks))
     end
 
     around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }

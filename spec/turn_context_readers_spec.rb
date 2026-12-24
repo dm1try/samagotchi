@@ -73,7 +73,7 @@ RSpec.describe Samagotchi::Engine, "cross-thread readers of the running turn" do
 
   it "live_conversation (/objectives, QuestionAsked) is none of the last turn's" do
     engine.run_turn(session, "first")
-    expect(kernel.llm_context_turn&.conversation).to be_an(Array)
+    expect(kernel.tool_host.llm_context_turn&.conversation).to be_an(Array)
 
     expect(read_as_published { engine.live_conversation }).to be_nil
   end

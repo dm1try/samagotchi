@@ -44,7 +44,7 @@ module Samagotchi
 
   # The single per-call path both loops use: the tool_call_started and
   # tool_call_completed events, the guardrail gate (before_tool_call hooks
-  # and their veto), dispatch through KernelLoop, the after_tool_call hook
+  # and their veto), dispatch through ToolHost, the after_tool_call hook
   # and the output cap. Both loops feed the model `capped_output:` (cut to
   # the cap by the tool's ToolOutputCut policy, with a "[cut: …]" line),
   # the text the event and the hook get too. memory_read has its own cap,
@@ -61,19 +61,19 @@ module Samagotchi
     # What a call needs of its turn comes with it: #run's +context:+ (a
     # TurnContext: the session's folders, the settings' vision, its
     # ToolSurface, the participant's mode), passed on to the gate and the
-    # kernel's dispatch.
+    # host's dispatch.
     #
-    # @param kernel [KernelLoop] its services (ToolHost::Services: hooks,
-    #   tools, gate) are read per call: a spec's kernel may #attach new ones.
+    # @param tool_host [ToolHost] its services (ToolHost::Services: hooks,
+    #   tools, gate) are read per call: a spec's host may #attach new ones.
     # @param clock [#call] monotonic seconds, for the approval wait and the
     #   dispatch time (after_tool_call's elapsed_ms)
     # @param window [#call, nil] (settings) → ContextWindow::Resolved or nil:
     #   the model's window under the turn's LLM::TurnSettings, for
-    #   memory_read's overflow guard. nil: the kernel's own reader
-    #   (KernelLoop#tool_output_window); a loop whose window comes from more
-    #   than the kernel's client (LLM::ChatLoop's adapter) passes it.
-    def initialize(kernel, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, window: nil)
-      @kernel = kernel
+    #   memory_read's overflow guard. nil: the host's own reader
+    #   (ToolHost#tool_output_window); a loop whose window comes from more
+    #   than the host's client (LLM::ChatLoop's adapter) passes it.
+    def initialize(tool_host, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, window: nil)
+      @tool_host = tool_host
       @clock = clock
       @window = window
     end
@@ -101,7 +101,7 @@ module Samagotchi
       params = ToolActivity.tool_activity_params(call[:name], call, registry: tools, surface: surface(context))
       # The gate runs first, so tool_call_started shows the call that runs.
       # A tool the session's toolkit leaves out skips it: no before_tool_call
-      # hook, no approval card for a call that can't run (KernelLoop#dispatch
+      # hook, no approval card for a call that can't run (ToolHost#dispatch
       # answers it with the not-loaded error).
       original = call.dup
       refusal = unreached_group_refusal(call, context)
@@ -325,7 +325,7 @@ module Samagotchi
     # context already used.
     def window_guard(settings)
       Degrade.call(:memory, "read_window_unknown") do
-        window = @window ? @window.call(settings) : (@kernel.tool_output_window(settings) if @kernel.respond_to?(:tool_output_window))
+        window = @window ? @window.call(settings) : (@tool_host.tool_output_window(settings) if @tool_host.respond_to?(:tool_output_window))
         return nil unless window&.tokens&.positive? && window.source != :default
 
         (window.tokens * MemoryIndex::Size.chars_per_token / 2).floor
@@ -343,7 +343,7 @@ module Samagotchi
 
     # The whole output in the session's tool_output folder
     # (ToolOutputFiles; +dir+: the turn's TurnContext#session_dir), or why it
-    # isn't saved: no session (a bare kernel) or the error's class. Never
+    # isn't saved: no session (a bare host) or the error's class. Never
     # fails the call. +dry+: where it would go, nothing written
     # (ToolOutputFiles.planned).
     # @return [ToolOutputFiles::Saved, String]
@@ -477,14 +477,14 @@ module Samagotchi
     end
 
     # The session's folder (the turn's TurnContext#cwd), else the
-    # process's: a bare kernel (specs) has none.
+    # process's: a bare host (specs) has none.
     def session_cwd(context)
       cwd = context.cwd
       cwd.to_s.empty? ? Dir.pwd : cwd
     end
 
-    # The kernel's tools, for the activity line of a tool that isn't built in.
-    def tools = @kernel.tools
+    # The host's tools, for the activity line of a tool that isn't built in.
+    def tools = @tool_host.tools
 
     # The turn's Tools::ToolSurface (+context+'s; none raises
     # Tools::MissingSurface).
@@ -523,7 +523,7 @@ module Samagotchi
     # the session's toolkit leaves out, or one reached through call_tool
     # (via:) that the toolkit doesn't reach that way (a hook's rewrite). On
     # a host that loads tools, a built-in the toolkit reaches runs by its
-    # own name (KernelLoop#dispatch takes it too).
+    # own name (ToolHost#dispatch takes it too).
     def left_out?(call, context)
       return false if tools.nil? || call[:name].nil?
 
@@ -580,11 +580,11 @@ module Samagotchi
       ["ran as: #{call[:name]}", params].compact.join(" ")
     end
 
-    # The kernel's gate (the Engine's, ToolHost::Services#gate: its
-    # context, the approval flow); a bare kernel (specs) gets one that only
-    # runs its hooks, built per call from what the kernel holds now.
+    # The host's gate (the Engine's, ToolHost::Services#gate: its
+    # context, the approval flow); a bare host (specs) gets one that only
+    # runs its hooks, built per call from what the host holds now.
     def gate
-      @kernel.guardrail_gate || Guardrails::Gate.new(hooks: @kernel.hooks, tools: tools)
+      @tool_host.guardrail_gate || Guardrails::Gate.new(hooks: @tool_host.hooks, tools: tools)
     end
 
     # A gate that fails denies the call (fail closed).
@@ -627,13 +627,13 @@ module Samagotchi
       { output: output, activity: activity.merge(status: "blocked", guardrail: verdict.to_activity) }
     end
 
-    # KernelLoop#dispatch turns tool errors into "[name] Error: …" itself;
+    # ToolHost#dispatch turns tool errors into "[name] Error: …" itself;
     # this rescue only catches a failing dispatcher.
     # The handler runs on this thread with +tool_id+ as ToolIds.current (a
     # plugin's ctx.tool_id), the id its row's refs got too.
     def dispatch(call, context, tool_id = nil)
       result = nil
-      found = ToolFound.collect { result = ToolIds.with_current(tool_id) { @kernel.dispatch_tool_call(call, context) } }
+      found = ToolFound.collect { result = ToolIds.with_current(tool_id) { @tool_host.dispatch_tool_call(call, context) } }
       found.empty? ? result : result.merge(found: found)
     rescue StandardError => e
       { output: "[#{call[:name]}] Error: #{e.class}: #{e.message}", activity: nil }
@@ -641,7 +641,7 @@ module Samagotchi
 
     # A failing hook must not break the turn.
     def fire(name, event)
-      Degrade.call(:hooks, "tool_hook_fire_failed", hook: name) { @kernel.hooks&.fire(name, event) }
+      Degrade.call(:hooks, "tool_hook_fire_failed", hook: name) { @tool_host.hooks&.fire(name, event) }
     end
 
     # A failing stream callback (a UI gone) must not break the call either.

@@ -174,7 +174,7 @@ RSpec.describe Samagotchi::Engine, "working set event" do
       session.llm_context = Samagotchi::LLMContextOverride.new(strategy: [:forget])
       engine.announce_working_set
 
-      expect(kernel.turn_settings.llm_context.strategy).to eq(:none)
+      expect(kernel.tool_host.turn_settings.llm_context.strategy).to eq(:none)
       expect(announced.size).to eq(1)
       expect(announced.first[:items]).to match([include(key: path, state: "forgotten")])
       expect(announced.first[:event_seq]).to be_a(Integer)

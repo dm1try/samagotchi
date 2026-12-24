@@ -10,14 +10,14 @@ require "support/test_kernel"
 RSpec.describe "reading on from a cut read" do
   around { |example| Dir.mktmpdir { |dir| (@dir = dir) && example.run } }
 
-  let(:runner) { Samagotchi::ToolRunner.new(kernel) }
+  let(:runner) { Samagotchi::ToolRunner.new(kernel.tool_host) }
   let(:kernel) { Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), model_name: "test-model") }
   let(:pattern) do
     /\n\[cut: \d+ of \d+ chars; lines (\d+)-(\d+) of (?:\d+-)?\d+ shown; read on with start_line: (\d+)(?:, end_line: (\d+))?\]\z/
   end
 
   def read(path, cap:, **args)
-    runner.run({ name: "read", content: path, **args }, context: run_context(tools: kernel.tools), iteration: 1, call_index: 1, call_count: 1,
+    runner.run({ name: "read", content: path, **args }, context: run_context(tools: kernel.tool_host.tools), iteration: 1, call_index: 1, call_count: 1,
                                                         on_stream_event: nil, max_tool_output_chars: cap).capped_output
   end
 

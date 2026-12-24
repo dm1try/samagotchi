@@ -325,7 +325,7 @@ RSpec.describe "Engine ask_user_question (cross-thread path)" do
     it "is there for a worker's Engine and opens questions on its own desk, watch included" do
       engine = build_engine
       engine.interface = :worker
-      relay = engine.instance_variable_get(:@kernel).services.peers.relay
+      relay = engine.instance_variable_get(:@tool_host).services.peers.relay
       expect(relay.interface).to eq(:worker)
 
       result = nil
@@ -602,7 +602,7 @@ RSpec.describe "Engine ↔ KernelLoop question link" do
     engine = Samagotchi::Engine.new(client: double("client"), kernel: kernel)
     allow(engine).to receive(:request_question).and_return('{"selected":["Cats"]}')
 
-    result = kernel.dispatch_tool_call(name: "ask_user_question", question: "Pets?", options: %w[Cats Dogs])
+    result = kernel.tool_host.dispatch_tool_call(name: "ask_user_question", question: "Pets?", options: %w[Cats Dogs])
 
     expect(engine).to have_received(:request_question).with(include(question: "Pets?", options: %w[Cats Dogs]))
     expect(result[:output]).to eq(%([ask_user_question]\n{"selected":["Cats"]}))
@@ -616,9 +616,9 @@ RSpec.describe "Engine ↔ KernelLoop question link" do
 
     nine = (1..9).map { |n| "Option #{n}" }
     outputs = [
-      kernel.dispatch_tool_call(name: "ask_user_question", question: "<|tool_call|>", options: %w[A B]),
-      kernel.dispatch_tool_call(name: "ask_user_question", question: "Pick", options: []),
-      kernel.dispatch_tool_call(name: "ask_user_question", question: "Pick", options: nine)
+      kernel.tool_host.dispatch_tool_call(name: "ask_user_question", question: "<|tool_call|>", options: %w[A B]),
+      kernel.tool_host.dispatch_tool_call(name: "ask_user_question", question: "Pick", options: []),
+      kernel.tool_host.dispatch_tool_call(name: "ask_user_question", question: "Pick", options: nine)
     ].map { |r| r[:output] }
 
     expect(outputs).to eq([

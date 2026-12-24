@@ -39,7 +39,7 @@ RSpec.describe "a block fix's stamp" do
     backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
     messages = [{ role: "user", content: "draw" }, answer, { role: "user", content: "and now?" }]
     result = backend.complete(messages: messages, model_name: "m", on_stream_event: ->(_) {},
-                              context: run_context(settings: kernel.turn_settings, tools: kernel.tools))
+                              context: run_context(settings: kernel.tool_host.turn_settings, tools: kernel.tool_host.tools))
 
     kept = result.conversation.find { |m| m[:content] == answer[:content] }
     expect(kept[Samagotchi::BlockFix::STAMP]).to eq(stamp)

@@ -46,7 +46,7 @@ RSpec.describe Samagotchi::Engine, "a pair turn's mid-turn cap" do
     # Two generations, each behind the guard, as both loops ask it.
     allow(kernel).to receive(:run) do |messages, cancel_controller: nil, context: nil, **|
       2.times do
-        kernel.guard_generation(context)
+        kernel.tool_host.guard_generation(context)
         break if cancel_controller&.cancelled?
 
         generations << :ran

@@ -181,7 +181,7 @@ RSpec.describe "Hidden and masked text and the side requests" do
     loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_) {})
 
     loop_.complete(messages: chat + [{ role: "user", content: "next" }], model_name: "m", max_iterations: 2,
-                   context: run_context(settings: kernel.turn_settings, tools: kernel.tools))
+                   context: run_context(settings: kernel.tool_host.turn_settings, tools: kernel.tool_host.tools))
 
     expect_no_marks(seen)
     expect_no_marks(adapter.requests.map { |request| request[:messages] })

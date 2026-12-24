@@ -21,7 +21,7 @@ RSpec.describe "ChatLoop's deferred tools" do
     test_kernel(tools: Samagotchi::Tools::Builtins.registry).tap do |k|
       Samagotchi::Tools::ToolIndex.new.declare(k.tools)
       k.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
-      allow(k).to receive(:dispatch_tool_call) do |call|
+      allow(k.tool_host).to receive(:dispatch_tool_call) do |call|
         { output: "[#{call[:name]}] done", activity: { action: "ran", tool: call[:name].to_s, status: "ok" } }
       end
     end

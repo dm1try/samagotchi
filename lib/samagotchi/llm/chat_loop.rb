@@ -293,7 +293,7 @@ module Samagotchi
       def strip_model_thought(text) = @kernel.strip_model_thought(text)
 
       def tool_runner
-        @tool_runner ||= ToolRunner.new(@kernel, window: ->(run_settings) { context_window(run_settings&.model_name, run_settings) })
+        @tool_runner ||= ToolRunner.new(@kernel.tool_host, window: ->(run_settings) { context_window(run_settings&.model_name, run_settings) })
       end
 
       # The window for +model+: the loop's client (#client) probes the server

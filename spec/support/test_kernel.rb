@@ -3,6 +3,7 @@
 require "samagotchi/client"
 require "samagotchi/kernel_loop"
 require "samagotchi/reminder_store"
+require "samagotchi/tool_host"
 require "samagotchi/turn_context"
 require "samagotchi/tools/tool_surface"
 
@@ -15,7 +16,7 @@ require "samagotchi/tools/tool_surface"
 #   let(:kernel) { test_kernel(client: client) }
 #   before { allow(kernel).to receive(:run) { |messages, **| ... } }
 #
-# What the Engine would hand the kernel (ToolHost::Services: hooks:,
+# What the Engine would hand its tool host (ToolHost::Services: hooks:,
 # tools:, gate:, peers:…) goes in as test_kernel's options, or onto a
 # kernel already built with attach_services(kernel, tools: …).
 #
@@ -33,18 +34,18 @@ module TestKernel
   end
 
   # Swap some of +kernel+'s services (ToolHost::Services fields), the
-  # rest kept: KernelLoop#attach with them.
+  # rest kept: ToolHost#attach with them.
   # @return [Samagotchi::ToolHost::Services]
   def attach_services(kernel, **fields)
-    kernel.attach(kernel.services.with(**fields))
+    kernel.tool_host.attach(kernel.tool_host.services.with(**fields))
   end
 
   # A TurnContext outside an Engine turn (TurnContext.none): +settings+
-  # (LLM::TurnSettings.none by default; a kernel's own are
-  # kernel.turn_settings) and any other field given (session:, author:,
+  # (LLM::TurnSettings.none by default; a kernel's own are its
+  # tool_host.turn_settings) and any other field given (session:, author:,
   # participant_mode:, cwd:, session_dir:, model_key:…). +tools+ (a
-  # Tools::Registry, a kernel's are kernel.tools; nil: none): its surface, built as a
-  # bare kernel builds its own (Tools::ToolSurface.bare, under the
+  # Tools::Registry, a kernel's are its tool_host.tools; nil: none): its
+  # surface, built as a bare host builds its own (Tools::ToolSurface.bare, under the
   # settings' layers and loads_tools); a context handed to a loop, a
   # runner or a dispatch needs one (none raises Tools::MissingSurface).
   # @return [Samagotchi::TurnContext]
@@ -53,12 +54,12 @@ module TestKernel
     fields.key?(:tools) ? Samagotchi::Tools::ToolSurface.bare(context, fields[:tools]) : context
   end
 
-  # What a tool handler (call, kctx) gets from a kernel with +peers+ (a
-  # Tools::Peers, nil: a bare kernel's none), its turn #run_context's of
+  # What a tool handler (call, kctx) gets from a tool host with +peers+ (a
+  # Tools::Peers, nil: a bare host's none), its turn #run_context's of
   # +fields+ (participant_mode:, surface:…).
   # @return [Samagotchi::ToolHost::ToolContext]
   def tool_kctx(peers = nil, **fields)
-    Samagotchi::ToolHost::ToolContext.new(test_kernel(peers: peers), run_context(**fields))
+    Samagotchi::ToolHost::ToolContext.new(test_kernel(peers: peers).tool_host, run_context(**fields))
   end
 
   # @param stubs [Hash] more Client methods and their answers

@@ -21,10 +21,10 @@ RSpec.describe "The loop-guard bundle" do
   let(:engine) { Samagotchi::Engine.new(client: client) }
   let(:hooks) { engine.hooks }
   let(:runner) do
-    kernel = Struct.new(:hooks, :tools, :guardrail_gate) do
+    tool_host = Struct.new(:hooks, :tools, :guardrail_gate) do
       def dispatch_tool_call(call, _context) = { output: "[#{call[:name]}]\nexit: 0 (no output)", activity: { tool: call[:name], status: "ok" } }
     end
-    Samagotchi::ToolRunner.new(kernel.new(hooks))
+    Samagotchi::ToolRunner.new(tool_host.new(hooks))
   end
 
   around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }

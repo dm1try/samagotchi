@@ -41,7 +41,7 @@ RSpec.describe "Engine: a scratch session" do
 
   def run_call(engine, call)
     kernel = engine.instance_variable_get(:@kernel)
-    Samagotchi::ToolRunner.new(kernel).run(call, context: engine_turn_context(engine), iteration: 1, call_index: 1, call_count: 1,
+    Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: engine_turn_context(engine), iteration: 1, call_index: 1, call_count: 1,
                                                  on_stream_event: nil, max_tool_output_chars: nil).output
   end
 
@@ -89,7 +89,7 @@ RSpec.describe "Engine: a scratch session's approvals" do
     end
   end
 
-  def gate(engine) = engine.instance_variable_get(:@kernel).guardrail_gate
+  def gate(engine) = engine.instance_variable_get(:@tool_host).guardrail_gate
 
   # Evaluates the call on a thread, answers its approval with the option
   # for +scope+ (nil: no question expected) and returns [verdict, offered].

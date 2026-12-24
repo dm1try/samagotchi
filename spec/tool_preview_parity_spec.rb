@@ -19,7 +19,7 @@ RSpec.describe "a long tool output's web preview, live and reloaded" do
       "execute" => (1..400).map { |n| "step #{n} ok" }.join("\n") + "\nexit: 0"
     }
   end
-  let(:kernel) do
+  let(:tool_host) do
     texts = outputs
     k = Struct.new(:hooks, :tools, :guardrail_gate) do
       define_method(:dispatch_tool_call) do |call, _context = nil|
@@ -28,8 +28,8 @@ RSpec.describe "a long tool output's web preview, live and reloaded" do
     end
     k.new(hooks)
   end
-  let(:runner) { Samagotchi::ToolRunner.new(kernel) }
-  let(:context) { run_context(tools: kernel.tools) }
+  let(:runner) { Samagotchi::ToolRunner.new(tool_host) }
+  let(:context) { run_context(tools: tool_host.tools) }
   let(:events) { [] }
   let(:calls) { [{ name: "read", path: "big.txt" }, { name: "execute", content: "make" }] }
 

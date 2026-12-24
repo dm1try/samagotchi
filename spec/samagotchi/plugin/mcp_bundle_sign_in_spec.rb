@@ -111,7 +111,7 @@ RSpec.describe "The mcp bundle's sign-in, end to end" do
       turn = Samagotchi::TurnContext.none(surface: Samagotchi::Tools::ToolSurface.for(on.tools))
       on.tools["call_tool"].handler.call(
         { name: "call_tool", args: { "tool" => "fake/echo", "args" => { "text" => text } } },
-        Samagotchi::ToolHost::ToolContext.new(on.instance_variable_get(:@kernel), turn)
+        Samagotchi::ToolHost::ToolContext.new(on.instance_variable_get(:@tool_host), turn)
       )
     end
 
@@ -234,7 +234,7 @@ RSpec.describe "The mcp bundle's sign-in, end to end" do
         turn = Samagotchi::TurnContext.none(surface: Samagotchi::Tools::ToolSurface.for(other.tools))
         other.tools["call_tool"].handler.call(
           { name: "call_tool", args: { "tool" => "fake/echo", "args" => { "text" => "b" } } },
-          Samagotchi::ToolHost::ToolContext.new(other.instance_variable_get(:@kernel), turn)
+          Samagotchi::ToolHost::ToolContext.new(other.instance_variable_get(:@tool_host), turn)
         )
       end
       expect(other_echo.call).to eq("echo: b") # it holds ACCESS-1 too

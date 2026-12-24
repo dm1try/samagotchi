@@ -61,7 +61,7 @@ RSpec.describe Samagotchi::KernelLoop do
 
       expect(result.output).to eq("Hello!")
       allow(Samagotchi::ContextWindow).to receive(:resolve).and_raise(IOError, "window gone")
-      expect(loop.tool_output_window).to be_nil
+      expect(loop.tool_host.tool_output_window).to be_nil
       expect(Samagotchi::Log).to have_received(:warn).with(:turn, "stream_event_callback_failed", hash_including(msg: "client gone"))
       expect(Samagotchi::Log).to have_received(:warn).with(:hooks, "hook_fire_failed", hash_including(msg: "registry gone"))
       expect(Samagotchi::Log).to have_received(:warn).with(:model, "context_window_unresolved", hash_including(msg: "window gone"))
@@ -110,15 +110,15 @@ RSpec.describe Samagotchi::KernelLoop do
     end
 
     it "holds the built-in tools and nothing else until it is given services; #attach swaps them all at once" do
-      expect(kernel.services).to eq(Samagotchi::ToolHost::Services.none)
-      expect(kernel.tools).to be(Samagotchi::Tools::Builtins.default)
-      expect(kernel.hooks).to be_nil
+      expect(kernel.tool_host.services).to eq(Samagotchi::ToolHost::Services.none)
+      expect(kernel.tool_host.tools).to be(Samagotchi::Tools::Builtins.default)
+      expect(kernel.tool_host.hooks).to be_nil
 
       registry = Samagotchi::Hooks::Registry.new
       store = Samagotchi::ReminderStore.new
-      kernel.attach(Samagotchi::ToolHost::Services.none(hooks: registry, reminder_store: store))
+      kernel.tool_host.attach(Samagotchi::ToolHost::Services.none(hooks: registry, reminder_store: store))
 
-      expect([kernel.hooks, kernel.reminder_store, kernel.guardrail_gate]).to eq([registry, store, nil])
+      expect([kernel.tool_host.hooks, kernel.tool_host.reminder_store, kernel.tool_host.guardrail_gate]).to eq([registry, store, nil])
     end
 
     it "asks the generation guard before before_generation; a guard that cancels starts no generation" do
@@ -1655,7 +1655,7 @@ Need to inspect the filesystem first.
       run = -> { kernel.run([{ role: "user", content: "hi" }], on_stream_event: ->(event) { events << event }) }
 
       2.times { run.call }
-      kernel.client = other
+      kernel.tool_host.client = other
       2.times { run.call }
 
       expect(events.select { |event| event[:type] == :generation_completed }.map { |event| event[:reprefill_tokens] })
@@ -3115,12 +3115,12 @@ Need to inspect the filesystem first.
   describe "model_key" do
     it "accepts model_key on initialization" do
       kernel = described_class.new(client: client, model_key: "gemma4o")
-      expect(kernel.model_key).to eq("gemma4o")
+      expect(kernel.tool_host.model_key).to eq("gemma4o")
     end
 
     it "defaults to nil" do
       kernel = described_class.new(client: client)
-      expect(kernel.model_key).to be_nil
+      expect(kernel.tool_host.model_key).to be_nil
     end
   end
 

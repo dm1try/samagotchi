@@ -88,7 +88,7 @@ RSpec.describe "Plugin tool source reload" do
     turn = Samagotchi::TurnContext.none(surface: surface)
     tools["call_tool"].handler.call(
       { name: "call_tool", args: { "tool" => "#{group}/echo", "args" => {} } },
-      Samagotchi::ToolHost::ToolContext.new(engine.instance_variable_get(:@kernel), turn)
+      Samagotchi::ToolHost::ToolContext.new(engine.instance_variable_get(:@tool_host), turn)
     )
   end
 
@@ -98,7 +98,7 @@ RSpec.describe "Plugin tool source reload" do
     turn = Samagotchi::TurnContext.none(surface: surface)
     tools["find_tools"].handler.call(
       { name: "find_tools", args: { "query" => query } },
-      Samagotchi::ToolHost::ToolContext.new(engine.instance_variable_get(:@kernel), turn)
+      Samagotchi::ToolHost::ToolContext.new(engine.instance_variable_get(:@tool_host), turn)
     )
   end
 

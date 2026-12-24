@@ -11,7 +11,7 @@ module Samagotchi
     # The session messages API: out-of-turn edits to the current session's
     # conversation (replace, append, a context note, rollback), its
     # checkpoints and last answer, and the running turn's live conversation.
-    # Reads @session and @kernel; every edit goes through
+    # Reads @session and @tool_host; every edit goes through
     # #replace_session_messages.
     module MessagesPart
       # The strategy the working set is built under now, as LLMContextView
@@ -100,7 +100,7 @@ module Samagotchi
       end
 
       # The running turn's conversation as its loop builds it (both loops
-      # register it on the kernel's llm_context_turn): the same array the loop
+      # register it on the tool host's llm_context_turn): the same array the loop
       # appends to, not a copy, so read it on the turn's thread (the pending
       # input drain, at an iteration boundary: TurnCheckpoint), or from another
       # only as a dup, read only (/objectives). nil when no turn runs, and
@@ -110,9 +110,9 @@ module Samagotchi
       # @return [Array<Hash>, nil]
       def live_conversation
         running = turn_context
-        return nil unless running && @kernel.respond_to?(:llm_context_turn)
+        return nil unless running
 
-        forget = @kernel.llm_context_turn
+        forget = @tool_host.llm_context_turn
         forget&.turn_id == running.id ? forget.conversation : nil
       end
 

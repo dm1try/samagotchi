@@ -339,7 +339,7 @@ RSpec.describe Samagotchi::LLMContextForget do
       entries = conversation
       result = nil
 
-      thread = Thread.new { result = forget(entries, wipe, guard: engine.instance_variable_get(:@kernel).services.edit_guard) }
+      thread = Thread.new { result = forget(entries, wipe, guard: engine.instance_variable_get(:@tool_host).services.edit_guard) }
       wait_for("the wipe card", interval: 0.005) { engine.pending_question }
       pending = engine.pending_question
       expect(pending).to have_attributes(kind: "approval", user_only: true, effects: %w[permit deny])
@@ -464,7 +464,7 @@ RSpec.describe "The Engine's big-wipe seat" do
   it "gives its kernel an LLMContextBatch::Guard that asks through the guardrail wiring" do
     require "samagotchi/engine"
     engine = Samagotchi::Engine.new(client: test_client)
-    guard = engine.instance_variable_get(:@kernel).services.edit_guard
+    guard = engine.instance_variable_get(:@tool_host).services.edit_guard
     expect(guard).to be_a(Samagotchi::LLMContextBatch::Guard)
     asked = []
     allow(engine.instance_variable_get(:@guardrail_wiring)).to receive(:request_approval) do |verdict, _turn|

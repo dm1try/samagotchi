@@ -30,12 +30,12 @@ RSpec.describe "a memory's stamp in the working set" do
 
   def read(names, model_key: nil, fallback_model_key: nil, scope: "system")
     kernel = test_kernel(tools: registry)
-    Samagotchi::ToolRunner.new(kernel).run({ name: "memory_read", content: names, scope: scope },
-                                           context: run_context(tools: registry, cwd: memories, model_key: model_key,
-                                                                fallback_model_key: fallback_model_key),
-                                           iteration: 1, call_index: 1, call_count: 1,
-                                           on_stream_event: ->(event) { events << event },
-                                           max_tool_output_chars: nil)
+    Samagotchi::ToolRunner.new(kernel.tool_host).run({ name: "memory_read", content: names, scope: scope },
+                                                     context: run_context(tools: registry, cwd: memories, model_key: model_key,
+                                                                          fallback_model_key: fallback_model_key),
+                                                     iteration: 1, call_index: 1, call_count: 1,
+                                                     on_stream_event: ->(event) { events << event },
+                                                     max_tool_output_chars: nil)
   end
 
   # The chat loop's conversation for one memory_read call.

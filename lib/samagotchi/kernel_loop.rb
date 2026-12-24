@@ -87,17 +87,14 @@ module Samagotchi
 
     # @return [ToolHost] what runs this loop's tools (ChatLoop's too, in an Engine)
     attr_reader :tool_host
+    # The re-prefill meter: the Engine hands its own to a kernel it is given.
+    attr_writer :reprefill
 
     extend Forwardable
 
     def_delegators :@tool_host, :services, :hooks, :tools, :reminder_store, :guardrail_gate, :llm_context_overflow,
                    :client, :client=, :model_key, :tool_output_window, :guard_generation, :turn_settings,
                    :llm_context_turn, :llm_context_turn=, :dispatch_tool_call, :own_context
-
-    def attach(services, reprefill: nil)
-      @reprefill = reprefill if reprefill
-      @tool_host.attach(services)
-    end
 
     # @return [Hash, nil] ContextStatus#last_count, for the next turn's first estimate
     attr_accessor :last_count
@@ -752,7 +749,7 @@ module Samagotchi
     # Hooks are dispatched synchronously; the event hash is passed by reference
     # so hooks can mutate fields (e.g. :before_tool_call can modify :call).
     def tool_runner
-      @tool_runner ||= ToolRunner.new(self)
+      @tool_runner ||= ToolRunner.new(@tool_host)
     end
 
     def fire_hook(name, event)

@@ -127,7 +127,7 @@ RSpec.describe "A plugin's ctx.conversation in an Engine" do
 
     engine.run_turn(session, "go")
 
-    turn_tally = engine.instance_variable_get(:@kernel).llm_context_turn.tally
+    turn_tally = engine.instance_variable_get(:@tool_host).llm_context_turn.tally
     expect(seen[0]).to equal(turn_tally)
     expect(seen[2]).to equal(turn_tally)
     expect(turn_tally.batches).to include(seen[1])

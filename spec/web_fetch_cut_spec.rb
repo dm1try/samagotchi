@@ -17,7 +17,7 @@ RSpec.describe "a cut web_fetch" do
   let(:words) { (1..9000).map { |i| "wörd#{i}" }.join(" ") }
 
   def run(call, cap: 10_000, session_dir: @dir)
-    Samagotchi::ToolRunner.new(kernel).run(call, context: run_context(tools: kernel.tools, session_dir: session_dir),
+    Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: run_context(tools: kernel.tool_host.tools, session_dir: session_dir),
                                                  iteration: 1, call_index: 1, call_count: 1, on_stream_event: nil, max_tool_output_chars: cap)
   end
 

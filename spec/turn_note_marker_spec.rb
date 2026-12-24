@@ -39,7 +39,7 @@ RSpec.describe "a failed-turn note's marker" do
     restored = Samagotchi::TurnNote.failed("restored-marker-summary", restored: true)
     messages = [{ role: "user", content: "go" }, note, restored, { role: "user", content: "again" }]
     result = backend.complete(messages: messages, model_name: "m", on_stream_event: ->(_) {},
-                              context: run_context(settings: kernel.turn_settings, tools: kernel.tools))
+                              context: run_context(settings: kernel.tool_host.turn_settings, tools: kernel.tool_host.tools))
 
     kept = result.conversation.find { |m| m[:content] == note[:content] }
     expect(Samagotchi::TurnNote.failure(kept)).to eq(summary: "HTTP 500 marker-summary", kept: 2)

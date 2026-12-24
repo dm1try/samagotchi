@@ -39,7 +39,7 @@ RSpec.describe "call_tool on a built-in" do
   end
 
   # The calls' turn, its surface the Registry's when the call runs.
-  def context = run_context(tools: kernel.tools, settings: kernel.turn_settings)
+  def context = run_context(tools: kernel.tool_host.tools, settings: kernel.tool_host.turn_settings)
 
   before do
     %w[delegate execute write send_note].each do |name|
@@ -57,7 +57,7 @@ RSpec.describe "call_tool on a built-in" do
   end
 
   def run(call)
-    Samagotchi::ToolRunner.new(kernel).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
+    Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                  on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
   end
 
@@ -282,11 +282,11 @@ RSpec.describe "call_tool on a built-in" do
     end
 
     def forget_context
-      run_context(tools: kernel.tools, settings: kernel.turn_settings.with(llm_context: forget_layers))
+      run_context(tools: kernel.tool_host.tools, settings: kernel.tool_host.turn_settings.with(llm_context: forget_layers))
     end
 
     def run_in(call, context)
-      Samagotchi::ToolRunner.new(kernel).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
+      Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                    on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
     end
 
@@ -375,8 +375,8 @@ RSpec.describe "call_tool on a built-in" do
     end
 
     def run_lean(args)
-      context = run_context(tools: kernel.tools, settings: kernel.turn_settings.with(llm_context: forget_layers))
-      Samagotchi::ToolRunner.new(kernel).run({ name: "call_tool", args: args }, context: context, iteration: 1, call_index: 1,
+      context = run_context(tools: kernel.tool_host.tools, settings: kernel.tool_host.turn_settings.with(llm_context: forget_layers))
+      Samagotchi::ToolRunner.new(kernel.tool_host).run({ name: "call_tool", args: args }, context: context, iteration: 1, call_index: 1,
                                                                                 call_count: 1, on_stream_event: ->(e) { events << e },
                                                                                 max_tool_output_chars: nil).output
     end

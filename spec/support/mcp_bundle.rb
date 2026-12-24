@@ -91,7 +91,7 @@ RSpec.shared_context "the mcp bundle in an Engine" do
   def handle(name, args = {})
     turn = Samagotchi::TurnContext.none(surface: surface_now)
     tools[name].handler.call({ name: name, args: args },
-                             Samagotchi::ToolHost::ToolContext.new(engine.instance_variable_get(:@kernel), turn))
+                             Samagotchi::ToolHost::ToolContext.new(engine.instance_variable_get(:@tool_host), turn))
   end
 
   # An MCP tool through call_tool (<server>/<tool>).
@@ -133,9 +133,9 @@ RSpec.shared_context "the mcp bundle in an Engine" do
     kernel = engine.instance_variable_get(:@kernel)
     vision ||= Samagotchi::VisionContext.new(session_dir: session_dir, resizer: Samagotchi::ImageResizer.new(nil))
     context = Samagotchi::Tools::ToolSurface.bare(
-      Samagotchi::TurnContext.none(settings: kernel.turn_settings.with(vision: vision)), kernel.tools
+      Samagotchi::TurnContext.none(settings: kernel.tool_host.turn_settings.with(vision: vision)), kernel.tool_host.tools
     )
-    Samagotchi::ToolRunner.new(kernel).run({ name: name, args: args }, context: context, iteration: 1, call_index: 1, call_count: 1,
+    Samagotchi::ToolRunner.new(kernel.tool_host).run({ name: name, args: args }, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                                        on_stream_event: nil, max_tool_output_chars: nil)
   end
 

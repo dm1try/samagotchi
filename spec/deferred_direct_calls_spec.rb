@@ -58,8 +58,8 @@ RSpec.describe "direct calls of deferred tools" do
 
   # The calls' turn (a bare kernel's settings), as the specs shape it, and
   # its surface built when a call runs (the kernel's tools under them).
-  def turn = @turn ||= run_context(settings: kernel.turn_settings)
-  def context = Samagotchi::Tools::ToolSurface.bare(turn, kernel.tools)
+  def turn = @turn ||= run_context(settings: kernel.tool_host.turn_settings)
+  def context = Samagotchi::Tools::ToolSurface.bare(turn, kernel.tool_host.tools)
 
   def loads_tools!(value = true)
     @turn = turn.with(settings: turn.settings.with(loads_tools: value))
@@ -69,7 +69,7 @@ RSpec.describe "direct calls of deferred tools" do
   def participant!(mode) = @turn = turn.with(author: "p:review", participant_mode: mode)
 
   def run(call)
-    Samagotchi::ToolRunner.new(kernel).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
+    Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                  on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
   end
 

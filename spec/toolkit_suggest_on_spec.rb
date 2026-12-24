@@ -53,7 +53,7 @@ RSpec.describe Samagotchi::Engine, "toolkit suggestion on mode" do
     allow(Samagotchi::Config).to receive(:get).with("toolkit.suggest.defer_tokens").and_return(5000)
     allow(Samagotchi::SystemOne::Client).to receive(:from_config).and_return(system_one)
     allow(kernel).to receive(:run) do |messages, **|
-      declared << kernel.tools.names
+      declared << kernel.tool_host.tools.names
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages.reject { |m| m[:role].to_s == "system" } +
                                                                  [{ role: "model", content: "ok" }],
                                        exhausted: false, pending_tool_calls: false, tool_activity: [])
@@ -107,8 +107,8 @@ RSpec.describe Samagotchi::Engine, "toolkit suggestion on mode" do
     expect([saved.toolkit.name, saved.toolkit_origin]).to eq(%w[web suggested])
     expect(declared.first).to include("delegate")
     expect(declared.first).not_to eq(full_tools)
-    expect(declared.first.sort).to eq(kernel.tools.names.sort)
-    expect(kernel.tools.toolkit.name).to eq("web")
+    expect(declared.first.sort).to eq(kernel.tool_host.tools.names.sort)
+    expect(kernel.tool_host.tools.toolkit.name).to eq("web")
     expect(notices.map { |e| e[:text] }).to eq(["toolkit: web (suggested, p=0.71) · /toolkit to change"])
     expect(notices.first[:toolkit]).to include(name: "web")
     expect(log_lines.last).to include("would" => "suggested", "did" => "suggested", "kit" => "web")

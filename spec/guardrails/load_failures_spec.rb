@@ -48,7 +48,7 @@ RSpec.describe "Engine: guardrail load failures" do
     engine = nil
     expect { engine = Samagotchi::Engine.new(client: instance_double(Samagotchi::Client)) }
       .to output(/gone_guard_hook.rb failed to load/).to_stderr
-    gate = engine.instance_variable_get(:@kernel).guardrail_gate
+    gate = engine.instance_variable_get(:@tool_host).guardrail_gate
     verdict = gate.evaluate({ name: "read", content: "README.md" }, context: engine_turn_context(engine), iteration: 1, params: "")
     expect(verdict).to be_deny
     expect(verdict.rule).to eq("guardrail-load")

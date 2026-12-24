@@ -26,7 +26,7 @@ RSpec.describe "the tool ids a batch saves" do
 
   # The tool calls answer +outputs+ in turn; an :interrupt one raises Interrupt.
   def tool_outputs(*outputs)
-    allow(kernel).to receive(:dispatch_tool_call) do |call|
+    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
       output = outputs.shift
       raise Interrupt if output == :interrupt
 

@@ -20,12 +20,12 @@ RSpec.describe "A step dropped in a running turn" do
   def kernel_dropping(steps, at:, note:)
     kernel = test_kernel
     allow(kernel).to receive(:strip_model_thought) { |text| text.to_s }
-    allow(kernel).to receive(:dispatch_tool_call) do |call|
+    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
       if call[:content] == at
         request = Samagotchi::LLMContextBatch::Request.new(
           ops: [Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: steps.map { |id| "step:#{id}" })], note: note
         )
-        result = Samagotchi::LLMContextBatch.call(kernel.llm_context_turn.conversation, request, actor: "plugin:loop-guard")
+        result = Samagotchi::LLMContextBatch.call(kernel.tool_host.llm_context_turn.conversation, request, actor: "plugin:loop-guard")
         raise "refused #{result.refused}" unless result.refused.empty?
       end
       { output: "[execute] out of #{call[:content]}", activity: { action: "ran", tool: "execute", params: nil, status: "ok" } }
@@ -42,7 +42,7 @@ RSpec.describe "A step dropped in a running turn" do
                                     FakeChatAdapter.text("3 files"))
       loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_) {})
       result = loop_.complete(messages: [{ role: "user", content: "count" }], model_name: "m", max_iterations: 10,
-                              context: run_context(settings: kernel.turn_settings, tools: kernel.tools))
+                              context: run_context(settings: kernel.tool_host.turn_settings, tools: kernel.tool_host.tools))
 
       fourth = adapter.requests[3][:messages]
       expect(fourth.to_s).not_to include("ls lib")
@@ -59,7 +59,7 @@ RSpec.describe "A step dropped in a running turn" do
                                     FakeChatAdapter.text("done"))
       loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_) {})
       loop_.complete(messages: [{ role: "user", content: "count" }], model_name: "m", max_iterations: 10,
-                     context: run_context(settings: kernel.turn_settings, tools: kernel.tools))
+                     context: run_context(settings: kernel.tool_host.turn_settings, tools: kernel.tool_host.tools))
 
       third = adapter.requests[2][:messages]
       expect(third.map { |m| m[:role] }).to eq(%w[user assistant tool])
@@ -133,9 +133,9 @@ RSpec.describe "A step dropped in a running turn" do
           original.call(conversation, **options)
         end
       end
-      settings = kernel.turn_settings.with(reasoning_history: :turn)
+      settings = kernel.tool_host.turn_settings.with(reasoning_history: :turn)
       loop_.complete(messages: [{ role: "user", content: "count" }], model_name: "claude-sonnet-5-5", max_iterations: 10,
-                     context: run_context(settings: settings, tools: kernel.tools))
+                     context: run_context(settings: settings, tools: kernel.tool_host.tools))
     end
 
     it "leaves the middle step out: a valid body, thinking first; a signature 400 then drop_block settles it" do
@@ -167,7 +167,7 @@ RSpec.describe "A step dropped in a running turn" do
       server.enqueue("/v1/messages", sse: text_step("sig-3", "ok"))
       kernel = test_kernel
       allow(kernel).to receive(:strip_model_thought) { |text| text.to_s }
-      allow(kernel).to receive(:dispatch_tool_call) do |call|
+      allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
         { output: "[execute] out of #{call[:content]}", activity: { action: "ran", tool: "execute", params: nil, status: "ok" } }
       end
       drop_all = lambda do |conversation|

@@ -234,7 +234,7 @@ RSpec.describe "The mcp bundle" do
       end
 
       it "asks for a call_tool to that server, by <server>: <tool>, and not for a search" do
-        gate = engine.instance_variable_get(:@kernel).guardrail_gate
+        gate = engine.instance_variable_get(:@tool_host).guardrail_gate
         call = { name: "call_tool", args: { "tool" => "fake/echo", "args" => { "text" => "hi" } } }
         verdict = gate.evaluate(call, context: engine_turn_context(engine), iteration: 1, params: "")
         expect(verdict).to be_ask
@@ -250,7 +250,7 @@ RSpec.describe "The mcp bundle" do
       end
 
       it "asks about a call_tool of no server's tool by its name, never as mcp" do
-        gate = engine.instance_variable_get(:@kernel).guardrail_gate
+        gate = engine.instance_variable_get(:@tool_host).guardrail_gate
         call = { name: "call_tool", args: { "tool" => "zebra/nope" } }
         verdict = gate.evaluate(call, context: engine_turn_context(engine), iteration: 1, params: "")
         verdict.ask!("a hook asks", rule: "hook-ask", source: "config", scopes: %w[once])
@@ -294,7 +294,7 @@ RSpec.describe "The mcp bundle" do
         )
         applied = []
         allow(kernel).to receive(:run) do
-          applied << kernel.tools.toolkit.groups
+          applied << kernel.tool_host.tools.toolkit.groups
           model_result
         end
 
@@ -305,7 +305,7 @@ RSpec.describe "The mcp bundle" do
         join!(turn, "the turn waiting for MCP init", timeout: 15)
 
         expect(applied).to eq([[]])
-        expect(kernel.tools.names).not_to include("find_tools", "call_tool")
+        expect(kernel.tool_host.tools.names).not_to include("find_tools", "call_tool")
       end
 
       context "beside one that started" do
@@ -341,7 +341,7 @@ RSpec.describe "The mcp bundle" do
           expect(targets.call({ name: "call_tool", args: { "tool" => "fake/echo", "args" => { "text" => "x" } } }, surface_now))
             .to eq(acts_as: "mcp_fake_echo", args: { "text" => "x" }, label: "fake: echo")
           expect(targets.call({ name: "call_tool", args: { "tool" => "mcp_fake_echo" } }, surface_now)).to eq(acts_as: "mcp_fake_echo", args: {})
-          gate = @engine.instance_variable_get(:@kernel).guardrail_gate
+          gate = @engine.instance_variable_get(:@tool_host).guardrail_gate
           verdict = gate.evaluate({ name: "call_tool", args: { "tool" => "fake/echo", "args" => { "text" => "x" } } }, context: engine_turn_context(@engine), iteration: 1, params: "")
           expect(verdict).to be_deny
           expect(verdict.rule).to eq("fake-deny")

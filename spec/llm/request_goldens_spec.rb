@@ -60,22 +60,22 @@ RSpec.describe "Request goldens per toolkit and wire" do
     kernel = test_kernel(tools: Samagotchi::Tools::Builtins.registry)
     index = Samagotchi::Tools::ToolIndex.new
     mcp_source(index) if mcp
-    index.declare(kernel.tools)
-    kernel.tools.toolkit = Samagotchi::Toolkit.new(name: toolkit).resolve(Samagotchi::Toolkit.kits)
+    index.declare(kernel.tool_host.tools)
+    kernel.tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: toolkit).resolve(Samagotchi::Toolkit.kits)
     index.refresh!
-    allow(kernel).to receive(:dispatch_tool_call) do |call|
+    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
       { output: "[#{call[:name]}] done", activity: { action: "ran #{call[:name]}", tool: call[:name].to_s, status: "ok" } }
     end
     [kernel, index]
   end
 
   # The run's turn: high thinking, every reasoning sent back.
-  def golden_context(kernel) = run_context(settings: kernel.turn_settings.with(thinking: :high, reasoning_history: :all), tools: kernel.tools)
+  def golden_context(kernel) = run_context(settings: kernel.tool_host.turn_settings.with(thinking: :high, reasoning_history: :all), tools: kernel.tool_host.tools)
 
   # A find_tools hit on +kernel+'s tools and its answer (with the tools it
   # loads, as ToolResponse.single saves them), then a new prompt.
   def conversation(index, kernel)
-    found = index.find("sessions", surface: Samagotchi::Tools::ToolSurface.for(kernel.tools))
+    found = index.find("sessions", surface: Samagotchi::Tools::ToolSurface.for(kernel.tool_host.tools))
     result = { role: "tool_response", content: "[find_tools]\n#{found}", tool_call_id: "toolu_find1" }
     result[:loaded] = found.loaded unless found.loaded.empty?
     [{ role: "system", content: "You are chi. Use tools when needed." },
@@ -125,7 +125,7 @@ RSpec.describe "Request goldens per toolkit and wire" do
       kernel, index = kernel_for(toolkit, mcp)
       profile = Samagotchi::ModelProfile.normalize("qwen36")
       declarations = Samagotchi::ToolDeclarations.qwen_declarations(
-        Samagotchi::ToolDeclarations.native_schemas(Samagotchi::Tools::ToolSurface.for(kernel.tools))
+        Samagotchi::ToolDeclarations.native_schemas(Samagotchi::Tools::ToolSurface.for(kernel.tool_host.tools))
       )
       messages = conversation(index, kernel)
       messages[0] = messages[0].merge(content: "#{messages[0][:content]}\n\n#{declarations}")

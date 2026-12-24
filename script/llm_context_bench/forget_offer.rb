@@ -145,8 +145,8 @@ module LLMContextBench
       def chat_loop
         kernel = Samagotchi::KernelLoop.new(client: Object.new, profile: Samagotchi::ModelProfile.qwen36,
                                             model_name: "bench")
-        turn = Samagotchi::TurnContext.none(settings: kernel.turn_settings.with(llm_context: llm_context))
-        Samagotchi::LLM::ChatLoop.new(kernel: kernel, context: Samagotchi::Tools::ToolSurface.bare(turn, kernel.tools))
+        turn = Samagotchi::TurnContext.none(settings: kernel.tool_host.turn_settings.with(llm_context: llm_context))
+        Samagotchi::LLM::ChatLoop.new(kernel: kernel, context: Samagotchi::Tools::ToolSurface.bare(turn, kernel.tool_host.tools))
       end
 
       # The forget_outputs calls in a response, each its id and arguments.

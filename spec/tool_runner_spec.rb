@@ -16,9 +16,9 @@ require "samagotchi/session_metrics"
 # spec/llm/tool_call_wrapper_parity_spec.rb.
 RSpec.describe Samagotchi::ToolRunner do
   let(:call) { { name: "execute", content: "ls" } }
-  let(:runner) { described_class.new(kernel) }
+  let(:runner) { described_class.new(tool_host) }
   let(:events) { [] }
-  let(:kernel) do
+  let(:tool_host) do
     k = Struct.new(:hooks, :dispatched, :tools, :guardrail_gate) do
       def dispatch_tool_call(call, _context = nil)
         dispatched << call
@@ -29,7 +29,7 @@ RSpec.describe Samagotchi::ToolRunner do
   end
   let(:dispatched) { [] }
   let(:hooks) { Samagotchi::Hooks::Registry.new }
-  let(:context) { run_context(tools: kernel.tools) }
+  let(:context) { run_context(tools: tool_host.tools) }
 
   describe Samagotchi::ToolRun do
     it "defaults every field to nil" do
@@ -76,7 +76,7 @@ RSpec.describe Samagotchi::ToolRunner do
     end
 
     it "is the tool's error status, worked out from the full output" do
-      allow(kernel).to receive(:dispatch_tool_call) do
+      allow(tool_host).to receive(:dispatch_tool_call) do
         { output: "[execute]\n#{"x" * 50}\nexit: 2", activity: { tool: "execute", status: "error" } }
       end
 
@@ -86,7 +86,7 @@ RSpec.describe Samagotchi::ToolRunner do
     end
 
     it "is error when the dispatcher itself raised (no activity)" do
-      allow(kernel).to receive(:dispatch_tool_call).and_raise(RuntimeError, "boom")
+      allow(tool_host).to receive(:dispatch_tool_call).and_raise(RuntimeError, "boom")
 
       run
 
@@ -99,11 +99,11 @@ RSpec.describe Samagotchi::ToolRunner do
   describe "after_tool_call's call, elapsed_ms and result" do
     let(:seen) { [] }
     let(:now) { [100.0] }
-    let(:runner) { described_class.new(kernel, clock: -> { now.first }) }
+    let(:runner) { described_class.new(tool_host, clock: -> { now.first }) }
 
     before do
       hooks.register(:after_tool_call) { |event| seen << event.slice(:call, :elapsed_ms, :result) }
-      allow(kernel).to receive(:dispatch_tool_call) do |c|
+      allow(tool_host).to receive(:dispatch_tool_call) do |c|
         now[0] += 1.25
         { output: "[#{c[:name]}]\nexit: 0", activity: { tool: c[:name], status: "ok" } }
       end
@@ -130,13 +130,13 @@ RSpec.describe Samagotchi::ToolRunner do
     end
 
     it "gives the result uncut when the model's output is capped" do
-      allow(kernel).to receive(:dispatch_tool_call) { { output: "[execute]\n#{"x" * 50}", activity: nil } }
+      allow(tool_host).to receive(:dispatch_tool_call) { { output: "[execute]\n#{"x" * 50}", activity: nil } }
       runner.run(call, context: context, iteration: 1, call_index: 1, call_count: 1, on_stream_event: nil, max_tool_output_chars: 20)
       expect(seen.first[:result]).to eq("x" * 50)
     end
 
     it "strips the lead of a one-line error too" do
-      allow(kernel).to receive(:dispatch_tool_call).and_return({ output: "[execute] Error: boom", activity: nil })
+      allow(tool_host).to receive(:dispatch_tool_call).and_return({ output: "[execute] Error: boom", activity: nil })
       run
       expect(seen.first[:result]).to eq("Error: boom")
     end
@@ -153,7 +153,7 @@ RSpec.describe Samagotchi::ToolRunner do
         now[0] += 5
         verdict.settle!(:allow).tap { verdict.scope = "once" }
       })
-      kernel.define_singleton_method(:guardrail_gate) { gate }
+      tool_host.define_singleton_method(:guardrail_gate) { gate }
       hooks.register(:before_tool_call) { |e| e[:guardrail].ask!("sure?") }
       run
       expect(seen.first[:elapsed_ms]).to eq(1250)
@@ -236,7 +236,7 @@ RSpec.describe Samagotchi::ToolRunner do
     let(:outputs) { [] }
 
     before do
-      allow(kernel).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "read", status: "ok" } } }
+      allow(tool_host).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "read", status: "ok" } } }
       hooks.register(:after_tool_call) { |event| outputs << event[:output] }
     end
 
@@ -280,7 +280,7 @@ RSpec.describe Samagotchi::ToolRunner do
     let(:call) { { name: "memory_read", content: "big", scope: "project" } }
     let(:full) { "[memory_read]\n#{"m" * 2000}" }
 
-    before { allow(kernel).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "memory_read", status: "ok" } } } }
+    before { allow(tool_host).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "memory_read", status: "ok" } } } }
 
     def capped_run(c = call, cap: 100)
       runner.run(c, context: context, iteration: 1, call_index: 1, call_count: 1, on_stream_event: ->(e) { events << e }, max_tool_output_chars: cap)
@@ -318,7 +318,7 @@ RSpec.describe Samagotchi::ToolRunner do
       def window(tokens, source) = Samagotchi::ContextWindow::Resolved.new(tokens: tokens, source: source)
 
       def guarded(win, c = call)
-        described_class.new(kernel, window: ->(_settings) { win }).run(c, context: context, iteration: 1, call_index: 1, call_count: 1, on_stream_event: nil,
+        described_class.new(tool_host, window: ->(_settings) { win }).run(c, context: context, iteration: 1, call_index: 1, call_count: 1, on_stream_event: nil,
                                                               max_tool_output_chars: 10)
       end
 
@@ -334,25 +334,25 @@ RSpec.describe Samagotchi::ToolRunner do
       it "doesn't guard the default window, an unreadable one or a result under half" do
         expect(guarded(window(250, :default)).truncated).to be(false)
         expect(guarded(nil).truncated).to be(false)
-        expect(described_class.new(kernel, window: ->(_settings) { raise "no" }).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
+        expect(described_class.new(tool_host, window: ->(_settings) { raise "no" }).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                                             on_stream_event: nil, max_tool_output_chars: 10).truncated).to be(false)
         expect(guarded(window(100_000, :config)).truncated).to be(false)
       end
 
-      it "asks the kernel's tool_output_window when no reader is given" do
-        kernel.define_singleton_method(:tool_output_window) { |_settings = nil| Samagotchi::ContextWindow::Resolved.new(tokens: 250, source: :model_list) }
+      it "asks the host's tool_output_window when no reader is given" do
+        tool_host.define_singleton_method(:tool_output_window) { |_settings = nil| Samagotchi::ContextWindow::Resolved.new(tokens: 250, source: :model_list) }
         expect(runner.run(call, context: context, iteration: 1, call_index: 1, call_count: 1, on_stream_event: nil,
                                 max_tool_output_chars: 10).truncated).to be(true)
       end
 
       it "leaves other tools alone" do
-        allow(kernel).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "read", status: "ok" } } }
+        allow(tool_host).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "read", status: "ok" } } }
         expect(guarded(window(250, :server), { name: "read", path: "x" }).capped_output).to end_with("read it in parts]")
       end
     end
 
     it "leaves every other tool cut by max_tool_output_chars" do
-      allow(kernel).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "web_fetch", status: "ok" } } }
+      allow(tool_host).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "web_fetch", status: "ok" } } }
       result = capped_run({ name: "web_fetch", content: "x" })
       expect(result.truncated).to be(true)
       expect(result.capped_output).to end_with("chars; the rest wasn't saved (no session)]")
@@ -360,7 +360,7 @@ RSpec.describe Samagotchi::ToolRunner do
     end
 
     it "keeps the cut on a read of a memory file" do
-      allow(kernel).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "read", status: "ok" } } }
+      allow(tool_host).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "read", status: "ok" } } }
       expect(capped_run({ name: "read", path: "x.md" }).capped_output).to end_with("read it in parts]")
     end
   end
@@ -373,8 +373,8 @@ RSpec.describe Samagotchi::ToolRunner do
       end
     end
 
-    let(:context) { run_context(tools: kernel.tools, session_dir: @session_dir) }
-    let(:kernel) do
+    let(:context) { run_context(tools: tool_host.tools, session_dir: @session_dir) }
+    let(:tool_host) do
       k = Struct.new(:hooks, :dispatched, :tools, :guardrail_gate, :output) do
         def dispatch_tool_call(_call, _context = nil) = { output: output, activity: { tool: "execute", status: "ok" } }
       end
@@ -445,7 +445,7 @@ RSpec.describe Samagotchi::ToolRunner do
 
     it "keeps stdout's summary under a long stderr (each block cut on its own)" do
       warnings = (1..300).map { |i| "warning: deprecated thing #{i}" }.join("\n")
-      kernel.output = "[execute]\nstdout:\n#{filler}\n744 examples, 0 failures\nstderr:\n#{warnings}\nexit: 1"
+      tool_host.output = "[execute]\nstdout:\n#{filler}\n744 examples, 0 failures\nstderr:\n#{warnings}\nexit: 1"
       text = capped_run.capped_output
 
       expect(text).to include("\n744 examples, 0 failures\nstderr:\n")
@@ -455,7 +455,7 @@ RSpec.describe Samagotchi::ToolRunner do
     end
 
     it "says a preview is all that was saved (execute's own cut above 64 KB), and not to rely on it" do
-      kernel.output = "[execute]\nstdout:\ntruncated=true\n[TRUNCATED_PREVIEW_HEAD]\n#{filler}\nexit: 0"
+      tool_host.output = "[execute]\nstdout:\ntruncated=true\n[TRUNCATED_PREVIEW_HEAD]\n#{filler}\nexit: 0"
       text = capped_run(5000).capped_output
 
       expect(text).to include("this preview is saved in #{saved_file}")
@@ -464,7 +464,7 @@ RSpec.describe Samagotchi::ToolRunner do
     end
 
     it "doesn't say not to rerun a command that didn't finish (killed at the limit)" do
-      kernel.output = "[execute]\nError: command timed out after 120s\nstdout:\n#{filler}"
+      tool_host.output = "[execute]\nError: command timed out after 120s\nstdout:\n#{filler}"
       text = capped_run(5000).capped_output
 
       expect(text).to include("the output it printed is saved in #{saved_file}")
@@ -472,7 +472,7 @@ RSpec.describe Samagotchi::ToolRunner do
     end
 
     it "says the output wasn't saved with no session, and how to see the rest" do
-      text = capped_run(5000, run_context(tools: kernel.tools, session_dir: nil)).capped_output
+      text = capped_run(5000, run_context(tools: tool_host.tools, session_dir: nil)).capped_output
 
       expect(text).to end_with("exit: 0")
       expect(text).to include("the whole output wasn't saved (no session); to look past this, rerun with the output " \
@@ -493,18 +493,18 @@ RSpec.describe Samagotchi::ToolRunner do
 
     it "saves nothing when the head-and-tail cut doesn't fit and the head cut is used (no orphaned file)" do
       # Long stdout and stderr under a small cap: stderr's share leaves no room for a tail.
-      kernel.output = "[execute]\nstdout:\n#{filler}\nstderr:\n#{filler}\nexit: 1"
+      tool_host.output = "[execute]\nstdout:\n#{filler}\nstderr:\n#{filler}\nexit: 1"
       result = capped_run(700)
       completed = events.find { |e| e[:type] == :tool_call_completed }
 
-      expect(result.capped_output).to eq(Samagotchi::ToolOutputCut.head(kernel.output, 700))
+      expect(result.capped_output).to eq(Samagotchi::ToolOutputCut.head(tool_host.output, 700))
       expect(saved_files).to be_empty
       expect(completed).not_to have_key(:output_file)
       expect(result.output_file).to be_nil
     end
 
     it "doesn't say not to rerun a stopped command whose own last line looks like an exit line" do
-      kernel.output = "[execute]\nError: command stopped by the user after 3s (killed; rerun it if still needed)\n" \
+      tool_host.output = "[execute]\nError: command stopped by the user after 3s (killed; rerun it if still needed)\n" \
                       "stdout:\n#{filler}\nexit: 0"
       text = capped_run(5000).capped_output
 
@@ -542,7 +542,7 @@ RSpec.describe Samagotchi::ToolRunner do
     let(:full) { "[task_wait]\ntask_id: t1\nstatus: running\noutput_path: /tasks/t1.log\noutput_tail:\n#{tail}\nall done" }
 
     before do
-      allow(kernel).to receive(:dispatch_tool_call) do
+      allow(tool_host).to receive(:dispatch_tool_call) do
         { output: full, activity: { tool: "task_wait", status: "ok" }, ref_path: "/tasks/t1.log" }
       end
     end
@@ -560,7 +560,7 @@ RSpec.describe Samagotchi::ToolRunner do
     end
 
     it "names a handed-over execute's stderr log too" do
-      allow(kernel).to receive(:dispatch_tool_call) do
+      allow(tool_host).to receive(:dispatch_tool_call) do
         { output: full, activity: { tool: "task_wait", status: "ok" }, ref_path: "/tasks/t1.log",
           ref_stderr_path: "/tasks/t1.err" }
       end
@@ -745,7 +745,7 @@ RSpec.describe Samagotchi::ToolRunner do
         asked << events.map { |e| e[:type] }
         answer == :allow ? verdict.settle!(:allow).tap { verdict.scope = "once" } : verdict.settle!(:deny, note: "The user declined this call.")
       end
-      k = kernel
+      k = tool_host
       gate = Samagotchi::Guardrails::Gate.new(hooks: hooks, approver: approver)
       k.define_singleton_method(:guardrail_gate) { gate }
       described_class.new(k)
@@ -769,7 +769,7 @@ RSpec.describe Samagotchi::ToolRunner do
           now[0] += 2.5
           answer == :allow ? verdict.settle!(:allow).tap { verdict.scope = "once" } : verdict.settle!(:deny, note: "no")
         end
-        k = kernel
+        k = tool_host
         gate = Samagotchi::Guardrails::Gate.new(hooks: hooks, approver: approver)
         k.define_singleton_method(:guardrail_gate) { gate }
         described_class.new(k, clock: -> { now.first })
@@ -812,7 +812,7 @@ RSpec.describe Samagotchi::ToolRunner do
         now[0] += 2.0
         verdict.settle!(:allow).tap { verdict.scope = "once" }
       end
-      k = kernel
+      k = tool_host
       gate = Samagotchi::Guardrails::Gate.new(hooks: hooks, approver: approver)
       k.define_singleton_method(:guardrail_gate) { gate }
       described_class.new(k, clock: -> { now.first })
@@ -820,7 +820,7 @@ RSpec.describe Samagotchi::ToolRunner do
     let(:metrics) { Samagotchi::SessionMetrics.new(clock: -> { now.first }, wall_clock: -> { Time.utc(2026, 11, 8) }) }
 
     before do
-      allow(kernel).to receive(:dispatch_tool_call) do |c|
+      allow(tool_host).to receive(:dispatch_tool_call) do |c|
         now[0] += 0.0374
         { output: "[#{c[:name]}]\nran", activity: { tool: c[:name], status: "ok" } }
       end
@@ -881,7 +881,7 @@ RSpec.describe Samagotchi::ToolRunner do
       end
     end
     let(:runner) do
-      k = kernel
+      k = tool_host
       tools = registry
       k.define_singleton_method(:tools) { tools }
       described_class.new(k)
@@ -902,7 +902,7 @@ RSpec.describe Samagotchi::ToolRunner do
   describe "diff (what an edit/write changed, for its row)" do
     around { |ex| Dir.mktmpdir { |dir| @dir = dir; ex.run } }
 
-    let(:kernel) do
+    let(:tool_host) do
       k = Struct.new(:hooks, :dispatched, :tools, :guardrail_gate) do
         def dispatch_tool_call(call, _context = nil)
           dispatched << call
@@ -973,7 +973,7 @@ RSpec.describe Samagotchi::ToolRunner do
 
       it "resolves a relative path against the session's folder, as FileRef does" do
         File.write(path, "a\n")
-        expect(run({ name: "read", content: "f.txt" }, in_context: run_context(tools: kernel.tools, cwd: @dir)).stamp).to eq(stamp_of(path))
+        expect(run({ name: "read", content: "f.txt" }, in_context: run_context(tools: tool_host.tools, cwd: @dir)).stamp).to eq(stamp_of(path))
       end
 
       it "is nil for another tool, a call that isn't ok, a directory and a file that isn't there" do
@@ -981,7 +981,7 @@ RSpec.describe Samagotchi::ToolRunner do
         expect(run({ name: "execute", content: "ls" }).stamp).to be_nil
         expect(run({ name: "read", content: @dir }).stamp).to be_nil
         expect(run({ name: "read", content: path("gone.txt") }).stamp).to be_nil
-        allow(kernel).to receive(:dispatch_tool_call).and_return({ output: "[read] Error: x", activity: { tool: "read", status: "error" } })
+        allow(tool_host).to receive(:dispatch_tool_call).and_return({ output: "[read] Error: x", activity: { tool: "read", status: "error" } })
         expect(run({ name: "read", content: path }).stamp).to be_nil
       end
     end
@@ -1111,18 +1111,18 @@ RSpec.describe Samagotchi::ToolRunner do
   # A tool the session's toolkit leaves out is refused before the gate: no
   # before_tool_call hook, no approval card for a call that can't run.
   describe "a call to a tool the toolkit leaves out" do
-    let(:context) { run_context(tools: real_kernel.tools) }
+    let(:context) { run_context(tools: real_tool_host.tools) }
     let(:asked) { [] }
     let(:before_calls) { [] }
     let(:after_calls) { [] }
-    let(:real_kernel) do
+    let(:real_tool_host) do
       tools = Samagotchi::Tools::Builtins.registry
       tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
       approver = lambda do |verdict, _turn|
         asked << verdict.call[:name]
         verdict.settle!(:allow)
       end
-      test_kernel(hooks: hooks, tools: tools, gate: Samagotchi::Guardrails::Gate.new(hooks: hooks, approver: approver))
+      test_kernel(hooks: hooks, tools: tools, gate: Samagotchi::Guardrails::Gate.new(hooks: hooks, approver: approver)).tool_host
     end
 
     before do
@@ -1134,7 +1134,7 @@ RSpec.describe Samagotchi::ToolRunner do
     end
 
     it "gets the not-loaded error naming it, with no hook or card" do
-      result = described_class.new(real_kernel).run({ name: "delegate", task: "x" }, context: context, iteration: 1, call_index: 1, call_count: 1,
+      result = described_class.new(real_tool_host).run({ name: "delegate", task: "x" }, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                                            on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
 
       expect(result.output).to start_with("Error: delegate isn't loaded in this session (toolkit lean) and can't be " \
@@ -1146,7 +1146,7 @@ RSpec.describe Samagotchi::ToolRunner do
     end
 
     it "leaves an unknown name's error as it was (never echoed)" do
-      result = described_class.new(real_kernel).run({ name: "nope" }, context: context, iteration: 1, call_index: 1, call_count: 1,
+      result = described_class.new(real_tool_host).run({ name: "nope" }, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                             on_stream_event: nil, max_tool_output_chars: nil)
       expect(result.output).to start_with("Error: no such tool. Available: execute")
       expect(result.output).not_to include("delegate")
