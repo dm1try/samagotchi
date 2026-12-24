@@ -200,7 +200,7 @@ module Samagotchi
         rescue *network_errors => e
           return Result.of(:unreachable, candidate, reason: reason(e))
         end
-        return Result.of(:native, candidate, props: props, models: native_models(candidate, props, key_env)) if native_props?(props)
+        return Result.of(:native, candidate, props: props, models: native_models(candidate, props, key_env)) if LLM::LlamaServer.props?(props)
 
         begin
           Result.of(:openai, candidate, models: list_models(candidate.base, key_env))
@@ -258,10 +258,6 @@ module Samagotchi
       end
 
       private
-
-      def native_props?(props)
-        props.is_a?(Hash) && (props.key?("chat_template") || props.key?("build_info"))
-      end
 
       # llama.cpp serves /v1/models too; a server that doesn't gets its
       # model_alias.

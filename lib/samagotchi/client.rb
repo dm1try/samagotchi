@@ -97,8 +97,11 @@ module Samagotchi
     # One /props probe's outcome. `answered?` is false when the probe failed:
     # a network error, a timeout, a turn's cancel or any non-200 (llama.cpp answers 503 while
     # it loads a model). `body` is the parsed JSON of a 200, or nil when it
-    # isn't JSON.
-    ServerProps = Data.define(:body, :status) do
+    # isn't JSON. `code` is the HTTP status, nil when none came (a 404 says
+    # there is no /props, a 503 only that it can't say now).
+    ServerProps = Data.define(:body, :status, :code) do
+      def initialize(code: nil, **) = super
+
       def answered?
         status == :ok
       end
@@ -441,9 +444,10 @@ module Samagotchi
                                   open_timeout: CONTEXT_WINDOW_PROBE_OPEN_TIMEOUT,
                                   read_timeout: CONTEXT_WINDOW_PROBE_READ_TIMEOUT,
                                   cancel_controller: Client.probe_cancel)
-      return ServerProps.new(body: nil, status: :http_error) unless response.code.to_s == "200"
+      code = response.code.to_i
+      return ServerProps.new(body: nil, status: :http_error, code: code) unless code == 200
 
-      ServerProps.new(body: parse_props(response.body), status: :ok)
+      ServerProps.new(body: parse_props(response.body), status: :ok, code: code)
     rescue RequestCancelled
       ServerProps.new(body: nil, status: :cancelled)
     rescue StandardError
