@@ -526,6 +526,8 @@ The kit's own specs, in `spec/samagotchi/testing/`, keep it and the bundles hone
   reaches chi only through `Samagotchi::Testing::Boundary::ALLOWED` (the "Stable for bundles" list) and that
   bundle's `Boundary::EXCEPTIONS` entry, each with why. A new internal reference fails it, and so does an exception
   no longer used. Fix the reference (the kit or a stable API), or add the exception with its why.
+- `spec/core_names_no_bundle_spec.rb`, the other direction: core's code (`lib/`, `bin/chi`) names no shipped bundle, but in
+  the files it lists, each with why. A new name fails it, and so does a listed file that no longer has one.
 
 ### The contract suite
 
