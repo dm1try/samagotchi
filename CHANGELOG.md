@@ -20,6 +20,9 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- When `config.yml` stops parsing while a session runs, the session keeps the last good settings and guardrail rules and says so. Before, your own rules silently stopped ([docs/guardrails.md](docs/guardrails.md)).
+- `/model X --default` and `/model X --alias` no longer erase a `config.yml` that doesn't parse: they refuse, and name the line to fix.
+- A chi started with a broken `config.yml` says so and names the line, instead of asking you to set a `default.model` that is already set.
 - Peers: when a pairing has been quiet (`peer.quiet_minutes`), the question, the refusal and the `/claude` card now say it is still paired, so you don't pair again for nothing ([docs/peers.md](docs/peers.md#quiet-pairings)).
 - Peers: when a send is refused because the pairing is quiet, chi's model no longer takes the peer as unavailable: its skill tells it to say what it would send and that the check is still missing, and never to ask you to pair again.
 - Participants: a page opened or reloaded just as a turn ended could show that turn as plain rows, not drawn step by step as it ran, until the next reload.
