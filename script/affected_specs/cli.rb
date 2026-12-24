@@ -61,8 +61,8 @@ module AffectedSpecs
           Lists the spec files to run for a change, best first. With the spec map
           (script/spec-map record writes it): the changed specs, the specs that execute a
           changed method (or any method of a file changed outside its methods), the rules
-          marked always, then the name matches below. The map's picks and these are never
-          cut by --cap; a summary line on stderr says what the answer rests on.
+          marked always, then the name matches below. The map's picks and the always rules'
+          (these without a map too) are never cut by --cap; a summary line on stderr says what the answer rests on.
           The name matches: specs named after a changed file, the rules for specs that read
           docs or source as text, the other name matches, specs that name a changed method
           and its class (prism >= 1.0), specs that name the changed file's class, then specs
@@ -188,12 +188,14 @@ module AffectedSpecs
 
     # [the Ruby picks to show, how many more, the picks this checkout
     # lacks, how many shown the map picked]. Without a map: Picker's list,
-    # capped. With one: MapPicks#list.
+    # capped, then the always rules' picks beyond the cap. With one:
+    # MapPicks#list.
     def listed(result, options, map_picks)
       # A range ending at another commit can pick specs this checkout lacks.
       missing, present = result.ruby.partition { |pick| !File.file?(File.join(@root, pick.path)) }
       unless map_picks
-        ruby = options[:cap] ? present.first(options[:cap]) : present
+        first = present.first(options[:cap] || present.size)
+        ruby = first + present.drop(first.size).select { |pick| pick.required && pick.reason != "changed" }
         return [ruby, present.size - ruby.size, missing, 0]
       end
 

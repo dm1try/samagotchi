@@ -2340,6 +2340,10 @@ keys below are the rest of the surface they may use. A change to any of them get
 a CHANGELOG line and bumps the shipped bundles that use it. Anything else under
 `Samagotchi::` is internal.
 
+**How a stable name goes away:** a stable name, keyword or event key is removed only after one release in which it
+still works. That release's CHANGELOG has a line that names its replacement. A renamed event key is sent under both
+names for that release. Names marked **experimental** may change without this.
+
 **New API ships with its first caller:** a `chi.*` or `ctx.*` method arrives in the same change as a shipped bundle
 that calls it, or for a real external bundle that does. No method on the chance that someone will want it.
 

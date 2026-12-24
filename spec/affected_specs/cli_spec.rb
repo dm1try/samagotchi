@@ -144,6 +144,15 @@ RSpec.describe AffectedSpecs::CLI do
     expect(run_cli("--cap", "1")).to eq([0, "spec/gadget_spec.rb\n", "affected-specs: 1 more (--all lists them)\n"])
   end
 
+  it "lists an always rule's picks beyond the cap too, and counts only what is left out" do
+    write("spec/log_spec.rb")
+    commit("a spec an always rule picks for every lib file")
+    write("lib/samagotchi/widget.rb", "module Samagotchi\n  class Widget\n    def x = 1\n  end\nend\n")
+
+    expect(run_cli("HEAD", "--cap", "1"))
+      .to eq([0, "spec/widget_spec.rb\nspec/log_spec.rb\n", "affected-specs: 1 more (--all lists them)\n"])
+  end
+
   it "refuses a bad revision" do
     status, stdout, stderr = run_cli("nope..HEAD")
 

@@ -6,6 +6,8 @@ require "fileutils"
 require "pathname"
 require "samagotchi/testing"
 require "samagotchi/testing/boundary"
+require "samagotchi/bundle_command/api_calls"
+require_relative "../../../script/affected_specs/picker"
 
 # Each shipped bundle reaches chi only through the "Stable for bundles"
 # list (Testing::Boundary::ALLOWED), but for its listed exceptions: a new
@@ -33,6 +35,25 @@ RSpec.describe Samagotchi::Testing::Boundary do
   it "lists exceptions only for shipped bundles, each with why" do
     expect(described_class::EXCEPTIONS.keys - bundles.map { |dir| File.basename(dir) }).to eq([])
     expect(described_class::EXCEPTIONS.values.flat_map(&:values)).to all(match(/\S/))
+  end
+
+  # The picker loads nothing of chi, so its list of API files is written by
+  # hand: a file missing there means a change to it skips the contract specs.
+  it "has every file of the plugin API in script/affected-specs' API_FILES" do
+    root = File.expand_path("../../..", __dir__)
+    calls = Samagotchi::BundleCommand::ApiCalls
+    classes = (calls::ROOTS.values + calls::MEMBERS.values.flat_map(&:values)).uniq
+    sources = classes.map do |name|
+      Samagotchi.const_get(name) # an autoload's location is the autoload line until it loads
+      Object.const_source_location("Samagotchi::#{name}").first.delete_prefix("#{root}/")
+    end
+    files = (described_class::ALLOWED.map { |entry| "lib/#{entry.file}.rb" } + sources).uniq
+    # Every release bump touches the version: it would pick the contract specs for nothing.
+    files.delete("lib/samagotchi/version.rb")
+    globs = AffectedSpecs::API_FILES
+
+    expect(files.reject { |file| globs.any? { |glob| File.fnmatch?(glob, file, File::FNM_PATHNAME) } }).to eq([])
+    expect(globs.select { |glob| Dir.glob(glob, base: root).empty? }).to eq([]), "stale (no such file)"
   end
 
   describe ".scan" do

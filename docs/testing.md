@@ -524,6 +524,18 @@ The kit's own specs, in `spec/samagotchi/testing/`, keep it and the bundles hone
   bundle's `Boundary::EXCEPTIONS` entry, each with why. A new internal reference fails it, and so does an exception
   no longer used. Fix the reference (the kit or a stable API), or add the exception with its why.
 
+### The contract suite
+
+The four specs above hold the plugin API and the bundles to each other. `script/affected-specs` always picks them
+(about 10 s together) for a change to:
+
+- a file behind the plugin API: `API_FILES` in `script/affected_specs/picker.rb`, and that file itself;
+- any file of a shipped bundle.
+
+`API_FILES` is written by hand. `boundary_spec.rb` fails when a file behind a stable name, or behind a class that
+`chi bundle check` knows, is not in it: add the file there. `version.rb` is left out on purpose, because every release
+changes it.
+
 ## Guardrail cases corpus
 
 `spec/fixtures/guardrails/cases.jsonl` holds one labelled tool call per line, run by
@@ -591,7 +603,8 @@ name; about 40 s recorded
 It says how far the map's commit is from the code (`behind`, `ahead`, or `at a commit this clone lacks`), a map
 recorded red or on a dirty tree, a changed method whose executing specs differed between two recordings of one
 commit (`volatile`: its users can be missed, the full run is the check), and picks above half of the suite's
-recorded time. Without a map the output is the name matches alone; `--why` and `--run` add `no spec map
+recorded time. Without a map the output is the name matches alone: the first `--cap` of them, then the `always`
+picks beyond it; `--why` and `--run` add `no spec map
 (script/spec-map record makes one): name matches only`. `--map FILE` reads another map, `--no-map` none (a spec that
 runs the script passes one of them). `--run` runs the list with `bundle exec rspec`, or above 15 recorded seconds
 with `bundle exec parallel_rspec -n 4` (`--jobs N`) and `--format progress`, which leaves
