@@ -269,7 +269,7 @@ module CompatWire
     session.save(state_dir: state_dir)
     session_dir = Samagotchi::Session.session_dir(SESSION_ID, state_dir: state_dir)
     client = FakeClient.new
-    kernel = ScriptedKernel.new(client: client, services: Samagotchi::KernelLoop::Services.none(reminder_store: Samagotchi::ReminderStore.new))
+    kernel = ScriptedKernel.new(client: client, services: Samagotchi::ToolHost::Services.none(reminder_store: Samagotchi::ReminderStore.new))
     engine = Samagotchi::Engine.new(client: client, kernel: kernel, plugins: false, model_name: "compat:model")
     engine.session_state_dir = state_dir
     engine.session = session

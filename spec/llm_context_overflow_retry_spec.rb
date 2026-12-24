@@ -264,7 +264,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
         text
       end
       Samagotchi::KernelLoop.new(client: client, profile: Samagotchi::ModelProfile.qwen36, sleeper: ->(_seconds) {},
-                                 services: Samagotchi::KernelLoop::Services.none(hooks: kernel_hooks))
+                                 services: Samagotchi::ToolHost::Services.none(hooks: kernel_hooks))
     end
 
     def attempt(messages, queue, llm_context)
@@ -308,7 +308,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
         end
       end
     end
-    let(:kernel) { Samagotchi::KernelLoop.new(client: test_client, services: Samagotchi::KernelLoop::Services.none(hooks: kernel_hooks)) }
+    let(:kernel) { Samagotchi::KernelLoop.new(client: test_client, services: Samagotchi::ToolHost::Services.none(hooks: kernel_hooks)) }
     let(:chat_loop) do
       Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_seconds) {}).tap do |loop_|
         loop_.client = double("client", context_window: 100_000)

@@ -169,7 +169,7 @@ module Samagotchi
       private :stop_plugin_services
 
       # The agent's plugin_reload seat (Plugin::AgentSwitch, plan D;
-      # KernelLoop::Services#plugin_switch), nil when no plugin loaded: it
+      # ToolHost::Services#plugin_switch), nil when no plugin loaded: it
       # reads and keeps with a fresh Plugin::Reload, asks the user on the
       # approval card (GuardrailWiring#request_approval, directly) and parks
       # an approved switch in the runtime for the turn's end.

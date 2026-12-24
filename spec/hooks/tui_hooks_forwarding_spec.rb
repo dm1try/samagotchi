@@ -31,7 +31,7 @@ RSpec.describe "TUI hooks forwarding regression" do
     end
 
     it "hands its own reminder store and tools to an externally-supplied KernelLoop" do
-      external_kernel = Samagotchi::KernelLoop.new(client: client, services: Samagotchi::KernelLoop::Services.none(reminder_store: Samagotchi::ReminderStore.new))
+      external_kernel = Samagotchi::KernelLoop.new(client: client, services: Samagotchi::ToolHost::Services.none(reminder_store: Samagotchi::ReminderStore.new))
 
       engine = Samagotchi::Engine.new(client: client, kernel: external_kernel)
 

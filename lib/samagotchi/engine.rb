@@ -455,7 +455,7 @@ module Samagotchi
     private :subscribe_log_observers
 
     # The kernel and what it holds of the Engine for its life, one
-    # KernelLoop::Services (stores, hooks, tools, the mutes, the question
+    # ToolHost::Services (stores, hooks, tools, the mutes, the question
     # flow, peers, the gate, warm-up, the generation guard), and the native
     # backend over it. After the plugins load. Nothing per turn: a turn's
     # TurnContext goes down the backend's complete (#generate).
@@ -472,7 +472,7 @@ module Samagotchi
       # chat loop's requests), reset by the warm-up (KernelLoop#warmed_up!),
       # and what the log says of a cache miss.
       @reprefill = ReprefillMeter.new
-      services = KernelLoop::Services.new(
+      services = ToolHost::Services.new(
         hooks: @hooks, tools: @tools, reminder_store: @reminder_store, muted_memory_names: @muted_memory_names,
         # ask_user_question blocks on the Engine's question flow (TUI/Web answer it).
         question_handler: proc { |payload| request_question(payload) },

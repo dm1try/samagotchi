@@ -63,7 +63,7 @@ module Samagotchi
     # ToolSurface, the participant's mode), passed on to the gate and the
     # kernel's dispatch.
     #
-    # @param kernel [KernelLoop] its services (KernelLoop::Services: hooks,
+    # @param kernel [KernelLoop] its services (ToolHost::Services: hooks,
     #   tools, gate) are read per call: a spec's kernel may #attach new ones.
     # @param clock [#call] monotonic seconds, for the approval wait and the
     #   dispatch time (after_tool_call's elapsed_ms)
@@ -580,7 +580,7 @@ module Samagotchi
       ["ran as: #{call[:name]}", params].compact.join(" ")
     end
 
-    # The kernel's gate (the Engine's, KernelLoop::Services#gate: its
+    # The kernel's gate (the Engine's, ToolHost::Services#gate: its
     # context, the approval flow); a bare kernel (specs) gets one that only
     # runs its hooks, built per call from what the kernel holds now.
     def gate

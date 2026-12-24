@@ -4,7 +4,7 @@ require_relative "objectives"
 
 module Samagotchi
   # The views of an Engine its peers get: the kernel's tools
-  # (KernelLoop::Services#peers, Engine#wire_kernel) and a delegate's approval relay
+  # (ToolHost::Services#peers, Engine#wire_kernel) and a delegate's approval relay
   # (Engine#relay_peer).
   class Engine
     # The running turn's id as other threads see it (TurnState), nil

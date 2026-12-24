@@ -39,7 +39,7 @@ module Samagotchi
   module Tools
     # chi's own tools as Registry entries: each schema from
     # ToolDeclarations::TOOL_SCHEMAS, with a handler (call, kctx) that runs
-    # its class. kctx (KernelLoop::ToolContext) gives what some need from the
+    # its class. kctx (ToolHost::ToolContext) gives what some need from the
     # kernel: the reminder store, the peers, the model key, the muted memory
     # read and the ask-user flow.
     module Builtins

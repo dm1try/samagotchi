@@ -165,7 +165,7 @@ RSpec.describe "Hidden and masked text and the side requests" do
     registry.register(:after_generation) { |e| seen = e[:messages] }
     native = hide!(EditCases.native_entries(items, :gemma4))
 
-    Samagotchi::KernelLoop.new(client: client, services: Samagotchi::KernelLoop::Services.none(hooks: registry))
+    Samagotchi::KernelLoop.new(client: client, services: Samagotchi::ToolHost::Services.none(hooks: registry))
                           .run(native + [{ role: "user", content: "next" }])
 
     expect_no_marks(seen)

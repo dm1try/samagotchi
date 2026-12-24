@@ -57,7 +57,6 @@ lib/samagotchi/hooks/payloads.rb
 lib/samagotchi/hooks/registry.rb
 lib/samagotchi/idle_recap.rb
 lib/samagotchi/interrupted_turn.rb
-lib/samagotchi/kernel_loop.rb
 lib/samagotchi/last_turn.rb
 lib/samagotchi/message_parts.rb
 lib/samagotchi/model_markup.rb
@@ -139,6 +138,8 @@ lib/samagotchi/testing/bundle.rb
 lib/samagotchi/testing/host.rb
 lib/samagotchi/testing/judgments.rb
 lib/samagotchi/testing/recorder.rb
+lib/samagotchi/tool_host.rb
+lib/samagotchi/tool_host/tool_context.rb
 lib/samagotchi/tool_runner.rb
 lib/samagotchi/toolkit_report_command.rb
 lib/samagotchi/tools/builtins.rb
@@ -194,4 +195,3 @@ lib/samagotchi/worker_link.rb
 lib/samagotchi/worker_participant_gate.rb
 lib/samagotchi/plugin/agent_switch.rb
 lib/samagotchi/llm_context_batch.rb
-lib/samagotchi/kernel_loop/tool_context.rb

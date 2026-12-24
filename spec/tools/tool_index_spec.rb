@@ -44,7 +44,7 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
   # The Registry's surface now (what a turn starting now would see), and a
   # handler's ToolContext carrying it: every reader of the index is given one.
   def now = Samagotchi::Tools::ToolSurface.for(registry)
-  def kctx_now = instance_double(Samagotchi::KernelLoop::ToolContext, surface: now)
+  def kctx_now = instance_double(Samagotchi::ToolHost::ToolContext, surface: now)
 
   context "without a source" do
     it "registers both, declared only when the toolkit leaves a built-in reachable: full's tools are the ones it had" do
@@ -370,7 +370,7 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
     it "searches and calls on the turn's surface (the handler's ToolContext), not the Registry as it is now" do
       lean!
       turn = Samagotchi::Tools::ToolSurface.for(registry)
-      kctx = instance_double(Samagotchi::KernelLoop::ToolContext, surface: turn)
+      kctx = instance_double(Samagotchi::ToolHost::ToolContext, surface: turn)
       spec = Samagotchi::Plugin::ToolSpec.build("web_search", "Search the web for a query.",
                                                 params: { query: { type: "string", required: true } }) { "found" }
       Samagotchi::Plugin::ToolSpec.apply(registry, "web-search", [spec], nil)

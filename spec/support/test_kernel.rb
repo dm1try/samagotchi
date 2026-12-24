@@ -15,7 +15,7 @@ require "samagotchi/tools/tool_surface"
 #   let(:kernel) { test_kernel(client: client) }
 #   before { allow(kernel).to receive(:run) { |messages, **| ... } }
 #
-# What the Engine would hand the kernel (KernelLoop::Services: hooks:,
+# What the Engine would hand the kernel (ToolHost::Services: hooks:,
 # tools:, gate:, peers:…) goes in as test_kernel's options, or onto a
 # kernel already built with attach_services(kernel, tools: …).
 #
@@ -25,16 +25,16 @@ require "samagotchi/tools/tool_surface"
 # Guardrails::Gate#evaluate(call, context:).
 module TestKernel
   # @param profile [ModelProfile, Symbol, String, nil] KernelLoop.new's
-  # @param services [Hash] KernelLoop::Services fields (a fresh
+  # @param services [Hash] ToolHost::Services fields (a fresh
   #   ReminderStore, the built-in tools and nothing else by default)
   def test_kernel(client: test_client, profile: nil, **services)
     Samagotchi::KernelLoop.new(client: client, profile: profile,
-                               services: Samagotchi::KernelLoop::Services.none(reminder_store: Samagotchi::ReminderStore.new, **services))
+                               services: Samagotchi::ToolHost::Services.none(reminder_store: Samagotchi::ReminderStore.new, **services))
   end
 
-  # Swap some of +kernel+'s services (KernelLoop::Services fields), the
+  # Swap some of +kernel+'s services (ToolHost::Services fields), the
   # rest kept: KernelLoop#attach with them.
-  # @return [Samagotchi::KernelLoop::Services]
+  # @return [Samagotchi::ToolHost::Services]
   def attach_services(kernel, **fields)
     kernel.attach(kernel.services.with(**fields))
   end
@@ -56,9 +56,9 @@ module TestKernel
   # What a tool handler (call, kctx) gets from a kernel with +peers+ (a
   # Tools::Peers, nil: a bare kernel's none), its turn #run_context's of
   # +fields+ (participant_mode:, surface:…).
-  # @return [Samagotchi::KernelLoop::ToolContext]
+  # @return [Samagotchi::ToolHost::ToolContext]
   def tool_kctx(peers = nil, **fields)
-    Samagotchi::KernelLoop::ToolContext.new(test_kernel(peers: peers), run_context(**fields))
+    Samagotchi::ToolHost::ToolContext.new(test_kernel(peers: peers), run_context(**fields))
   end
 
   # @param stubs [Hash] more Client methods and their answers

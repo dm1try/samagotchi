@@ -29,7 +29,7 @@ module Samagotchi
       # nothing is checked mid-turn.
       attr_writer :participant_stop
 
-      # Before each generation (KernelLoop::Services#generation_guard): a
+      # Before each generation (ToolHost::Services#generation_guard): a
       # participant's turn whose link ended (or is an older chi's), or whose
       # spend (Engine#metrics: their finished turns, this one's finished
       # generations, their side requests) passed their cap, stops on the

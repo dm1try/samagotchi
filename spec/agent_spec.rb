@@ -73,7 +73,7 @@ file2.rb")
       allow(kernel).to receive(:run).and_return(result)
       expect(Samagotchi::KernelLoop).to receive(:new)
         .with(client: client, profile: nil, model_name: "Gemma-4B-it", reprefill: an_instance_of(Samagotchi::ReprefillMeter),
-              services: an_instance_of(Samagotchi::KernelLoop::Services)
+              services: an_instance_of(Samagotchi::ToolHost::Services)
           .and(having_attributes(hooks: instance_of(Samagotchi::Hooks::Registry), reminder_store: instance_of(Samagotchi::ReminderStore),
                                  tools: instance_of(Samagotchi::Tools::Registry), gate: instance_of(Samagotchi::Guardrails::Gate))))
         .and_return(kernel)
