@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "samagotchi/testing/rspec"
+require "yaml"
 
 # The coordinator plugin (lib/samagotchi/bundles/coordinator) on its own,
 # through the bundle test kit.
@@ -48,6 +49,22 @@ RSpec.describe "The coordinator plugin", :bundle do
 
   it "registers /children and /coordinate as anytime commands" do
     expect(bundle.bundle_commands.to_h { |entry| [entry.name, entry.anytime] }).to eq("/children" => true, "/coordinate" => true)
+  end
+
+  # chi update lands the bundle's guardrail rule (guardrails/merge.yml) under a
+  # live worker on an older chi. If the bundle then needed a newer chi, these
+  # would be its first-ever too-new rules, a required load failure, and that
+  # worker would deny every call until it restarts.
+  describe "its rule under a worker on an older chi" do
+    let(:manifest) { YAML.safe_load_file(File.join(dir, "manifest.yml")) }
+
+    it "carries no requires_chi_next" do
+      expect(manifest).not_to have_key("requires_chi_next")
+    end
+
+    it "is met by chi 0.147.0" do
+      expect(Gem::Requirement.new(manifest["requires_chi"])).to be_satisfied_by(Gem::Version.new("0.147.0"))
+    end
   end
 
   describe "/children" do
