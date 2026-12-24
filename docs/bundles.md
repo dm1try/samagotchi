@@ -1250,8 +1250,8 @@ replies wouldn't come back by themselves there.
   sessions reached them through `find_tools` and `call_tool`); a tool whose bundle isn't installed is not declared
   ([Toolkits](configuration.md#toolkits)). `/coordinate` puts a fresh session
   on it before it asks the model (`ctx.use_toolkit`). When chi refuses (a reply
-  or a turn already there) and the session's toolkit has no `delegate`, the
-  reply says to run `/toolkit coordinator`. A continue of a coordinator link
+  or a turn already there) and the session's toolkit doesn't declare `delegate`,
+  the reply says to run `/toolkit coordinator`. A continue of a coordinator link
   keeps the toolkit.
 - **The coding toolkit.** The bundle (0.5.0) also declares `coding`: `child`
   with the prompt text `- Be concise in your responses` / `- Show file paths

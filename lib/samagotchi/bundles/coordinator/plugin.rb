@@ -252,7 +252,7 @@ class Plugin
   def toolkit_note(ctx)
     return nil if ctx.toolkit == TOOLKIT || ctx.use_toolkit(TOOLKIT) || ctx.declared_tools.include?("delegate")
 
-    "This session's toolkit (#{ctx.toolkit}) has no delegate: run /toolkit #{TOOLKIT} to give it the coordinator's tools."
+    "This session's toolkit (#{ctx.toolkit}) doesn't declare delegate: run /toolkit #{TOOLKIT} to give it the coordinator's tools."
   end
 
   def quote(text)

@@ -1,6 +1,6 @@
 ---
 name: coordinator
-version: 0.14.0
+version: 0.14.1
 scope: system
 description: "Coordinate parallel work: the coordinator skill (split the work, one worktree and child session per task, check each report, merges under a guardrail approval (the git-merge rule) or a question, a handoff memory to resume from), /coordinate <goal>, /coordinate resume, /coordinate end and /children; the coordinator toolkit (lean + delegate, delegate_result, list_sessions, send_note, the knowledge catalog tools and the claude-peer and codex-peer send tools) and the coding toolkit for build children (child + be concise)"
 trust_level: reviewed
@@ -10,7 +10,7 @@ files:
     description: "Coordinate parallel work: split it, delegate each task wait:false in its own worktree (cwd:), check each report, merge under the git-merge approval or ask the user; resume from a handoff_* memory"
 plugin:
   file: plugin.rb
-  sha256: sha256:eb8e5d2e6a60066779735d6e6cb7a11f37857136fb4374d6803ddd058324f512
+  sha256: sha256:d2f7701458a2bf7ecb6b1895747be6739080d952901c203b00ebf6915601dbd7
 # the coordinator toolkit needs chi.toolkit and ctx.use_toolkit (0.66.0); the
 # coding toolkit (chi.toolkit prompt:) and the skill's delegate toolkit: need
 # the next chi.
