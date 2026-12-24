@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- `chi update` says when a bundle that isn't from chi has a newer version, with the command to install it: `skipped (not from chi; 0.2.2 is out: chi bundle upgrade chi-nah)`. For this it asks the `https://`, `http://` or `file://` git address you installed the bundle from for its version tags. It never asks for a password, and takes at most about 10 seconds. `--no-bundles` turns it off ([docs/cli.md](docs/cli.md#updating)).
+
 ## [0.224.0] - 2026-12-24
 
 ### Changed

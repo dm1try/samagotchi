@@ -11,6 +11,7 @@ require_relative "installed_gem"
 require_relative "live_versions"
 require_relative "installed_bundles/file_standing"
 require_relative "memory_bundle/manifest_standing"
+require_relative "memory_bundle/remote_tags"
 require_relative "memory_bundle/shipped_update"
 require_relative "memory_bundle/system_bundle"
 require_relative "session"
@@ -28,6 +29,8 @@ module Samagotchi
   # workers and a running chi web are reported, never restarted. The bundles
   # chi didn't ship are only checked, under the chi that will run them
   # (BundleCommand::InstalledCheck): what it finds is rows that fail nothing.
+  # Their git hosts are asked for a newer version (MemoryBundle::RemoteTags),
+  # which their rows name.
   # Prints one table; a second run changes nothing and says so.
   class UpdateCommand
     include CLI::Command
@@ -45,7 +48,8 @@ module Samagotchi
         no line it still holds. Nothing is
         installed that isn't already, and old gem versions stay. The bundles chi doesn't ship are
         never changed: the new chi checks them and adds a row per warning or
-        error (these don't fail the update).
+        error (these don't fail the update), and their git hosts are asked
+        whether a newer version is out.
         --dry-run      show what would change; change nothing (with a newer
                        gem to install, bundles chi doesn't ship aren't checked:
                        that chi would)
@@ -121,6 +125,7 @@ module Samagotchi
       @platform = platform || Desktop::MacOS.method(:from_config)
       @supported = supported
       @state_dir = state_dir
+      @newer_outside = 0
       @web = web || [Web::Lan.local_host(Config.get("web.host")), LiveVersions.configured_web_port]
     end
 
@@ -366,7 +371,29 @@ module Samagotchi
 
       rows = MemoryBundle::ShippedUpdate.plan(shipped_dir: @shipped_dir)
       rows = MemoryBundle::ShippedUpdate.apply(rows) unless @dry_run
+      note_newer_outside(rows)
       rows.map { |r| bundle_row(r) }
+    end
+
+    # What the git hosts of the bundles chi doesn't ship say of a newer version,
+    # added to their "not from chi". Not in an automatic update: it holds the
+    # update lock, and its rows may be read by no one.
+    def note_newer_outside(rows)
+      return if @unattended
+
+      outside = MemoryBundle::ShippedUpdate.external(shipped_dir: @shipped_dir).to_h { |bundle| [bundle.name, bundle] }
+      remote = MemoryBundle::RemoteTags.new
+      rows.each do |row|
+        found = outside[row.name] && remote.newer(outside[row.name])
+        next unless found
+
+        if found == :unknown
+          row.note = "#{row.note}; couldn't look for a newer version"
+        else
+          @newer_outside += 1
+          row.note = "#{row.note}; #{found.version} is out: #{found.command}"
+        end
+      end
     end
 
     # The bundles chi doesn't ship, checked by the chi that will run them: this
@@ -541,7 +568,15 @@ module Samagotchi
 
       # A finding on a bundle chi didn't ship repeats until its bundle changes; it isn't a change.
       changes = rows.reject(&:level)
-      changes.all? { |r| r.status.start_with?("up to date", "skipped", "not installed", "couldn't check") } ? "everything is up to date" : "done"
+      changes.all? { |r| r.status.start_with?("up to date", "skipped", "not installed", "couldn't check") } ? "everything is up to date#{newer_outside}" : "done"
+    end
+
+    def newer_outside
+      case @newer_outside
+      when 0 then nil
+      when 1 then "; 1 outside bundle has a newer version"
+      else "; #{@newer_outside} outside bundles have a newer version"
+      end
     end
 
     # "updated" (or "would update" in a dry run), with a note; the block

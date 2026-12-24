@@ -254,7 +254,7 @@ known-names    0.1.0  0.1.1  updated (merged 0.1.1 into your known_names.md; old
 coordinator    0.8.0         merged 0.8.0 into your skill_coordinator.md; old copies: chi bundle trash
 loop-guard     0.2.0         notes.md stays behind 0.2.0: no merge possible (git not found) (chi bundle diff loop-guard notes.md)
 core           0.1.0  0.2.0  updated (+ new-bundle)
-infra_tools    1.0.0         skipped (not from chi)
+infra_tools    1.0.0         skipped (not from chi; 1.1.0 is out: chi bundle upgrade infra_tools)
 infra_tools                  warn api plugin.rb:3: ctx.old_name isn't in chi 0.3.0's plugin API (fix: docs/plugins.md has the API)
 Chi Helper     0.2.0         up to date (launch file refreshed)
 workers                      2 live on 0.2.0: they keep it until restarted (chi sessions restart 2ea8c1f0 91b0d2aa); or they idle out after 30 min with nothing attached
@@ -387,8 +387,21 @@ Also shipped, not installed: dev (mcp, skills, source-links) (chi bundle install
     API: `--dry-run` with a newer gem to install (without one, a dry run checks,
     against this chi), and a gem installed with no way to hand over (run `chi
     update` again). A failed gem install checks against this chi, since it stays.
-  - `--no-bundles` (`update.bundles: false`) leaves these out too: no check, no row
+  - `--no-bundles` (`update.bundles: false`) leaves these out too: no check, no question to a git host (below), no row
     but `bundles skipped`.
+- **A newer version of a bundle not from chi:** for one installed from an `https://`, `http://` or `file://` git
+  address, `chi update` asks that address for its version tags (`git ls-remote`; `v1.2.3` or `1.2.3`, no
+  pre-releases). When the highest is newer than the installed version, the row names it and the command:
+  `skipped (not from chi; 0.2.2 is out: chi bundle upgrade chi-nah)`. For one installed from a tag (`URL#v0.2.0`) the
+  command is `chi bundle upgrade URL#v0.2.2`, since the plain name would install the old tag again. The last line
+  then reads `everything is up to date; 1 outside bundle has a newer version`.
+  - A host that isn't reached or is too slow gives `skipped (not from chi; couldn't look for a newer version)`, never
+    a failed row. Each address has 5 s, all of them together 10 s; the rest aren't asked.
+  - It never asks you for a password: an address that needs a login your git credential helpers don't have counts as
+    not reached. SSH addresses aren't asked, nor is an address your git config turns into one (`url.….insteadOf`).
+  - `--dry-run` asks too; an automatic update (`update.auto`) doesn't.
+  - It can't tell whether the new version runs on your chi: `chi bundle upgrade` refuses one that doesn't before it
+    writes anything.
 - **Bundles installed by an older chi** have no kept `manifest.yml` (it didn't
   keep it), so chi reads what their install recorded, and a manifest
   key that chi didn't know (`block_renderers:` before 0.151.0) is missing. Where

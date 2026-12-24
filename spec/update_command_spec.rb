@@ -16,6 +16,7 @@ require "samagotchi/web/running"
 # Loaded here: the stub_const below would otherwise invent the constant, and the
 # file's require, once used up, never brings the real one back for later examples.
 require "samagotchi/bundle_command/installed_check"
+require "samagotchi/bundle_command"
 
 RSpec.describe Samagotchi::UpdateCommand do
   include WorkerFixtures
@@ -44,8 +45,12 @@ RSpec.describe Samagotchi::UpdateCommand do
   let(:bundler) { false }
   # No chi home unless a spec gives one; never a first record from the suite's Ruby.
   let(:chi_home) { double("ChiHome", current: nil, record_first!: nil) }
+  # No git host is asked, but in the examples about that.
+  let(:remote_tags) { instance_double(Samagotchi::MemoryBundle::RemoteTags, newer: nil) }
 
   around { |example| with_config_home(File.join(tmp, "config")) { example.run } }
+
+  before { allow(Samagotchi::MemoryBundle::RemoteTags).to receive(:new).and_return(remote_tags) }
 
   after do
     servers.each(&:close)
@@ -457,6 +462,125 @@ RSpec.describe Samagotchi::UpdateCommand do
     run
     expect(line("bundles")).to end_with("skipped (update.bundles: false)")
     expect(btw_version).to eq("0.0.1")
+  end
+
+  describe "a newer version of an outside bundle" do
+    let(:repo) { File.join(tmp, "chi-nah") }
+    let(:url) { "file://#{repo}" }
+    let(:remote_tags) { Samagotchi::MemoryBundle::RemoteTags.new }
+
+    before { Samagotchi::MemoryBundle::SystemBundle.sync }
+
+    def git(*args) = system("git", "-C", repo, "-c", "user.name=x", "-c", "user.email=x@example.invalid", *args, exception: true)
+
+    # chi-nah's repo with a commit and a tag per version.
+    def release(*versions, tag: "v%s")
+      unless File.directory?(repo)
+        FileUtils.mkdir_p(repo)
+        git("init", "-q")
+      end
+      versions.each do |version|
+        text = "# Nah #{version}\n"
+        File.write(File.join(repo, "nah.md"), text)
+        File.write(File.join(repo, "manifest.yml"),
+                   YAML.dump("name" => "chi-nah", "version" => version, "scope" => "system",
+                             "files" => { "nah.md" => "sha256:#{Digest::SHA256.hexdigest(text)}" }))
+        git("add", ".")
+        git("commit", "-q", "-m", version)
+        git("tag", format(tag, version)) if tag
+      end
+    end
+
+    def bundle(*argv) = Samagotchi::BundleCommand.new(argv, stdout: StringIO.new, stderr: err).run
+
+    def update(*argv, **) = run("--no-gem", "--no-desktop", *argv, **)
+
+    def installed_version = Samagotchi::MemoryBundle::Provenance.new(name: "chi-nah").read[:version]
+
+    it "names it with the command, which installs it; then the row is as before" do
+      release("0.2.1")
+      expect(bundle("install", url)).to eq(0)
+      release("0.2.2")
+
+      expect(update).to eq(0)
+      expect(line("chi-nah")).to match(/\Achi-nah\s+0\.2\.1\s+skipped \(not from chi; 0\.2\.2 is out: chi bundle upgrade chi-nah\)\z/)
+      expect(out.string).to end_with("everything is up to date; 1 outside bundle has a newer version\n")
+
+      expect(bundle("upgrade", "chi-nah")).to eq(0)
+      expect(installed_version).to eq("0.2.2")
+      expect(update).to eq(0)
+      expect(line("chi-nah")).to match(/\Achi-nah\s+0\.2\.2\s+skipped \(not from chi\)\z/)
+      expect(out.string).to end_with("everything is up to date\n")
+    end
+
+    it "gives the address with the new tag for one installed from a tag, which the plain name would install again" do
+      release("0.2.0", "0.2.2")
+      expect(bundle("install", "#{url}#v0.2.0")).to eq(0)
+
+      expect(update).to eq(0)
+      expect(line("chi-nah")).to end_with("skipped (not from chi; 0.2.2 is out: chi bundle upgrade #{url}#v0.2.2)")
+      expect(bundle("upgrade", "#{url}#v0.2.2")).to eq(0)
+      expect(installed_version).to eq("0.2.2")
+    end
+
+    it "says it couldn't look when the host isn't reached, failing nothing" do
+      release("0.2.1")
+      expect(bundle("install", url)).to eq(0)
+      FileUtils.remove_entry(repo)
+
+      expect(update("--json")).to eq(0)
+      row = JSON.parse(out.string).find { |r| r["component"] == "chi-nah" }
+      expect(row).to include("failed" => false, "level" => nil,
+                             "status" => "skipped (not from chi; couldn't look for a newer version)")
+      update
+      expect(out.string).to end_with("everything is up to date\n")
+    end
+
+    it "leaves the row as it was with no version tags" do
+      release("0.2.1", tag: nil)
+      expect(bundle("install", url)).to eq(0)
+      expect(update).to eq(0)
+      expect(line("chi-nah")).to end_with("skipped (not from chi)")
+    end
+
+    it "looks in a dry run too" do
+      release("0.2.1")
+      bundle("install", url)
+      release("0.2.2")
+      expect(update("--dry-run")).to eq(0)
+      expect(line("chi-nah")).to include("0.2.2 is out: chi bundle upgrade chi-nah")
+      expect(out.string).to end_with("(dry run: nothing was changed)\n")
+    end
+
+    context "when nothing is to be asked" do
+      let(:remote_tags) { instance_double(Samagotchi::MemoryBundle::RemoteTags) }
+
+      before do
+        release("0.2.1")
+        bundle("install", url)
+        release("0.2.2")
+      end
+
+      it "asks no host in an automatic update" do
+        expect(update(env: { Samagotchi::ChildEnv::UNATTENDED_UPDATE => "1" })).to eq(0)
+        expect(line("chi-nah")).to end_with("skipped (not from chi)")
+      end
+
+      it "asks no host with --no-bundles or update.bundles: false" do
+        expect(update("--no-bundles")).to eq(0)
+        allow(Samagotchi::Config).to receive(:get).and_call_original
+        allow(Samagotchi::Config).to receive(:get).with("update.bundles").and_return(false)
+        expect(update).to eq(0)
+        expect(line("bundles")).to end_with("skipped (update.bundles: false)")
+      end
+    end
+
+    it "counts more than one in the last line" do
+      command = described_class.new([], stdout: out, stderr: err)
+      command.instance_variable_set(:@newer_outside, 2)
+      row = described_class::Row.new(component: "x", status: "skipped (not from chi)")
+      expect(command.send(:summary, [row])).to eq("everything is up to date; 2 outside bundles have a newer version")
+    end
   end
 
   describe "the external bundles' re-check" do
