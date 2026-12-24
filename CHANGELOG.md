@@ -14,8 +14,14 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- A session whose last turn loop-guard stopped now says `stopped by loop-guard`, as for any other hook: in `chi web`'s session cards and in `chi sessions list`, older sessions too. Before, it said `looped`, and the search over all sessions found it by that word ([docs/sessions.md](docs/sessions.md)).
+- `chi web`: a paragraph that starts with `Concerns O2` shows the objective as a chip on every bundle's card. Before, only on decision-card's.
 - For bundle authors: `bundle.fire` in the test kit now refuses a key chi never sends in that event, and names the real ones. Before, a test with a misspelled or renamed key passed while the bundle read `nil` in real use ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
 - For bundle authors: `chi bundle check` now also warns about a call or a keyword that `ctx.chips`, `ctx.panels`, `ctx.panes`, `ctx.conversation` or `ctx.grants` doesn't have.
+
+### Fixed
+
+- `chi web`: the peers list now follows the cards and lines of any bundle built on `Samagotchi::Plugin::Peer`. Before, only chi's own three peer bundles refreshed it, so after a pair wait ran out another bundle's waiting chip could stay up to a minute ([docs/peers.md](docs/peers.md)).
 
 ## [0.224.0] - 2026-12-24
 
