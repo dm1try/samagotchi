@@ -10,6 +10,7 @@ require_relative "guardrails"
 require_relative "vision_context"
 require_relative "degrade"
 require_relative "stream_event"
+require_relative "hooks/payloads"
 require_relative "log"
 require_relative "edit_preview"
 require_relative "tool_output_cut"
@@ -205,9 +206,9 @@ module Samagotchi
       # under the call's tool row, not before it.
       # Its tool_id: the output's id in the conversation (a plugin's
       # ctx.conversation ref, "t41").
-      after = { type: :after_tool_call, iteration: iteration, tool: call[:name], output: capped, status: status || "error",
-                call: call.dup, elapsed_ms: elapsed_ms, result: tool_text }
-      after[:tool_id] = tool_id if tool_id
+      # Built outside #fire, whose Degrade would hide a wrong key.
+      after = Hooks::Payloads.after_tool_call(iteration: iteration, tool: call[:name], output: capped, status: status || "error",
+                                              call: call.dup, elapsed_ms: elapsed_ms, result: tool_text, tool_id: tool_id)
       fire(:after_tool_call, after)
 
       ToolRun.new(output: output, capped_output: capped, truncated: truncated, activity: result[:activity],

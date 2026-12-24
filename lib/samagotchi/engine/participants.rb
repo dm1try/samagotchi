@@ -2,6 +2,7 @@
 
 require_relative "../participant_turn_mode"
 require_relative "../guardrail_wiring"
+require_relative "../hooks/payloads"
 require_relative "../steer"
 require_relative "../plugin/session_grants"
 
@@ -79,8 +80,9 @@ module Samagotchi
       end
 
       def fire_participants_changed(participants, joined, left)
-        @hooks.fire(:participants_changed, { type: :participants_changed, session_id: @session&.id,
-                                             participants: participants, joined: joined, left: left })
+        @hooks.fire(:participants_changed, Hooks::Payloads.participants_changed(
+          session_id: @session&.id, participants: participants, joined: joined, left: left
+        ))
       end
       private :fire_participants_changed
 

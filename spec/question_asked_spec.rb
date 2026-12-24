@@ -9,6 +9,7 @@ require "samagotchi/session"
 require "samagotchi/llm/chat_loop"
 require "samagotchi/llm/openai_chat"
 require "samagotchi/llm/anthropic_messages"
+require "support/hook_payload_keys"
 require "support/thinking_off"
 require_relative "support/fake_chat_adapter"
 require "support/test_kernel"
@@ -17,6 +18,8 @@ require "support/test_kernel"
 # the model's or an approval of its call opens, its refs kept on the
 # asking step (display only) and on the pending question.
 RSpec.describe Samagotchi::QuestionAsked do
+  include HookPayloadKeys
+
   let(:registry) { Samagotchi::Hooks::Registry.new }
   let(:fields) { { question: "Proceed with DEMO-123?", options: %w[Yes No], header: "Ticket" } }
   let(:step) { { role: "model", content: "<|channel>thought\nhmm<channel|>About DEMO-123.<|tool_response|>" } }
@@ -47,6 +50,8 @@ RSpec.describe Samagotchi::QuestionAsked do
     fire(kind: "approval")
 
     expect(seen).to include(type: :question_asked, kind: "approval", text: "About DEMO-123.", question: fields)
+    # A wrong key is swallowed here: the question opens, no hook hears it.
+    expect_hook_payload(:question_asked, seen)
     expect(seen[:question]).to be_frozen
     expect(seen[:question][:options]).to be_frozen
     expect(seen[:refs]).to respond_to(:call)

@@ -6,6 +6,7 @@ require_relative "targets"
 require_relative "approvals"
 require_relative "approval_use"
 require_relative "protected_paths"
+require_relative "../hooks/payloads"
 require_relative "../log"
 
 module Samagotchi
@@ -64,9 +65,11 @@ module Samagotchi
           verdict.targets = targets_for(call, judged, context)
           return verdict
         end
-        before = { type: :before_tool_call, iteration: iteration, call: call.dup, params: params,
-                   blocked: verdict.deny?, block_reason: (verdict.reason if verdict.deny?), guardrail: verdict,
-                   context: judged.to_h, targets: targets_for(call, judged, context).to_h }
+        before = Hooks::Payloads.before_tool_call(
+          iteration: iteration, call: call.dup, params: params,
+          blocked: verdict.deny?, block_reason: (verdict.reason if verdict.deny?), guardrail: verdict,
+          context: judged.to_h, targets: targets_for(call, judged, context).to_h
+        )
         fire_each(:before_tool_call, before) do |event|
           verdict.legacy_deny!(event[:block_reason]) if event[:blocked]
           event[:blocked] = verdict.deny?

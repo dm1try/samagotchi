@@ -6,6 +6,7 @@ require "tmpdir"
 require "samagotchi/participants_watch"
 require "samagotchi/participants"
 require "samagotchi/session"
+require "support/hook_payload_keys"
 require "support/test_kernel"
 require "support/worker_loop_rounds"
 require "samagotchi/engine"
@@ -86,6 +87,7 @@ end
 # The worker announces each change between turns, and a join's snapshot
 # names who is in the review.
 RSpec.describe Samagotchi::Worker, "participants joining and leaving" do
+  include HookPayloadKeys
   include WorkerLoopRounds
 
   around do |example|
@@ -169,6 +171,8 @@ RSpec.describe Samagotchi::Worker, "participants joining and leaving" do
 
     first = hooked.pop(timeout: 5)
     expect(first).to include(type: :participants_changed, session_id: session.id, joined: [], left: [])
+    # A wrong key is only a log line in a worker (WorkerParticipantGate#watch).
+    expect_hook_payload(:participants_changed, first)
     expect(first[:participants].map { |row| row[:name] }).to eq(["Alex"])
     expect(seen_file.pop(timeout: 1)).to be false
     loop_rounds

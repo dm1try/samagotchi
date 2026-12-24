@@ -71,6 +71,8 @@ Every event also carries the hook runtime (next section): `hook:` (the label
 of the hook about to run) and the callables `notify:`, `ask_user:`,
 `stop_turn:`, `steer:`, `stop_generation:`.
 
+An event's own keys are the keywords of its builder in `Hooks::Payloads` (`lib/samagotchi/hooks/payloads.rb`); an optional keyword is a key that is there only sometimes.
+
 `messages:` is a **read-only copy**: a frozen array of copied message hashes
 (`{role:, content:, …}`). A hook that mutates it, or its strings, gets
 undefined behaviour. `:before_tool_call` carries no messages (the gate stays

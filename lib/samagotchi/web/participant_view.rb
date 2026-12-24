@@ -93,7 +93,7 @@ module Samagotchi
         card chips_updated command_output command_queued command_ran command_started context_added empty_answer_retry
         generation_cancelled generation_progress generation_started guardrail_warning hook_notice
         llm_context_edited merged_input objectives_updated part_settled participants_changed peer_wait_ended pending_input_merged plugin_init_finished
-        plugin_init_started plugin_init_wait question question_relay reasoning_history_refused
+        plugin_init_started plugin_init_wait question question_asked question_relay reasoning_history_refused
         recap_ready reminder_injected sampling_refused session_end session_start side_usage steer_cut thinking_dropped
         thinking_mapped thinking_refused tool_dispatch_completed tool_dispatch_started used_memories_updated
       ].freeze

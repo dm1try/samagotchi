@@ -6,8 +6,11 @@ require "samagotchi/cancellation_controller"
 require "samagotchi/log"
 require "fileutils"
 require "tmpdir"
+require "support/hook_payload_keys"
 
 RSpec.describe Samagotchi::Hooks::StreamWatch do
+  include HookPayloadKeys
+
   let(:registry) { Samagotchi::Hooks::Registry.new }
   let(:controller) { Samagotchi::CancellationController.new }
   let(:now) { [0.0] }
@@ -71,6 +74,8 @@ RSpec.describe Samagotchi::Hooks::StreamWatch do
     watch.started(1, restarted: true)
     watch.feed(thinking: "b" * 2500, text: "")
     expect(fires.last).to include(iteration: 1, restarted: true, thinking_chars: 2500)
+    # A wrong key here is swallowed in a turn (the stream's rescue).
+    fires.each { |event| expect_hook_payload(:generation_progress, event) }
 
     watch.feed(thinking: "c" * 2500, text: "")
     expect(fires.last).not_to have_key(:restarted)

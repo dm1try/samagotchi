@@ -435,7 +435,7 @@ module Samagotchi
       # the generation's time, and a Stop there leaves none started.
       guard_generation(@context)
       edits = @llm_context_turn&.tally&.batches&.size
-      fire_hook(:before_generation, { type: :before_generation, iteration: turn.iteration }) if hooks
+      fire_hook(:before_generation, Hooks::Payloads.before_generation(iteration: turn.iteration)) if hooks
       raise Client::RequestCancelled, turn.cancel_controller.reason if turn.cancel_controller&.cancelled?
 
       # The hook edited the turn's copy (a plugin's batch): the block
@@ -679,8 +679,8 @@ module Samagotchi
       # parse), with a read-only copy of the conversation as sent.
       return unless hooks
 
-      fire_hook(:after_generation, { type: :after_generation, iteration: turn.iteration, response: generation.response,
-                                     messages: AnswerDisplay.strip_all(LLMContextView.side(turn.conversation)).map(&:dup).freeze })
+      sent = AnswerDisplay.strip_all(LLMContextView.side(turn.conversation)).map(&:dup).freeze
+      fire_hook(:after_generation, Hooks::Payloads.after_generation(iteration: turn.iteration, response: generation.response, messages: sent))
     end
 
     # A cut generation (CutPolicy): a Stop after it raises as any cancel,

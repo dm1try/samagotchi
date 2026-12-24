@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "samagotchi/events"
+require "samagotchi/hooks"
 
 # The event type sets in Samagotchi::Events against the places that spell
 # them out on their own: the web's stream handlers (stream_handlers.js) and snapshot
@@ -72,6 +73,22 @@ RSpec.describe "Events drift" do
     expected = (emitted_types + Samagotchi::Events::STREAM_FRAMES + Samagotchi::Events::SYNTHETIC).uniq.sort
     expect(classified_types.uniq.sort).to eq(expected)
     expect(Samagotchi::Events::CLASSIFICATION.values.uniq - %i[row state transient internal]).to eq([])
+  end
+
+  # A hook event written by hand would drift from the keys bundles are
+  # promised. ParticipantsWatch::Change#to_event is the UI event of the
+  # same name. A bundle's specs fire events of their own.
+  it "builds every hook event in Hooks::Payloads, none by hand" do
+    names = Samagotchi::Hooks::EVENTS.join("|")
+    by_hand = /\btype: (?::(?:#{names})\b|(?:\w+::)*EVENT\b)/
+    lib = Dir[File.join(root, "lib/**/*.rb")] - Dir[File.join(root, "lib/samagotchi/bundles/*/spec/**/*.rb")]
+    found = lib.flat_map do |path|
+      file = path.delete_prefix("#{root}/")
+      File.read(path).scan(by_hand).map { file }
+    end
+
+    expect(found.uniq).to contain_exactly("lib/samagotchi/hooks/payloads.rb", "lib/samagotchi/participants_watch.rb")
+    expect(found.count("lib/samagotchi/participants_watch.rb")).to eq(1)
   end
 
   it "has a web stream handler and a TUI case for each turn end" do

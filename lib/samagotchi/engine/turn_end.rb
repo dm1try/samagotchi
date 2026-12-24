@@ -3,6 +3,7 @@
 require_relative "../answer_display"
 require_relative "../answer_refs"
 require_relative "../client"
+require_relative "../hooks/payloads"
 require_relative "../last_turn"
 require_relative "../llm/model_result"
 require_relative "../log"
@@ -158,16 +159,14 @@ module Samagotchi
         end
         display = AnswerDisplay.new(session.messages)
         refs = AnswerRefs.new(session.messages, cwd: session.working_directory)
-        after_turn = { type: :after_turn, status: canceled ? "canceled" : "completed",
-                       messages: hook_messages(session.messages),
-                       answer: (result.text unless canceled || result.exhausted?) }
-        after_turn[:present] = display.presenter(after_turn)
-        after_turn[:refs] = refs.adder(after_turn)
-        @hooks.fire(:after_turn, after_turn)
+        @hooks.fire(:after_turn, Hooks::Payloads.after_turn(
+          status: canceled ? "canceled" : "completed", messages: hook_messages(session.messages),
+          answer: (result.text unless canceled || result.exhausted?), present: display, refs: refs
+        ))
         store_answer_display(session, display, refs, pending: display_pending)
 
         # Fire :session_end after the turn (turn-level lifecycle), as :after_turn
-        @hooks.fire(:session_end, { type: :session_end, session_id: session.id })
+        @hooks.fire(:session_end, Hooks::Payloads.session_end(session_id: session.id))
       end
       private :complete_turn
 

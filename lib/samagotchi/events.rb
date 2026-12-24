@@ -68,6 +68,7 @@ module Samagotchi
       plugin_init_wait: :state,
       prompt_restored: :state,
       question_answered: :state,
+      question_asked: :internal,
       question_cancelled: :state,
       question_relay: :state,
       question_requested: :state,

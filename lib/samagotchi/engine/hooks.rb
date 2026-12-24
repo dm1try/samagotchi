@@ -3,6 +3,7 @@
 require_relative "../answer_display"
 require_relative "../llm_context_side"
 require_relative "../hooks/registry"
+require_relative "../hooks/payloads"
 require_relative "../peer_presence"
 
 module Samagotchi
@@ -68,7 +69,7 @@ module Samagotchi
       # bundle's hook says so (ctx.notify).
       # @param peer [String] the peer's name ("claude")
       def peer_wait_ended(peer, minutes: PeerPresence::WAIT_SECONDS / 60)
-        @hooks.fire(:peer_wait_ended, { type: :peer_wait_ended, peer: peer.to_s, session_id: @session&.id, minutes: minutes })
+        @hooks.fire(:peer_wait_ended, Hooks::Payloads.peer_wait_ended(peer: peer.to_s, session_id: @session&.id, minutes: minutes))
       end
 
       # ── Reminders API ────────────────────────────────────────────────────────────
