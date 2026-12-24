@@ -10,7 +10,8 @@ require "samagotchi/installed_versions"
 require "samagotchi/bootstrap/probe"
 require "samagotchi/bootstrap/config_writer"
 require "samagotchi/guardrails/shell_paths"
-require "samagotchi/desktop/macos"
+require "samagotchi/bundle_command/runtime"
+require "samagotchi/helper_launch"
 require "samagotchi/web/token"
 require "samagotchi/web/app"
 
@@ -62,7 +63,7 @@ RSpec.describe Samagotchi::RedactedInspect do
     Samagotchi::Bootstrap::Probe,
     Samagotchi::Bootstrap::ConfigWriter,
     Samagotchi::Guardrails::ShellPaths::Walk,
-    Samagotchi::Desktop::MacOS,
+    Samagotchi::BundleCommand::Runtime,
     Samagotchi::HelperLaunch,
     Samagotchi::Web::Token::Source,
     Samagotchi::Web::App

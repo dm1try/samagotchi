@@ -2,6 +2,7 @@
 
 require "digest"
 require "json"
+require "rbconfig"
 require_relative "chi_home"
 require_relative "paths"
 require_relative "redacted_inspect"
@@ -12,13 +13,13 @@ module Samagotchi
   # version, the digest of the sources it was built from): whether that still
   # starts chi, boots the chi home and reads this chi's config, and whether
   # the app is behind its sources. Reads only; the file is read on each call.
-  # The installer (Desktop::MacOS) writes it.
+  # The desktop bundle builds the app and writes the file.
   class HelperLaunch
     include RedactedInspect
 
     APP_NAME = "Chi Helper"
-    # What a build compiles, unless told.
-    SOURCES_DIR = File.expand_path("desktop/macos", __dir__)
+    # The bundle that builds the app and brings its sources.
+    BUNDLE = "desktop"
     # Only a [ruby, chi] argv's env has them: its wrapper may find its gem
     # only through them.
     GEM_ENV = %w[GEM_HOME GEM_PATH].freeze
@@ -28,8 +29,24 @@ module Samagotchi
     # An argv in the chi home's boot form ([ruby, "-e", boot, "--"]).
     def self.home_boot?(argv) = argv.is_a?(Array) && argv[1] == "-e"
 
-    # @param sources_dir [String] the Swift sources and Info.plist.erb
-    def initialize(env: ENV, app_dir: nil, support_dir: nil, sources_dir: SOURCES_DIR)
+    # @return [Boolean] whether this machine has a desktop helper variant
+    def self.supported?(host_os = RbConfig::CONFIG["host_os"]) = host_os.to_s.include?("darwin")
+
+    def self.bundle_installed? = !bundle_standing.nil?
+
+    # The installed desktop bundle's scripts/ (the sources a build would
+    # compile), nil when it isn't installed or this chi can't use it.
+    def self.bundle_sources = bundle_standing&.usable? ? InstalledBundles::Dir.new(name: BUNDLE).scripts_dir : nil
+
+    def self.bundle_standing
+      require_relative "installed_bundles"
+      InstalledBundles.standing(BUNDLE)
+    end
+    private_class_method :bundle_standing
+
+    # @param sources_dir [String, nil] the Swift sources and Info.plist.erb;
+    #   nil: not known, so nothing is said of them (#stale?)
+    def initialize(env: ENV, app_dir: nil, support_dir: nil, sources_dir: nil)
       home = env["HOME"] || Dir.home
       @env = env
       @app_dir = app_dir || File.join(home, "Applications")
@@ -40,6 +57,14 @@ module Samagotchi
     def path = File.join(@support_dir, "launch.json")
     def app_path = File.join(@app_dir, "#{APP_NAME}.app")
     def installed? = File.directory?(app_path)
+
+    # The app's version (the chi that built it), nil when it can't be read.
+    def app_version
+      plist = File.read(File.join(app_path, "Contents", "Info.plist"))
+      plist[%r{<key>CFBundleShortVersionString</key>\s*<string>([^<]*)</string>}, 1]
+    rescue SystemCallError
+      nil
+    end
 
     # @return [Hash] the launch file; empty when there is none, or no JSON object in it
     def read
@@ -110,22 +135,25 @@ module Samagotchi
     end
 
     # What a build compiles: the Swift sources, then the Info.plist template.
-    def swift_files = Dir[File.join(@sources_dir, "*.swift")].sort
-    def plist_template = File.join(@sources_dir, "Info.plist.erb")
+    def swift_files = @sources_dir ? Dir[File.join(@sources_dir, "*.swift")].sort : []
+    def plist_template = @sources_dir && File.join(@sources_dir, "Info.plist.erb")
 
     # A digest of them, by name and bytes, not by folder. The launch file
     # records the one it was built from, so a new chi rebuilds only when these
-    # changed.
+    # changed. nil without a sources_dir.
     def sources_sha
+      return nil unless @sources_dir
+
       files = [*swift_files, plist_template]
       Digest::SHA256.hexdigest(files.map { |f| "#{File.basename(f)}\0#{File.binread(f)}" }.join("\0"))
     end
 
     # Whether the installed app needs a rebuild: its sources changed since the
     # build (a launch file without a digest counts as changed), or the launch
-    # file's ruby or chi is gone (a Ruby upgrade moved them).
+    # file's ruby or chi is gone (a Ruby upgrade moved them). Without its
+    # sources (the bundle isn't installed) only the latter counts.
     def stale?
-      installed? && (read["sources_sha"] != sources_sha || !runs?)
+      installed? && ((!@sources_dir.nil? && read["sources_sha"] != sources_sha) || !runs?)
     end
 
     private

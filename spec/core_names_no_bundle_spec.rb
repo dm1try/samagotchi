@@ -23,11 +23,12 @@ RSpec.describe "Core names no shipped bundle" do
     "lib/samagotchi/bundle_command/try/sandbox.rb" => [%w[cost-cap], "chi bundle try always runs under cost-cap (core profile)"],
     "lib/samagotchi/context_command.rb" => [%w[github-pr], "the help and an error name the bundle to install for a PR's URL"],
     "lib/samagotchi/core_notice.rb" => [%w[cost-cap loop-guard], "the notice says what the core profile is"],
+    "lib/samagotchi/helper_launch.rb" => [%w[desktop], "the bundle that builds the macOS helper, whose launch file core reads"],
     "lib/samagotchi/project_init.rb" => [%w[skills], "a project's new id moves the skills bundle's own history folder"],
     "lib/samagotchi/run_options.rb" => [%w[cost-cap], "the example of --set in the help"],
     "lib/samagotchi/send_command/usage.rb" => [%w[cost-cap], "the example of --set in the help"],
     "lib/samagotchi/session_access/remote.rb" => [%w[github-pr], "an error names the bundle to install for a PR's URL"],
-    "lib/samagotchi/testing/boundary.rb" => [%w[agents-md claude-peer codex-peer github-pr inline-widgets knowledge loop-guard mcp skills
+    "lib/samagotchi/testing/boundary.rb" => [%w[agents-md claude-peer codex-peer desktop github-pr inline-widgets knowledge loop-guard mcp skills
                                                 slow-commands source-links vibe-peer], "the list of what each bundle still takes from core"],
     "lib/samagotchi/web/public/stream_handlers.js" => [%w[claude-peer codex-peer vibe-peer],
                                                        "OLD_PEER_BUNDLES: a worker of chi 0.224 or older marks no peer; goes with it"]
@@ -35,6 +36,9 @@ RSpec.describe "Core names no shipped bundle" do
 
   # Files where the word is something else.
   other_meaning = {
+    "desktop" => ["the chi desktop command, update.desktop, and the page on a wide screen",
+                  %w[bin/chi lib/samagotchi/config.rb lib/samagotchi/guardrails/pair_command.rb lib/samagotchi/session_access/contract.rb
+                     lib/samagotchi/update_command.rb lib/samagotchi/web/public/away_view.js lib/samagotchi/web/public/bar_fold.js]],
     "mcp" => ["chi mcp serve, chi as an MCP server",
               %w[bin/chi lib/samagotchi/mcp_command.rb lib/samagotchi/mcp_server/tools.rb lib/samagotchi/session_access/contract.rb
                  lib/samagotchi/web/mcp_route.rb lib/samagotchi/web/privileges.rb]],

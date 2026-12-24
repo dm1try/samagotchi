@@ -80,6 +80,36 @@ chi.toolkit(prompt:)
 chi.toolkit(remove:)
 chi.toolkit(tools:)
 chi.tools_changed!
+command.args experimental
+command.runtime.chi experimental
+command.runtime.chi.argv experimental
+command.runtime.chi.env experimental
+command.runtime.chi.source_dir experimental
+command.runtime.host_keys experimental
+command.runtime.host_keys(config_home:) required experimental
+command.runtime.host_keys[].hosts experimental
+command.runtime.host_keys[].name experimental
+command.runtime.host_keys[].state experimental
+command.runtime.host_keys[].store_command experimental
+command.runtime.launch experimental
+command.runtime.launch.app_dir experimental
+command.runtime.launch.app_path experimental
+command.runtime.launch.app_version experimental
+command.runtime.launch.argv experimental
+command.runtime.launch.config_home experimental
+command.runtime.launch.home_problem experimental
+command.runtime.launch.home_problem(arg 1) required experimental
+command.runtime.launch.installed? experimental
+command.runtime.launch.launch_problem experimental
+command.runtime.launch.path experimental
+command.runtime.launch.plist_template experimental
+command.runtime.launch.read experimental
+command.runtime.launch.reads_this_config? experimental
+command.runtime.launch.runs? experimental
+command.runtime.launch.sources_sha experimental
+command.runtime.launch.stale? experimental
+command.runtime.launch.support_dir experimental
+command.runtime.launch.swift_files experimental
 ctx.ask_model
 ctx.ask_model(cancel:)
 ctx.ask_model(max_tokens:)
@@ -473,6 +503,7 @@ event.question_asked.text
 event.session_end.session_id
 event.session_start.session_id
 manifest.block_renderers
+manifest.command experimental
 manifest.context_group
 manifest.context_providers
 manifest.description

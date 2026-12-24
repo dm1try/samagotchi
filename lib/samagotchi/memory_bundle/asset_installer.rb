@@ -204,7 +204,7 @@ module Samagotchi
       # @return [Hash{String => String}] file name => the source file
       def scripts_incoming
         scripts_sources.each do |file, src|
-          @warnings << "scripts/#{file} is not executable; chmod +x #{src}" if @dev && !File.executable?(src) && !page_only?(file)
+          @warnings << "scripts/#{file} is not executable; chmod +x #{src}" if @dev && !File.executable?(src) && !loaded_only?(file)
         end
       end
 
@@ -295,10 +295,11 @@ module Samagotchi
         end
       end
 
-      # A file only a block renderer's load or pages: names: a page loads
-      # it (the browser's, or a page runner's Ruby), nothing execs it.
-      def page_only?(file)
-        (@manifest.block_renderers.any? { |renderer| renderer.load.include?(file) } || @manifest.pages.include?(file)) &&
+      # A file nothing execs: a block renderer's load or a page (a page loads
+      # it: the browser's, or a page runner's Ruby), or any script of a bundle
+      # with a command: (`chi bundle run` loads that one, and it the others).
+      def loaded_only?(file)
+        (@manifest.block_renderers.any? { |renderer| renderer.load.include?(file) } || @manifest.pages.include?(file) || @manifest.command) &&
           @manifest.context_providers.none? { |provider| provider.cmd.include?(file) }
       end
 

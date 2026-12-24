@@ -103,7 +103,7 @@ RSpec.describe Samagotchi::HomeDoctor do
 
     before do
       stub_version("1.2.3")
-      allow(Samagotchi::Desktop).to receive(:supported?).and_return(true)
+      allow(Samagotchi::HelperLaunch).to receive(:supported?).and_return(true)
     end
 
     def launch(argv, env = {})
@@ -135,7 +135,7 @@ RSpec.describe Samagotchi::HomeDoctor do
     let(:launch) { File.join(tmp, "Library", "Application Support", Samagotchi::HelperLaunch::APP_NAME, "launch.json") }
     let(:env) { { "HOME" => tmp, "XDG_CONFIG_HOME" => File.join(tmp, "config") } }
 
-    before { allow(Samagotchi::Desktop).to receive(:supported?).and_return(true) }
+    before { allow(Samagotchi::HelperLaunch).to receive(:supported?).and_return(true) }
 
     def write_launch(baked)
       FileUtils.mkdir_p(File.dirname(launch))

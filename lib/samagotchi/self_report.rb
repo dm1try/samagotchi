@@ -24,7 +24,6 @@ require_relative "bundle_manifest"
 require_relative "memory_bundle/system_bundle"
 require_relative "memory_index/size"
 require_relative "memory_index/entry_size"
-require_relative "desktop"
 require_relative "live_versions"
 require_relative "web/lan"
 require_relative "web/running"
@@ -81,7 +80,6 @@ module Samagotchi
         ["context window", context_window(env, model)],
         ["bundles", bundles_summary],
         *plugins_row(env),
-        ["desktop", desktop_summary(env)],
         ["chi web", web_summary(env)]
       ]
     end
@@ -462,20 +460,6 @@ module Samagotchi
 
       state = { env: "set", keychain: "keychain" }.fetch(HostKeys.source(name, env: env), "unset")
       "#{name} (#{state})"
-    end
-
-    # The Chi Helper app's version against this chi's (read from its
-    # Info.plist and launch file; no process or Services checks: chi desktop
-    # status has those). An older app is fine while its sources are unchanged.
-    def desktop_summary(env)
-      return "- (macOS only)" unless Desktop.supported?
-
-      helper = Desktop::MacOS.new(env: env)
-      version = helper.app_version
-      return "not installed" unless version
-      return "#{version} (matches)" if version == VERSION
-
-      helper.stale? ? "#{version} (chi is #{VERSION}: chi update)" : "#{version} (up to date for chi #{VERSION})"
     end
 
     # The chi home (home.json): its ruby and newest chi, and whether this

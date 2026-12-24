@@ -5,6 +5,7 @@ require "json"
 require "tmpdir"
 require "spec_helper"
 require "samagotchi/helper_launch"
+require "samagotchi/memory_bundle/installer"
 
 RSpec.describe Samagotchi::HelperLaunch do
   subject(:launch) { described_class.new(env: env, sources_dir: sources) }
@@ -170,7 +171,29 @@ RSpec.describe Samagotchi::HelperLaunch do
     end
   end
 
-  it "finds chi's own sources by default" do
-    expect(described_class.new(env: env).swift_files.map { |f| File.basename(f) }).to include("App.swift", "ChiRunner.swift")
+  it "without the sources knows only whether the app still runs" do
+    FileUtils.mkdir_p(launch.app_path)
+    write(argv: [ruby, chi], sources_sha: "any")
+    bare = described_class.new(env: env)
+    expect([bare.sources_sha, bare.swift_files, bare.stale?]).to eq([nil, [], false])
+    write(argv: ["/gone/ruby", chi], sources_sha: "any")
+    expect(bare.stale?).to be(true)
+  end
+
+  describe ".bundle_sources" do
+    around { |example| with_config_home(File.join(tmp, "config")) { example.run } }
+
+    it "is the installed desktop bundle's scripts/, nil without a bundle this chi can use" do
+      expect([described_class.bundle_installed?, described_class.bundle_sources]).to eq([false, nil])
+
+      shipped = Samagotchi::MemoryBundle::SourceNormalizer::SHIPPED_DIR
+      Samagotchi::MemoryBundle::Installer.new(source: File.join(shipped, "desktop"), name: "desktop", scope: "system", strict: true).run
+      installed = described_class.new(env: env, sources_dir: described_class.bundle_sources)
+      expect(installed.swift_files.map { |file| File.basename(file) }).to include("App.swift", "Panel.swift")
+      expect(installed.sources_sha).to eq(described_class.new(env: env, sources_dir: File.join(shipped, "desktop", "scripts")).sources_sha)
+
+      stub_const("Samagotchi::VERSION", "0.1.0")
+      expect([described_class.bundle_installed?, described_class.bundle_sources]).to eq([true, nil])
+    end
   end
 end

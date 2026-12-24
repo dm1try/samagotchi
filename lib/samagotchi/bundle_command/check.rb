@@ -88,6 +88,7 @@ module Samagotchi
           check_source_tree(manifest, missing) unless @installed
           check_keys(manifest)
           check_panels(manifest)
+          check_command(manifest)
           check_requires_chi(manifest)
           check_trust(manifest) unless @installed
           check_clash(manifest)
@@ -176,7 +177,7 @@ module Samagotchi
       # only the unknown-key line, as check_floor's call floor does today.
       def check_keys(manifest)
         manifest.unknown_keys.each do |key|
-          add(:warn, :"unknown-key", "manifest.yml", BundleManifest.unknown_key_line(key), line: manifest_line(key),
+          add(:warn, :"unknown-key", "manifest.yml", BundleManifest.unknown_key_line(key), line: manifest_line(key.to_s.delete_prefix("command.")),
               fix: "update chi, or remove #{key}: if it's a typo")
         end
         check_key_floor(manifest) unless @installed
@@ -215,6 +216,20 @@ module Samagotchi
           held = roles.select { |role| Web::Roles.holds?(role, name) }
           add(:info, :privilege, "manifest.yml", "privilege #{name} (held by: #{held.join(", ")})", line: line)
         end
+      end
+
+      # The terminal command the bundle brings; info only (the parse refused a
+      # command: that names no script), but for one Ruby can't read.
+      def check_command(manifest)
+        return unless manifest.command
+
+        rel = "scripts/#{manifest.command}"
+        add(:info, :command, "manifest.yml", "chi bundle run #{manifest.name} runs #{rel}", line: manifest_line("command"))
+        return unless File.file?(path(rel))
+
+        RubyVM::InstructionSequence.compile(File.read(path(rel)), rel)
+      rescue SyntaxError => e
+        add(:error, :command, rel, "isn't Ruby this chi can read: #{e.message.lines.first.to_s.strip}")
       end
 
       # How to name a SINCE key in a message: a shape is not a key on its own.

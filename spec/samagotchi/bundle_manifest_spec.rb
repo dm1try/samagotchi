@@ -443,12 +443,13 @@ RSpec.describe Samagotchi::BundleManifest do
         "requires_chi" => ">= 0.151.0",
         "requires_chi_next" => true,
         "needs" => ["gh"],
-        "scripts" => { "draw.js" => "sha256:cc" },
+        "scripts" => { "draw.js" => "sha256:cc", "draw.rb" => "sha256:dd" },
         "context_providers" => [{ "match" => "x", "name" => "n", "cmd" => "c" }],
         "context_group" => "PRs",
         "block_renderers" => [{ "lang" => "mermaid", "load" => ["draw.js"] }],
         "pages" => [],
         "panels" => [],
+        "command" => "draw.rb",
         "session_settings" => ["cap"],
         "settings" => ["greeting"]
       })
@@ -488,6 +489,34 @@ RSpec.describe Samagotchi::BundleManifest do
           described_class.write(dir: dir, name: "b", version: "1.0.0", files: {}, scripts: { "schedules.rb" => "sha256:aa" },
                                 pages: ["schedules.rb"])
           expect(described_class.read(dir: dir).pages).to eq(["schedules.rb"])
+        end
+      end
+    end
+
+    describe "command:" do
+      let(:scripts) { { "tool.rb" => "sha256:aa", "draw.js" => "sha256:bb" } }
+
+      it "is a script's name, or a mapping with file:, whose other keys a newer chi reads" do
+        expect(manifest({}).command).to be_nil
+        expect(manifest({ "scripts" => scripts, "command" => "tool.rb" })).to have_attributes(command: "tool.rb", unknown_keys: [])
+        expect(manifest({ "scripts" => scripts, "command" => { "file" => "tool.rb", "help" => "x" } }))
+          .to have_attributes(command: "tool.rb", unknown_keys: ["command.help"])
+      end
+
+      it "refuses what names no Ruby script of the bundle" do
+        ["draw.js", "../tool.rb", ["tool.rb"], {}, 3, ""].each do |bad|
+          expect { manifest({ "scripts" => scripts, "command" => bad }) }
+            .to raise_error(described_class::ValidationError, "command: must be a script in scripts/ (NAME.rb), or a mapping with file:, " \
+                                                              "not #{bad.inspect}")
+        end
+        expect { manifest({ "scripts" => scripts, "command" => "gone.rb" }) }
+          .to raise_error(described_class::ValidationError, "command: gone.rb isn't under scripts:")
+      end
+
+      it "writes it back" do
+        Dir.mktmpdir do |dir|
+          described_class.write(dir: dir, name: "b", version: "1.0.0", files: {}, scripts: scripts, command: "tool.rb")
+          expect(described_class.read(dir: dir).command).to eq("tool.rb")
         end
       end
     end

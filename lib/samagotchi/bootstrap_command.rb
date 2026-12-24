@@ -574,9 +574,13 @@ module Samagotchi
       lines = [["chi", "a session"], ["chi web --open", "the web UI"]]
       lines << ["chi web --web-markdown", "Markdown answers#{" (needs gem install #{MARKDOWN_GEM})" unless @gem_present.call}"] unless @markdown_on
       lines << bundles
-      lines << ["chi desktop install", "macOS \"Send to chi\" helper"] if @platform.to_s.include?("darwin")
+      if @platform.to_s.include?("darwin")
+        helper = "macOS \"Send to chi\" helper"
+        lines << (HelperLaunch.bundle_installed? ? ["chi desktop install", helper] : ["chi bundle install #{HelperLaunch::BUNDLE}", "#{helper}: then chi desktop install"])
+      end
+      width = [22, *lines.map { |command, _| command.length }].max
       lines.each_with_index do |(command, what), i|
-        @stdout.puts("#{i.zero? ? "next:" : "     "}  #{command.ljust(22)} # #{what}")
+        @stdout.puts("#{i.zero? ? "next:" : "     "}  #{command.ljust(width)} # #{what}")
       end
     end
 

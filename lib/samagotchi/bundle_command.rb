@@ -12,10 +12,11 @@ module Samagotchi
   # memory bundles (bin/chi dispatches here before OptionParser; the
   # subcommands have their own flags).
   class BundleCommand
+    autoload :Run, "samagotchi/bundle_command/run"
     include RecordLines
 
     USAGE = <<~TEXT
-      Usage: chi bundle <install|upgrade|uninstall|status|diff|list|build|trash|new|test|check|try> [options]
+      Usage: chi bundle <install|upgrade|uninstall|status|diff|list|run|build|trash|new|test|check|try> [options]
 
         install <source> [--scope system|project] [--force]
           Install a memory bundle from a directory, zip, tar archive, or git URL.
@@ -45,6 +46,9 @@ module Samagotchi
 
         list
           List installed bundles and the ones shipped with chi that aren't installed.
+
+        run NAME [WORDS...]
+          Run an installed bundle's own command (its manifest's command:). WORDS go to it as they are, --help too.
 
         build [--scope system|project] [--name NAME] [--version VER] [--description DESC] [--out PATH] [FILES...]
           Build local memories and an installed plugin, rules and scripts into a shareable bundle (dir or zip).
@@ -173,6 +177,7 @@ module Samagotchi
       when "status" then status(@argv[1..])
       when "diff" then diff(@argv[1..])
       when "list" then list(@argv[1..])
+      when "run" then Run.call(@argv[1..], stdout: @stdout, stderr: @stderr)
       when "build" then build(@argv[1..])
       when "trash" then trash(@argv[1..])
       when "new" then new_bundle(@argv[1..])
@@ -180,7 +185,7 @@ module Samagotchi
       when "check" then check(@argv[1..])
       when "try" then try_bundle(@argv[1..])
       else
-        @stderr.puts "Unknown bundle subcommand: #{sub}. Use: install, upgrade, uninstall, status, diff, list, build, trash, new, test, check, try"
+        @stderr.puts "Unknown bundle subcommand: #{sub}. Use: install, upgrade, uninstall, status, diff, list, run, build, trash, new, test, check, try"
         CLI::Exit::USAGE
       end
     end

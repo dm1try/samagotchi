@@ -35,7 +35,8 @@ RSpec.describe Samagotchi::UpdateCommand do
   # A port nothing listens on: never the user's real chi web.
   let(:closed_port) { TCPServer.new("127.0.0.1", 0).then { |s| s.addr[1].tap { s.close } } }
   let(:web) { ["127.0.0.1", closed_port] }
-  let(:helper) { nil }
+  let(:helper) { Samagotchi::HelperLaunch.new(env: { "HOME" => tmp }) }
+  let(:helper_child) { ->(argv) { raise "the helper's bundle must not run: #{argv}" } }
   let(:supported) { false }
   # rubygems says this chi is the newest; never the network.
   let(:fetcher) { -> { JSON.generate(version: Samagotchi::VERSION) } }
@@ -60,7 +61,7 @@ RSpec.describe Samagotchi::UpdateCommand do
   def run(*argv, gem_spec: self.gem_spec, **options)
     out.truncate(0)
     out.rewind
-    described_class.new(argv, stdout: out, stderr: err, gem_spec: gem_spec, platform: ->(register:) { helper },
+    described_class.new(argv, stdout: out, stderr: err, gem_spec: gem_spec, helper: helper, helper_child: helper_child,
                               supported: supported, state_dir: state_dir, web: web, gem_update: gem_update,
                               exec: ->(argv) { execs << argv }, bundler: bundler, home: chi_home, **options).run
   end
@@ -133,7 +134,7 @@ RSpec.describe Samagotchi::UpdateCommand do
     expect(out.string.lines.first).to match(/\Acomponent\s+from\s+to\s+status/)
     expect(line("btw")).to match(/\Abtw\s+0\.0\.1\s+#{Regexp.escape(YAML.load_file(File.join(shipped, "btw", "manifest.yml"))["version"])}\s+would update\z/)
     expect(line("system bundle")).to match(/up to date\z/)
-    expect(out.string).to include("Also shipped, not installed: core (loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap), dev (known-names, mcp, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge)",
+    expect(out.string).to include("Also shipped, not installed: core (loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap), dev (known-names, mcp, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop)",
                                   "(dry run: nothing was changed)")
     expect(btw_version).to eq("0.0.1")
 
@@ -162,7 +163,7 @@ RSpec.describe Samagotchi::UpdateCommand do
     Samagotchi::MemoryBundle::Installer.new(source: old_source, name: "demo", scope: "system", strict: true).run
 
     command = described_class.new(["--dry-run", "--no-gem"], stdout: out, stderr: err, gem_spec: gem_spec,
-                                  platform: ->(register:) { helper }, supported: supported, state_dir: state_dir,
+                                  helper: helper, helper_child: helper_child, supported: supported, state_dir: state_dir,
                                   web: web, gem_update: gem_update, exec: ->(argv) { execs << argv }, bundler: bundler,
                                   shipped_dir: root, home: chi_home)
 
@@ -190,7 +191,7 @@ RSpec.describe Samagotchi::UpdateCommand do
     command = lambda do |*argv|
       out.truncate(0)
       out.rewind
-      described_class.new(argv, stdout: out, stderr: err, gem_spec: gem_spec, platform: ->(register:) { helper },
+      described_class.new(argv, stdout: out, stderr: err, gem_spec: gem_spec, helper: helper, helper_child: helper_child,
                                 supported: supported, state_dir: state_dir, web: web, gem_update: gem_update,
                                 exec: ->(a) { execs << a }, bundler: bundler, shipped_dir: root).run
     end
@@ -246,7 +247,7 @@ RSpec.describe Samagotchi::UpdateCommand do
     File.write(edited, "old words\nmy note\n")
 
     command = described_class.new(["--no-gem"], stdout: out, stderr: err, gem_spec: gem_spec,
-                                  platform: ->(register:) { helper }, supported: supported, state_dir: state_dir,
+                                  helper: helper, helper_child: helper_child, supported: supported, state_dir: state_dir,
                                   web: web, gem_update: gem_update, exec: ->(argv) { execs << argv }, bundler: bundler)
     rows = nil
     printer = command.method(:print_table)
@@ -1408,78 +1409,75 @@ RSpec.describe Samagotchi::UpdateCommand do
 
   context "with the desktop helper (macOS)" do
     let(:supported) { true }
-    let(:helper) do
-      instance_double(Samagotchi::Desktop::MacOS, installed?: true, app_version: "0.0.9", stale?: false,
-                                                  launch_outdated?: false, launch_problem: nil, launch_newer?: false,
-                                                  terminal_warnings: [])
+    let(:calls) { [] }
+    let(:answer) { ["up to date\n", "", true] }
+    let(:helper_child) { ->(argv) { (calls << argv) && answer } }
+
+    def install_app(launch: { "argv" => [RbConfig.ruby] })
+      plist = File.join(helper.app_path, "Contents", "Info.plist")
+      FileUtils.mkdir_p([File.dirname(plist), File.dirname(helper.path)])
+      File.write(plist, "<key>CFBundleShortVersionString</key>\n<string>0.0.9</string>")
+      File.write(helper.path, JSON.generate(launch))
     end
 
-    it "adds the terminals' warnings to the row, rebuilt or not" do
-      allow(helper).to receive(:terminal_warnings).and_return(["tmux.enabled but no tmux found on PATH: set tmux.binary"])
-      run
-      expect(line("Chi Helper")).to end_with("up to date; tmux.enabled but no tmux found on PATH: set tmux.binary")
-      allow(helper).to receive(:stale?).and_return(true)
-      allow(helper).to receive(:upgrade)
-      run
-      expect(line("Chi Helper")).to end_with("updated (restarted); tmux.enabled but no tmux found on PATH: set tmux.binary")
+    def install_desktop
+      Samagotchi::MemoryBundle::Installer.new(source: File.join(shipped, "desktop"), name: "desktop", scope: "system", strict: true).run
     end
 
-    it "says not installed" do
-      allow(helper).to receive(:installed?).and_return(false)
-      run
-      expect(line("Chi Helper")).to end_with("not installed")
+    def row(*) = [run("--no-gem", "--no-bundles", *), line("Chi Helper").sub(/\AChi Helper +/, "")]
+
+    it "is one row, and no process, when the app isn't installed, or is skipped" do
+      install_desktop
+      expect(row).to eq([0, "not installed"])
+      install_app
+      expect(row("--no-desktop")).to eq([0, "skipped (--no-desktop)"])
+      expect(calls).to eq([])
     end
 
-    it "rebuilds a stale helper, but not in a dry run" do
-      allow(helper).to receive(:stale?).and_return(true)
-      expect(helper).to receive(:upgrade).with(keep_launch: true).once
-      run("--dry-run")
-      expect(line("Chi Helper")).to match(/0\.0\.9\s+#{Regexp.escape(Samagotchi::VERSION)}\s+would update \(rebuilds and restarts it\)\z/)
-      run
-      expect(line("Chi Helper")).to end_with("updated (restarted)")
+    it "names the bundle to install for an app whose bundle isn't there, and fails nothing" do
+      install_app
+      status, text = row
+      expect(status).to eq(0)
+      expect(text).to match(/\A0\.0\.9 +comes with the desktop bundle now: chi bundle install desktop\z/)
+      expect(calls).to eq([])
     end
 
-    it "only refreshes the launch file when the sources are unchanged" do
-      allow(helper).to receive(:launch_outdated?).and_return(true)
-      expect(helper).not_to receive(:upgrade)
-      expect(helper).to receive(:refresh_launch_file).once
-      run("--dry-run")
-      expect(line("Chi Helper")).to end_with("up to date (would refresh the launch file)")
-      run
-      expect(line("Chi Helper")).to end_with("up to date (launch file refreshed)")
+    it "gets the bundle with the dev profile in the same run; a dry run says it is checked then" do
+      older = File.join(tmp, "gems", "samagotchi-0.0.1", "lib", "samagotchi", "bundles")
+      FileUtils.mkdir_p(File.join(older, "dev"))
+      FileUtils.cp_r(File.join(shipped, "btw"), older)
+      File.write(File.join(older, "dev", "manifest.yml"), YAML.dump("name" => "dev", "version" => "0.0.1", "includes" => ["btw"]))
+      Samagotchi::MemoryBundle::Profile.install(File.join(older, "dev"), shipped_dir: older)
+      install_app
+      expect(run("--dry-run", "--no-gem")).to eq(0)
+      expect(line("Chi Helper")).to end_with("checked once its bundle is installed")
+      expect(calls).to eq([])
+      expect(run("--no-gem")).to eq(0)
+      expect(line("Chi Helper")).to end_with("  up to date")
+      expect(calls.size).to eq(1)
     end
 
-    it "fails the row, without a rebuild or refresh, when the helper's kept ruby or chi is gone" do
-      msg = "chi not found at /gone/ruby: run chi desktop install --force from the shell whose chi it should run"
-      allow(helper).to receive(:launch_problem).and_return(msg)
-      allow(helper).to receive(:stale?).and_return(true)
-      expect(helper).not_to receive(:upgrade)
-      expect(helper).not_to receive(:refresh_launch_file)
-      expect(run).to eq(1)
-      expect(line("Chi Helper")).to end_with("failed (#{msg})")
+    it "runs the bundle's refresh on this chi, with the flags it needs" do
+      install_desktop
+      install_app
+      row
+      row("--dry-run", "--no-register")
+      chi = Samagotchi::ThisChi.current(home: nil).argv
+      expect(calls).to eq([[*chi, "bundle", "run", "desktop", "refresh"], [*chi, "bundle", "run", "desktop", "refresh", "--dry-run", "--no-register"]])
     end
 
-    it "keeps a helper a newer chi set up: an older chi neither rebuilds nor refreshes it" do
-      allow(helper).to receive_messages(launch_newer?: true, launch_version: "9.9.9", stale?: true, launch_outdated?: true)
-      expect(helper).not_to receive(:upgrade)
-      expect(helper).not_to receive(:refresh_launch_file)
-      expect(run).to eq(0)
-      expect(line("Chi Helper")).to end_with("up to date (kept: chi 9.9.9 set it up; this chi is older)")
-    end
+    context "when the child can't run the bundle" do
+      let(:answer) { ["", "chi: config.yml: unknown key x\nchi bundle run: desktop.rb changed (reinstall the bundle)\nmore\n", false] }
 
-    it "skips it with --no-desktop" do
-      expect(run("--no-desktop")).to eq(0)
-      expect(line("Chi Helper")).to end_with("skipped (--no-desktop)")
-    end
-
-    it "reports a failed rebuild, exits 1 and still updates the bundles" do
-      install_old_btw
-      allow(helper).to receive(:stale?).and_return(true)
-      allow(helper).to receive(:upgrade).and_raise(Samagotchi::Desktop::MacOS::Error, "swiftc failed:\nerror: nope")
-      expect(run).to eq(1)
-      expect(line("Chi Helper")).to end_with("failed (swiftc failed:)")
-      expect(line("btw")).to end_with("updated")
-      expect(out.string).to end_with("some parts failed (see above)\n")
+      it "fails the row with its reason, without its prefix or a warning before it, and still updates the bundles" do
+        install_old_btw
+        install_desktop
+        install_app
+        expect(run("--no-gem")).to eq(1)
+        expect(line("Chi Helper")).to match(/\AChi Helper +0\.0\.9 +failed \(desktop\.rb changed \(reinstall the bundle\)\)\z/)
+        expect(line("btw")).to end_with("updated")
+        expect(out.string).to end_with("some parts failed (see above)\n")
+      end
     end
   end
 
@@ -1501,31 +1499,47 @@ RSpec.describe Samagotchi::UpdateCommand do
         end
       end.new(commands, swiftc)
     end
-    let(:helper) do
-      Samagotchi::Desktop::MacOS.new(env: { "HOME" => tmp, "PATH" => "/a" }, runner: runner, register: false, arch: "arm64",
-                                     ruby: helper_ruby, chi_path: helper_ruby, chi_home: nil, terminals: terminals)
+    # The bundle's own command, here in place of the child process.
+    let(:macos) do
+      env = { "HOME" => tmp, "PATH" => "/a" }
+      launch = Samagotchi::HelperLaunch.new(env: env, sources_dir: File.join(shipped, "desktop", "scripts"))
+      chi = Samagotchi::ThisChi.new(argv: [helper_ruby, helper_ruby], env: {}, source_dir: tmp)
+      ChiDesktop::MacOS.new(launch: launch, chi: chi, env: env, runner: runner, register: false, arch: "arm64", terminals: terminals)
+    end
+    let(:helper_child) do
+      lambda do |argv|
+        streams = [StringIO.new, StringIO.new]
+        status = ChiDesktop::Command.new(argv.drop(argv.index("desktop") + 1), platform: ->(register:) { register && macos },
+                                                                               stdout: streams[0], stderr: streams[1], supported: true).run
+        [*streams.map(&:string), status.zero?]
+      end
+    end
+
+    before do
+      require "samagotchi/bundles/desktop/scripts/command"
+      Samagotchi::MemoryBundle::Installer.new(source: File.join(shipped, "desktop"), name: "desktop", scope: "system", strict: true).run
     end
 
     # Installed by chi 0.0.9, then edited by the block.
     def installed
-      plist = File.join(helper.app_path, "Contents", "Info.plist")
-      FileUtils.mkdir_p([File.dirname(plist), File.dirname(helper.launch_path)])
+      plist = File.join(macos.app_path, "Contents", "Info.plist")
+      FileUtils.mkdir_p([File.dirname(plist), File.dirname(macos.launch_path)])
       File.write(plist, "<key>CFBundleShortVersionString</key>\n<string>0.0.9</string>")
-      launch = helper.launch_config
+      launch = macos.launch_config
       yield launch if block_given?
-      File.write(helper.launch_path, JSON.generate(launch))
+      File.write(macos.launch_path, JSON.generate(launch))
     end
 
     def row(*) = [run("--no-gem", "--no-bundles", *), line("Chi Helper").sub(/\AChi Helper +/, "")]
-    def launch = JSON.parse(File.read(helper.launch_path))
+    def launch = JSON.parse(File.read(macos.launch_path))
 
     it "is not installed, or up to date with nothing run and nothing written" do
       expect(row).to eq([0, "not installed"])
       installed
-      before = File.read(helper.launch_path)
+      before = File.read(macos.launch_path)
       expect(row).to match([0, /\A0\.0\.9 +up to date\z/])
       expect(out.string).to end_with("everything is up to date\n")
-      expect([File.read(helper.launch_path), commands]).to eq([before, []])
+      expect([File.read(macos.launch_path), commands]).to eq([before, []])
     end
 
     it "rewrites the launch file for an older version or other settings, and only says so in a dry run" do
@@ -1545,7 +1559,7 @@ RSpec.describe Samagotchi::UpdateCommand do
       expect(row("--dry-run").last).to match(/\A0\.0\.9 +#{Regexp.escape(Samagotchi::VERSION)}  would update \(rebuilds and restarts it\)\z/)
       expect(commands).to eq([])
       expect(row.last).to match(/\A0\.0\.9 +#{Regexp.escape(Samagotchi::VERSION)}  updated \(restarted\)\z/)
-      expect(launch).to include("sources_sha" => helper.sources_sha, "argv" => [helper_ruby, helper_ruby])
+      expect(launch).to include("sources_sha" => macos.sources_sha, "argv" => [helper_ruby, helper_ruby])
       expect(launch["env"]["PATH"]).to eq("/kept")
       expect(out.string).to end_with("done\n")
       expect(out.string).not_to include("building")
@@ -1577,11 +1591,11 @@ RSpec.describe Samagotchi::UpdateCommand do
         l["version"] = "999.0.0"
         l["sources_sha"] = "old"
       end
-      before = File.read(helper.launch_path)
+      before = File.read(macos.launch_path)
       status, text = row
       expect(status).to eq(0)
       expect(text).to end_with("  up to date (kept: chi 999.0.0 set it up; this chi is older)")
-      expect([File.read(helper.launch_path), commands]).to eq([before, []])
+      expect([File.read(macos.launch_path), commands]).to eq([before, []])
     end
 
     context "with tmux on and no tmux found" do
@@ -1591,6 +1605,21 @@ RSpec.describe Samagotchi::UpdateCommand do
         installed
         expect(row.last).to end_with("  up to date; tmux.enabled but no tmux found on PATH: set tmux.binary")
       end
+    end
+
+    it "runs as a process of its own: the row is what the installed bundle's command printed", if: RbConfig::CONFIG["host_os"].include?("darwin") do
+      installed { |l| l["sources_sha"] = "old" }
+      env = { "HOME" => tmp, "XDG_CONFIG_HOME" => File.join(tmp, "config"), "XDG_STATE_HOME" => File.join(tmp, "state") }
+      child = lambda do |argv|
+        o, e, ok = Open3.capture3(env, *argv, stdin_data: "")
+        [o, e, ok.success?]
+      end
+      out.truncate(0)
+      out.rewind
+      described_class.new(%w[--dry-run --no-gem --no-bundles --no-register], stdout: out, stderr: err, gem_spec: gem_spec, helper: helper,
+                                                                             helper_child: child, supported: true, state_dir: state_dir, web: web,
+                                                                             gem_update: gem_update, bundler: false, home: chi_home).run
+      expect(line("Chi Helper")).to end_with("  would update (rebuilds and restarts it)")
     end
   end
 

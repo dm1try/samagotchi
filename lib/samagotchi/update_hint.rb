@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "fileutils"
-require_relative "desktop"
 require_relative "helper_launch"
 require_relative "memory_bundle/source"
 require_relative "session"
@@ -61,9 +60,9 @@ module Samagotchi
     # The helper whose chi reads this chi's config dir: an isolated run
     # (XDG_CONFIG_HOME elsewhere) never hints about the real one.
     def default_helper(env)
-      return nil unless Desktop.supported?
+      return nil unless HelperLaunch.supported?
 
-      helper = HelperLaunch.new(env: env)
+      helper = HelperLaunch.new(env: env, sources_dir: HelperLaunch.bundle_sources)
       helper.reads_this_config? ? helper : nil
     end
   end

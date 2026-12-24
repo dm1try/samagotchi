@@ -4,7 +4,6 @@ require "rbconfig"
 require_relative "chi_home"
 require_relative "chi_shim"
 require_relative "config"
-require_relative "desktop"
 require_relative "helper_launch"
 require_relative "home_notice"
 require_relative "installed_gem"
@@ -62,7 +61,7 @@ module Samagotchi
     # is installed and its chi reads this chi's config dir (home.json's,
     # HelperLaunch#reads_this_config?).
     def self.default_helper(env: ENV)
-      return nil unless Desktop.supported?
+      return nil unless HelperLaunch.supported?
 
       helper = HelperLaunch.new(env: env)
       return nil unless File.file?(helper.path)
