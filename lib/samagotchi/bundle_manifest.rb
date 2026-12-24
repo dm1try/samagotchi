@@ -58,6 +58,10 @@ module Samagotchi
   #   pages: [schedules.rb]  # optional — page scripts (docs/pages.md), each a
   #                          #   scripts: key named NAME.rb: the page NAME
   #                          #   (Pages::Bundled)
+  #   command: tool.rb       # optional, experimental — the scripts: key
+  #                          #   (NAME.rb) `chi bundle run <bundle>` runs;
+  #                          #   or {file: tool.rb}, whose other keys this
+  #                          #   chi ignores (BundleCommand::Run)
   #   panels:                # optional, experimental — what chi web's bars
   #     - name: share        #   show of the bundle, served with no plugin
   #       slot: session_bar  #   loaded (Panels; docs/plugins.md, Panels)
@@ -123,7 +127,8 @@ module Samagotchi
     # here is one this chi ignores: #unknown_keys, which `chi bundle check`
     # and the Installer say.
     KEYS = %w[name version scope description files hooks trust_level plugin requires_chi requires_chi_next needs
-              scripts context_providers context_group block_renderers pages panels includes session_settings settings].freeze
+              scripts context_providers context_group block_renderers pages panels includes session_settings settings
+              command].freeze
 
     # The first chi release that reads each manifest key or shape (from git:
     # the first tag whose manifest.rb reads it), for `chi bundle check`'s
@@ -151,12 +156,16 @@ module Samagotchi
       "context_group" => "0.196.0",
       "panels" => "0.204.0",
       "panels.view" => "0.206.0"
+      # Unreleased (the next chi release sets it): "command"
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →
     # the description a mapping gave, for the files that have one.
     attr_reader :name, :version, :scope, :description, :files, :file_descriptions, :trust_level, :plugin, :requires_chi, :needs, :includes,
                 :scripts, :context_providers, :context_group, :block_renderers, :pages, :panels, :session_settings, :session_setting_types, :settings, :setting_types, :unknown_keys
+
+    # The scripts/ file `chi bundle run` runs, nil without one.
+    attr_reader :command
 
     def initialize(path:)
       @path = path
@@ -166,7 +175,7 @@ module Samagotchi
       @raw = raw
       # A key this chi's parser never reads is one it ignores, in the order
       # the manifest lists it.
-      @unknown_keys = raw.keys - KEYS
+      @unknown_keys = unknown_in(raw)
       @name     = require_str(raw, "name")
       # The name is a directory under .bundles/: never a path.
       if @name.match?(%r{[/\\\0]}) || %w[. ..].include?(@name)
@@ -190,6 +199,7 @@ module Samagotchi
       @block_renderers = parse_block_renderers(raw["block_renderers"])
       @pages = parse_pages(raw["pages"])
       @panels = parse_panels(raw["panels"])
+      @command = parse_command(raw["command"])
       @includes = parse_includes(raw["includes"])
       @session_settings = self.class.parse_session_settings(raw["session_settings"])
       @session_setting_types = self.class.parse_session_setting_types(raw["session_settings"])
@@ -221,13 +231,13 @@ module Samagotchi
     # that key, which reads as empty with its message in the problems:
     #   name, version (never checked: identity is the record's), scope;
     #   files and their descriptions, scripts, plugin (hooks: is ignored,
-    #   HooksRetired); needs, context_providers, context_group; block_renderers and pages
+    #   HooksRetired); needs, context_providers, context_group; block_renderers, pages and command
     #   (against +fallback_scripts+ when scripts: failed); panels; includes (after
     #   what its check reads); session_settings with its types, settings
     #   with theirs (one raw value each, so one problem); requires_chi,
     #   trust_level, description. Then unknown_keys.
-    # @param fallback_scripts [Array<String>] the script names block_renderers
-    #   is checked against when scripts: doesn't parse (the record's)
+    # @param fallback_scripts [Array<String>] the script names block_renderers,
+    #   pages and command are checked against when scripts: doesn't parse (the record's)
     # @return [Array(BundleManifest, Hash{String => String})] the manifest and
     #   key => message for each key that didn't parse
     # @raise [ValidationError] the file isn't YAML or isn't a mapping
@@ -329,6 +339,7 @@ module Samagotchi
       found["pages"] = SINCE["pages"] if !@pages.empty? && SINCE.key?("pages")
       found["panels"] = SINCE["panels"] if !@panels.empty? && SINCE.key?("panels")
       found["panels.view"] = SINCE["panels.view"] if @panels.any?(&:view) && SINCE.key?("panels.view")
+      found["command"] = SINCE["command"] if @command && SINCE.key?("command")
       found["plugin.required"] = SINCE["plugin.required"] if @plugin&.dig(:required) && SINCE.key?("plugin.required")
       found["plugin.parts"] = SINCE["plugin.parts"] if @plugin&.dig(:parts) && SINCE.key?("plugin.parts")
       found["session_settings"] = SINCE["session_settings"] unless @session_settings.empty?
@@ -343,7 +354,8 @@ module Samagotchi
     # +file_descriptions+ (name → text) writes those files as mappings.
     def self.write(dir:, name:, version:, files:, scope: nil, description: "", trust_level: nil,
                    plugin: nil, requires_chi: nil, needs: nil, scripts: {}, context_providers: [], context_group: nil, block_renderers: [], file_descriptions: {},
-                   session_settings: [], session_setting_types: {}, settings: nil, setting_types: {}, pages: [], panels: [])
+                   session_settings: [], session_setting_types: {}, settings: nil, setting_types: {}, pages: [], panels: [],
+                   command: nil)
       FileUtils.mkdir_p(dir)
       manifest = {
         "name" => name,
@@ -372,6 +384,7 @@ module Samagotchi
       manifest["block_renderers"] = block_renderers.map(&:to_h) unless block_renderers.empty?
       manifest["pages"] = pages.map(&:to_s) unless pages.empty?
       manifest["panels"] = panels.map(&:to_h) unless panels.empty?
+      manifest["command"] = command.to_s if command
       manifest["session_settings"] = session_settings_entry(session_settings, session_setting_types) unless Array(session_settings).empty?
       manifest["settings"] = session_settings_entry(settings, setting_types) unless settings.nil?
       File.write(File.join(dir, "manifest.yml"), YAML.dump(manifest))
@@ -500,6 +513,7 @@ module Samagotchi
       @block_renderers = tolerate(problems, "block_renderers", []) { parse_block_renderers(raw["block_renderers"], script_names) }
       @pages = tolerate(problems, "pages", []) { parse_pages(raw["pages"], script_names) }
       @panels = tolerate(problems, "panels", []) { parse_panels(raw["panels"]) }
+      @command = tolerate(problems, "command", nil) { parse_command(raw["command"], script_names) }
       @includes = tolerate(problems, "includes", []) { parse_includes(raw["includes"]) }
       @session_settings, @session_setting_types = tolerate(problems, "session_settings", [[], {}]) do
         [self.class.parse_session_settings(raw["session_settings"]), self.class.parse_session_setting_types(raw["session_settings"])]
@@ -513,7 +527,7 @@ module Samagotchi
       @requires_chi = tolerate(problems, "requires_chi", nil) { parse_requires_chi(raw["requires_chi"]) }
       @trust_level = tolerate(problems, "trust_level", "experimental") { (raw["trust_level"] || "experimental").to_s }
       @description = tolerate(problems, "description", "") { (raw["description"] || "").to_s }
-      @unknown_keys = raw.keys - KEYS
+      @unknown_keys = unknown_in(raw)
       problems
     end
 
@@ -716,6 +730,29 @@ module Samagotchi
       raise ValidationError, "pages: #{twice.join(", ")} listed more than once" unless twice.empty?
 
       raw
+    end
+
+    # The keys this chi doesn't know, command:'s own as "command.key".
+    def unknown_in(raw)
+      command = raw["command"]
+      (raw.keys - KEYS) + (command.is_a?(Hash) ? (command.keys - ["file"]).map { |key| "command.#{key}" } : [])
+    end
+
+    # command: → the script's name, a scripts: key; nil when absent. A
+    # mapping's other keys are a newer chi's: ignored, so the bundle still
+    # installs here.
+    # @param script_names [Array<String>] the scripts: keys
+    # @raise [ValidationError]
+    def parse_command(raw, script_names = @scripts.keys)
+      return nil if raw.nil?
+
+      file = raw.is_a?(Hash) ? raw["file"] : raw
+      unless file.is_a?(String) && file.match?(PLUGIN_FILE)
+        raise ValidationError, "command: must be a script in scripts/ (NAME.rb), or a mapping with file:, not #{raw.inspect}"
+      end
+      raise ValidationError, "command: #{file} isn't under scripts:" unless script_names.include?(file)
+
+      file
     end
 
     # panels: → Array<Panels::Panel> (Panels.parse_list, visible_to checked

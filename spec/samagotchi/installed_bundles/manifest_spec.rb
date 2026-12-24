@@ -142,6 +142,15 @@ RSpec.describe Samagotchi::InstalledBundles::Manifest do
       expect(bad.problems["pages"]).to eq("pages: gone.rb isn't under scripts:")
     end
 
+    it "reads command: from the kept manifest only, and a bad one costs that key alone" do
+      yml = "name: b\nversion: 1.0.0\nscripts:\n  tool.rb: sha256:dd\npages: [tool.rb]\ncommand: tool.rb\n"
+      recorded = { "version" => "1.0.0", "scripts" => { "tool.rb" => { "sha256" => "sha256:dd" } } }
+      expect(kept_bundle(recorded, yml).manifest).to have_attributes(origin: :kept, command: "tool.rb", problems: {})
+      expect(kept_bundle(recorded.merge("command" => "tool.rb"), nil).manifest).to have_attributes(origin: :record, command: nil)
+      bad = kept_bundle(recorded, yml.sub("command: tool.rb", "command: gone.rb")).manifest
+      expect(bad).to have_attributes(command: nil, pages: ["tool.rb"], problems: { "command" => "command: gone.rb isn't under scripts:" })
+    end
+
     it "reads panels: from the kept manifest only: the record never mirrors it" do
       yml = "name: b\nversion: 1.0.0\npanels:\n  - {name: notes, slot: session_bar, label: notes, blocks: [{text: hi}]}\n"
       kept = kept_bundle(recorded, yml).manifest

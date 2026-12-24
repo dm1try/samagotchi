@@ -55,6 +55,22 @@ RSpec.describe Samagotchi::BundleCommand::Check do
     expect(@status).to eq(0)
   end
 
+  it "command: what chi bundle run runs, a key of it this chi doesn't know, and a script Ruby can't read (exit 1)" do
+    FileUtils.mkdir_p(File.join(dir, "scripts"))
+    File.write(File.join(dir, "scripts", "tool.rb"), "puts args\n")
+    edit("manifest.yml") { |text| "#{text}scripts:\n  tool.rb: sha256:00\ncommand:\n  file: tool.rb\n  summary: x\n" }
+    refresh!
+    lines = check
+    expect(lines).to include(match(%r{\Ainfo command manifest.yml:\d+: chi bundle run check-clean runs scripts/tool.rb\z}),
+                             match(/\Awarn unknown-key manifest.yml:\d+: .*manifest key command.summary:/))
+    expect(@status).to eq(0)
+
+    File.write(File.join(dir, "scripts", "tool.rb"), "def x(\n")
+    refresh!
+    expect(check).to include(start_with("error command scripts/tool.rb: isn't Ruby this chi can read: "))
+    expect(@status).to eq(1)
+  end
+
   it "panel / privilege: an info line per declared panel (who sees it) and per privilege it names (who holds it)" do
     edit("manifest.yml") do |text|
       text.sub("name: check-clean", "name: participants") + <<~YAML

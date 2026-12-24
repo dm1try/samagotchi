@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
 require "samagotchi/bundle_command/api_calls"
+require "samagotchi/bundle_command/runtime"
 require "samagotchi/bundle_manifest"
+require "samagotchi/helper_launch"
 require "samagotchi/hooks"
 require "samagotchi/plugin/peer"
 require "samagotchi/plugin/tool_spec"
 require "samagotchi/testing/boundary"
+require "samagotchi/this_chi"
 
 # The plugin API as a list, one fact per line, read from the live classes:
 # spec/fixtures/plugin_api_surface.txt is its checked-in copy
@@ -44,7 +47,7 @@ module ApiSurface
   PRINTING = %i[inspect pretty_print to_s].freeze
 
   # What starts so may change in any release (docs/plugins.md says so).
-  EXPERIMENTAL = ["chi.audience", "ctx.http", "ctx.panels", "ctx.secrets", "manifest.panels", "name Samagotchi::Plugin::Http",
+  EXPERIMENTAL = ["chi.audience", "command.", "ctx.http", "ctx.panels", "ctx.secrets", "manifest.command", "manifest.panels", "name Samagotchi::Plugin::Http",
                   "name Samagotchi::Plugin::Secrets", "name Samagotchi::Testing"].freeze
 
   # The private methods a Plugin::Peer subclass defines (docs/plugins.md, Stable for bundles).
@@ -58,7 +61,7 @@ module ApiSurface
 
   # @return [Array<String>] sorted; "name", then its flags
   def lines
-    (objects + events + manifest + names + peer).uniq.map { |line| experimental(line) }.sort
+    (objects + events + manifest + names + peer + command).uniq.map { |line| experimental(line) }.sort
   end
 
   # @return [Array<String>] the facts in the checked-in file
@@ -83,6 +86,14 @@ module ApiSurface
   end
 
   def manifest = Samagotchi::BundleManifest::KEYS.map { |key| "manifest.#{key}" }
+
+  # What the top level of a bundle's command (command:) has: args, and
+  # runtime with the values it answers.
+  def command
+    answers = { "chi" => "ThisChi", "launch" => "HelperLaunch", "host_keys[]" => "BundleCommand::Runtime::HostKey" }
+    ["command.args"] + public_calls("command.runtime", "BundleCommand::Runtime") +
+      answers.flat_map { |member, owner| public_calls("command.runtime.#{member}", owner) }
+  end
 
   # The other names a bundle may use; a method's with its parameters.
   def names

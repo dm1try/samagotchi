@@ -1,0 +1,39 @@
+# frozen_string_literal: true
+
+require "rbconfig"
+require_relative "chi_home"
+require_relative "installed_gem"
+require_relative "paths"
+
+module Samagotchi
+  # How to start this chi from outside a shell (an app macOS starts, a child
+  # of chi's own), as one value:
+  #   argv        the start of a command line; chi's own arguments go after it.
+  #               The chi home's boot when there is a home (its ruby, the
+  #               newest chi in its gems, whatever shell asks); else this Ruby
+  #               and the gem's RubyGems wrapper (it activates the gem and
+  #               outlives upgrades and `gem cleanup`), or this checkout's
+  #               bin/chi. Absolute paths, no shims, which need the shell's PATH
+  #   env         the variables that chi needs to find its files, where they
+  #               are set: the XDG dirs, absolute (launchd starts an app in /,
+  #               where a relative one would mean /<dir>), and GEM_HOME/GEM_PATH
+  #               only without a chi home: the wrapper may find its gem only
+  #               through them (chruby), while the home's boot sets its gem
+  #               path itself and they would reach every tool its sessions
+  #               run. No token and no SAMAGOTCHI_* knob
+  #   source_dir  this chi's code (a checkout or the gem)
+  ThisChi = Data.define(:argv, :env, :source_dir) do
+    # @param home [ChiHome::Record, nil]
+    def self.current(env: ENV, home: ChiHome.current)
+      wrapper = InstalledGem.wrapper || File.join(InstalledGem::ROOT, "bin", "chi")
+      new(argv: home ? home.boot_argv(run: ChiHome::CHI_BOOT) + ["--"] : [RbConfig.ruby, wrapper],
+          env: start_env(env, home ? [] : %w[GEM_HOME GEM_PATH]), source_dir: InstalledGem::ROOT)
+    end
+
+    def self.start_env(env, gem_names)
+      kept = (%w[XDG_CONFIG_HOME XDG_STATE_HOME] + gem_names).to_h { |name| [name, env[name].to_s] }.reject { |_, value| value.empty? }
+      kept.merge(Paths.absolute_xdg(env: kept, set: :key))
+    end
+    private_class_method :start_env
+  end
+end

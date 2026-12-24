@@ -2255,6 +2255,42 @@ pages: [schedules.rb]             # scripts: keys named NAME.rb: the page NAME
   schedules bundle is the example (`lib/samagotchi/bundles/schedules/`); the reflect bundle
   (`lib/samagotchi/bundles/reflect/`) is a second, with `settings:` its page reads through `runtime.settings`.
 
+## A terminal command
+
+**Experimental**: it may still change, but by adding. A bundle can bring a command of its own, a Ruby script that
+`chi bundle run NAME [words…]` runs in the user's terminal:
+
+```yaml
+# manifest.yml
+scripts:
+  tool.rb: sha256:…               # scripts/tool.rb in the bundle
+  tool_parts.rb: sha256:…         # what it requires
+command: tool.rb                  # a scripts: key named NAME.rb; or {file: tool.rb}
+```
+
+```ruby
+# scripts/tool.rb
+require_relative "tool_parts"
+exit ToolParts::Command.new(args, runtime).run
+```
+
+- **No session and no engine**: it runs on chi's Ruby in the `chi bundle run` process, in the folder it was typed in,
+  with the terminal's own stdin and output, and with no time limit. `exit N` is the exit status.
+- **`args`** are the words after the bundle's name, unread by chi (`--help` and `--force` too): the script parses them.
+- **`runtime`** is what it may read of chi. Both are seen at the top level of that one file only: hand them to your
+  classes. A file it requires defines plain top-level constants, so put them in a module named after the bundle.
+  - `runtime.chi`: how to start this chi from outside a shell (an app, a login item): `argv` (chi's own arguments go
+    after it), `env` (the variables it needs to find its files, where set) and `source_dir`.
+  - `runtime.host_keys(config_home:)`: the API keys the hosts of that config.yml name: `name`, `hosts`, `state`
+    (`:keychain`, `:shell_only`, `:unset`) and `store_command`. Never a key's value.
+  - `runtime.launch`: what the macOS desktop helper's launch file says. It is there for the
+    [desktop helper](desktop.md).
+- **What is checked**: the whole bundle must be as installed. `chi bundle run` refuses, in one line and with exit 1, a
+  bundle that isn't installed, one this chi is too old for, a manifest.yml or any script that changed since the
+  install, and a bundle with no `command:`. An error the script raises is one line too, exit 1; Ctrl-C is 130.
+- An older chi ignores `command:` and loads the rest of the bundle; other keys of a `command:` mapping are ignored the
+  same way (`chi bundle check` names them).
+
 ## Panels
 
 **Experimental**: the shape may still change. A bundle can declare what chi web's bars show of it, under `panels:`
@@ -2400,7 +2436,8 @@ that calls it, or for a real external bundle that does. No method on the chance 
    and [bundles.md](bundles.md) document them — `name`, `version`, `scope`, `description`, `files`, `hooks`,
    `trust_level`, `plugin`, `requires_chi`, `requires_chi_next` (shipped bundles only: the release tooling
    reads it, chi doesn't), `needs`, `scripts`, `context_providers`, `context_group`, `block_renderers`, `pages`, `panels`
-   (**experimental**: [Panels](#panels)), `includes`, `session_settings`, `settings`. Those are `BundleManifest::KEYS`; `BundleManifest::SINCE` is the chi release each
+   (**experimental**: [Panels](#panels)), `includes`, `session_settings`, `settings`,
+   `command` (**experimental**, with its `runtime` and `args`: [A terminal command](#a-terminal-command)). Those are `BundleManifest::KEYS`; `BundleManifest::SINCE` is the chi release each
    key or shape first worked in, and the docs don't copy it — the code is its truth.
    - A key keeps its meaning. A new key gets a `SINCE` entry and a CHANGELOG line, and an older chi says
      it ignores it (`unknown-key`).
@@ -2871,6 +2908,7 @@ gem.
 - `chi bundle build --name <name>`: puts the installed plugin (and
   `requires_chi`, its `scripts/` and `context_providers:`) into the built
   bundle.
+- `chi bundle run <name> [words…]`: runs the bundle's own command ([A terminal command](#a-terminal-command)).
 - `chi bundle uninstall <name>`: removes the plugin with the bundle.
 - `chi bundle install --dev <dir>`: links the bundle's plugin, hooks, rules, scripts and `manifest.yml` to `<dir>` instead of
   copying them, with no sha256 check, so an edit applies at the next worker start

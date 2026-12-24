@@ -25,7 +25,7 @@ RSpec.describe "chi bundle (CLI)" do
   BUNDLE_FIXTURES = File.expand_path("fixtures", __dir__)
 
   TOP_USAGE = <<~TEXT
-    Usage: chi bundle <install|upgrade|uninstall|status|diff|list|build|trash|new|test|check|try> [options]
+    Usage: chi bundle <install|upgrade|uninstall|status|diff|list|run|build|trash|new|test|check|try> [options]
 
       install <source> [--scope system|project] [--force]
         Install a memory bundle from a directory, zip, tar archive, or git URL.
@@ -55,6 +55,9 @@ RSpec.describe "chi bundle (CLI)" do
 
       list
         List installed bundles and the ones shipped with chi that aren't installed.
+
+      run NAME [WORDS...]
+        Run an installed bundle's own command (its manifest's command:). WORDS go to it as they are, --help too.
 
       build [--scope system|project] [--name NAME] [--version VER] [--description DESC] [--out PATH] [FILES...]
         Build local memories and an installed plugin, rules and scripts into a shareable bundle (dir or zip).
@@ -277,13 +280,13 @@ RSpec.describe "chi bundle (CLI)" do
     end
 
     it "prints for -h after a subcommand exactly what --help prints, for every one" do
-      subs = %w[install upgrade uninstall status diff list build trash new test check try]
+      subs = %w[install upgrade uninstall status diff list run build trash new test check try]
       expect(TOP_USAGE.lines.first).to include("<#{subs.join("|")}>")
       subs.each do |sub|
         help = chi(sub, "--help")
         expect(help).to match([start_with("Usage: chi bundle #{sub}"), "", 0]), sub
         expect(chi(sub, "-h")).to eq(help), sub
-        expect(chi(sub, "x", "-h")).to eq(help), sub
+        expect(chi(sub, "x", "-h")).to eq(help), sub unless sub == "run" # its words are the bundle's
       end
     end
 
@@ -955,7 +958,7 @@ Removed: hooks/guardrails.rb\n\z})
     end
 
     it "refuses an unknown subcommand" do
-      expect(chi("nope")).to eq(["", "Unknown bundle subcommand: nope. Use: install, upgrade, uninstall, status, diff, list, build, trash, new, test, check, try\n", 2])
+      expect(chi("nope")).to eq(["", "Unknown bundle subcommand: nope. Use: install, upgrade, uninstall, status, diff, list, run, build, trash, new, test, check, try\n", 2])
     end
 
     it "status and diff with nothing installed" do

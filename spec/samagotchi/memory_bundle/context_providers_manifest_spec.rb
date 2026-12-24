@@ -102,6 +102,13 @@ RSpec.describe "Bundle scripts and context providers: manifest, install, provena
       expect(installer.warnings.join).to match(/Checksum mismatch for script pr.rb/)
     end
 
+    it "asks no chmod of a dev bundle with a command: chi loads its scripts" do
+      source = write_source(providers: nil)
+      File.write(File.join(source, "manifest.yml"), "command: pr.rb\n", mode: "a")
+      FileUtils.chmod(0o644, File.join(source, "scripts", "pr.rb"))
+      expect(install(source, dev: true).warnings).to be_empty
+    end
+
     it "warns with a chmod hint for a non-executable dev script without changing its source mode" do
       source = write_source
       script_path = File.join(source, "scripts", "pr.rb")
