@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "hooks/payloads"
 require_relative "hooks/registry"
 require_relative "hooks/loader"
 require_relative "hooks/stream_watch"

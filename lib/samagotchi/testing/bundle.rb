@@ -213,13 +213,25 @@ module Samagotchi
       # Fire hook +event+ through the registry, as chi's fire sites do: the
       # event is {type: event, **fields} (a fire site's own keys, such as
       # after_turn's present:/refs:, come from +fields+), with the runtime
-      # helpers added. Returns the event after the hooks.
+      # helpers added. Returns the event after the hooks. +fields+ may leave
+      # keys out; an event chi doesn't know takes any.
       # @return [Hash]
+      # @raise [ArgumentError] a key chi never sends in that event
       def fire(event, **fields)
+        known_keys!(event.to_sym, fields)
         payload = { type: event.to_sym, **fields }
         failing { hooks.fire(event.to_sym, payload) }
         payload
       end
+
+      def known_keys!(event, fields)
+        keys = Hooks::Payloads.keys(event) or return
+        unknown = fields.keys - keys - Hooks::Payloads::RUNTIME - [:type]
+        return if unknown.empty?
+
+        raise ArgumentError, "#{event} has no #{unknown.map(&:inspect).join(", ")}; chi sends #{keys.join(", ")}"
+      end
+      private :known_keys!
 
       # Fire :question_asked as chi's two seams do (QuestionAsked.fire): a
       # question (+kind+ "question") or an approval ("approval") asked by a
@@ -256,7 +268,7 @@ module Samagotchi
                             verdict: verdict || Verdict.new(call: call))
         raise ArgumentError, "guardrails did not dispatch a before_tool_call event for #{call[:name].inspect}" unless dispatched
 
-        dispatched.slice(:type, :iteration, :call, :params, :blocked, :block_reason, :guardrail, :context, :targets)
+        dispatched.slice(:type, *Hooks::Payloads.keys(:before_tool_call))
       end
 
       # One tool call through a real Guardrails::Gate: the before_tool_call

@@ -14,6 +14,7 @@ require_relative "chat_wire"
 require_relative "stream_drops"
 require_relative "stray_tool_call"
 require_relative "../kernel_loop"
+require_relative "../hooks/payloads"
 require_relative "../answer_display"
 require_relative "../answer_refs"
 require_relative "../block_fix/stamp"
@@ -667,7 +668,7 @@ module Samagotchi
           # Before the generation starts: a hook that waits (a question)
           # isn't the generation's time, and a Stop there leaves none started.
           @loop.guard_generation
-          @loop.fire_hook(:before_generation, { type: :before_generation, iteration: iteration })
+          @loop.fire_hook(:before_generation, Hooks::Payloads.before_generation(iteration: iteration))
           return [@cancel_controller.reason, "", ""] if @cancel_controller&.cancelled?
 
           # The retry of an empty answer, or of a reply that was only a tool
@@ -714,8 +715,8 @@ module Samagotchi
                **(response.usage&.cache_fields || {}), **reprefill_field(response.usage),
                **(dropped.positive? ? { thinking_dropped: dropped } : {}))
           dump_response(response, iteration)
-          @loop.fire_hook(:after_generation, { type: :after_generation, iteration: iteration, response: response.text,
-                                               messages: AnswerDisplay.strip_all(LLMContextView.side(@conversation)).map(&:dup).freeze })
+          sent = AnswerDisplay.strip_all(LLMContextView.side(@conversation)).map(&:dup).freeze
+          @loop.fire_hook(:after_generation, Hooks::Payloads.after_generation(iteration: iteration, response: response.text, messages: sent))
           [response, nil]
         rescue RequestCancelled => e
           [e.reason, streamed, thought]

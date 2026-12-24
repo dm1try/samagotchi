@@ -1129,14 +1129,14 @@ module Samagotchi
 
       # Fire :session_start on the very first turn
       if @first_turn
-        @hooks.fire(:session_start, { type: :session_start, session_id: session.id })
+        @hooks.fire(:session_start, Hooks::Payloads.session_start(session_id: session.id))
         @first_turn = false
       end
 
       # Fire :before_turn hook, with a read-only copy of the history so far
       # and the prompt (nil on a continue); resumed: a step-limit Continue.
-      @hooks.fire(:before_turn, { type: :before_turn, session_id: session.id, prompt: turn.prompt,
-                                  resumed: turn.resumed?, messages: hook_messages(session.messages) })
+      @hooks.fire(:before_turn, Hooks::Payloads.before_turn(session_id: session.id, prompt: turn.prompt, resumed: turn.resumed?,
+                                                            messages: hook_messages(session.messages)))
 
       turn_messages(turn, image_refs)
       true

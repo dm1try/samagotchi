@@ -10,6 +10,7 @@ require "samagotchi/session"
 require "samagotchi/grants"
 require "samagotchi/participants"
 require_relative "support/fake_provider_server"
+require_relative "support/hook_payload_keys"
 require_relative "support/outdated_grants"
 
 # The goldens' fixed inputs and masks (a module: constants in a describe
@@ -82,6 +83,7 @@ end
 # A failing run writes what it got to tmp/turn_goldens/<golden>.actual and
 # names the diff to run.
 RSpec.describe "Engine turn goldens" do
+  include HookPayloadKeys
   include OutdatedGrants
 
   let(:tmp) { File.realpath(Dir.mktmpdir("turn-golden")) }
@@ -91,6 +93,8 @@ RSpec.describe "Engine turn goldens" do
   let(:events) { [] }
   let(:hook_payloads) { [] }
   let(:asked) { [] }
+  # Every hook event the turn fired, [name, a copy before the hooks], heard or not.
+  let(:fired) { [] }
 
   around do |example|
     FakeProviderServer.without_webmock do
@@ -215,7 +219,18 @@ RSpec.describe "Engine turn goldens" do
       { selected: [pending[:options].first], selected_indices: [0] }
     end
     engine.register_hook(:before_tool_call) { |event| hook_payloads << event.slice(:iteration, :call, :params, :blocked, :block_reason, :context, :targets) }
+    record_fires(engine.hooks)
     engine
+  end
+
+  # The registry's own methods, not hooks: an after_turn hook changes a golden.
+  def record_fires(hooks)
+    %i[fire fire_each].each do |method|
+      allow(hooks).to receive(method).and_wrap_original do |original, name, event, &block|
+        fired << [name, event.dup]
+        original.call(name, event, &block)
+      end
+    end
   end
 
   def session_on(model)
@@ -227,7 +242,9 @@ RSpec.describe "Engine turn goldens" do
   def run(engine, session, prompt, **options)
     engine.store_model!(session)
     engine.session = session
-    engine.run_turn(session, prompt, on_event: ->(event) { events << event }, id: TurnGolden::TURN_ID, **options)
+    result = engine.run_turn(session, prompt, on_event: ->(event) { events << event }, id: TurnGolden::TURN_ID, **options)
+    fired.each { |name, event| expect_hook_payload(name, event) }
+    result
   end
 
   # -- what each wire's server answers ----------------------------------
@@ -433,6 +450,10 @@ RSpec.describe "Engine turn goldens" do
         expect(result.output).to eq("Done.")
         expect(File.read(File.join(project, "asked.txt"))).to eq("yes")
         expect(asked.size).to eq(1)
+        # The other four are checked where they fire: stream_watch_spec,
+        # question_asked_spec, participants_watch_spec, hooks/integration_spec.
+        expect(fired.map(&:first).uniq)
+          .to match_array(Samagotchi::Hooks::EVENTS - %i[generation_progress question_asked participants_changed peer_wait_ended])
         expect_golden("#{wire}_tool_turn.txt", golden_text(session, result))
       end
 

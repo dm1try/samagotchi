@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../log"
+require_relative "payloads"
 
 module Samagotchi
   module Hooks
@@ -69,13 +70,13 @@ module Samagotchi
       private
 
       def fire(now)
-        event = { type: EVENT, iteration: @iteration, thinking: @thinking.freeze, text: @text.freeze,
-                  thinking_chars: @thinking_chars, text_chars: @text_chars,
-                  elapsed_ms: ((now - @started_at) * 1000).round,
-                  # A question would hold the HTTP read for minutes.
-                  ask_user: ->(**) {} }
-        # The first fire after a restarted retry says so, once.
-        event[:restarted] = true if @restarted
+        event = Payloads.generation_progress(
+          iteration: @iteration, thinking: @thinking.freeze, text: @text.freeze,
+          thinking_chars: @thinking_chars, text_chars: @text_chars,
+          elapsed_ms: ((now - @started_at) * 1000).round,
+          # The first fire after a restarted retry says so, once.
+          restarted: @restarted
+        )
         @restarted = false
         @thinking = +""
         @text = +""

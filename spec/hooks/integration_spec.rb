@@ -4,6 +4,7 @@ require "samagotchi/engine"
 require "samagotchi/hooks"
 require "samagotchi/kernel_loop"
 require "samagotchi/session"
+require "support/hook_payload_keys"
 
 RSpec.describe "Hooks integration with Engine and KernelLoop" do
   # ── Engine-level hook registration ─────────────────────────────────────────
@@ -28,6 +29,25 @@ RSpec.describe "Hooks integration with Engine and KernelLoop" do
     it "returns false for unknown hook name on unregister" do
       result = engine.unregister_hook(:ghost)
       expect(result).to be false
+    end
+  end
+
+  # Between turns, from the worker's PeerWaitExpiry, whose rescue makes a
+  # wrong key a log line (Worker::MailPart#expire_peer_waits).
+  describe "Engine#peer_wait_ended" do
+    include HookPayloadKeys
+
+    it "fires :peer_wait_ended with the peer, the session and the minutes waited" do
+      engine = Samagotchi::Engine.new
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd)
+      engine.session = session
+      seen = nil
+      engine.register_hook(:peer_wait_ended) { |event| seen = event }
+
+      engine.peer_wait_ended(:claude)
+
+      expect_hook_payload(:peer_wait_ended, seen)
+      expect(seen).to include(peer: "claude", session_id: session.id, minutes: 10)
     end
   end
 
