@@ -16,6 +16,14 @@ RSpec.describe "Samagotchi::Config.validate_yaml_sections" do
     expect(Samagotchi::Config.validate_yaml_sections(data)).to eq([])
   end
 
+  it "says a web.hidden_message_actions that names nothing readable hides nothing" do
+    expect(problems("web:\n  hidden_message_actions: [btw, notes/save]\n")).to eq([])
+    ["{btw: true}", "7", "[btw, 7]"].each do |value|
+      expect(problems("web:\n  hidden_message_actions: #{value}\n"))
+        .to eq(["config: 'web.hidden_message_actions' must be a list of bundles (btw), buttons (btw/aside) or all; it hides nothing"])
+    end
+  end
+
   it "knows the top-level append_system_prompt: list" do
     expect(problems("append_system_prompt:\n  - CLAUDE.md\nmemories:\n  - notes\n")).to eq([])
   end

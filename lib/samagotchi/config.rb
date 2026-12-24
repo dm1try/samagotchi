@@ -416,6 +416,9 @@ module Samagotchi
       Entry.new(key: "web.block_fix",            yaml_path: %w[web block_fix],            type: :enum,    default: "auto",          expose: %i[env config], enum_values: %w[auto off], lifecycle: :web_start),
       # Quick replies next to Annotate in the page's selection bubble, "|"-separated (a YAML list works too); "" leaves only Annotate.
       Entry.new(key: "web.annotate_presets",     yaml_path: %w[web annotate_presets],     type: :string, default: "Agreed|Could you please elaborate?", expose: %i[env config cli], lifecycle: :web_start),
+      # The bundles' buttons on an answer to leave out (Web::MessageActionRows): a bundle (btw), one button (btw/aside) or
+      # all, "|"-separated (a YAML list works too). Read when the page reads the session bar.
+      Entry.new(key: "web.hidden_message_actions", yaml_path: %w[web hidden_message_actions], type: :string, default: "", expose: %i[env config], lifecycle: :next_matching_turn_display_poll_write),
       # What a file ref (a tool row's file, a diff line) opens on this machine: a preset (vscode, vscode-insiders, cursor, zed, none) or a URL template with {path} and an optional {line} (Web::Editor).
       Entry.new(key: "web.editor",               yaml_path: %w[web editor],               type: :string, default: "vscode",        expose: %i[env config cli], lifecycle: :web_start),
       # The folder chi web starts in (Web::StartDir): its bare page shows that folder's project, and a new session
@@ -787,12 +790,20 @@ module Samagotchi
       # third level (web.participants.cap) whose keys it knows.
       def leaf_problems(path, value)
         return judgment_problems(value) if path == "system_one.judgments"
+        return hidden_actions_problems(value) if path == "web.hidden_message_actions"
 
         if value.is_a?(Hash) && ENTRIES.any? { |e| e.key.start_with?("#{path}.") }
           value.keys.filter_map { |leaf| key_problem("#{path}.#{leaf}") }
         else
           [key_problem(path)].compact
         end
+      end
+
+      # web.hidden_message_actions given as something no name can be read from.
+      def hidden_actions_problems(value)
+        return [] if value.nil? || value.is_a?(String) || (value.is_a?(Array) && value.all?(String))
+
+        ["config: 'web.hidden_message_actions' must be a list of bundles (btw), buttons (btw/aside) or all; it hides nothing"]
       end
 
       # system_one.judgments' entries: a map entry bypasses the registry, so

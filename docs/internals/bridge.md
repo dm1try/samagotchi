@@ -789,6 +789,7 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 | `working_set_item` | `GET /session/:id/working_set/item` answers one item's timeline (the running turn's mid-turn), so chi web asks for it instead of the whole snapshot. |
 | `llm_context_edits` | `GET` and `POST /session/:id/edits`: the edits list and the user's change; without it chi web builds the list from the snapshot or the file, and a change is `501 not_supported` with the restart words. |
 | `running_now` | `GET /session/:id/running` lists what the session is doing now and `POST /session/:id/running/stop` stops one row. |
+| `message_actions` | A bundle's button on an answer works ([plugins.md](../plugins.md#message-actions)): a plugin has `ctx.messages(through:)`. The owner's page turns the buttons off on a live worker without it ("restart this session to use …"). |
 | `peer_mail` | The worker takes a peer's messages from the mailbox (`WorkerInbound#absorb_mail`, [peers.md](peers.md)); `chi peer pair` and `say` refuse a live worker without it ("restart the session"), read through `WorkerLink.live_features`. |
 | `model_mark` | A `/model` switch leaves its line (`ModelSwitchMark`, a between-turns hook notice of hook `model`). The page leaves a picked switch's command lines out only then (`model_switch.js workerMarks`); an older worker keeps them, and draws no mark. |
 | `agent_sender` | The worker reads an agent's id (`agent:<name>`: a driver's or a visitor's turn, `Visitor`). chi web lists it in `/api/info` too. |

@@ -46,6 +46,7 @@ require_relative "turn_origin"
 require_relative "participants"
 require_relative "image_store"
 require_relative "log"
+require_relative "message_actions"
 require_relative "background_thread"
 require_relative "proxy_trace"
 require_relative "version"
@@ -784,6 +785,7 @@ module Samagotchi
     # (WorkingSet::ITEM_FEATURE); chi web asks an older worker for its whole snapshot instead.
     # llm_context_edits: GET and POST edits (EditsRoute), the list and the user's change.
     # running_now: GET running and POST running/stop (RunningRoute), what the session is doing now.
+    # message_actions: a bundle's button on an answer works (ctx.messages(through:)); the page turns the buttons off without it.
     FEATURES = ["restart", "task_stop", "reparent", Delivery::QUEUE_FEATURE, ReplyWait::TURN_IDS_FEATURE, VerifyAnchor::FEATURE,
                 ReviseAnchor::FEATURE, SessionInbox::UNQUEUE_FEATURE, Delivery::REVIEW_FEATURE, Delivery::PAIR_FEATURE, TurnDrawings::FEATURE,
                 WorkerLink::ACTIVITY_FEATURE, ObjectivesTrack::FEATURE, Delivery::OWN_TURN_STEER_FEATURE,
@@ -791,7 +793,7 @@ module Samagotchi
                 WorkingSet::ITEM_FEATURE, BlockFix::FEATURE, Delivery::AGENT_FEATURE,
                 Delivery::ASK_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE, ModelSwitchMark::FEATURE,
                 Delivery::PARTICIPANT_ROLE_FEATURE, WorkerLink::PLUGINS_FEATURE, EditsRoute::FEATURE,
-                RunningRoute::FEATURE].freeze
+                RunningRoute::FEATURE, MessageActions::FEATURE].freeze
 
     # The routes, by method and what follows /session/:id/: a handler takes
     # the session id and the request body and returns [headers, status, body].

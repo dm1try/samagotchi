@@ -196,12 +196,12 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
     let(:share) { { "name" => "share", "slot" => "session_bar", "label" => "participants", "blocks" => [{ "text" => "who" }] } }
 
     # Installed as chi installs it, the panels in its kept manifest.yml.
-    def install_panels(name, panels, requires_chi: nil, chi_version: Samagotchi::VERSION)
+    def install_panels(name, panels, requires_chi: nil, chi_version: Samagotchi::VERSION, message_actions: nil)
       source_dir = File.join(tmpdir, "src-#{name}")
       FileUtils.mkdir_p(source_dir)
       File.write(File.join(source_dir, "manifest.yml"), YAML.dump(
         { "name" => name, "version" => "1.0.0", "scope" => "system", "files" => {}, "panels" => panels,
-          "requires_chi" => requires_chi }.compact
+          "requires_chi" => requires_chi, "message_actions" => message_actions }.compact
       ))
       # force: a shipped name (participants) is installed from this source as --force would.
       Samagotchi::MemoryBundle::Installer.new(source: source_dir, name: name, scope: "system", strict: true,
@@ -264,6 +264,61 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
         [idle.merge("label" => "2 participants", "tip" => "Participants: Alex, Bo", "dot" => "off",
                     "dot_until" => "2026-12-08T10:02:00Z", "state" => "ok", "rev" => 3)]
       )
+    end
+
+    describe "their buttons on an answer (message_actions:)" do
+      let(:aside) { { "name" => "aside", "on" => "answer", "label" => "Ask aside", "title" => "T", "command" => "/note about {turn}" } }
+
+      def install_buttons(name, *actions, **)
+        install_panels(name, nil, message_actions: actions, **)
+      end
+
+      def keys = call("/api/sessions/#{session.id}/context")[1]["message_actions"].map { |row| row["key"] }
+
+      it "gives the owner the buttons by bundle then as listed, with no worker, never one of chi's own commands" do
+        expect(call("/api/sessions/#{session.id}/context")[1]).to include("message_actions" => [])
+        install_buttons("notes", aside, aside.merge("name" => "aa"), aside.merge("name" => "m", "command" => "/model {turn}"))
+        install_buttons("later", aside.except("title"))
+        install_buttons("future", aside, requires_chi: ">= 999.0.0", chi_version: "999.0.0")
+
+        expect(keys).to eq(%w[action:later/aside action:notes/aside action:notes/aa])
+        expect(call("/api/sessions/#{session.id}/context")[1]["message_actions"][1]).to eq(
+          aside.merge("key" => "action:notes/aside", "bundle" => "notes")
+        )
+      end
+
+      it "gives a participant none" do
+        install_buttons("notes", aside)
+        participant = Samagotchi::Web::Principal.new(kind: :participant, grant: nil)
+        expect(app.message_action_rows(participant)).to eq([])
+        expect(app.message_action_rows(Samagotchi::Web::Principal::OWNER).size).to eq(1)
+      end
+
+      describe "web.hidden_message_actions" do
+        before do
+          install_buttons("notes", aside, aside.merge("name" => "other"))
+          install_buttons("later", aside)
+        end
+
+        def hide(value)
+          File.write(File.join(tmpdir, "config", "samagotchi", "config.yml"), YAML.dump("web" => { "hidden_message_actions" => value }))
+          keys
+        end
+
+        it "hides a bundle's, one button, or all of them, as a list or |-separated" do
+          expect(hide(["notes"])).to eq(["action:later/aside"])
+          expect(hide(["notes/aside"])).to eq(%w[action:later/aside action:notes/other])
+          expect(hide("notes/other | later")).to eq(["action:notes/aside"])
+          expect(hide(["all"])).to eq([])
+        end
+
+        it "hides nothing for a name that matches nothing, an empty list or a wrong type" do
+          every = %w[action:later/aside action:notes/aside action:notes/other]
+          expect(hide(%w[gone notes/gone])).to eq(every)
+          expect(hide([])).to eq(every)
+          expect(hide({ "notes" => true })).to eq(every)
+        end
+      end
     end
 
     it "leaves out a bundle this chi can't use, and is an empty list with none" do

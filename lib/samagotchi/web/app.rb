@@ -78,6 +78,7 @@ require_relative "participant_show"
 require_relative "message_display"
 require_relative "plugin_chip_rows"
 require_relative "plugin_panel_rows"
+require_relative "message_action_rows"
 require_relative "session_show"
 require_relative "session_create"
 require_relative "ask_create"
@@ -127,6 +128,7 @@ module Samagotchi
       include MessageDisplay
       include PluginChipRows
       include PluginPanelRows
+      include MessageActionRows
       include SessionShow
       include SessionCreate
       include AskCreate
