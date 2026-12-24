@@ -125,13 +125,16 @@ RSpec.describe AffectedSpecs::Picker do
 
   it "always picks the contract specs for a file of the plugin API or a shipped bundle, for no other lib file" do
     contract = %w[spec/samagotchi/testing/contract_spec.rb spec/samagotchi/testing/shipped_bundles_spec.rb
-                  spec/samagotchi/testing/boundary_spec.rb spec/samagotchi/bundle_command/check_spec.rb]
+                  spec/samagotchi/testing/boundary_spec.rb spec/samagotchi/bundle_command/check_spec.rb
+                  spec/samagotchi/plugin/api_surface_spec.rb]
     files.merge!(contract.to_h { |path| [path, ""] })
     required = ->(path) { paths(pick(path).ruby.select(&:required)) & contract }
 
     %w[commands/params.rb plugin/peer.rb session_metrics/cost.rb bundles/check-in/plugin.rb].each do |file|
       expect(required.call("lib/samagotchi/#{file}")).to match_array(contract), file
     end
+    # What api_surface_spec reads besides the classes.
+    %w[docs/hooks.md spec/fixtures/plugin_api_surface.txt].each { |file| expect(required.call(file)).to match_array(contract), file }
     expect(required.call("lib/samagotchi/version.rb")).to eq([])
   end
 

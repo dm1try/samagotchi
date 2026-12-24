@@ -242,8 +242,10 @@ module Samagotchi
         nil
       end
 
-      # @api private
-      # The session store's root, as used by the host.
+      # The folder chi keeps this session's files in, with every other
+      # session's: for a path a bundle hands on (vibe-peer's mail flags),
+      # never to write in.
+      # @return [String]
       def session_state_dir = @host.state_dir&.call || Session.default_state_dir
 
       # @return [String, nil] the model the session runs on now: its

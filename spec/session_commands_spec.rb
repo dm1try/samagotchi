@@ -7,6 +7,7 @@ require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/turn_flow"
 require "samagotchi/kernel_loop"
+require "samagotchi/running_now"
 require "samagotchi/plugin/reply"
 
 RSpec.describe Samagotchi::SessionCommands do

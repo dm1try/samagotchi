@@ -18,9 +18,11 @@ module AffectedSpecs
   Result = Data.define(:ruby, :node, :hints, :unmatched, :notes)
 
   # The contract suite: the specs that hold chi's plugin API and the shipped
-  # bundles to each other (docs/testing.md, The contract suite).
+  # bundles to each other, and the API to its checked-in list
+  # (docs/testing.md, The contract suite).
   CONTRACT_SPECS = %w[spec/samagotchi/testing/contract_spec.rb spec/samagotchi/testing/shipped_bundles_spec.rb
-                      spec/samagotchi/testing/boundary_spec.rb spec/samagotchi/bundle_command/check_spec.rb].freeze
+                      spec/samagotchi/testing/boundary_spec.rb spec/samagotchi/bundle_command/check_spec.rb
+                      spec/samagotchi/plugin/api_surface_spec.rb].freeze
 
   # The files behind the plugin API (docs/plugins.md, Stable for bundles).
   # By hand, since nothing here loads chi: boundary_spec checks that none is
@@ -75,9 +77,11 @@ module AffectedSpecs
     { match: %w[lib/samagotchi/bundles/**/* spec/e2e/support/bundles/**/*],
       specs: %w[spec/release/release_tools_spec.rb], always: true,
       why: "hashes every shipped and e2e bundle file against its manifest's sha256 lines (about 6 s)" },
-    { match: [*API_FILES, "lib/samagotchi/bundles/**/*", "script/affected_specs/picker.rb"],
+    { match: [*API_FILES, "lib/samagotchi/bundles/**/*", "script/affected_specs/picker.rb",
+              "docs/hooks.md", "spec/fixtures/plugin_api_surface.txt"],
       specs: CONTRACT_SPECS, always: true,
-      why: "the contract suite: the plugin API, the test kit and every shipped bundle against each other, API_FILES too (about 10 s)" },
+      why: "the contract suite: the plugin API, its checked-in list, the test kit and every shipped bundle against each " \
+           "other, API_FILES too (about 10 s)" },
     { match: %w[lib/samagotchi/plugin/**/*],
       specs: %w[spec/chi_bundle_parts_cli_spec.rb], always: true,
       why: "pins the reload words chi bundle prints, constants no map sees (under 1 s)" },

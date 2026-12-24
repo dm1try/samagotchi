@@ -25,7 +25,8 @@ module Samagotchi
       MEMBERS = {
         "Plugin::Api" => { ctx: "Plugin::Context" },
         "Plugin::Context" => { sessions: "Plugin::Sessions", context: "Plugin::AttachedContext", peers: "Plugin::Peers",
-                               http: "Plugin::Http",
+                               http: "Plugin::Http", conversation: "Plugin::Conversation", panes: "Plugin::Panes",
+                               chips: "Plugin::Chips", panels: "Plugin::PanelWords", grants: "Plugin::SessionGrants",
                                judgments: "Plugin::Judgments", cost: "SessionMetrics::Cost", usage: "SessionMetrics::Usage",
                                log: "Plugin::Context::Logger", secrets: "Plugin::Secrets" }
       }.freeze

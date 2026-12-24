@@ -1,0 +1,598 @@
+# chi's plugin API, generated from the code. Don't edit or merge it by hand:
+# UPDATE_PROMPTS=1 bundle exec rspec spec/samagotchi/plugin/api_surface_spec.rb
+# How to change the API: docs/testing.md, The plugin API list.
+#
+# Not in the list, so not promised: argument names and defaults, blocks, the fields of returned objects
+# (ToolResult, Http::Response, Http::Stream, a session row, an invite, ctx.project), chi.replace_tools' #tool,
+# the test kit's own methods, values (the words of status:), the keys inside context: and targets:, and the
+# JavaScript of pages and frames.
+chi.annotation
+chi.annotation(arg 1) required
+chi.annotation(command:) required
+chi.annotation(send:)
+chi.annotation(template:)
+chi.audience experimental
+chi.audience(arg 1) required experimental
+chi.audience(contract:) required experimental
+chi.audience(fold:) required experimental
+chi.audience(interest:) required experimental
+chi.audience(outputs:) required experimental
+chi.audience(projector:) required experimental
+chi.audience(seed:) experimental
+chi.command
+chi.command(anytime:)
+chi.command(arg 1) required
+chi.command(arg 2) required
+chi.command(params:)
+chi.command(private:)
+chi.ctx
+chi.init
+chi.init(arg 1) required
+chi.init(failed:)
+chi.init(provides_tools:)
+chi.init(quiet:)
+chi.init(timeout:)
+chi.judgment
+chi.judgment(arg 1) required
+chi.judgment(negative:)
+chi.judgment(positive:)
+chi.judgment(questions:) required
+chi.no_reload
+chi.no_reload(arg 1) required
+chi.on
+chi.on(arg 1) required
+chi.on(on_error:)
+chi.on(priority:)
+chi.on_reload
+chi.peer
+chi.peer(arg 1) required
+chi.prompt_changed!
+chi.prompt_section
+chi.prompt_section(arg 1) required
+chi.replace_tools
+chi.service
+chi.service(arg 1) required
+chi.service(eager:)
+chi.tool
+chi.tool(arg 1) required
+chi.tool(arg 2) required
+chi.tool(declare:)
+chi.tool(label:)
+chi.tool(params:)
+chi.tool(preview:)
+chi.tool(privilege:)
+chi.tool(refs:)
+chi.tool(schema:)
+chi.tool(targets:)
+chi.tool_source
+chi.tool_source(acts_as:) required
+chi.tool_source(call:) required
+chi.tool_source(label:)
+chi.tool_source(prefix:)
+chi.tool_source(wait:)
+chi.toolkit
+chi.toolkit(add:)
+chi.toolkit(arg 1) required
+chi.toolkit(base:)
+chi.toolkit(description:)
+chi.toolkit(groups:)
+chi.toolkit(prompt:)
+chi.toolkit(remove:)
+chi.toolkit(tools:)
+chi.tools_changed!
+ctx.ask_model
+ctx.ask_model(cancel:)
+ctx.ask_model(max_tokens:)
+ctx.ask_model(messages:) required
+ctx.ask_model(model:)
+ctx.ask_model(prompt:) required
+ctx.ask_model(system:)
+ctx.ask_model(timeout:)
+ctx.ask_user
+ctx.ask_user(allow_freeform:)
+ctx.ask_user(effects:)
+ctx.ask_user(header:)
+ctx.ask_user(options:) required
+ctx.ask_user(question:) required
+ctx.bundle
+ctx.cache_confirm
+ctx.cache_confirm(arg 1) required
+ctx.cache_confirm(changed:) required
+ctx.cancel_controller
+ctx.cancelled?
+ctx.card
+ctx.card(actions:)
+ctx.card(between_turns:)
+ctx.card(body:)
+ctx.card(id:)
+ctx.card(level:)
+ctx.card(rows:)
+ctx.card(title:) required
+ctx.chips
+ctx.chips.list
+ctx.chips.remove
+ctx.chips.remove(arg 1) required
+ctx.chips.set
+ctx.chips.set(actions:)
+ctx.chips.set(arg 1) required
+ctx.chips.set(at:)
+ctx.chips.set(body:)
+ctx.chips.set(dot:)
+ctx.chips.set(label:) required
+ctx.chips.set(state:)
+ctx.chips.set(title:)
+ctx.context
+ctx.context.attach
+ctx.context.attach(cmd:)
+ctx.context.attach(every_seconds:)
+ctx.context.attach(force:)
+ctx.context.attach(hint:)
+ctx.context.attach(movable:)
+ctx.context.attach(name:)
+ctx.context.attach(url:)
+ctx.context.attach(why:)
+ctx.context.candidates
+ctx.context.decline
+ctx.context.decline(name:)
+ctx.context.decline(url:)
+ctx.context.declined?
+ctx.context.declined?(arg 1)
+ctx.context.declined?(url:)
+ctx.context.left_behind
+ctx.context.list
+ctx.context.propose
+ctx.context.propose(cmd:)
+ctx.context.propose(describe:)
+ctx.context.propose(mentions:)
+ctx.context.propose(name:)
+ctx.context.propose(title:) required
+ctx.context.propose(url:)
+ctx.context.snapshots
+ctx.context.withdraw
+ctx.context.withdraw(arg 1) required
+ctx.continues
+ctx.conversation
+ctx.conversation.edit
+ctx.conversation.edit(arg 1) required
+ctx.conversation.edit(dry_run:)
+ctx.conversation.edit(note:) required
+ctx.conversation.entries
+ctx.conversation.entries(kind:)
+ctx.conversation.restore
+ctx.conversation.restore(arg 1) required
+ctx.cost
+ctx.cost.estimated
+ctx.cost.known
+ctx.cost.known?
+ctx.cost.reported
+ctx.cost.side
+ctx.cost.total
+ctx.cwd
+ctx.data_dir
+ctx.declared_tools
+ctx.delegate?
+ctx.fork?
+ctx.found
+ctx.found(arg 1) required
+ctx.frontend
+ctx.grants
+ctx.grants.invite
+ctx.grants.invite(cap:)
+ctx.grants.invite(expires:)
+ctx.grants.invite(identity:)
+ctx.grants.invite(name:) required
+ctx.grants.list
+ctx.grants.revoke
+ctx.grants.revoke(arg 1)
+ctx.grants.set_cap
+ctx.grants.set_cap(arg 1) required
+ctx.grants.set_cap(arg 2) required
+ctx.grants.terms
+ctx.grants.usage
+ctx.http experimental
+ctx.http.get experimental
+ctx.http.get(arg 1) required experimental
+ctx.http.get(cancel:) experimental
+ctx.http.get(headers:) experimental
+ctx.http.get(timeout:) experimental
+ctx.http.post_json experimental
+ctx.http.post_json(arg 1) required experimental
+ctx.http.post_json(arg 2) required experimental
+ctx.http.post_json(cancel:) experimental
+ctx.http.post_json(headers:) experimental
+ctx.http.post_json(timeout:) experimental
+ctx.http.request experimental
+ctx.http.request(arg 1) required experimental
+ctx.http.request(arg 2) required experimental
+ctx.http.request(body:) experimental
+ctx.http.request(cancel:) experimental
+ctx.http.request(headers:) experimental
+ctx.http.request(timeout:) experimental
+ctx.http.stream experimental
+ctx.http.stream(arg 1) required experimental
+ctx.http.stream(arg 2) required experimental
+ctx.http.stream(body:) experimental
+ctx.http.stream(cancel:) experimental
+ctx.http.stream(headers:) experimental
+ctx.http.stream(timeout:) experimental
+ctx.judge
+ctx.judge(arg 1) required
+ctx.judge(state:) required
+ctx.judge_later
+ctx.judge_later(arg 1) required
+ctx.judge_later(state:) required
+ctx.judgments
+ctx.judgments.acted
+ctx.judgments.acted(arg 1) required
+ctx.judgments.acted(arg 2) required
+ctx.judgments.label
+ctx.judgments.label(arg 1) required
+ctx.judgments.label(arg 2) required
+ctx.judgments.label(by:)
+ctx.judgments.label(question:)
+ctx.judgments.label(strength:)
+ctx.last_answer
+ctx.load_tools
+ctx.load_tools(arg 1) required
+ctx.log
+ctx.log.debug
+ctx.log.debug(**)
+ctx.log.debug(arg 1) required
+ctx.log.error
+ctx.log.error(**)
+ctx.log.error(arg 1) required
+ctx.log.info
+ctx.log.info(**)
+ctx.log.info(arg 1) required
+ctx.log.warn
+ctx.log.warn(**)
+ctx.log.warn(arg 1) required
+ctx.messages
+ctx.messages_partial?
+ctx.model
+ctx.model_key
+ctx.model_names
+ctx.notify
+ctx.notify(arg 1) required
+ctx.notify(fallback_for:)
+ctx.notify(level:)
+ctx.objectives
+ctx.panels experimental
+ctx.panels.list experimental
+ctx.panels.refresh experimental
+ctx.panels.refresh(arg 1) required experimental
+ctx.panels.remove experimental
+ctx.panels.remove(arg 1) required experimental
+ctx.panels.set experimental
+ctx.panels.set(arg 1) required experimental
+ctx.panels.set(dot:) experimental
+ctx.panels.set(label:) required experimental
+ctx.panels.set(state:) experimental
+ctx.panels.set(title:) experimental
+ctx.panes
+ctx.panes.alive?
+ctx.panes.alive?(arg 1) required
+ctx.panes.find
+ctx.panes.find(pid:) required
+ctx.panes.open
+ctx.panes.open(command:) required
+ctx.panes.open(cwd:) required
+ctx.panes.open(in:)
+ctx.panes.open(title:) required
+ctx.panes.paste
+ctx.panes.paste(arg 1) required
+ctx.panes.paste(arg 2) required
+ctx.panes.paste(enter:)
+ctx.panes.show
+ctx.panes.show(arg 1) required
+ctx.peers
+ctx.peers.claim
+ctx.peers.claim(arg 1) required
+ctx.peers.claimed?
+ctx.peers.claimed?(arg 1) required
+ctx.peers.elsewhere
+ctx.peers.elsewhere(arg 1) required
+ctx.peers.here
+ctx.peers.here(arg 1) required
+ctx.peers.last_message
+ctx.peers.last_message(arg 1) required
+ctx.peers.left_behind
+ctx.peers.left_behind(arg 1) required
+ctx.peers.link
+ctx.peers.link(arg 1) required
+ctx.peers.message
+ctx.peers.message(arg 1) required
+ctx.peers.message(arg 2) required
+ctx.peers.message(box:)
+ctx.peers.outbox
+ctx.peers.outbox(arg 1) required
+ctx.peers.outbox_add
+ctx.peers.outbox_add(address:) required
+ctx.peers.outbox_add(arg 1) required
+ctx.peers.outbox_add(kind:) required
+ctx.peers.outbox_add(ref:) required
+ctx.peers.outbox_add(text:) required
+ctx.peers.outbox_add(title:) required
+ctx.peers.outbox_clear
+ctx.peers.outbox_clear(arg 1) required
+ctx.peers.pair
+ctx.peers.pair(address:) required
+ctx.peers.pair(arg 1) required
+ctx.peers.pair(folder:)
+ctx.peers.pair(from:) required
+ctx.peers.pair(peer_session:)
+ctx.peers.release
+ctx.peers.release(arg 1) required
+ctx.peers.stop_waiting
+ctx.peers.stop_waiting(arg 1) required
+ctx.peers.stop_waiting(arg 2) required
+ctx.peers.unpair
+ctx.peers.unpair(arg 1) required
+ctx.peers.unpair(why:)
+ctx.peers.wait
+ctx.peers.wait(app:)
+ctx.peers.wait(arg 1) required
+ctx.peers.waiting
+ctx.peers.waiting(arg 1) required
+ctx.project
+ctx.prompt_files
+ctx.reload
+ctx.reply
+ctx.reply(actions:)
+ctx.reply(body:)
+ctx.reply(rows:)
+ctx.reply(secret:)
+ctx.reply(title:)
+ctx.reply(warn:)
+ctx.repo_root
+ctx.scratch?
+ctx.secrets experimental
+ctx.secrets.backend experimental
+ctx.secrets.delete experimental
+ctx.secrets.delete(arg 1) required experimental
+ctx.secrets.delete(timeout:) experimental
+ctx.secrets.get experimental
+ctx.secrets.get(arg 1) required experimental
+ctx.secrets.set experimental
+ctx.secrets.set(arg 1) required experimental
+ctx.secrets.set(arg 2) required experimental
+ctx.secrets.set(timeout:) experimental
+ctx.secrets.update experimental
+ctx.secrets.update(arg 1) required experimental
+ctx.secrets.update(timeout:) experimental
+ctx.session_dir
+ctx.session_dir(create:)
+ctx.session_id
+ctx.session_state_dir
+ctx.sessions
+ctx.sessions.children
+ctx.sessions.children(all:)
+ctx.sessions.fork
+ctx.sessions.fork(messages:) required
+ctx.sessions.fork(prompt:)
+ctx.sessions.fork(title:)
+ctx.sessions.list
+ctx.sessions.list(changed_since:)
+ctx.sessions.present_ids
+ctx.sessions.read
+ctx.sessions.read(arg 1) required
+ctx.sessions.send
+ctx.sessions.send(arg 1) required
+ctx.sessions.send(arg 2) required
+ctx.sessions.send(delivery:)
+ctx.sessions.stop
+ctx.sessions.stop(arg 1) required
+ctx.sessions.waiting_schedules
+ctx.sessions.waiting_schedules(arg 1) required
+ctx.settings
+ctx.sign_in
+ctx.sign_in(button:)
+ctx.sign_in(cancel:)
+ctx.sign_in(path:)
+ctx.sign_in(port:)
+ctx.sign_in(timeout:)
+ctx.sign_in(title:) required
+ctx.speaker
+ctx.speaker(arg 1) required
+ctx.steer
+ctx.steer(arg 1) required
+ctx.stop_generation
+ctx.stop_generation(arg 1) required
+ctx.stop_turn
+ctx.stop_turn(arg 1) required
+ctx.tool_id
+ctx.toolkit
+ctx.turn_author
+ctx.turn_interactive?
+ctx.turn_running?
+ctx.usage
+ctx.usage.active_minutes
+ctx.usage.active_ms
+ctx.usage.steps
+ctx.usage.tool_calls
+ctx.usage.tool_calls_by_tool
+ctx.usage.tool_ms_by_tool
+ctx.usage.turns
+ctx.use_toolkit
+ctx.use_toolkit(arg 1) required
+ctx.user_typed?
+event.*.ask_user
+event.*.author sometimes
+event.*.hook
+event.*.notify
+event.*.steer
+event.*.stop_generation
+event.*.stop_turn
+event.after_generation.iteration
+event.after_generation.messages
+event.after_generation.response
+event.after_tool_call.call
+event.after_tool_call.elapsed_ms
+event.after_tool_call.iteration
+event.after_tool_call.output
+event.after_tool_call.result
+event.after_tool_call.status
+event.after_tool_call.tool
+event.after_tool_call.tool_id sometimes
+event.after_turn.answer
+event.after_turn.messages
+event.after_turn.present
+event.after_turn.refs
+event.after_turn.status
+event.before_generation.iteration
+event.before_tool_call.block_reason
+event.before_tool_call.blocked
+event.before_tool_call.call
+event.before_tool_call.context
+event.before_tool_call.guardrail
+event.before_tool_call.iteration
+event.before_tool_call.params
+event.before_tool_call.targets
+event.before_turn.messages
+event.before_turn.prompt
+event.before_turn.resumed
+event.before_turn.session_id
+event.generation_progress.elapsed_ms
+event.generation_progress.iteration
+event.generation_progress.restarted sometimes
+event.generation_progress.text
+event.generation_progress.text_chars
+event.generation_progress.thinking
+event.generation_progress.thinking_chars
+event.participants_changed.joined
+event.participants_changed.left
+event.participants_changed.participants
+event.participants_changed.session_id
+event.peer_wait_ended.minutes
+event.peer_wait_ended.peer
+event.peer_wait_ended.session_id
+event.question_asked.kind
+event.question_asked.question
+event.question_asked.refs
+event.question_asked.text
+event.session_end.session_id
+event.session_start.session_id
+manifest.block_renderers
+manifest.context_group
+manifest.context_providers
+manifest.description
+manifest.files
+manifest.hooks
+manifest.includes
+manifest.name
+manifest.needs
+manifest.pages
+manifest.panels experimental
+manifest.plugin
+manifest.requires_chi
+manifest.requires_chi_next
+manifest.scope
+manifest.scripts
+manifest.session_settings
+manifest.settings
+manifest.trust_level
+manifest.version
+name Samagotchi::AtomicFile.write
+name Samagotchi::AtomicFile.write(arg 1) required
+name Samagotchi::AtomicFile.write(arg 2) required
+name Samagotchi::AtomicFile.write(perm:)
+name Samagotchi::CancellationController
+name Samagotchi::Config.get
+name Samagotchi::Config.get(arg 1) required
+name Samagotchi::Config.get(session:)
+name Samagotchi::GitEnv::UNSET
+name Samagotchi::Log.debug
+name Samagotchi::Log.debug(**)
+name Samagotchi::Log.debug(arg 1) required
+name Samagotchi::Log.debug(arg 2) required
+name Samagotchi::Log.warn
+name Samagotchi::Log.warn(**)
+name Samagotchi::Log.warn(arg 1) required
+name Samagotchi::Log.warn(arg 2) required
+name Samagotchi::Plugin::Api
+name Samagotchi::Plugin::AttachedContext::Error
+name Samagotchi::Plugin::CommandError
+name Samagotchi::Plugin::ConversationError
+name Samagotchi::Plugin::Http::Response experimental
+name Samagotchi::Plugin::Http::SseReader experimental
+name Samagotchi::Plugin::Http::Stream experimental
+name Samagotchi::Plugin::HttpCancelled experimental
+name Samagotchi::Plugin::HttpError experimental
+name Samagotchi::Plugin::ModelCancelled
+name Samagotchi::Plugin::ModelError
+name Samagotchi::Plugin::Peer
+name Samagotchi::Plugin::Peer.send_id
+name Samagotchi::Plugin::Peer.send_id(arg 1) required
+name Samagotchi::Plugin::Peer.send_id(arg 2) required
+name Samagotchi::Plugin::Peer.send_id(arg 3) required
+name Samagotchi::Plugin::Peer.send_id(arg 4)
+name Samagotchi::Plugin::ReloadRefused
+name Samagotchi::Plugin::Secrets::Busy experimental
+name Samagotchi::Plugin::Secrets::Unavailable experimental
+name Samagotchi::Plugin::Service::Stopped
+name Samagotchi::Plugin::Sessions::Error
+name Samagotchi::Plugin::ToolResult
+name Samagotchi::TaskFiles::EXIT_CODE_FILENAME
+name Samagotchi::TaskFiles::TASKS_DIR
+name Samagotchi::Testing experimental
+name Samagotchi::Tools::Execute.timeout_seconds
+name Samagotchi::Tools::Execute::HANDED_OVER
+name Samagotchi::Tools::Execute::NAME
+name Samagotchi::Tools::Execute::TIMEOUT_PREFIX
+name Samagotchi::Tools::ToolIndex.schema_note
+name Samagotchi::Tools::ToolIndex.schema_note(arg 1) required
+name Samagotchi::Tools::ToolIndex.spec_tokens
+name Samagotchi::Tools::ToolIndex.spec_tokens(arg 1) required
+name Samagotchi::Tools::ToolIndex::Group
+name Samagotchi::Tools::ToolIndex::Tool
+name Samagotchi::VERSION
+peer.announces?
+peer.check_hint!
+peer.check_hint!(arg 1) required
+peer.deliver
+peer.deliver(arg 1) required
+peer.deliver(by:)
+peer.deliver(kind:) required
+peer.deliver(salt:)
+peer.deliver(text:) required
+peer.deliver(title:) required
+peer.link_gone?
+peer.link_gone?(arg 1) required
+peer.paired_lines
+peer.paired_lines(arg 1) required
+peer.peer_dir
+peer.post
+peer.post(arg 1) required
+peer.post(arg 2) required
+peer.read_description
+peer.read_message
+peer.read_message(arg 1) required
+peer.read_message(arg 2) required
+peer.register
+peer.register(arg 1) required
+peer.setup_paragraph
+peer.setup_paragraph(arg 1) required
+peer.skill_installed
+peer.skill_installed(arg 1) required
+peer.skill_substitutions
+peer.skill_substitutions(arg 1) required
+peer.start_hook?
+peer.start_needs_hook?
+peer.start_prompt
+peer.transport_line
+peer::APP
+peer::BUNDLE
+peer::COMMAND
+peer::INLINE_CHARS
+peer::LEGACY_INBOX
+peer::LEGACY_OUTBOX
+peer::NAME
+peer::PEER
+peer::READ_TOOL
+peer::SCRIPTS_DIRS
+peer::SKILL_CARD
+peer::STATUS_CARD
+peer::TOOL
+peer::TOOL_DESCRIPTION
+peer::TOOL_PARAMS
+peer::USAGE

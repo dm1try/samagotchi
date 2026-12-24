@@ -526,15 +526,31 @@ The kit's own specs, in `spec/samagotchi/testing/`, keep it and the bundles hone
 
 ### The contract suite
 
-The four specs above hold the plugin API and the bundles to each other. `script/affected-specs` always picks them
-(about 10 s together) for a change to:
+The four specs above and `spec/samagotchi/plugin/api_surface_spec.rb` (below) hold the plugin API and the bundles to
+each other. `script/affected-specs` always picks them (about 10 s together) for a change to:
 
 - a file behind the plugin API: `API_FILES` in `script/affected_specs/picker.rb`, and that file itself;
-- any file of a shipped bundle.
+- any file of a shipped bundle;
+- docs/hooks.md, whose event table must name every event key, and `spec/fixtures/plugin_api_surface.txt`.
 
 `API_FILES` is written by hand. `boundary_spec.rb` fails when a file behind a stable name, or behind a class that
 `chi bundle check` knows, is not in it: add the file there. `version.rb` is left out on purpose, because every release
 changes it.
+
+### The plugin API list
+
+`spec/fixtures/plugin_api_surface.txt` lists the plugin API, one fact per line: calls, arguments, keywords, event keys,
+manifest keys and the other names a bundle may use. It is generated from the classes, and `api_surface_spec.rb` fails
+when the two differ: it prints the added (`+`) and removed (`-`) lines. To change the API on purpose:
+
+1. Change the code, `Plugin::Api::SINCE`, the docs and the CHANGELOG as for any API change.
+2. Run `UPDATE_PROMPTS=1 bundle exec rspec spec/samagotchi/plugin/api_surface_spec.rb` and commit the file with the change.
+3. The reviewer reads the file's diff. A `-` line, or a line that gains `required` or `sometimes`, can break a bundle:
+   see "How a stable name goes away" in [plugins.md](plugins.md#stable-for-bundles).
+
+A public method that is chi's own goes in `INTERNAL` in `spec/support/api_surface.rb`; without that it counts as API. A
+new object behind `ctx` goes in `ApiCalls::MEMBERS`, which `chi bundle check` reads too. On a merge conflict run the
+command again, never merge the file by hand. After merging two API changes run the spec even without a conflict.
 
 ## Guardrail cases corpus
 
