@@ -512,6 +512,68 @@ RSpec.describe Samagotchi::Worker do
         # Taken: a later worker won't run it again.
         wait_for("the taken first prompt to be saved") { Samagotchi::Session.load(session.id, state_dir: tmpdir).last_prompt == "" }
       end
+
+      describe "with an answer to write (SessionInbox.write_output)" do
+        before do
+          @outputs_fail = false
+          allow(Samagotchi::SessionInbox).to receive(:write_output).and_wrap_original do |original, *args, **kwargs|
+            raise Errno::ENOSPC if @outputs_fail
+
+            original.call(*args, **kwargs)
+          end
+        end
+
+        # Each turn answers "answer to <prompt>", then the disk is as the block leaves it.
+        def answer_turns(&)
+          allow(engine).to receive(:run_turn) do |turn_session, prompt, **kwargs|
+            answer = "answer to #{prompt}"
+            turn_session.messages += [{ role: "user", content: prompt }, { role: "model", content: answer }]
+            turn_session.status = Samagotchi::Session::STATUS_IDLE
+            yield
+            turns << [prompt, mono, kwargs]
+            instance_double(Samagotchi::LLM::ModelResult, output: answer, canceled?: false, resumable?: false)
+          end
+        end
+
+        def saved_answers
+          Samagotchi::Session.load(session.id, state_dir: tmpdir).messages.filter_map { |m| m[:content] if m[:role] == "model" }
+        end
+
+        it "keeps running when neither the answer nor the turn can be written; the next turn's save has both answers" do
+          disk_full = true
+          answer_turns do
+            @outputs_fail = disk_full
+            saves_fail!(disk_full)
+          end
+          start_worker(poll_interval: 5)
+
+          post_turn("one")
+          expect(next_turn&.first).to eq("one")
+          wait_for("the turn's end to fail or stop the worker") { failed_saves.include?(:turn) || !@thread.alive? }
+          expect(@thread).to be_alive
+          expect(failed_saves).to eq(%i[output turn])
+          expect(saved_answers).to be_empty
+
+          disk_full = false
+          saves_fail!(false)
+          post_turn("two")
+          expect(next_turn&.first).to eq("two")
+          wait_for("both answers to be saved") { saved_answers == ["answer to one", "answer to two"] }
+          expect(@thread).to be_alive
+        end
+
+        it "still saves the turn when only the answer's file can't be written" do
+          answer_turns { @outputs_fail = true }
+          start_worker(poll_interval: 5)
+
+          post_turn("one")
+          expect(next_turn&.first).to eq("one")
+          wait_for("the turn to be saved or the worker to stop") { saved_answers == ["answer to one"] || !@thread.alive? }
+          expect(@thread).to be_alive
+          expect(saved_answers).to eq(["answer to one"])
+          expect(failed_saves).to eq([:output])
+        end
+      end
     end
 
     it "names a turn's reply after its input's enqueued_id, so a wait for that turn finds it" do

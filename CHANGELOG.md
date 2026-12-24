@@ -29,6 +29,7 @@ and commands may change between minor versions. How releases are made:
 - Peers: when a send is refused because the pairing is quiet, chi's model no longer takes the peer as unavailable: its skill tells it to say what it would send and that the check is still missing, and never to ask you to pair again.
 - Participants: a page opened or reloaded just as a turn ended could show that turn as plain rows, not drawn step by step as it ran, until the next reload.
 - Participants: a command that `find` runs with `-ok` or `-okdir` now asks you first when it runs mise or direnv or makes a link, as with `-exec`. Before, it ran without asking.
+- A disk that is full when a turn ends no longer stops the session: the answer is kept in memory and saved with the next save that works. Before, the session stopped and the answer was lost.
 
 Update with `chi update` (claude-peer 0.11.1, codex-peer 0.9.1, reflect 0.3.0, vibe-peer 0.1.2).
 
