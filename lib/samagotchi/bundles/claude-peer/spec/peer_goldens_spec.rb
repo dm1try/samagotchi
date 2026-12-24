@@ -50,7 +50,7 @@ RSpec.describe "Peer bundle goldens", :bundle do
   let(:shipped) { File.expand_path("../../#{peer}-peer", __dir__) }
   # The plugin as chi loads it, for this session.
   let(:bundle) do
-    shipped_bundle("#{peer}-peer", host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
+    load_bundle(shipped, host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
   end
   let(:plugin_class) { bundle.namespace::Plugin }
   let(:out) { +"" }

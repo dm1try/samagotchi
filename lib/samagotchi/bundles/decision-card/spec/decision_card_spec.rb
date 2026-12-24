@@ -5,6 +5,8 @@ require "samagotchi/testing/rspec"
 # The decision-card plugin on its own, through the bundle test kit;
 # spec/samagotchi/plugin/decision_card_bundle_spec.rb installs it and runs real turns.
 RSpec.describe "The decision-card plugin", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+
   LIST = { "next" => 3, "items" => [{ "id" => "O1", "text" => "Two coffees", "status" => "done" },
                                     { "id" => "O2", "text" => "Stops before checkout", "status" => "active" }] }.freeze
   REPLY = "SUMMARY: The cart holds two coffees and stops before checkout.\n" \
@@ -22,7 +24,7 @@ RSpec.describe "The decision-card plugin", :bundle do
   end
 
   def plugin(settings = {}, **host)
-    shipped_bundle("decision-card", settings: settings, host: { session_id: "s1", running: false, **host })
+    load_bundle(bundle_dir, settings: settings, host: { session_id: "s1", running: false, **host })
   end
 
   # What chi gives as event[:answer]: the turn's answer, without its thought.

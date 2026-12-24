@@ -9,7 +9,7 @@ RSpec.describe "The coordinator plugin", :bundle do
   let(:session_id) { "aaaabbbb-1111-2222-3333-444455556666" }
   # The plugin as chi loads it, for this session.
   let(:bundle) do
-    shipped_bundle("coordinator", host: { session_id: session_id, declared_tools: %w[execute delegate] }).tap do |b|
+    load_bundle(dir, host: { session_id: session_id, declared_tools: %w[execute delegate] }).tap do |b|
       b.sessions.on(:children) { |all:| children }
       b.sessions.on(:stop) do |id|
         raise Samagotchi::Plugin::Sessions::Error, @stop_error if @stop_error

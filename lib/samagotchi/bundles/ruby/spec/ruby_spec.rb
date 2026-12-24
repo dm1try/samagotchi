@@ -9,7 +9,8 @@ require "samagotchi/testing/rspec"
 # spec/samagotchi/plugin/ruby_bundle_spec.rb installs the bundle and loads
 # it in an Engine.
 RSpec.describe "The ruby bundle", :bundle do
-  let(:bundle) { shipped_bundle("ruby") }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+  let(:bundle) { load_bundle(bundle_dir) }
   let(:hint) { "rspec ran 0 examples: check the path, the filter (-e/--tag) or the .rspec --pattern" }
 
   # An execute result as Execute makes it: the output as its own block, the

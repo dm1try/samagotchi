@@ -7,7 +7,8 @@ require "samagotchi/testing/rspec"
 # The knowledge bundle's adapters: what a folder source and the memories
 # source list and read (no sqlite3 needed).
 RSpec.describe "The knowledge bundle's adapters", :bundle do
-  let(:bundle) { shipped_bundle("knowledge", host: { cwd: repo }) }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+  let(:bundle) { load_bundle(bundle_dir, host: { cwd: repo }) }
   let(:ns) { bundle.namespace::Plugin }
   let(:project) { bundle.ctx.project }
   let(:repo) { File.join(sandbox.root, "repo").tap { |dir| git_repo(dir) } }

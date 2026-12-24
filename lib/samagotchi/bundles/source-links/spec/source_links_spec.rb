@@ -7,13 +7,14 @@ require "samagotchi/testing/rspec"
 # refs on that reply. Its after_turn side is spec/samagotchi/bundles/
 # source_links_spec.rb's.
 RSpec.describe "The source-links bundle on a question", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:settings) do
     { "sources" => [{ "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" },
                     { "name" => "GH", "pattern" => '\bGH-(\d+)\b', "url" => "https://github.com/o/r/issues/{match}",
                       "kind" => "pr" }] }
   end
 
-  def hook(config = settings) = shipped_bundle("source-links", settings: config)
+  def hook(config = settings) = load_bundle(bundle_dir, settings: config)
 
   def ref(key, name: "DEMO", kind: "issue", url: "https://example.com/browse/#{key}")
     { match: key, kind: kind, target: { id: key }, label: "#{name} #{key}",

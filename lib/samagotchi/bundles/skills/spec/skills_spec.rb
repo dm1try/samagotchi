@@ -7,6 +7,7 @@ require "samagotchi/testing/rspec"
 # "Testing a bundle"); spec/samagotchi/plugin/skills_bundle_spec.rb installs it
 # and runs real turns.
 RSpec.describe "The skills plugin", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:tmpdir) { Dir.mktmpdir("skills-") }
   let(:system_dir) { sandbox.memory_dir }
   # The project scope of the checkout the process runs in, as the memory
@@ -21,7 +22,7 @@ RSpec.describe "The skills plugin", :bundle do
   # The plugin as chi loads it, for session sess-1. Each call is a new load
   # in the same sandbox (one data dir); what they all did is read together.
   def plugin(settings = {})
-    shipped_bundle("skills", settings: settings, host: { session_id: "sess-1" }).tap do |bundle|
+    load_bundle(bundle_dir, settings: settings, host: { session_id: "sess-1" }).tap do |bundle|
       bundle.sessions.on(:send) do |id, _text, delivery:|
         raise Samagotchi::Plugin::Sessions::Error, @send_error if @send_error
 

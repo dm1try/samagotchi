@@ -6,7 +6,8 @@ require "samagotchi/testing/rspec"
 # the former chi web participants panel's JS test: the same inputs, the same
 # words.
 RSpec.describe "The participants bundle's words", :bundle do
-  let(:words) { shipped_bundle("participants").namespace::Plugin::Words }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+  let(:words) { load_bundle(bundle_dir).namespace::Plugin::Words }
   let(:now) { Time.utc(2026, 10, 23, 12) }
   let(:day) { 24 * 60 * 60 }
   # A ctx.grants.list participant, as the JS test's grant().

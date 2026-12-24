@@ -9,6 +9,7 @@ require "samagotchi/testing/rspec"
 # spec/samagotchi/plugin/agents_md_bundle_spec.rb installs the bundle and
 # loads it in an Engine.
 RSpec.describe "The agents-md bundle", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:tmpdir) { Dir.mktmpdir("agents-md-") }
   let(:repo) { File.realpath(File.join(tmpdir, "repo")) }
   let(:other) { File.realpath(File.join(tmpdir, "other")) }
@@ -51,7 +52,7 @@ RSpec.describe "The agents-md bundle", :bundle do
   # The plugin as chi loads it (each call a new load, its own recorders),
   # for session s1 in pkg/, the cwd's AGENTS.md chain in its prompt.
   def plugin(settings = {})
-    shipped_bundle("agents-md", settings: settings,
+    load_bundle(bundle_dir, settings: settings,
                                 host: { cwd: File.join(repo, "pkg"), session_id: "s1", prompt_files: chain })
   end
 

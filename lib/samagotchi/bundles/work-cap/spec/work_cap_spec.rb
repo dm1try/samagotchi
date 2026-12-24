@@ -7,10 +7,11 @@ require "samagotchi/testing/rspec"
 # for the totals) set by the test, the Continue / Stop question answered
 # from the queue, the state file in the example's sandbox.
 RSpec.describe "The work-cap bundle", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:state_file) { File.join(sandbox.state_dir, "plugins", "work-cap", "sessions", "test-session", "state.json") }
 
   def plugin(settings = { "default" => { "tool_calls" => 400 } }, usage: {}, cost: nil, session_settings: {})
-    shipped_bundle("work-cap", settings: settings, host: { usage: usage, cost: cost }, session_settings: session_settings)
+    load_bundle(bundle_dir, settings: settings, host: { usage: usage, cost: cost }, session_settings: session_settings)
   end
 
   def calls(count, turns: 1, **rest) = { turns: turns, tool_calls_by_tool: { "read" => count }, **rest }
@@ -218,9 +219,9 @@ RSpec.describe "The work-cap bundle", :bundle do
     end
 
     it "lists tool_calls and minutes as its session settings, numbers or off (--set refuses another)" do
-      expect { shipped_bundle("work-cap", session_settings: { default: 1 }) }
+      expect { load_bundle(bundle_dir, session_settings: { default: 1 }) }
         .to raise_error(ArgumentError, /work-cap takes tool_calls, minutes|work-cap takes minutes, tool_calls/)
-      expect { shipped_bundle("work-cap", session_settings: { tool_calls: "many" }) }
+      expect { load_bundle(bundle_dir, session_settings: { tool_calls: "many" }) }
         .to raise_error(ArgumentError, /work-cap takes a number \(or off\) for tool_calls, not "many"/)
     end
 

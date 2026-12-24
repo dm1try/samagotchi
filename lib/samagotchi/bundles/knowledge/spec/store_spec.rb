@@ -11,7 +11,8 @@ require "samagotchi/testing/rspec"
 RSpec.describe "The knowledge bundle's store", :bundle do
   before { skip "SAMAGOTCHI_SKIP_SQLITE=1" if ENV["SAMAGOTCHI_SKIP_SQLITE"] == "1" }
 
-  let(:bundle) { shipped_bundle("knowledge") }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+  let(:bundle) { load_bundle(bundle_dir) }
   let(:store_class) { bundle.namespace::Plugin::Store }
   let(:query) { bundle.namespace::Plugin::Query }
   let(:dir) { File.join(sandbox.state_dir, "plugins", "knowledge", "projects", "p") }

@@ -7,9 +7,11 @@ require "samagotchi/inline_widgets"
 # sections, where they are left out, and the examples they teach, each a block
 # chi's own parse takes strictly (a model copies the example as it is).
 RSpec.describe "The inline-widgets plugin", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+
   EXAMPLE = /^```chi-ui\n(.*?)^```$/m
 
-  def plugin(**host) = shipped_bundle("inline-widgets", host: { session_id: "s1", **host })
+  def plugin(**host) = load_bundle(bundle_dir, host: { session_id: "s1", **host })
 
   def sections(bundle) = bundle.prompt_sections.to_h { |built| [built.name, built.text] }
 

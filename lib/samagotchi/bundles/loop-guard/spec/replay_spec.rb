@@ -11,6 +11,7 @@ require "samagotchi/testing/rspec"
 # the key sees the real call shape, and goes through a real Guardrails::Gate
 # (the bundle test kit's tool_call).
 RSpec.describe "The loop-guard plugin, replayed", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:fixture) { JSON.parse(File.read(File.expand_path("fixtures/b7089279_calls.json", __dir__))) }
   let(:looping) { fixture["turns"][0] }
   let(:calm) { fixture["turns"][1] }
@@ -20,7 +21,7 @@ RSpec.describe "The loop-guard plugin, replayed", :bundle do
   let(:known_names_at_66) { ->(entry) { "near miss of samagotchi" if entry["message"] == 66 } }
 
   # The plugin as chi loads it.
-  def plugin(settings = {}) = shipped_bundle("loop-guard", settings: settings)
+  def plugin(settings = {}) = load_bundle(bundle_dir, settings: settings)
 
   # Replays a turn: before_turn, then before/after_tool_call per call, as
   # ToolRunner does. A call the block marks denies first (known-names at
