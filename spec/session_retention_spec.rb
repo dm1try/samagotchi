@@ -912,6 +912,70 @@ RSpec.describe Samagotchi::SessionRetention do
       expect(described_class.sweep_if_due(state_dir: tmpdir)[:deleted]).to eq([old.id])
     end
 
+    describe "when the time since the last sweep isn't plausible" do
+      def mark(seconds_ago)
+        FileUtils.touch(marker)
+        File.utime(Time.now - seconds_ago, Time.now - seconds_ago, marker)
+      end
+
+      def kept?(session) = Samagotchi::Session.exist?(session.id, state_dir: tmpdir)
+
+      before { allow(Samagotchi::Log).to receive(:warn) }
+
+      it "deletes nothing after 8 days, marks the round and logs once; the next due round sweeps" do
+        old = old_session
+        mark(8 * 86_400)
+        allow(described_class).to receive(:sweep_strays)
+        allow(described_class).to receive(:sweep_runs)
+
+        2.times { expect(described_class.sweep_if_due(state_dir: tmpdir)).to be_nil }
+
+        expect(kept?(old)).to be(true)
+        expect(described_class).not_to have_received(:sweep_strays)
+        expect(described_class).not_to have_received(:sweep_runs)
+        expect(File.mtime(marker)).to be_within(60).of(Time.now)
+        expect(Samagotchi::Log).to have_received(:warn).once
+        expect(Samagotchi::Log).to have_received(:warn)
+          .with(:worker, "retention_postponed", hash_including(msg: include("8.0 days ago"), gap_s: be_within(60).of(8 * 86_400)))
+
+        mark(25 * 3600)
+        expect(described_class.sweep_if_due(state_dir: tmpdir)[:deleted]).to eq([old.id])
+      end
+
+      it "marks anew a last sweep far in the future, deleting nothing" do
+        old = old_session
+        mark(-15 * 86_400)
+
+        expect(described_class.sweep_if_due(state_dir: tmpdir)).to be_nil
+
+        expect(kept?(old)).to be(true)
+        expect(File.mtime(marker)).to be_within(60).of(Time.now)
+        expect(Samagotchi::Log).to have_received(:warn)
+          .with(:worker, "retention_postponed", hash_including(msg: include("15.0 days in the future"))).once
+      end
+
+      it "waits, logging nothing, for a last sweep less than an interval in the future" do
+        mark(-3600)
+
+        expect(described_class.sweep_if_due(state_dir: tmpdir)).to be_nil
+
+        expect(File.mtime(marker)).to be > Time.now + 3000
+        expect(Samagotchi::Log).not_to have_received(:warn)
+      end
+
+      # 7 days: due a moment after the 7-day limit, so the limit alone would postpone it forever.
+      { 10 => 11, 7 => 7.1 }.each do |interval_days, age_days|
+        it "sweeps after #{age_days} days with an interval of #{interval_days} days" do
+          allow(Samagotchi::Config).to receive(:get).and_call_original
+          allow(Samagotchi::Config).to receive(:get).with("session.sweep_interval_hours").and_return(interval_days * 24)
+          old = old_session
+          mark(age_days * 86_400)
+
+          expect(described_class.sweep_if_due(state_dir: tmpdir)[:deleted]).to eq([old.id])
+        end
+      end
+    end
+
     it "takes the generations a rewrite replaced past the grace when the session is never saved again" do
       with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1") do
         session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp")

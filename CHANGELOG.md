@@ -17,6 +17,7 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - When its context is nearly full, a delegate child that can't start children is no longer told to delegate work to subagents.
+- A computer clock that jumps ahead no longer empties the session list. When the last automatic clean-up seems to be more than 7 days ago, chi waits one more day before it deletes old sessions ([docs/sessions.md](docs/sessions.md)).
 
 ## [0.223.0] - 2026-12-24
 

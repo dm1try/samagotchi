@@ -66,7 +66,7 @@ A new session field is one `Session::FIELDS` row, plus a `SessionSetup` member w
 
 **System 1's saved runs** last as long as sessions: the sweep ages them by day file, and deleting a session purges its runs ([system-one.md](system-one.md)).
 
-**Lazy sweep:** automatic prune runs only while `chi web` runs, at most once per `session.sweep_interval_hours` (default 24): the web's session hub gives it a chance on its periodic full scan, and `GET /api/sessions` does too. It runs on one background thread outside the hub's session list lock, so task stops don't block the list. No cron, and a terminal-only chi never sweeps. Manual prune is always available.
+**Lazy sweep:** automatic prune runs only while `chi web` runs, at most once per `session.sweep_interval_hours` (default 24): the web's session hub gives it a chance on its periodic full scan, and `GET /api/sessions` does too. It runs on one background thread outside the hub's session list lock, so task stops don't block the list. No cron, and a terminal-only chi never sweeps. When the last sweep was more than 7 days ago (or two intervals, if that is longer), or lies in the future by more than one interval, the computer's clock may be wrong: that round deletes nothing and logs `retention_postponed`, and the next one, an interval later, sweeps as usual. Manual prune is always available and doesn't check this.
 
 <a id="cli"></a>**CLI:**
 
