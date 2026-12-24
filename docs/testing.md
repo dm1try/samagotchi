@@ -872,3 +872,23 @@ never loads them, and looks for two smells that hint an abstraction wants splitt
 Matching is by name, never by execution, so every number is an upper bound: a row is a lead for a human to read, not
 a finding. Like `script/dead-code` it is a report, always exits 0, and CI does not run it. Its spec is
 `spec/script/partial_use_spec.rb`.
+
+## When a bundle may leave
+
+The shipped bundles stay in this repo but are treated as if they lived outside it. `script/bundle-readiness` prints one
+row per bundle that says how far each is from that; `script/bundle-readiness NAME` adds the files and changes behind
+the numbers. It reads git, `Testing::Boundary::EXCEPTIONS` and the source as text, and runs no spec. A bundle may leave when:
+
+1. no change on main needed a new chi (added `requires_chi_next` to its manifest) for **6 weeks**;
+2. it has no boundary exception, in its code or its specs;
+3. no core file names it, and no core spec loads it;
+4. it is not in the `core` profile, and no chi command needs it (`chi bundle try`: guardrails and cost-cap; `chi share`:
+   participants);
+5. a person has read the changes it shares with core (the script lists them, `API` marks those with a file of the plugin
+   API) and found no core change that forced a bundle change without a release that warned first.
+
+The script checks 1 to 4, and its "may leave, once its changes are read" leaves 5 to you. "May" is not "should": a
+bundle marked `(quiet)` had no change in 6 weeks, so it passes easily and gains nothing by leaving. The scan misses a
+name built from parts or written in CSS, and rule 1 misses a marker somebody forgot. Where a bundle's name is also a word
+of core's own (`mcp`, `ruby`), `script/bundle_readiness/names.rb` lists the files that mean the other thing. Like
+`script/dead-code` it is a report, no gate, and CI does not run it. Its spec is `spec/script/bundle_readiness_spec.rb`.
