@@ -19,7 +19,7 @@ import { failOnWaitingWarnings } from "./waiting_warnings.js";
 failOnWaitingWarnings();
 import { readdirSync, readFileSync } from "node:fs";
 
-const { livePage, clearSession } = await import("./live_page.js");
+const { livePage, clearSession, settled } = await import("./live_page.js");
 const { compareShapes, historyShape } = await import("../../../lib/samagotchi/web/public/history_shape.js");
 const { turnHistoryNodes } = await import("../../../lib/samagotchi/web/public/turn_block.js");
 const { splitSnapshotCards } = await import("../../../lib/samagotchi/web/public/card.js");
@@ -28,12 +28,6 @@ const { waitingKey, waitingKind } = await import("../../../lib/samagotchi/web/pu
 const DIR = new URL("../../shared/stage_cuts/", import.meta.url);
 const scenarios = readdirSync(DIR).filter((f) => f.endsWith(".json")).sort()
   .map((f) => ({ name: f.replace(/\.json$/, ""), ...JSON.parse(readFileSync(new URL(f, DIR), "utf8")) }));
-
-// The page settles: the stage's refresh (a microtask, a frame) and the
-// cards' own redraws.
-const settle = async () => {
-  for (let i = 0; i < 3; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
-};
 
 // What the stage shows, read off the DOM: the cards in its slots (key,
 // kind, slot), the docked ones (the asking form's cards: what waits for
@@ -114,7 +108,7 @@ async function livedTo(events) {
     assert.deepEqual(drift(page), [], `after event ${i} (${event.type}): the waiting cards as data agree with the slots`);
   }
   page.turnDom.flush();
-  await settle();
+  await settled();
   // A cut at the turn's end: the page as it reads once the stage handed the
   // turn off (live, a moment after the end; turn_drawing_parity.test.js
   // does the same).
@@ -145,7 +139,7 @@ async function drawShow(page, show) {
     page.questionCards.markRelayed(pq.id, pq.relayed_to || null);
   }
   if (show.continue_offer) page.questionCards.renderContinue(show.continue_offer);
-  await settle();
+  await settled();
   return page;
 }
 
@@ -289,7 +283,7 @@ test("a folded check-in card stays folded over a reload after the approval besid
   const live = await livedTo(scenario.events.slice(0, both.at));
   assert.equal(live.turnDom.waiting.docked().length, 2);
   live.turnDom.root.querySelectorAll(".ts-pager .ts-page")[1].click();
-  await settle();
+  await settled();
   live.turnDom.root.querySelector(".ts-fold").click();
   const key = live.turnDom.waiting.folded();
   assert.ok(key?.startsWith("c:"), `check-in is folded (${key})`);
@@ -297,7 +291,7 @@ test("a folded check-in card stays folded over a reload after the approval besid
     await live.handlers[event.type]?.({ ...event, client_id: "web:other" });
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  await settle();
+  await settled();
   assert.equal(live.turnDom.waiting.folded(), key, "live keeps the fold");
   live.turnDom.reset();
   const reloaded = await reloadedTo(after.show);

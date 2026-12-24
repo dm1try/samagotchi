@@ -27,6 +27,42 @@ export function clearSession() {
   try { globalThis.sessionStorage?.clear(); } catch (_) {}
 }
 
+// The page's frames still to run: livePage counts them through a pass-through
+// requestAnimationFrame, which stays in place for the files after it.
+let frames = 0;
+let counted = null;
+function countFrames() {
+  if (counted && globalThis.requestAnimationFrame === counted) return;
+  const request = globalThis.requestAnimationFrame;
+  counted = (fn) => {
+    frames += 1;
+    return request((now) => {
+      frames -= 1;
+      fn(now);
+    });
+  };
+  globalThis.requestAnimationFrame = counted;
+}
+// One turn of the event loop, its microtasks included (the real one, also
+// in a test that mocks the timers).
+const { setImmediate: realImmediate } = globalThis;
+const loopTurn = () => new Promise((resolve) => { realImmediate(resolve); });
+const SETTLE_LIMIT_MS = 5000;
+
+// The live page settled: no frame waits, also none asked for by a frame or
+// by the microtasks after it (two quiet turns in a row). It waits for the
+// page and not for a time, so load makes it slower and never too short. A
+// timer is not waited for (the turn block's 100 ms flush, which the tests
+// call themselves; the folds and flashes, 420 ms and more). A page that asks for frames
+// without end fails here.
+export async function settled() {
+  const limit = performance.now() + SETTLE_LIMIT_MS;
+  for (let quiet = 0; quiet < 2; quiet = frames ? 0 : quiet + 1) {
+    if (performance.now() > limit) throw new Error(`the page never settled: ${frames} frames still wait after ${SETTLE_LIMIT_MS} ms`);
+    await loopTurn();
+  }
+}
+
 // The live page, its pieces as app.js wires them (the stage view, the
 // bubbles, the cards' placement, the stream handlers and the cards as data
 // around them), the rest stubbed:
@@ -37,6 +73,7 @@ export function clearSession() {
 // (stage_missing.js); null: none. +resync+: the session's re-read (true: drawn).
 // +atEnd+: the reader is at the history's end, for the stage's hand-off.
 export function livePage({ questions = false, onStageCleared = null, resync = async () => {}, atEnd = false } = {}) {
+  countFrames();
   document.body.innerHTML = '<div id="center"><div id="history"></div><div id="dock"><div id="composer"></div></div></div>';
   const historyEl = document.getElementById("history");
   const shownTexts = createShownTexts();

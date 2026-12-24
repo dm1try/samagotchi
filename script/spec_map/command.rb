@@ -4,6 +4,7 @@ require "fileutils"
 require "open3"
 require "time"
 require_relative "map"
+require_relative "../spec_processes"
 
 class SpecMap
   # script/spec-map record [-n N] | show SPEC | show FILE#name | show FILE
@@ -17,7 +18,8 @@ class SpecMap
              script/spec-map show SPEC | FILE#name | FILE [--map FILE]
 
       record   runs the full suite (spec and the bundles' own specs) with
-               bundle exec parallel_rspec [-n N], recording which lib, bin and
+               bundle exec parallel_rspec (-n N; default one process per
+               core, #{SpecProcesses::MOST} at most, or PARALLEL_TEST_PROCESSORS), recording which lib, bin and
                script methods each spec file runs; writes the main checkout's
                tmp/spec_map.json and exits with the suite's status. A red run
                still writes the map, stamped with its failures; an interrupted
@@ -77,7 +79,7 @@ class SpecMap
       dirty = !git("status", "--porcelain").to_s.empty?
       parts = File.join(root, "tmp", "spec_map_parts-#{Process.pid}-#{Time.now.strftime("%Y%m%d%H%M%S")}")
       FileUtils.mkdir_p(parts)
-      status, interrupted = run_suite(parts, n)
+      status, interrupted = SpecProcesses.balanced(SpecMap.read(file)) { |balance| run_suite(parts, n, balance) }
       return refuse("interrupted: no map written") if interrupted
 
       data = SpecMap.merge(parts)
@@ -94,10 +96,10 @@ class SpecMap
 
     # [Process::Status, interrupted?]. Ctrl-C reaches the suite through the
     # terminal; a TERM sent to this process is passed on.
-    def run_suite(parts, n)
+    def run_suite(parts, n, balance)
       interrupted = false
       env = suite_env(parts)
-      pid = Process.spawn(env, *suite_command(n), chdir: root)
+      pid = Process.spawn(env, *suite_command(n, balance), chdir: root)
       previous = %w[INT TERM].to_h do |signal|
         [signal, trap(signal) do
           interrupted = true
@@ -119,11 +121,11 @@ class SpecMap
         "RUBYOPT" => [*rubyopt, "-r#{child}"].join(" ") }
     end
 
-    def suite_command(n)
+    def suite_command(n, balance = [])
       return @command if @command
 
       bundles = Dir.glob("lib/samagotchi/bundles/*/spec", base: root).sort
-      ["bundle", "exec", "parallel_rspec", *(n ? ["-n", n] : []), "spec", *bundles]
+      ["bundle", "exec", "parallel_rspec", *(n ? ["-n", n] : SpecProcesses.full_suite(env: @env)), *balance, "spec", *bundles]
     end
 
     def stamp(data, sha:, dirty:, exit:)

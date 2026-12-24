@@ -37,6 +37,9 @@ node's assert formats the happy-dom node, whose graph (its document, its window)
 which names the expression and fails at once. The rule sees a DOM lookup by its shape (`querySelector`, `closest`,
 `parentElement`…); a helper that returns a node (`h.input()`) isn't seen, so the same form goes there by hand.
 
+Locally `npm run e2e` runs one worker per two cores, 12 at most (`LOCAL_WORKERS` in `spec/e2e/playwright.config.js`;
+36 cores: 4 workers 237 s, 8 139 s, 12 109 s); `npm run e2e -- --workers=N` wins. CI keeps 2.
+
 CI's e2e job keeps the tests, chi and the fake model on the runner but runs Chromium in Playwright's image
 (`mcr.microsoft.com/playwright:v<version>-noble`, `playwright run-server` on the host network); the tests connect
 to it with `PW_TEST_CONNECT_WS_ENDPOINT`, and traces and the report stay on the runner. Nothing is installed with
@@ -156,6 +159,11 @@ node running until it fires (a 4 s one made the run 6 s for 2 s of work). `local
 `storage_shim.js`'s in-memory ones, put in before any file (`--import`; dom_shim.js imports it too), never Node's own
 (Node 26 defines a `localStorage` with no store): a spec clears the keys it sets. One file:
 `node --import ./spec/web/public/storage_shim.js --test spec/web/public/NAME.test.js`.
+
+A page test waits for the page, never for a time: `settled()` (`spec/web/public/live_page.js`) returns when none of the
+page's frames is left to run. `viewer_boot.test.js` boots the whole page in processes of their own (`page_boot.js`,
+0.8 s each): one boot per distinct viewer, shared by the tests that ask for it, two at once per core and 16 at most. A
+new check there asks `boot(viewer)` and only reads the answer.
 
 Where a composer line goes is decided twice, in Ruby (`ComposerRoute`, the attached terminal) and in the web
 (`composer.js#routeComposerLine`). `spec/fixtures/composer_routes.json` holds the cases both answer: rspec
@@ -628,7 +636,8 @@ recorded time. Without a map the output is the name matches alone: the first `--
 picks beyond it; `--why` and `--run` add `no spec map
 (script/spec-map record makes one): name matches only`. `--map FILE` reads another map, `--no-map` none (a spec that
 runs the script passes one of them). `--run` runs the list with `bundle exec rspec`, or above 15 recorded seconds
-with `bundle exec parallel_rspec -n 4` (`--jobs N`) and `--format progress`, which leaves
+with `bundle exec parallel_rspec` in one process per two cores, 8 at most (`--jobs N` wins; 36 cores, a wide merge: 4
+82 s, 8 54 s, 12 44 s; not 12, since several checkouts run theirs at once) and `--format progress`, which leaves
 `tmp/parallel_runtime_rspec.log` and `tmp/parallel_failures.log` as the last full run left them.
 
 What the map cannot see (the name matches and the rules stand beside it for these):
@@ -678,10 +687,14 @@ threads running, the biggest groups; rule 3); `--run` deletes the old logs first
 ## When the full suite runs
 
 `script/spec-map record [-n N]` is the full suite (`spec` and the bundles' own specs, through `bundle exec
-parallel_rspec`) that also writes the map; on the Studio it takes as long as a plain run. A red run still writes the
-map, stamped with its failures; an interrupted run, or one that lost a runner, writes nothing. A second recording of
-the same commit, both clean and green, fills `volatile`. Builders run `script/affected-specs --run`; the full run is
-the coordinator's call:
+parallel_rspec`) that also writes the map; on the Studio it takes as long as a plain run. It runs one process per
+core, 24 at most (`script/spec_processes.rb`, also for `rake release:check`; measured on 36 cores, 12 of them fast: 16
+processes 109 and 106 s, 24 101 and 92 s, 36 126 and 112 s); `-n N` wins, then `PARALLEL_TEST_PROCESSORS`. The spec
+files are spread by the seconds the clone's spec map recorded, in every worktree (`affected-specs --run` too); a plain
+`parallel_rspec` in a new worktree has no times and spreads by file size, which is slower (at 16: 144 s against 109
+and 106 s). A red run still writes the map, stamped with its failures; an interrupted run, or one that lost a runner,
+writes nothing. A second recording of the same commit, both clean and green, fills `volatile`. Builders run
+`script/affected-specs --run`; the full run is the coordinator's call:
 - an ff merge of a branch whose `--run` was green on that tree: nothing more;
 - after a rebase onto a moved main, or several merges: `script/affected-specs OLD_MAIN..HEAD --run` on the result
   (the specs that execute either side's changes);

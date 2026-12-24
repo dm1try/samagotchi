@@ -6,6 +6,7 @@ require_relative "git_tree"
 require_relative "map_picks"
 require_relative "picker"
 require_relative "thread_leftovers"
+require_relative "../spec_processes"
 
 module AffectedSpecs
   # script/affected-specs [RANGE] [--why] [--all] [--cap N] [--run] [--map FILE | --no-map] [--audit FILE]
@@ -15,7 +16,6 @@ module AffectedSpecs
   # summary go to stderr.
   class CLI
     DEFAULT_CAP = 16
-    DEFAULT_JOBS = 4
     NO_MAP = "no spec map (script/spec-map record makes one): name matches only"
     # A spec file named in any text: a failures log, a pasted CI log.
     SPEC_PATH = %r{(?:\./)?((?:spec|lib/samagotchi/bundles/[\w-]+/spec)/[\w/.-]*?_spec\.rb)}
@@ -83,7 +83,7 @@ module AffectedSpecs
         o.on("--run", "Run the Ruby picks: rspec, or parallel_rspec above #{MapPicks::PARALLEL_SECONDS} recorded seconds") do
           options[:run] = true
         end
-        o.on("--jobs N", Integer, "Processes for a parallel --run (default #{DEFAULT_JOBS})") do |n|
+        o.on("--jobs N", Integer, "Processes for a parallel --run (default #{SpecProcesses.picked}: one per two cores, #{SpecProcesses::MOST_PICKED} at most)") do |n|
           raise OptionParser::InvalidArgument, n.to_s unless n.positive?
 
           options[:jobs] = n
@@ -181,7 +181,7 @@ module AffectedSpecs
       @out.flush
       leftovers = ThreadLeftovers.new(@root)
       leftovers.clear
-      status = run_specs(ruby.map(&:path), map_picks, options[:jobs] || DEFAULT_JOBS)
+      status = run_specs(ruby.map(&:path), map_picks, options[:jobs] || SpecProcesses.picked)
       leftovers.hint&.then { |hint| @err.puts "affected-specs: #{hint}" }
       status
     end
@@ -211,10 +211,12 @@ module AffectedSpecs
     # two loggers included, so tmp/parallel_runtime_rspec.log and
     # tmp/parallel_failures.log stay as the last full run left them
     # (parallel_tests 5.9.0; a plain `parallel_rspec FILES` rewrites the
-    # runtime log with only these files).
+    # runtime log with only these files). The map's seconds balance the groups.
     def run_specs(files, map_picks, jobs)
       if map_picks && files.sum { |file| map_picks.seconds(file) } > MapPicks::PARALLEL_SECONDS
-        return system("bundle", "exec", "parallel_rspec", "-n", jobs.to_s, "-o", "--format progress", *files, chdir: @root) ? 0 : 1
+        return SpecProcesses.balanced(map_picks.map) do |balance|
+          system("bundle", "exec", "parallel_rspec", "-n", jobs.to_s, *balance, "-o", "--format progress", *files, chdir: @root) ? 0 : 1
+        end
       end
 
       system("bundle", "exec", "rspec", *files, chdir: @root) ? 0 : 1

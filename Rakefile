@@ -5,6 +5,7 @@ require "tmpdir"
 require_relative "script/release/release_tools"
 require_relative "script/release/clean_install"
 require_relative "script/release/release_steps"
+require_relative "script/spec_processes"
 require_relative "script/deps/deps_check"
 
 # bundler/gem_tasks provides build/install/install:local (into pkg/). Its
@@ -163,11 +164,14 @@ namespace :release do
 
     ReleaseSteps.step("bundles") { Rake::Task["bundles:check"].invoke }
 
-    # Alone: it uses every core (PARALLEL_TEST_PROCESSORS=N for fewer). Both
-    # roots: parallel_rspec doesn't read .rspec's --pattern (docs/testing.md).
+    # Alone: it uses up to 24 cores (SpecProcesses; PARALLEL_TEST_PROCESSORS=N
+    # says another number). Both roots: parallel_rspec doesn't read .rspec's
+    # --pattern (docs/testing.md).
     ReleaseSteps.step("specs") do
-      ReleaseSteps.run!("specs", ["bundle", "exec", "parallel_rspec", "spec",
-                                  *Dir[File.join(ROOT, "lib/samagotchi/bundles/*/spec")].sort])
+      SpecProcesses.balanced(SpecMap.load(ROOT)) do |balance|
+        ReleaseSteps.run!("specs", ["bundle", "exec", "parallel_rspec", *SpecProcesses.full_suite, *balance, "spec",
+                                    *Dir.glob("lib/samagotchi/bundles/*/spec", base: ROOT).sort])
+      end
     end
 
     ReleaseSteps.step("lint, bundle specs and page tests, at the same time") do
