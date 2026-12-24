@@ -114,6 +114,11 @@ Behavior:
   model picker refreshes `hosts:` when the file changes, but a running worker
   keeps its host registry until it is restarted. A worker gets the CLI flags of
   the chi that started it through its environment.
+- While the file doesn't parse (or can't be read), a running worker and `chi
+  web` go on with the last good settings and read it again when it changes.
+  A process that starts with such a file has none of its settings, and says so.
+- chi never writes into a file that doesn't parse: `/model X --default`,
+  `--alias` and `chi bootstrap` leave it as it is and name the line to fix.
 - A newly started worker reads `hosts:` from the file, so a delegate (or any
   session started later) sees a host added after its parent started. Hosts
   come only from config.yml: no environment variable sets them.

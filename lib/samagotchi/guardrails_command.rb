@@ -177,6 +177,9 @@ module Samagotchi
       wiring = GuardrailWiring.new(scratch: false, tools: -> {}, session: -> {},
                                    cancelled: -> { false }, ask: ->(_fields) {})
       rules = wiring.rules
+      broken = ConfigFile.problem
+      return "config.yml #{broken.text}, so its guardrail settings and rules are not loaded" if broken
+
       failed = wiring.failures.required
       return "rules failed to load: #{failed.map(&:what).join(", ")}" unless failed.empty?
       return "guardrails are off (guardrails.enabled: false)" unless rules.enabled?

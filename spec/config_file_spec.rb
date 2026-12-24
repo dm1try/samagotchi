@@ -431,6 +431,45 @@ RSpec.describe Samagotchi::ConfigFile do
         expect(described_class.read_yaml).to eq("default" => { "model" => "beta" })
       end
     end
+
+    it "goes on with the last good settings while the file doesn't parse, and #problem says why" do
+      Dir.mktmpdir("samagotchi-config") do |dir|
+        path = File.join(dir, "config.yml")
+        read = -> { [described_class.read_yaml(path: path), described_class.problem(path: path)] }
+        File.write(path, "default:\n  model: alpha\n")
+        good = { "default" => { "model" => "alpha" } }
+        expect(read.call).to eq([good, nil])
+
+        { "default:\n  model: alpha\n thinking: x\n" => "doesn't parse near line 3 (did not find expected key)",
+          "- a list\n" => "doesn't parse (its top level isn't a mapping of settings)",
+          "day: 2026-01-31\n" => "doesn't parse (a date without quotes, like 2026-01-31; put it in quotes)" }.each do |text, why|
+          File.write(path, text)
+          data, problem = read.call
+          expect(data).to eq(good)
+          expect(problem).to have_attributes(text: why, kept: true)
+        end
+
+        expect(described_class.broken_line(path: path))
+          .to eq("#{path} #{read.call.last.text}, so only its last good settings are used. Fix it in an editor")
+        described_class.clear_yaml_cache!(path)
+        expect(described_class.broken_line(path: path))
+          .to eq("#{path} #{read.call.last.text}, so none of its settings are loaded. Fix it in an editor")
+        File.write(path, "default:\n  model: alpha\n")
+        expect(read.call).to eq([good, nil])
+        expect(described_class.broken_line(path: path)).to be_nil
+
+        File.write(path, "")
+        expect(read.call).to eq([nil, nil])
+        File.write(path, "default: [\n")
+        expect(read.call.first).to eq(good)
+        File.delete(path)
+        expect(read.call).to eq([nil, nil])
+        File.write(path, "default: {model: beta}\n")
+        expect(read.call).to eq([{ "default" => { "model" => "beta" } }, nil])
+      ensure
+        described_class.clear_yaml_cache!(path)
+      end
+    end
   end
 
   describe ".appended_prompt_files" do

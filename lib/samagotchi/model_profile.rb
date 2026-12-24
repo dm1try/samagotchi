@@ -388,6 +388,9 @@ module Samagotchi
     def self.missing_model_message
       path = begin
         require_relative "config"
+        broken = Samagotchi::ConfigFile.broken_line
+        return "no model configured: #{broken}, then try again" if broken
+
         Samagotchi::ConfigFile.global_path
       rescue StandardError, LoadError
         "~/.config/samagotchi/config.yml"

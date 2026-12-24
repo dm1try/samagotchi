@@ -10,7 +10,9 @@ module Samagotchi
     class LoadFailures
       # +location+: "path:line" of the first frame of the error inside the
       # bundle that failed (nil when none is), for `chi bundle check`.
-      Failure = Struct.new(:what, :reason, :required, :group, :location, keyword_init: true)
+      # +line+: the user's line in its own words, instead of "<what> failed
+      # to load (<reason>)".
+      Failure = Struct.new(:what, :reason, :required, :group, :location, :line, keyword_init: true)
 
       # "path:line" where +error+ was raised inside +dir+ (its first
       # backtrace frame there; a SyntaxError's own file:line), or nil.
@@ -29,9 +31,10 @@ module Samagotchi
       # @param what [String] e.g. "hook guard.rb (config)"
       # @param group [Symbol, nil] what loads it again (#drop): :rules
       # @param location [String, nil] Failure#location
-      def add(what, reason, required:, group: nil, location: nil)
+      # @param line [String, nil] Failure#line
+      def add(what, reason, required:, group: nil, location: nil, line: nil)
         @mutex.synchronize do
-          @list << Failure.new(what: what, reason: reason, required: required, group: group, location: location)
+          @list << Failure.new(what: what, reason: reason, required: required, group: group, location: location, line: line)
         end
       end
 
@@ -65,7 +68,7 @@ module Samagotchi
         items = list
         return nil if items.empty?
 
-        text = items.map { |f| "#{f.what} failed to load (#{f.reason})" }.join("; ")
+        text = items.map { |f| f.line || "#{f.what} failed to load (#{f.reason})" }.join("; ")
         text += ". Every tool call is denied until it is fixed" if items.any?(&:required)
         text
       end

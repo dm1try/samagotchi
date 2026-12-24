@@ -1,13 +1,11 @@
 # frozen_string_literal: true
 
 require "yaml"
-require "fileutils"
 require "uri"
-require_relative "atomic_file"
-require_relative "config_text_edit"
 require_relative "log"
 require_relative "model_ref"
 require_relative "paths"
+require_relative "config/file_problem"
 require_relative "config/restart_watch"
 
 module Samagotchi
@@ -993,41 +991,99 @@ module Samagotchi
 
     module_function
 
+    # What reading a file gave: +key+ its [mtime, size] (nil: read it again
+    # next time), +data+ what #read_yaml answers, +problem+ why it gives no
+    # settings of its own (Config::FileProblem, nil when nothing is wrong),
+    # +last_good+ the last mapping that parsed.
+    FileRead = Data.define(:key, :data, :problem, :last_good)
+    NO_FILE = FileRead.new(key: nil, data: nil, problem: nil, last_good: nil)
+    private_constant :FileRead, :NO_FILE
+
+    # How long the first read waits before it tries a broken file again: it
+    # may be a save in progress.
+    FIRST_READ_WAIT = 0.1
+
     # Single YAML reader for the global config file. Memoised per
     # (path, mtime, size) so repeated Config.get / map-helper calls within a
     # process parse the file at most once per on-disk change. Returns the
-    # parsed Hash or nil (missing file / parse error / non-mapping top level).
+    # parsed Hash, nil for a missing or an empty file. While the file doesn't
+    # parse, isn't a mapping or can't be read (#problem says so) it is the
+    # last Hash that did parse, nil when this process never read one.
     def read_yaml(env: ENV, path: global_path(env: env))
-      return nil if path.nil?
-
-      cache = @yaml_cache ||= {}
-      unless File.file?(path)
-        cache.delete(path)
-        Config::RestartWatch.notify(path, nil, nil)
-        return nil
-      end
-      stat = File.stat(path)
-      key = [stat.mtime.to_r, stat.size]
-      hit = cache[path]
-      return hit[1] if hit && hit[0] == key
-
-      problem = nil
-      data = begin
-        YAML.safe_load_file(path, permitted_classes: [], aliases: false)
-      rescue StandardError => e
-        problem = "#{e.class}: #{e.message.lines.first.to_s.strip[0, 200]}"
-        nil
-      end
-      problem ||= "its top level isn't a mapping" unless data.nil? || data.is_a?(Hash)
-      data = nil unless data.is_a?(Hash)
-      cache[path] = [key, data]
-      if problem
-        Config::RestartWatch.unreadable(path, key, problem)
-      else
-        Config::RestartWatch.notify(path, key, data)
-      end
-      data
+      path && file_read(path).data
     end
+
+    # Why the file gives no settings now; nil while it parses, is empty or
+    # isn't there.
+    # @return [Config::FileProblem, nil]
+    def problem(env: ENV, path: global_path(env: env))
+      path && file_read(path).problem
+    end
+
+    # "<path> doesn't parse near line 3 (…), so none of its settings are
+    # loaded. Fix it in an editor" (or: only its last good ones are used):
+    # why something set in the file is missing (the caller says what to do
+    # then), nil while nothing is wrong with it.
+    def broken_line(env: ENV, path: global_path(env: env))
+      problem = problem(env: env, path: path) or return
+      effect = problem.kept ? "only its last good settings are used" : "none of its settings are loaded"
+      "#{Paths.tilde(path)} #{problem.text}, so #{effect}. Fix it in an editor"
+    end
+
+    def file_read(path)
+      cache = @yaml_cache ||= {}
+      hit = cache[path]
+      key = file_key(path)
+      unless key
+        # The last good settings outlive a gap in an editor's save.
+        hit&.last_good ? cache[path] = NO_FILE.with(last_good: hit.last_good) : cache.delete(path)
+        Config::RestartWatch.notify(path, nil, nil)
+        return NO_FILE
+      end
+      return hit if hit && hit.key == key
+
+      # One assignment, so another thread never sees half of it.
+      read = parse_file(path, key, hit&.last_good)
+      if read.problem && hit.nil?
+        sleep(FIRST_READ_WAIT)
+        read = parse_file(path, key, nil) if (key = file_key(path))
+      end
+      cache[path] = read
+      if read.problem
+        Config::RestartWatch.unreadable(path, read.key, read.problem.detail)
+      else
+        Config::RestartWatch.notify(path, key, read.data)
+      end
+      read
+    end
+    private_class_method :file_read
+
+    # @return [Array, nil] [mtime, size], nil when there is no such file
+    def file_key(path)
+      stat = File.stat(path)
+      [stat.mtime.to_r, stat.size] if stat.file?
+    rescue SystemCallError
+      nil
+    end
+    private_class_method :file_key
+
+    def parse_file(path, key, last_good)
+      data = YAML.safe_load_file(path, permitted_classes: [], aliases: false)
+      return FileRead.new(key: key, data: data, problem: nil, last_good: data || last_good) if data.nil? || data.is_a?(Hash)
+
+      broken_read(Config::FileProblem::NOT_A_MAPPING, key, last_good)
+    rescue SystemCallError => e
+      # Its mode can change, or a file handle come free, with the same key.
+      broken_read(Config::FileProblem.of(e, source: nil), key, last_good).with(key: nil)
+    rescue StandardError => e
+      broken_read(Config::FileProblem.of(e, source: -> { File.read(path, encoding: "BOM|UTF-8") }), key, last_good)
+    end
+    private_class_method :parse_file
+
+    def broken_read(problem, key, last_good)
+      FileRead.new(key: key, data: last_good, problem: problem.with(version: key, kept: !last_good.nil?), last_good: last_good)
+    end
+    private_class_method :broken_read
 
     # Calls +on_change+ with one line ("server.port changed — applies after a
     # worker restart") when config.yml changes a setting this process only
@@ -1040,8 +1096,7 @@ module Samagotchi
     def watch_restart_settings!(process:, env: ENV, &)
       path = global_path(env: env)
       data = read_yaml(env: env, path: path)
-      file_key = File.file?(path) ? [File.stat(path).mtime.to_r, File.size(path)] : nil
-      Config::RestartWatch.watch(process: process, path: path, data: data, file_key: file_key, &)
+      Config::RestartWatch.watch(process: process, path: path, data: data, file_key: file_key(path), &)
     end
 
     # Print +message+ to stderr unless this process already did. The config
@@ -1130,7 +1185,8 @@ module Samagotchi
       @warned = nil
     end
 
-    # Invalidate the parsed-YAML cache (called after writers modify the file).
+    # Invalidate the parsed-YAML cache (called after writers modify the file);
+    # the last good settings are forgotten too.
     def clear_yaml_cache!(path = nil)
       cache = @yaml_cache
       return if cache.nil?
@@ -1335,8 +1391,8 @@ module Samagotchi
       hosts.keys.map { |k| k.to_s.downcase }.include?(prefix) ? nil : prefix
     end
 
-    # A top-level section of config.yml as written (nil when absent or the
-    # file doesn't parse); a reader checks its shape.
+    # A top-level section of config.yml as written (nil when absent; of the
+    # last good file while it doesn't parse); a reader checks its shape.
     def section(name, env: ENV, path: global_path(env: env))
       data = read_yaml(path: path)
       data.is_a?(Hash) ? data[name] : nil
@@ -1359,50 +1415,14 @@ module Samagotchi
       {}
     end
 
-    # Sets default.model in config.yml; the rest of the file, comments
-    # included, stays as written (ConfigTextEdit).
-    def write_default_model!(model_name, env: ENV, path: global_path(env: env))
-      resolved = model_name.to_s.strip
-      raise ArgumentError, "model name is required" if resolved.empty?
-
-      expected = deep_copy(read_yaml(env: env, path: path) || {})
-      expected["default"] = {} unless expected["default"].is_a?(Hash)
-      expected["default"]["model"] = resolved
-      write_config_key(path, "default", "model", resolved, expected)
-      Samagotchi::Config.reload!(cli_overrides: Samagotchi::Config.cli_overrides)
-      true
-    end
-
-    # Sets one registry key (a Config::Entry with a section.key yaml_path,
-    # e.g. "web.markdown") in config.yml, its value typed as the entry
-    # reads it (true is written bare); the rest of the file, comments
-    # included, stays as written (ConfigTextEdit). No Config.reload!: a
-    # caller reading Config.get afterwards reloads itself.
-    # @raise [ArgumentError] an unknown key, or one config.yml doesn't hold
-    #   as section.key
-    # @raise [SessionConfig::Error] a value the entry's type doesn't take
-    def write_setting!(key, value, env: ENV, path: global_path(env: env))
-      entry = Config.find_by_key(key)
-      raise ArgumentError, "unknown config key: #{key}" unless entry
-      raise ArgumentError, "#{key} isn't a section.key setting of config.yml" unless entry.config_exposed? && entry.yaml_path.size == 2
-
-      typed = Config.coerce!(entry, value)
-      raise ArgumentError, "#{key} needs a value" if typed.nil?
-
-      section, leaf = entry.yaml_path
-      expected = deep_copy(read_yaml(env: env, path: path) || {})
-      expected[section] = {} unless expected[section].is_a?(Hash)
-      expected[section][leaf] = typed
-      write_config_key(path, section, leaf, typed, expected)
-      typed
-    end
-
     def model_aliases(env: ENV, path: global_path(env: env))
-      data = read_yaml(env: env, path: path)
-      return {} unless data.is_a?(Hash)
+      aliases_in(read_yaml(env: env, path: path))
+    rescue StandardError # degrade-ok: Config↔Log: Log resolves its file and level through Config
+      {}
+    end
 
-      raw = data[MODEL_ALIASES_KEY]
-      return {} if raw.nil?
+    def aliases_in(data)
+      raw = data[MODEL_ALIASES_KEY] if data.is_a?(Hash)
       return {} unless raw.is_a?(Hash)
 
       raw.each_with_object({}) do |(k, v), result|
@@ -1415,9 +1435,8 @@ module Samagotchi
 
         result[key.downcase] = val
       end
-    rescue StandardError # degrade-ok: Config↔Log: Log resolves its file and level through Config
-      {}
     end
+    private_class_method :aliases_in
 
     # Words /model takes as arguments (clear/default/none/off reset the
     # runtime model), so no alias may be named after one.
@@ -1443,39 +1462,6 @@ module Samagotchi
       nil
     end
 
-    def write_model_alias!(alias_name, model_name, env: ENV, path: global_path(env: env))
-      error = model_alias_error(alias_name, model_name)
-      raise ArgumentError, error if error
-      raise ArgumentError, "model name is required" if model_name.to_s.strip.empty?
-
-      lowered_key = alias_name.to_s.strip.downcase
-      resolved_model = model_name.to_s.strip
-
-      previous = model_aliases(env: env, path: path)[lowered_key]
-      expected = deep_copy(read_yaml(env: env, path: path) || {})
-      aliases = expected[MODEL_ALIASES_KEY].is_a?(Hash) ? expected[MODEL_ALIASES_KEY] : {}
-      aliases.delete_if { |k, _| k.to_s.strip.downcase == lowered_key }
-      aliases[lowered_key] = resolved_model
-      expected[MODEL_ALIASES_KEY] = aliases
-      write_config_key(path, MODEL_ALIASES_KEY, lowered_key, resolved_model, expected)
-      previous
-    end
-
-    # Write +section+.+key+ = +value+ into config.yml (+expected+: the whole
-    # file's data after it), through a symlink, keeping the file's mode.
-    def write_config_key(path, section, key, value, expected)
-      target = File.exist?(path) ? File.realpath(path) : path
-      text = File.file?(target) ? File.read(target, encoding: "UTF-8") : nil
-      FileUtils.mkdir_p(File.dirname(target))
-      perm = File.stat(target).mode & 0o7777 if text
-      AtomicFile.write(target, ConfigTextEdit.set(text, section: section, key: key, value: value, expected: expected), perm: perm)
-      clear_yaml_cache!(path)
-    end
-    private_class_method :write_config_key
-
-    def deep_copy(data) = Marshal.load(Marshal.dump(data))
-    private_class_method :deep_copy
-
     def nonempty_str(value)
       str = value.to_s.strip
       str.empty? ? nil : str
@@ -1483,3 +1469,5 @@ module Samagotchi
     private_class_method :nonempty_str
   end
 end
+
+require_relative "config/file_writing"

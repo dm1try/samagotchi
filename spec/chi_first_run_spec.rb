@@ -33,5 +33,16 @@ RSpec.describe "chi without a configured model" do
                         "to the model id your server serves (or SAMAGOTCHI_DEFAULT_MODEL, or pass --model ID); " \
                         "see docs/configuration.md; or run: chi bootstrap HOST[:PORT]\n")
     end
+
+    it "names the line of a config.yml that doesn't parse (chi #{args.join(" ")})".rstrip do
+      path = File.join(home, "config", "samagotchi", "config.yml")
+      FileUtils.mkdir_p(File.dirname(path))
+      File.write(path, "default:\n  model: mine\n thinking: high\n")
+      _out, err, status = fork_chi(*args, env: env, timeout: 20)
+
+      expect(status.exitstatus).to eq(1)
+      expect(err).to eq("Error: no model configured: ~/config/samagotchi/config.yml doesn't parse near line 3 (did not find expected key), " \
+                        "so none of its settings are loaded. Fix it in an editor, then try again\n")
+    end
   end
 end

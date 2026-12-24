@@ -51,6 +51,15 @@ RSpec.describe Samagotchi::GuardrailsCommand do
       ENV["XDG_STATE_HOME"] = saved["XDG_STATE_HOME"]
     end
 
+    it "says that config.yml doesn't parse, whatever the rule" do
+      path = File.join(config_home, "samagotchi", "config.yml")
+      FileUtils.mkdir_p(File.dirname(path))
+      File.write(path, "#{{ "guardrails" => { "rules" => [rule] } }.to_yaml}  oops: [\n")
+
+      expect(run(%w[rule git-merge])).to eq(0)
+      expect(out.string).to match(/\Aconfig.yml doesn't parse near line \d+ \(did not find .+\), so its guardrail settings and rules are not loaded\n\z/)
+    end
+
     def status(guardrails, id: "git-merge")
       FileUtils.mkdir_p(File.join(config_home, "samagotchi"))
       File.write(File.join(config_home, "samagotchi", "config.yml"), { "guardrails" => guardrails }.to_yaml)

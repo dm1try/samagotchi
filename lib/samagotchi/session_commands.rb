@@ -711,6 +711,9 @@ module Samagotchi
     rescue ModelProfile::MissingModel => e
       # A model qualified with an unknown host: nothing switched.
       reply(e.message, status: :error)
+    rescue ConfigFile::Broken => e
+      # --default or --alias with a config.yml chi won't write into.
+      reply("nothing changed: #{e.message}", status: :error)
     end
 
     # @param input [String] the /model line, --yes taken out
@@ -772,6 +775,7 @@ module Samagotchi
         invalid = ConfigFile.model_alias_error(alias_name, arg)
         return ["invalid alias: #{invalid}", false] if invalid
 
+        ConfigFile.check_writable!
         ask = confirm && model_ask(arg, input, explicit: true)
         return ask if ask
 
@@ -795,7 +799,7 @@ module Samagotchi
         if ConfigFile::RESERVED_MODEL_ALIASES.include?(arg.downcase)
           return ["--default cannot be combined with clear/default/none/off", false] if persist_default
 
-          @engine.marking_model_failure(arg) { raise ModelProfile::MissingModel, "no default model is configured (set default.model in config.yml, or /model <name> --default)" } if @default_model.nil?
+          @engine.marking_model_failure(arg) { raise ModelProfile::MissingModel, no_default_model } if @default_model.nil?
 
           ask = confirm && model_ask(@default_model, input)
           return ask if ask
@@ -804,6 +808,7 @@ module Samagotchi
           return ["runtime model reset to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
         end
 
+        ConfigFile.check_writable! if persist_default
         ask = confirm && model_ask(arg, input, explicit: true)
         return ask if ask
 
@@ -814,6 +819,13 @@ module Samagotchi
           ["runtime model set to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
         end
       end
+    end
+
+    def no_default_model
+      broken = ConfigFile.broken_line
+      return "no default model is configured: #{broken}, then restart the session" if broken
+
+      "no default model is configured (set default.model in config.yml, or /model <name> --default)"
     end
 
     # The reply that asks before switching to +name+ (CacheConfirm), including

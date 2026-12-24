@@ -499,6 +499,27 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(engine.effective_model_name).to eq("beta:Qwen3-14B")
     end
 
+    it "switches nothing and leaves the file alone when --default or --alias can't be written: config.yml doesn't parse" do
+      Dir.mktmpdir("chi-broken-config") do |dir|
+        path = File.join(dir, "samagotchi", "config.yml")
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, "default:\n  model: a\n  oops: [\n")
+        with_config_home(dir) do
+          session.messages << { role: "model", content: "hi" }
+          ["--default", "--alias big", "--alias big --default", "--default --yes"].each do |flags|
+            result = commands.run("/model alpha:gemma-small #{flags}")
+
+            expect([result.status, result.changed, result.confirm]).to eq([:error, [], nil])
+            expect(result.output).to eq("nothing changed: #{path} doesn't parse near line 3 (did not find expected node content), " \
+                                        "so chi won't change it. Fix it in an editor, then try again")
+          end
+        end
+        expect(File.read(path)).to eq("default:\n  model: a\n  oops: [\n")
+      end
+      expect(engine.effective_model_name).to eq("beta:Qwen3-14B")
+      expect(saved).to eq([])
+    end
+
     # CacheConfirm: once the session has a model reply, a switch to another
     # model asks a person first (cost :full); --yes applies it.
     describe "the confirm step once the session has a reply" do
@@ -902,6 +923,38 @@ RSpec.describe Samagotchi::SessionCommands do
     let(:commands) do
       described_class.new(engine: engine, turn_flow: turn_flow, default_model: nil,
                           save: ->(s) { s.save(state_dir: state_dir) })
+    end
+
+    it "doesn't say that nothing is loaded while the last good settings are used" do
+      Dir.mktmpdir("chi-broken-config") do |dir|
+        path = File.join(dir, "samagotchi", "config.yml")
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, "retry:\n  max: 1\n")
+        with_config_home(dir) do
+          Samagotchi::ConfigFile.read_yaml
+          File.write(path, "retry:\n  max: 1\ndefault: [\n")
+          why = "#{path} doesn't parse near line 3 (did not find expected node content), so only its last good settings are used. " \
+                "Fix it in an editor"
+
+          expect(commands.run("/model clear").output).to eq("no default model is configured: #{why}, then restart the session")
+          expect(Samagotchi::ModelProfile.missing_model_message).to eq("no model configured: #{why}, then try again")
+        end
+      end
+    end
+
+    it "names a config.yml that doesn't parse on /model clear" do
+      Dir.mktmpdir("chi-broken-config") do |dir|
+        path = File.join(dir, "samagotchi", "config.yml")
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, "default:\n  model: a\n  oops: [\n")
+        with_config_home(dir) do
+          result = commands.run("/model clear")
+
+          expect(result.status).to eq(:error)
+          expect(result.output).to eq("no default model is configured: #{path} doesn't parse near line 3 (did not find expected node content), " \
+                                      "so none of its settings are loaded. Fix it in an editor, then restart the session")
+        end
+      end
     end
 
     it "shows the runtime model without 'default:' text" do

@@ -81,6 +81,10 @@ module Samagotchi
       # installed version needs a newer chi; [name, version] said so once.
       @loaded_bundle_rules = {}
       @kept_noticed = {}
+      # What was wrong with config.yml when the rules were loaded, and the
+      # broken version told last (#broken_config).
+      @config_problem = nil
+      @config_noticed = nil
       @failures = Guardrails::LoadFailures.new
       @rules_mutex = Mutex.new
     end
@@ -202,11 +206,13 @@ module Samagotchi
     # installed bundles'. One that doesn't parse is a required load failure
     # (every call is denied). Read again when one of those files changed
     # (a stat of each per tool call), so a long-lived worker follows edits.
+    # A config.yml that doesn't parse keeps the last good rules (#broken_config).
     # @return [Guardrails::Rules]
     def rules
       @rules_mutex.synchronize do
         stamp = rules_stamp
-        if @rules.nil? || stamp != @rules_stamp
+        # An unreadable config.yml can be readable again with the same stamp.
+        if @rules.nil? || stamp != @rules_stamp || (@config_problem && @config_problem != ConfigFile.problem)
           @failures.drop(:rules)
           @rules = load_rules
           @rules_stamp = stamp
@@ -587,7 +593,32 @@ module Samagotchi
       end
     end
 
+    # config.yml gives no settings now (it doesn't parse, or can't be read).
+    # With last good ones ConfigFile goes on with them; with none its rules
+    # aren't known, and nothing is denied for that. One notice per broken
+    # version of the file; at the first load nobody listens yet, so the first
+    # turn says it, as it does for a load failure.
+    # @param problem [Config::FileProblem]
+    def broken_config(problem)
+      line = if problem.kept
+               "config.yml #{problem.text}. This session keeps the last good settings and guardrail rules. " \
+                 "Fix the file in an editor; chi reads it again by itself"
+             else
+               "config.yml #{problem.text}, so none of its settings and guardrail rules are loaded. " \
+                 "Fix it in an editor, then restart the session"
+             end
+      reason = "#{problem.text}; #{problem.kept ? "the last good settings and guardrail rules stay" : "none of it is loaded"}"
+      @failures.add("config.yml", reason, required: false, group: :rules, line: line)
+      return if @config_noticed == problem.version
+
+      @config_noticed = problem.version
+      Log.warn(:guardrails, "config_broken", problem: problem.detail, kept: problem.kept)
+      @notify.call(line) if @rules
+    end
+
     def load_rules
+      @config_problem = ConfigFile.problem
+      broken_config(@config_problem) if @config_problem
       section = Samagotchi::ConfigFile.section("guardrails")
       rules = []
       disable = []
