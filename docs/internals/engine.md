@@ -311,7 +311,7 @@ long as the Engine (tools, hooks, the gate). The rules an edit gets wrong:
 - Edit and write: the file is diffed, and a memory's index line refreshed (`MemoryIndex::Sync`). At most
   `MAX_IMAGES_PER_RESULT` images per result. Non-UTF-8 bytes are scrubbed.
 - The output cap (`max_tool_output_chars`, a `memory_read`'s `memory.read_max_chars`) cuts by the tool's
-  `ToolOutputCut` policy; an execute's whole output is saved by `ToolOutputFiles` in `TurnContext#session_dir`. See
+  `ToolOutputCut` policy; an execute's whole output and a web_fetch's whole text are saved by `ToolOutputFiles` in `TurnContext#session_dir`. See
   [tool-output-limits.md](tool-output-limits.md#the-runners-cut-max_tool_output_chars). The model, the event and the
   after_tool_call hook all get the cut text; `output_file` is on the run and the event, never in the session.
 - **The activity's status** (`ToolActivity#tool_activity_status`): `blocked` for a gate denial
@@ -936,7 +936,7 @@ are in [architecture.md](../architecture.md)'s file table.
 | `llm/backend.rb`, `llm/native_backend.rb`, `llm/model_result.rb`, `llm/turn_settings.rb` | `ModelBackend`; `NativeBackend`; `ModelResult`; `TurnSettings` |
 | `llm/native_tool_normalizer.rb`, `llm/stream_drops.rb`, `llm/stray_tool_call.rb` | Adapter tool calls as chi's; a dropped stream asked again; a reply that is only a tool call |
 | `tool_runner.rb`, `tool_response.rb`, `tool_row_fields.rb`, `row_refs.rb` | Per call; per batch; row fields; plugin row refs |
-| `tool_output_cut.rb`, `tool_output_files.rb` | The output cap's policies; an execute's saved whole output ([tool-output-limits.md](tool-output-limits.md)) |
+| `tool_output_cut.rb`, `tool_output_files.rb` | The output cap's policies; an execute's or web_fetch's saved whole output ([tool-output-limits.md](tool-output-limits.md)) |
 | `tools/tool_surface.rb`, `tools/registry.rb`, `tools/tool_index.rb`, `plugin/tool_spec.rb` | The turn's surface; the Registry; `find_tools` / `call_tool`; a checked plugin tool declaration |
 | `tool_names.rb`, `session_command_catalog.rb`, `session_commands.rb` | Each builtin tool's name and result texts (`ToolNames`, no requires: the tool classes and the display read it); the session commands' names, built-ins' registry and class-level reads the clients require (`SessionCommandCatalog`, no tool); the runner a worker dispatches a command line to (`SessionCommands#run`, which includes the catalogue) |
 | `toolkit.rb`, `toolkit_command.rb`, `toolkit_binding.rb` | Toolkits; `/toolkit`; the Engine's toolkit seam (`#published`, `#apply!`) |

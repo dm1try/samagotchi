@@ -355,7 +355,8 @@ RSpec.describe Samagotchi::ToolRunner do
       allow(kernel).to receive(:dispatch_tool_call) { { output: full, activity: { tool: "web_fetch", status: "ok" } } }
       result = capped_run({ name: "web_fetch", content: "x" })
       expect(result.truncated).to be(true)
-      expect(result.capped_output).to end_with("read it in parts]")
+      expect(result.capped_output).to end_with("chars; the rest wasn't saved (no session)]")
+      expect(result.capped_output.length).to be <= 100
     end
 
     it "keeps the cut on a read of a memory file" do

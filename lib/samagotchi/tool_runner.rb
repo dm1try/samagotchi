@@ -171,7 +171,8 @@ module Samagotchi
         output = "#{changed}\n#{output}"
       end
       cap = output_cap(call, max_tool_output_chars, context)
-      truncated = !cap.nil? && output.length > cap
+      # A page web_fetch cut itself is saved whole too, even within the cap.
+      truncated = !cap.nil? && (output.length > cap || !result[:cut_text].nil?)
       capped, saved = truncated ? cut(call, output, cap, result, context, text_at: output.length - tool_text.length) : output
       output_file = saved.path if saved.is_a?(ToolOutputFiles::Saved)
 
@@ -283,10 +284,11 @@ module Samagotchi
 
     # +output+ cut to +cap+ by its tool's policy (ToolOutputCut); an
     # execute result keeps its tail too, its whole output saved in the
-    # session's folder.
+    # session's folder, as a web_fetch's text is.
     # @param result [Hash] the dispatch's: its ref_path is the file the
     #   whole text is in (a task's log, a child's reply: Tools::RefText),
-    #   for task_wait and delegate; ref_stderr_path, a task's stderr log
+    #   for task_wait and delegate; ref_stderr_path, a task's stderr log;
+    #   cut_text, a page web_fetch cut at its own limit (WebFetch::CutText)
     # @param text_at [Integer] where the tool's own text starts in +output+,
     #   after its lead and a ran-as line
     # @return [Array(String, Object)] the text, and the saved file (or why
@@ -296,6 +298,7 @@ module Samagotchi
                                   save: ->(text, dry: false) { save_output(call, text, context.session_dir, dry: dry) },
                                   line: (memory_cut_line(call) if call[:name] == MEMORY_READ),
                                   text_at: text_at, file_lines: result[:file_lines],
+                                  whole: result[:cut_text],
                                   ref: result[:ref_path], ref_stderr: result[:ref_stderr_path],
                                   head_chars: Tools::OutputGuardrails.config_positive_int("execute.cut_head_chars",
                                                                                           ToolOutputCut::HEAD_CHARS))

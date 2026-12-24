@@ -68,7 +68,8 @@ built-in name; a tool with none gets `:head`):
 | `task_wait` | `:head_tail_ref` | the same head and tail, the gap line naming the task's log (`output_path`, `Tools::RefText`); nothing saved |
 | `delegate`, `delegate_result` | `:head_tail_ref` | the same, the gap line naming the child's reply file (its `output/<timestamp>.txt`); nothing saved |
 | `read` of a text file | `:head` | the first chars, then which whole lines they hold and the call that reads on (`ToolOutputCut.read_line`, below) |
-| every other tool (`task_get`/`task_list`/`task_create`/`task_stop`, `web_fetch`, `context_read`, plugin and MCP tools) | `:head` | the first chars, then `[cut: N of M chars; read it in parts]` |
+| `web_fetch` | `:head_file` | the first chars, then the file the whole text is saved in and the line to read on from (below) |
+| every other tool (`task_get`/`task_list`/`task_create`/`task_stop`, `context_read`, plugin and MCP tools) | `:head` | the first chars, then `[cut: N of M chars; read it in parts]` |
 | `memory_read` | `:head`, its own cap | not cut by `max_tool_output_chars`; see below |
 
 A cut `read` ends with the line it reached, one of:
@@ -140,6 +141,22 @@ the guardrails' chi dirs (keep the folder's name off `context`, which `shell-tou
 `tool_output_save_failed`; a session-folder lookup that raises: `no session`), the gap line says so and how to see the
 rest: `[cut: N of M chars not shown; the whole output wasn't saved (Errno::ENOSPC); to look past this, rerun with the
 output sent to a file (cmd > /tmp/out.txt 2>&1) and read that]`. The turn goes on.
+
+`:head_file` (`web_fetch`, which can't fetch a part of a page) keeps the head and saves the tool's whole text in the
+same folder, under the same limits:
+
+```
+[cut: 9774 of 45210 chars; the whole text is saved in /…/sessions/<id>/tool_output/web_fetch-3f9a1c2b7d10.txt (45200 bytes, 92 lines, long ones wrapped): read it with start_line: 20 or rg it]
+```
+
+The file holds the text alone (no `[web_fetch]` lead). An HTML page's text is one line, which `read` can't take a part
+of, so a line over 500 characters is wrapped, at a space when there is one (`ToolOutputFiles.wrap`). `start_line`
+is the line the cut fell in: its start may repeat, nothing is missing. It is the whole of a page over `web_fetch`'s own
+32 KB limit too, cut that way even within `max_tool_output_chars` (`Tools::WebFetch::CutText`; the line takes the
+place of `[TRUNCATED - content too large]`), up to 500,000 characters (then the line says `its first 500000 chars
+are saved in`). When it can't be saved the line is `[cut: N of M chars; the rest wasn't saved (no session)]`, with the
+error's class or `max_tool_output_chars is too small` (no room for the path and 200 characters of text) in brackets.
+An older result keeps the line it was saved with.
 
 `:head_tail_ref` cuts the whole text as one block, the same way, and saves nothing: the tool returns its text as a
 `Tools::RefText` whose `ref_path` is the file the whole of it is in (a reply's file holds only the reply, not the

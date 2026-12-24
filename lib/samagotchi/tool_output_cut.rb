@@ -26,6 +26,11 @@ module Samagotchi
   # The cut text still fits the cap, and comes from the content alone (no
   # clock): the same output gives the same text.
   #
+  # :head_file (web_fetch, which can't fetch a part) keeps the first chars,
+  # saves the tool's whole text the same way, its long lines wrapped
+  # (ToolOutputFiles.wrap: a page's text is one line), and ends with
+  # saved_line: the file and its line to read on from.
+  #
   # :head_tail_ref (task_wait, delegate, delegate_result) cuts the same
   # way, as one block, and saves nothing: the whole is already in a file (a
   # task's log, the child's reply in its output/ folder), which the tool
@@ -48,7 +53,11 @@ module Samagotchi
     end
 
     POLICIES = { "execute" => :head_tail_file, "task_wait" => :head_tail_ref, "delegate" => :head_tail_ref,
-                 "delegate_result" => :head_tail_ref }.freeze
+                 "delegate_result" => :head_tail_ref, "web_fetch" => :head_file }.freeze
+
+    # The most chars of a :head_file text that are saved: under read's
+    # hard limit (read.hard_max_bytes, 2 MB) at four bytes a char.
+    SAVED_MAX_CHARS = 500_000
 
     # What a :head_tail_ref tool's file holds, for its gap line.
     REF_WHAT = { "task_wait" => "the task's whole output", "delegate" => "the child's whole reply",
@@ -137,12 +146,15 @@ module Samagotchi
     # @param text_at [Integer] where the tool's own text starts in +output+
     # @param file_lines [Tools::Read::TextResult::Lines, nil] a read's: the
     #   file's lines that text holds
+    # @param whole [Tools::WebFetch::CutText, nil] :head_file: the page
+    #   when the tool cut it itself, so +output+ holds only its start
     def apply(output, cap:, tool:, save: nil, ref: nil, ref_stderr: nil, head_chars: HEAD_CHARS, line: nil, text_at: 0,
-              file_lines: nil)
+              file_lines: nil, whole: nil)
       kind = policy(tool)
       if file_lines && (text = read_head(output, cap, file_lines, text_at))
         return [text, nil]
       end
+      return head_file(output, cap, text_at, save, whole) if kind == :head_file
       return [head(output, cap, line: line), nil] if kind == :head || cap < MIN_TAIL * 3
 
       if kind == :head_tail_ref
@@ -211,6 +223,37 @@ module Samagotchi
       to = file_lines.end_line
       "\n[cut: #{kept} of #{total} chars; lines #{file_lines.first}-#{next_line - 1} of " \
         "#{"#{file_lines.first}-" if to}#{file_lines.last} shown; read on with start_line: #{next_line}#{", end_line: #{to}" if to}]"
+    end
+
+    # The :head_file cut of +output+, whose tool's text starts at
+    # +text_at+, and what +save+ returned. The file holds the text alone, no
+    # lead. A +whole+ page never shows more than the tool gave of it.
+    def head_file(output, cap, text_at, save, whole)
+      text = whole ? whole.whole_text : output[text_at..]
+      most = whole ? text_at + whole.shown_chars : output.length
+      lines = ToolOutputFiles.wrap(text[0, SAVED_MAX_CHARS])
+      total = text_at + text.length
+      saved = save ? save.call(lines, dry: true) : "no session"
+      if saved.is_a?(ToolOutputFiles::Saved)
+        keep = [cap - saved_line(total, total, text, lines, saved, saved.lines).length, most].min
+        saved = keep < MIN_TAIL ? "max_tool_output_chars is too small" : save.call(lines)
+      end
+      if saved.is_a?(ToolOutputFiles::Saved)
+        next_line = ToolOutputFiles.wrapped_line_at(text, lines, keep - text_at)
+        return ["#{output[0, keep]}#{saved_line(keep, total, text, lines, saved, next_line)}", saved]
+      end
+
+      reason = saved
+      [head(output[0, most], cap, line: ->(kept, _) { "\n[cut: #{[kept, most].min} of #{total} chars; the rest wasn't saved (#{reason})]" }), reason]
+    end
+
+    # A :head_file cut's last line: where the text is, and the line of that
+    # file the cut fell in.
+    def saved_line(kept, total, text, lines, saved, next_line)
+      what = text.length > SAVED_MAX_CHARS ? "its first #{SAVED_MAX_CHARS} chars are" : "the whole text is"
+      wrapped = text.start_with?(lines) ? "" : ", long ones wrapped"
+      "\n[cut: #{kept} of #{total} chars; #{what} saved in #{saved.path} (#{saved.bytes} bytes, #{saved.lines} lines#{wrapped}): " \
+        "read it with start_line: #{next_line} or rg it]"
     end
 
     # memory_read's cut line: the rest is in the memory's file, which read
