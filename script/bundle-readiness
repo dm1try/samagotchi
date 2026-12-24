@@ -1,0 +1,47 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# script/bundle-readiness: how far each shipped bundle is from living outside
+# this repo. It reads git, the boundary list and the source as text, and runs
+# nothing. Advisory: it exits 0; 2 on a usage error, 1 when git has no main.
+#
+# See docs/testing.md (When a bundle may leave).
+
+HELP = <<~TEXT
+  usage: script/bundle-readiness [NAME]
+
+  One row per shipped bundle (with NAME: that bundle's row, then the files and
+  changes behind its numbers). The rule is in docs/testing.md, "When a bundle
+  may leave".
+
+    new chi      the last change on main that needed a new chi (it added
+                 requires_chi_next to the manifest), and how many in 6 weeks
+    exceptions   what the bundle reaches of chi beyond the stable API
+                 (Testing::Boundary::EXCEPTIONS), in its code / in its specs
+    core files   files in lib/, bin/chi and web/public/ that name it ("-": its
+                 name is a word of core's own, and it stays anyway)
+    core specs   specs in spec/ that load it, also through spec/support
+    changes      in 6 weeks on main, releases left out: all / with core code /
+                 with a file of the plugin API. Not part of the verdict: read them
+    verdict      what keeps it here, or "may leave" once a person read its changes
+TEXT
+
+if ARGV.include?("-h") || ARGV.include?("--help")
+  puts HELP
+  exit 0
+end
+
+require_relative "bundle_readiness/report"
+
+name = ARGV.first
+report = BundleReadiness::Report.new(root: File.expand_path("..", __dir__))
+if ARGV.size > 1 || (name && !report.names.include?(name))
+  warn "script/bundle-readiness: #{ARGV.size > 1 ? "one NAME at most" : "no shipped bundle #{name}"}", HELP.lines.first
+  exit 2
+end
+
+begin
+  puts name ? report.detail(name) : report.table
+rescue BundleReadiness::Changes::Error => e
+  abort "script/bundle-readiness: #{e.message}"
+end
