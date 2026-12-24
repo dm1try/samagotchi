@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.223.0] - 2026-12-24
+
 ### Added
 
 - **reflect**: reflect on what you had to correct or repeat. Type "Reflect on my corrections: follow skill_reflect_corrections" and it suggests at most 3 exact changes, and applies none by itself. The new Corrections page (`chi page run corrections`) shows what it reads: the end of each answer and the start of your next message ([docs/bundles.md](docs/bundles.md#your-corrections)).
@@ -8146,7 +8148,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.222.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.223.0...HEAD
+[0.223.0]: https://github.com/dm1try/samagotchi/compare/v0.222.0...v0.223.0
 [0.222.0]: https://github.com/dm1try/samagotchi/compare/v0.221.0...v0.222.0
 [0.221.0]: https://github.com/dm1try/samagotchi/compare/v0.220.0...v0.221.0
 [0.220.0]: https://github.com/dm1try/samagotchi/compare/v0.219.0...v0.220.0

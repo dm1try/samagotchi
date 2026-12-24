@@ -1,6 +1,6 @@
 {
   "metadata_version": 3,
-  "written_by": "0.220.0",
+  "written_by": "0.223.0",
   "id": "compat-prompt",
   "mode": "assist",
   "model_name": "compat:model",
