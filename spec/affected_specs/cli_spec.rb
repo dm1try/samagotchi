@@ -345,7 +345,7 @@ RSpec.describe AffectedSpecs::CLI do
 
       expect(runs).to match([%w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb],
                              %w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb],
-                             ["bundle", "exec", "parallel_rspec", "-n", "4", "--runtime-log", a_kind_of(String), "-o", "--format progress", "spec/uses_widget_spec.rb",
+                             ["bundle", "exec", "parallel_rspec", "-n", SpecProcesses.picked.to_s, "--runtime-log", a_kind_of(String), "-o", "--format progress", "spec/uses_widget_spec.rb",
                               "spec/widget_spec.rb", "spec/spinner_spec.rb"]])
     end
 

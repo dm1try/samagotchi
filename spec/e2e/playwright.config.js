@@ -14,7 +14,8 @@ import { privateIPv4 } from "./support/env.js";
 
 // Local workers: one per two cores (a worker is a browser, a chi web and its
 // workers), 12 at most; --workers=N wins. Measured on a 36-core Mac (12 fast
-// cores, 2026-12-24): 4 -> 237 s, 8 -> 139 s, 12 -> 108 s, no failure.
+// cores, 2026-12-24): 4 -> 237 s, 8 -> 139 s, 12 -> 109, 108
+// and 109 s in a row, no failure.
 const LOCAL_WORKERS = Math.min(12, Math.ceil(availableParallelism() / 2));
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

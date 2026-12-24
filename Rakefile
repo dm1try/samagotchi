@@ -164,7 +164,7 @@ namespace :release do
 
     ReleaseSteps.step("bundles") { Rake::Task["bundles:check"].invoke }
 
-    # Alone: it uses up to 16 cores (SpecProcesses; PARALLEL_TEST_PROCESSORS=N
+    # Alone: it uses up to 24 cores (SpecProcesses; PARALLEL_TEST_PROCESSORS=N
     # says another number). Both roots: parallel_rspec doesn't read .rspec's
     # --pattern (docs/testing.md).
     ReleaseSteps.step("specs") do

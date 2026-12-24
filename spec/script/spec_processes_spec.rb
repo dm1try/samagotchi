@@ -5,18 +5,22 @@ require "parallel_tests/rspec/runner"
 require_relative "../../script/spec_map/command"
 require_relative "../../script/spec_processes"
 
-# How many processes the full suite gets (script/spec-map record, rake
-# release:check).
+# How many processes the full suite (script/spec-map record, rake
+# release:check) and affected-specs --run get, and how the files are spread.
 RSpec.describe SpecProcesses do
-  it "gives one per core, 16 at most" do
-    counts = [2, 8, 16, 36].map { |cores| described_class.full_suite(env: {}, cores: cores) }
+  it "gives one per core, 24 at most" do
+    counts = [2, 8, 24, 36].map { |cores| described_class.full_suite(env: {}, cores: cores) }
 
-    expect(counts).to eq([%w[-n 2], %w[-n 8], %w[-n 16], %w[-n 16]])
+    expect(counts).to eq([%w[-n 2], %w[-n 8], %w[-n 24], %w[-n 24]])
   end
 
   it "says nothing when PARALLEL_TEST_PROCESSORS does" do
     expect(described_class.full_suite(env: { "PARALLEL_TEST_PROCESSORS" => "3" }, cores: 36)).to eq([])
-    expect(described_class.full_suite(env: { "PARALLEL_TEST_PROCESSORS" => "" }, cores: 36)).to eq(%w[-n 16])
+    expect(described_class.full_suite(env: { "PARALLEL_TEST_PROCESSORS" => "" }, cores: 36)).to eq(%w[-n 24])
+  end
+
+  it "gives affected-specs --run one per two cores, 8 at most" do
+    expect([1, 2, 8, 36].map { |cores| described_class.picked(cores: cores) }).to eq([1, 1, 4, 8])
   end
 
   it "is script/spec-map record's default; its -n wins, over the env too" do

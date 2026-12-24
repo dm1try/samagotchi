@@ -16,7 +16,6 @@ module AffectedSpecs
   # summary go to stderr.
   class CLI
     DEFAULT_CAP = 16
-    DEFAULT_JOBS = 4
     NO_MAP = "no spec map (script/spec-map record makes one): name matches only"
     # A spec file named in any text: a failures log, a pasted CI log.
     SPEC_PATH = %r{(?:\./)?((?:spec|lib/samagotchi/bundles/[\w-]+/spec)/[\w/.-]*?_spec\.rb)}
@@ -84,7 +83,7 @@ module AffectedSpecs
         o.on("--run", "Run the Ruby picks: rspec, or parallel_rspec above #{MapPicks::PARALLEL_SECONDS} recorded seconds") do
           options[:run] = true
         end
-        o.on("--jobs N", Integer, "Processes for a parallel --run (default #{DEFAULT_JOBS})") do |n|
+        o.on("--jobs N", Integer, "Processes for a parallel --run (default #{SpecProcesses.picked}: one per two cores, #{SpecProcesses::MOST_PICKED} at most)") do |n|
           raise OptionParser::InvalidArgument, n.to_s unless n.positive?
 
           options[:jobs] = n
@@ -182,7 +181,7 @@ module AffectedSpecs
       @out.flush
       leftovers = ThreadLeftovers.new(@root)
       leftovers.clear
-      status = run_specs(ruby.map(&:path), map_picks, options[:jobs] || DEFAULT_JOBS)
+      status = run_specs(ruby.map(&:path), map_picks, options[:jobs] || SpecProcesses.picked)
       leftovers.hint&.then { |hint| @err.puts "affected-specs: #{hint}" }
       status
     end
