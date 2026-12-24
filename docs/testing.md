@@ -157,6 +157,11 @@ node running until it fires (a 4 s one made the run 6 s for 2 s of work). `local
 (Node 26 defines a `localStorage` with no store): a spec clears the keys it sets. One file:
 `node --import ./spec/web/public/storage_shim.js --test spec/web/public/NAME.test.js`.
 
+A page test waits for the page, never for a time: `settled()` (`spec/web/public/live_page.js`) returns when none of the
+page's frames is left to run. `viewer_boot.test.js` boots the whole page in processes of their own (`page_boot.js`,
+0.8 s each): one boot per distinct viewer, shared by the tests that ask for it, two at once per core and 16 at most. A
+new check there asks `boot(viewer)` and only reads the answer.
+
 Where a composer line goes is decided twice, in Ruby (`ComposerRoute`, the attached terminal) and in the web
 (`composer.js#routeComposerLine`). `spec/fixtures/composer_routes.json` holds the cases both answer: rspec
 (`spec/composer_route_spec.rb`) and `npm test` (`spec/web/public/composer.test.js`) run every row. A change to
