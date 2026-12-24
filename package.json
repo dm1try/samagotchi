@@ -7,9 +7,9 @@
     "lint": "eslint lib/samagotchi/web/public spec/e2e spec/web/public"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "eslint": "^10.16.0",
-    "globals": "^17.15.0",
+    "@playwright/test": "^1.66.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "happy-dom": "^21.0.4"
   }
 }
