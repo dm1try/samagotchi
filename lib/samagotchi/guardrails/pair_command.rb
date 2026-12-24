@@ -102,7 +102,7 @@ module Samagotchi
       # not where its script comes from: .script_source).
       FISH_COMMAND_OPTIONS = { "--command" => 3, "--init-command" => 4 }.freeze
       # Options whose next word is code or a command, for any program.
-      CODE_OPTIONS = %w[-c -e -exec --exec -execdir --command --init-command --eval -x].freeze
+      CODE_OPTIONS = %w[-c -e -exec --exec -execdir -ok -okdir --command --init-command --eval -x].freeze
       # A shell's or interpreter's options whose next word is a value, not
       # its script (#stdin_script?).
       RUNNER_VALUE_OPTIONS = %w[-o +o -O +O -W -X -I -r --require --import --loader -C].freeze

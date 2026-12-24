@@ -61,6 +61,17 @@ RSpec.describe Samagotchi::Guardrails::Gate do
     expect(call[:content]).to eq("ls")
   end
 
+  # Either way the tool would otherwise run with no yes from the user.
+  it "denies an ask whose approver raises, or returns with no answer" do
+    { ->(*) { raise IOError, "stream closed" } => "The approval failed (IOError: stream closed).",
+      ->(*) {} => "No one to approve it." }.each do |approver, note|
+      verdict = Samagotchi::Guardrails::Verdict.new(call: call).ask!("needs a yes", rule: "r1")
+      described_class.new(hooks: hooks, approver: approver).settle_ask(verdict, context: Samagotchi::TurnContext.none)
+      expect(verdict).to be_deny, note
+      expect(verdict.deny_text).to include(note)
+    end
+  end
+
   describe "votes" do
     it "keeps the strictest vote: deny beats a later ask" do
       hooks.register(:before_tool_call) { |e| e[:guardrail].deny!("no") }

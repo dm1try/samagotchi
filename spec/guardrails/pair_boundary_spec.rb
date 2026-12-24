@@ -228,6 +228,19 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
     end
   end
 
+  it "judges the command find runs the same under -exec, -execdir, -ok and -okdir" do
+    { "mise env" => [:ask, described_class::ENV_LOADER], "ln -s {} y" => [:ask, described_class::LINK],
+      "chi send {}" => [:deny, described_class::CHI], "env" => [:deny, described_class::ENVIRONMENT],
+      "nc -l 99" => [:deny, described_class::LISTENER],
+      "git config core.fsmonitor id" => [:deny, described_class::GIT_CONFIG],
+      "grep mise {}" => [:allow, nil] }.each do |run, expected|
+      %w[-exec -execdir -ok -okdir].each do |flag|
+        verdict = execute("find . -name x #{flag} #{run} \\;")
+        expect([verdict.decision, verdict.reason]).to eq(expected), "#{flag} #{run}"
+      end
+    end
+  end
+
   it "denies reading mise's local config in its config dirs" do
     %w[.config/mise/config.local.toml .config/mise/config.dev.local.toml mise/config.local.toml
        .mise/config.local.toml].each do |path|
