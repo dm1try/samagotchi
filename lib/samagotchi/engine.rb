@@ -373,7 +373,7 @@ module Samagotchi
       @extension_load = ExtensionLoad.new(hook_failures: @guardrail_failures)
       @hooks = @extension_load.hooks
       # The tools this session offers (the prompts' declarations and the
-      # kernel's dispatch): the built-ins, per Engine. execute.description
+      # tool host's dispatch): the built-ins, per Engine. execute.description
       # off: execute offers no description parameter. +task_finish_notes+:
       # a worker's, whose finish wake reports a task left running (the
       # Worker's TaskWatch): execute and task_create say so.

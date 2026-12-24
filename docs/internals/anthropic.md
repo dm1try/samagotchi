@@ -243,7 +243,7 @@ A deferred tool never carries `cache_control`, and the list sits after the decla
 
 A `find_tools` keyword hit loads its callable matches (`ToolIndex::FoundText#loaded`, at most `FIND_RESULTS`: a
 built-in by its name, a source tool by its acts_as when it is deferrable; an empty query, a miss or the names listing
-load nothing). `KernelLoop#dispatch` passes them on (`dispatched[:loaded]`), `ToolRun#loaded` carries them and
+load nothing). `ToolHost#dispatch` passes them on (`dispatched[:loaded]`), `ToolRun#loaded` carries them and
 `ToolResponse.single` saves them on the result as `loaded:` (every chat host; `ToolResponse.joined` doesn't).
 `ChatLoop#wire_messages` copies them onto the tool message only for an adapter that loads tools.
 `AnthropicWire.translate(wire, cache:, deferred:)` takes the names this request declares deferred and renders a
@@ -273,7 +273,7 @@ sets `:tool_changes` for the model: the retry and every later request drop the s
 
 A direct call of a deferred tool runs whether something loaded it or not (the API doesn't check): the Engine sets
 `TurnSettings#loads_tools` from the turn's final model (after the before_turn hooks), and then `ToolRunner#run` and
-`KernelLoop#dispatch` take a reachable built-in or plugin tool by its own name (`ToolSurface#entry_for`) through the normal gate, and wrap
+`ToolHost#dispatch` take a reachable built-in or plugin tool by its own name (`ToolSurface#entry_for`) through the normal gate, and wrap
 an MCP tool's acts_as into the `call_tool` call it stands for (`ToolIndex#wrap`): `call_tool`'s row, rules and
 approvals. A reload rebuilds that wrapped call from the saved one (`BuiltinCalls.wrap_saved`). Each such call is
 logged (`tool_direct_deferred`, with `loaded:` whether the conversation had loaded it). On `api: openai` and the

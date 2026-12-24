@@ -13,7 +13,7 @@ require_relative "tools/objectives_tool"
 
 module Samagotchi
   # The one-line summary of a tool call that the UIs show ("reading file",
-  # path="…", ok/error/blocked). Both loops and KernelLoop#dispatch build it
+  # path="…", ok/error/blocked). Both loops and ToolHost#dispatch build it
   # from here. The built-ins have their own words below; any other tool in
   # the given Tools::Registry gets its entry's label and preview, or
   # "calling tool" and its arguments as key=value.

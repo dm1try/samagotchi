@@ -97,7 +97,7 @@ Trust model: senders name themselves, as for `/reload`; this guards a trusted ag
 (llm_context_plugin.rb) there. The user-facing contract is in [plugins.md](../plugins.md#editing-what-the-model-is-sent-ctxconversation).
 
 - **Where** (`Engine::PluginConversationPart#plugin_conversation_place`, by `TurnState#phase`): on the turn's thread
-  before its end (`:turn`), a hook edits the loop's own copy (`KernelLoop#llm_context_turn`, matched by turn id:
+  before its end (`:turn`), a hook edits the loop's own copy (`ToolHost#llm_context_turn`, matched by turn id:
   `before_turn` still sees the last turn's copy and is refused), with the turn's emit (the ✂ row) and wipe tally.
   After `end_turn` (`:post`: `after_turn`, `session_end`; `TurnState#ended!`) and between turns (`:between`, a
   command) it edits the stored messages: on a shallow copy with only the touched entries dup'd, put in place by

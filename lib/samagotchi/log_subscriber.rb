@@ -10,7 +10,7 @@ module Samagotchi
   # leaves the same trail. Event names are the observer's types.
   #
   # INFO carries sizes and timings, never the text of a prompt, answer or
-  # tool output (DEBUG dumps are KernelLoop's). It runs under the observer's
+  # tool output (DEBUG dumps are the loops' and ToolHost's). It runs under the observer's
   # lock: it only formats and appends (Log never blocks on rotation).
   class LogSubscriber
     TAG = :turn

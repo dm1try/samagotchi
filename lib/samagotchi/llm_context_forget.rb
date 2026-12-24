@@ -101,11 +101,11 @@ module Samagotchi
     # half of what the turn sent at its first forget asks the user first (+guard+,
     # LLMContextBatch::Guard#wipe; none: not checked, see #forget).
     # @param apply [#call] → LLMContextApply::Outcome: the apply rule at a
-    #   request, on the turn's conversation (KernelLoop#apply_llm_context!)
+    #   request, on the turn's conversation (ToolHost#apply_llm_context!)
     # @param pinned [#call, nil] conversation → the ids the user's pins
     #   hold (WorkingSet.pinned_ids), asked only when a forget is asked
     # @param guard [LLMContextBatch::Guard, nil] the big-wipe card's seat
-    #   (nil: no wipe check; the Engine always gives its kernel one)
+    #   (nil: no wipe check; the Engine always gives its host one)
     # @param turn_context [TurnContext, nil] the call's turn (who asks)
     # @return [String] the tool result
     def call(turn, call, llm_context:, apply:, root: Dir.pwd, pinned: nil, now: Time.now.utc.iso8601(3), guard: nil,
@@ -259,8 +259,8 @@ module Samagotchi
       trial = batch.call(true)
       tally = turn.tally
       tally.started_chars ||= LLMContextView.chars(LLMContextView.new(strategy: layers).messages(conversation))
-      # Without a seat (a bare kernel, the bench, a direct call) nothing is
-      # asked: the Engine always gives its kernel one.
+      # Without a seat (a bare tool host, the bench, a direct call) nothing is
+      # asked: the Engine always gives its host one.
       wipe = guard && LLMContextBatch::Guard.wipe?(started: tally.started_chars,
                                                    stopped: stopped_chars(conversation, layers, tally.batches,
                                                                           trial.places, now))

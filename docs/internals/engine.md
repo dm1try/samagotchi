@@ -9,12 +9,12 @@ they render.
 Engine#run_turn → backend.complete(..., context:) → KernelLoop#run (native) or ChatLoop#complete (chat)
   → per iteration: one generation, then ToolResponse.run_batch(context:) over the calls
       → ToolRunner#run(call, context:) per call → Guardrails::Gate#evaluate(call, context:)
-        → KernelLoop#dispatch_tool_call(call, context) → the handler's ToolContext(kernel, context)
+        → ToolHost#dispatch_tool_call(call, context) → the handler's ToolContext(tool_host, context)
   → repeat until the model answers without tool calls, or the iteration limit
 ```
 
 `context` is the turn's `TurnContext` (`lib/samagotchi/turn_context.rb`, see "Turn and TurnContext"): every step
-of the tool path takes it as an argument; none of them reads the turn from the kernel, the wiring or the Engine's
+of the tool path takes it as an argument; none of them reads the turn from the tool host, the wiring or the Engine's
 ivars.
 
 ## Quick reference: the turn lifecycle
@@ -101,7 +101,7 @@ hold, an audit's included: 3). ContextJudge's `show_card` and `current_session` 
 answer comes, after the call that started the asks returned: a value given at the call would be stale. Warmup's
 `system_prompt` is built last, only once every check passed, for its side effects (the memory index metric, the
 prompt notes). The warm-up's other late reads stay lazy too: the model after the canceled/resumable check, the
-host's `next_turn_waiting` probe only after the target check. Warmup keeps the kernel (ToolHost's later).
+host's `next_turn_waiting` probe only after the target check. Warmup keeps the kernel.
 
 On a shared local System 1 host the judge's asks wait for the turn's end: started before `TurnStages::Warmup#after`,
 whose warm-up waits for them, or from `run_turn`'s ensure (docs/context.md, The judge).
@@ -192,8 +192,9 @@ built on first use), anything else `LLM::NativeBackend` wrapping the Engine's `K
 Both implement `LLM::ModelBackend#complete(messages:, max_iterations:, on_stream_event:, cancel_controller:,
 model_name:, max_tool_output_chars:, pending_input:, reasoning_since:, context:)`. `reasoning_since:` is where the
 run a step-limit Continue resumes started (the Engine's `resume_from`, checked in `Engine#resumed_run_start`).
-`NativeBackend#complete` only calls `KernelLoop#run`. `ChatLoop` runs its own loop but uses the KernelLoop's tools,
-hooks, gate and dispatch.
+`NativeBackend#complete` only calls `KernelLoop#run`. `ChatLoop` runs its own loop. Both run
+their tools on the Engine's one `ToolHost` (`tool_host.rb`: tools, hooks, gate, dispatch); of the KernelLoop itself
+`ChatLoop` uses only the thought strip, which goes by the model's family (`spec/llm/chat_loop_kernel_contract_spec.rb`).
 
 **Each loop works on its own copy of the conversation**, not the Engine's `turn.messages`. The Engine keeps
 `result.conversation` after a normal end or a Stop, the copy attached with `LLM::FailedTurn.attach` after a failure
@@ -230,7 +231,7 @@ effective model's `EffectiveModel#client`: what `#context_window` probes on a lo
 re-prefill is counted against on the Engine's `ReprefillMeter`, one for both loops: prompt-caching.md, "Reading
 the numbers"). `Engine#backend_for` writes all three under `@chat_backend_mutex`, from whichever
 thread asks (the turn's, or a `/model` switch's through `sync_kernel_client!`); the turn reads them on its own
-thread. The chat loop never reads the kernel's client. `ChatLoop#complete` copies the messages (each `dup`ed) and runs a
+thread. The chat loop never reads the tool host's client. `ChatLoop#complete` copies the messages (each `dup`ed) and runs a
 `ChatLoop::Run` (`start: reasoning_since`, cap `ToolOutputCut.max_chars`). Differences from the native
 loop:
 
@@ -274,8 +275,8 @@ KernelLoop#dispatch_calls / ChatLoop::Run#dispatch
         wrap (under loads_tools: a direct call of a source tool's acts_as → its call_tool call; Registry::Index#wrap)
         unwrap (Registry::Entry#unwrap: call_tool of chi/<name> → that tool's call, via: "call_tool"; of a declared
           tool, bare or chi/, under tools.call_tool_declared: forward → its direct call, no via:, called_as: "call_tool")
-        a tool the toolkit leaves out (ToolSurface#left_out) skips the gate: KernelLoop#dispatch answers it
-        Guardrails::Gate#evaluate → :tool_call_started → Gate#settle_ask (an ask) → KernelLoop#dispatch_tool_call
+        a tool the toolkit leaves out (ToolSurface#left_out) skips the gate: ToolHost#dispatch answers it
+        Guardrails::Gate#evaluate → :tool_call_started → Gate#settle_ask (an ask) → ToolHost#dispatch_tool_call
           or the denial text → :tool_call_completed → :after_tool_call hook
         → a ToolRun value (output, capped_output, truncated, activity, images, shown_params, shown_label, refs,
           diff, output_file; nil when a call doesn't produce one)
@@ -290,7 +291,7 @@ built-in or plugin tool called by its own name is not a left-out call: it runs t
 (`ToolSurface#entry_for`).
 
 **ToolRunner** (`tool_runner.rb`) reads of the turn only the `context:` it is given (folders, the settings' vision,
-LLM context layers and `loads_tools`, the participant's author and mode); the kernel gives it only what lives as
+LLM context layers and `loads_tools`, the participant's author and mode); the tool host gives it only what lives as
 long as the Engine (tools, hooks, the gate). The rules an edit gets wrong:
 
 - The gate runs **before** `:tool_call_started`, so the event shows the call that will run (a before_tool_call
@@ -340,15 +341,15 @@ only input (`entries`, `reachable_names`, `left_out_names`, `removed_names`, `st
   the model never sees its name, and a direct call gets the no-such-tool answer before the gate (it never
   reaches the guardrail gate or an approval card). The gate and the error keep it. A kit that lists
   `call_tool` is not strict: its tools are reachable as an open kit's are, and `:indexed` is the reason.
-- **Who reads it**: `KernelLoop#dispatch`, `ChatLoop#tool_definitions` / `#deferred_tools` (whether to append
+- **Who reads it**: `ToolHost#dispatch`, `ChatLoop#tool_definitions` / `#deferred_tools` (whether to append
   deferred ones is still the adapter's `#loads_tools?` per request: a refusal turns it off mid-turn), the runner's
-  wrap / unwrap / left-out / group-refusal checks, `find_tools` and `call_tool` (`KernelLoop::ToolContext#surface`),
+  wrap / unwrap / left-out / group-refusal checks, `find_tools` and `call_tool` (`ToolHost::ToolContext#surface`),
   and the gate's and the row's `call_targets` / `call_preview` (an entry's `preview` / `targets` take
   `(call, surface)`; `Registry#register` wraps a one-argument one).
 - **A change mid-turn** (`/toolkit`, a staged `chi.replace_tools`) shapes the next turn's surface only.
 - **Fail closed**: a context without a surface raises `Tools::MissingSurface` (`ToolSurface.of`); the `targets:` /
-  `preview:` rescues and the runner's unwrap re-raise it, so the call never reaches the gate. A bare kernel's or
-  loop's own context builds one (`ToolSurface.bare`: `KernelLoop#own_context`, `ChatLoop#turn_context`).
+  `preview:` rescues and the runner's unwrap re-raise it, so the call never reaches the gate. A bare host's or
+  loop's own context builds one (`ToolSurface.bare`: `ToolHost#own_context`, `ChatLoop#turn_context`).
 - **Outside a turn's context**: on the turn thread, built from the Registry (`ToolSurface.for`: the prompt, cached
   per build before `generate` knows `loads_tools`, `SystemPrompt::Built#surface`; `#warn_stranded`; the
   suggestion's lists; the index's `#declare` / `#refresh!`). Off the turn thread, from `ToolkitBinding#published`
@@ -508,7 +509,7 @@ Turn thread only.
 
 ### Turn and TurnContext
 
-The `TurnContext` (`turn_context.rb`, a frozen `Data.define`; `TurnContext.none` for a bare kernel, a spec, the
+The `TurnContext` (`turn_context.rb`, a frozen `Data.define`; `TurnContext.none` for a bare host, a spec, the
 bundle test kit) holds what the tool path reads of a turn; `Engine::Turn` keeps only lifecycle state. The
 KernelLoop has its own `Turn` struct, a run's.
 
@@ -519,23 +520,24 @@ KernelLoop has its own `Turn` struct, a run's.
 - The live bits are objects it holds, not copies: `session` (working-set pins read at call time), `controller`,
   `git` (`Guardrails::GitInfo`, the per-turn git cache).
 - **Down the tool path it is an argument**: `ModelBackend#complete(context:)` → `KernelLoop#run` / `ChatLoop::Run` →
-  `ToolResponse.run_batch` → `ToolRunner#run` → `Gate#evaluate` / `#settle_ask` and `KernelLoop#dispatch_tool_call`
-  → `KernelLoop::ToolContext.new(kernel, context)`. The generation guard gets it too
-  (`KernelLoop::Services#generation_guard`, `guard_participant_spend`).
-- The kernel's own `context` / `turn_settings` and `ChatLoop#turn_context` are the turn thread's working copies
-  (after a chat turn the kernel's still hold the last native run's): **a reader outside the turn uses
+  `ToolResponse.run_batch` → `ToolRunner#run` → `Gate#evaluate` / `#settle_ask` and `ToolHost#dispatch_tool_call`
+  → `ToolHost::ToolContext.new(tool_host, context)`. The generation guard gets it too
+  (`ToolHost::Services#generation_guard`, `guard_participant_spend`).
+- The tool host's own `context` / `turn_settings` (`KernelLoop#run` hands its run's over) and
+  `ChatLoop#turn_context` are the turn thread's working copies
+  (after a chat turn the host's still hold the last native run's): **a reader outside the turn uses
   `Engine#turn_context` / `#last_turn_context`**.
-- What lasts the Engine's life is not in it: `KernelLoop::Services` (hooks, tools, reminder store, mutes, the
+- What lasts the Engine's life is not in it: `ToolHost::Services` (hooks, tools, reminder store, mutes, the
   question handler, peers, the gate, warm-up, the generation guard, the plugin switch), one frozen value given at
-  `KernelLoop.new(services:)` or `#attach`. **No turn field goes in Services, no Engine-lifetime one in
+  `ToolHost.new(services:)` or `#attach`. **No turn field goes in Services, no Engine-lifetime one in
   TurnContext.**
 - Specs: `run_context(settings: …)` and `attach_services(kernel, tools: …)` (spec/support/test_kernel.rb).
 - `controller` is an in-process signal; another process stops a worker's turn through the Bridge (`POST cancel` →
   `TurnState#cancel!`, on the Engine's TurnState the Worker handed the Bridge).
 
-**The live conversation and the checkpoint.** Both loops register the array they append to on the kernel
-(`KernelLoop#llm_context_turn`, `LLMContextForget::Turn#conversation`, tagged with the run's `turn_id`).
-`Engine#live_conversation` returns it only while a turn runs and once its loop registered it (the kernel never
+**The live conversation and the checkpoint.** Both loops register the array they append to on the tool host
+(`ToolHost#llm_context_turn`, `LLMContextForget::Turn#conversation`, tagged with the run's `turn_id`).
+`Engine#live_conversation` returns it only while a turn runs and once its loop registered it (the host never
 clears it; the turn id tells the last turn's from this one's). A worker's drain (`Worker#pending_input_drain`, at
 every iteration boundary) copies it, with the merged lines, into `Session#turn_checkpoint` (`TurnCheckpoint`): every
 save while the turn runs writes that copy with an `interrupted_turn` mark instead of the session's messages, at the
@@ -699,7 +701,7 @@ edit must keep:
   `ctx` is a `Plugin::Context` over `plugin_host`). After the plugins (or none), `@tool_index.declare(@tools)`
   registers `find_tools` + `call_tool` (source "index", not core), declared per toolkit by `Registry#declared?`
   (`Toolkit::Resolved#declares?` treats built-ins and plugin tools alike, but for a plugin tool's `declare:`).
-- `wire_kernel` gives the kernel one `KernelLoop::Services` (Engine-lifetime: hooks, tools, reminder store, mutes,
+- `wire_kernel` builds the `ToolHost` with one `ToolHost::Services` (Engine-lifetime: hooks, tools, reminder store, mutes,
   question handler, peers, gate, warm-up, generation guard, and `plugin_switch`: the agent's `plugin_reload` seat,
   `Plugin::AgentSwitch`, nil without plugins; its handler reads it with the turn through `ToolContext#plugin_switch`
   and `#turn`); the client is no service (a model switch swaps it, `sync_kernel_client!`).
@@ -771,7 +773,7 @@ reaches the wire (prompt-caching.md) but is not in `DISPLAY_ONLY`: hooks and `ct
 come from `MessageTime.gap_line`.
 
 **`:question_asked`** (`QuestionAsked`, `question_asked.rb`) fires only from the two seams where a question of the
-model's opens: `Engine#request_question` (the kernel's question handler; not non-interactive) and
+model's opens: `Engine#request_question` (the tool host's question handler; not non-interactive) and
 `GuardrailWiring#request_approval` (after a stored approval and the non-interactive deny), never from
 `QuestionDesk` (so not `ask_for_hook`, a relayed approval or the step-limit question). It is a no-op without a
 subscriber. Else it finds the live conversation's last model entry (`Engine#live_conversation`), builds an
@@ -799,7 +801,7 @@ re-validates them ([architecture.md](../architecture.md), the `display_refs` par
 
 ## Guardrails
 
-`ToolRunner` asks the kernel's `Guardrails::Gate` before each call with the call's `TurnContext`
+`ToolRunner` asks the tool host's `Guardrails::Gate` before each call with the call's `TurnContext`
 (`Gate#evaluate(call, context:)`); **`GuardrailWiring` keeps no per-turn state**, it makes the guardrails context and
 checks from the turn (`#context(turn)`, `#checks(turn)`). The gate is not itself a hook. It fires the
 `:before_tool_call` hooks (the voters), which vote through `event[:guardrail]` (`deny!`, `ask!`) or the legacy
@@ -927,7 +929,8 @@ are in [architecture.md](../architecture.md)'s file table.
 | `model_lookup.rb`, `host_registry.rb`, `host_address.rb` | `ModelLookup`, every setting layer's input; `HostRegistry` (`.current`, the shared one); `HostAddress`, whether an address is remote |
 | `thinking_notices.rb`, `level_setting_command.rb`, `thinking_command.rb`, `reasoning_history_command.rb`, `reasoning_history.rb` | Thinking notices; `/thinking`, `/reasoning-history`; `ReasoningHistory` (`.resolve`, `.run_start`) |
 | `steer.rb`, `steer_cut.rb`, `generation_phase.rb`, `waiting_steer.rb`, `steer_cut_after.rb`, `cut_policy.rb` | Steers at boundaries; the cut seam and its parts; the cut wait; the loops' cut path |
-| `kernel_loop.rb`, `kernel_loop/tool_context.rb` | The native loop; what a tool handler gets (`KernelLoop::ToolContext`) |
+| `kernel_loop.rb` | The native loop |
+| `tool_host.rb`, `tool_host/tool_context.rb` | What runs both loops' tools (`ToolHost`); what a tool handler gets (`ToolHost::ToolContext`) |
 | `llm_context_pass.rb` | `LLMContextPass`: measure, apply, measure again before each request of both loops; the trims after a too long one |
 | `reprefill_meter.rb` | `ReprefillMeter`: the Engine's one re-prefill baseline, given to both loops, and the log's `prompt_changed` and `cache_miss` lines (prompt-caching.md, "Reading the numbers") |
 | `request_prefix.rb` | `RequestPrefix`: what a request sent, as hashes and sizes, and where the next one first differs from it |

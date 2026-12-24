@@ -8,7 +8,7 @@ on frontier models" (both layers with a budget). The pieces:
   `#entries/#names/#schemas(layers:)` and `#offered(name, layers:)` leave a gated tool out unless the turn runs under
   its layer. The turn's layers are `LLMContextStrategy::Resolved#active_layers` (`[]` under none): the native system
   prompt declares them (`SystemPrompt#build(layers:)`, `Engine#system_prompt` resolving the target's strategy), the
-  chat loop sends them (`ChatLoop#tool_definitions`), the kernel dispatches and lists them (`KernelLoop#dispatch`).
+  chat loop sends them (`ChatLoop#tool_definitions`), the tool host dispatches and lists them (`ToolHost#dispatch`).
   Under none and `[stale]` the tool list, the system prompt and the wire requests are what they were. A model switch
   that changes the layers changes the tool list; it breaks the prompt cache anyway.
 - **Ids** (`LLMContextView`, plan D2): with `:forget` among the view's layers every output with a stored id
@@ -21,8 +21,8 @@ on frontier models" (both layers with a budget). The pieces:
   Parameters: `ids`, `note`, `keep` (`"t42:12-40"`: forget t42 except those lines; a read's are file lines, kept
   with the edit's `keep_offset`, start_line - 1), `restore`, `steps`, `list`, `dry_run` (below), none required
   (a restore needs no note); `Tools::ForgetOutputs.parse` reads ids and ranges from lists, JSON strings or words.
-- **The call** (`KernelLoop#forget_outputs`, through the handler's kctx as ask_user_question does) runs
-  `LLMContextForget.call` on the running turn (`KernelLoop#llm_context_turn`, a `LLMContextForget::Turn` of the
+- **The call** (`ToolHost#forget_outputs`, through the handler's kctx as ask_user_question does) runs
+  `LLMContextForget.call` on the running turn (`ToolHost#llm_context_turn`, a `LLMContextForget::Turn` of the
   turn's conversation and ContextStatus that both loops set as a turn starts). It names only outputs that pair with
   their calls for sure (`LLMContextStale.paired_runs`: by tool_call_id, or a joined entry's runs by their calls'
   `[name]` leads); the view shows ids only on those. The conversation's last step is the forget's own (both loops
@@ -31,7 +31,7 @@ on frontier models" (both layers with a budget). The pieces:
   those steps, counted with the forget's own: `protect_steps + 1`) unless the forget keeps lines of it; a keep
   outside the output's lines, of a preview, or holding all of it; an output of `SMALL` (80) chars or less; an output
   with an edit already; an unknown id. What passes is saved as a staged `LLMContextEdit` of kind `:forget` (`by:
-  "model"`, the note, `keep`), and the apply rule runs at once as at a request (`LLMContextApply.apply!`, through `KernelLoop#apply_llm_context!`), so
+  "model"`, the note, `keep`), and the apply rule runs at once as at a request (`LLMContextApply.apply!`, through `ToolHost#apply_llm_context!`), so
   the result can say whether the batch goes with the next request or waits for the turn's end (never under
   `hard_edge`: a model forget applies at once there, taking the whole staged queue with it). `LLMContextApply`'s
   protect_steps hold covers stale's stubs only: a forget was checked when it was made.
@@ -47,7 +47,7 @@ on frontier models" (both layers with a budget). The pieces:
   warmup:, emit:, model:, prompt_chars:, window:, image_tokens:, overflow:)` (the last four: the prompt about to be
   sent, for `hard_edge`, and the session's overflow flag; [context-telemetry.md](context-telemetry.md)), module functions that hold no loop state: the run, its `llm_context_apply` log line (with
   the run's model) and its ✂ row (`LLMContextNotice`; none for the warm-up's copy). `KernelLoop#llm_context_view` and
-  `#apply_llm_context!` are thin defaults over them (the native run's settings, and the pending
+  `ToolHost#apply_llm_context!` are thin defaults over them (the native run's settings, and the pending
   `LLMContextOverflow` flag, which an apply only reads and both loops share), `ChatLoop`'s the same over its turn's.
   Their callers: `LLMContextPass` (before each request, and after one refused as too long), the turn's end, the
   warm-up and a `forget_outputs` call. Under none the view has no layers and, unless an entry holds a drop
@@ -164,7 +164,7 @@ on frontier models" (both layers with a budget). The pieces:
 - **The user's pins**: an item the user pinned in the working set (`Session#working_set_pins`,
   [working-set.md](working-set.md#steering-pin-and-unpin)) is guarded against the model's forget only: forget_outputs
   refuses an output of it, in `WorkingSetSteer::Refused`'s words ("pinned by the user: it stays in your context").
-  `KernelLoop#forget_outputs` passes `LLMContextForget.call` a `pinned:` callable (`WorkingSet.pinned_ids` of the
+  `ToolHost#forget_outputs` passes `LLMContextForget.call` a `pinned:` callable (`WorkingSet.pinned_ids` of the
   session's pins, by the projection's pairing, the Engine's `working_set_pins`), asked once per forget; a pin covers
   the item's later reads too. A restore of a pinned item's forget (one from before the pin) goes through. Stale stubs
   still apply (a superseded read's newer read is sent, so the pin holds in substance), and a pin changes nothing that

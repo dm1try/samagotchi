@@ -40,7 +40,7 @@ module Samagotchi
     # chi's own tools as Registry entries: each schema from
     # ToolDeclarations::TOOL_SCHEMAS, with a handler (call, kctx) that runs
     # its class. kctx (ToolHost::ToolContext) gives what some need from the
-    # kernel: the reminder store, the peers, the model key, the muted memory
+    # tool host: the reminder store, the peers, the model key, the muted memory
     # read and the ask-user flow.
     module Builtins
       CLASSES = [
@@ -220,7 +220,7 @@ module Samagotchi
       end
 
       # Stop flips the turn's controller, seen through the Engine's PeerView
-      # (as DelegateWait does); a bare kernel has no peers: never cancelled.
+      # (as DelegateWait does); a bare host has no peers: never cancelled.
       def cancelled_proc(kctx)
         peers = kctx.peers
         -> { !!peers&.cancelled? }
@@ -235,7 +235,7 @@ module Samagotchi
 
       # A person's message waits for the turn's next boundary
       # (Engine#input_waiting?, through its PeerView): a task_wait returns on
-      # it, an execute hands its command over early. A bare kernel has no peers: never.
+      # it, an execute hands its command over early. A bare host has no peers: never.
       def input_waiting_proc(kctx)
         peers = kctx.peers
         -> { !!peers&.input_waiting? }
@@ -271,7 +271,7 @@ module Samagotchi
         registry
       end
 
-      # @return [Registry] the built-ins alone, frozen: a KernelLoop or a
+      # @return [Registry] the built-ins alone, frozen: a ToolHost or a
       #   ChatLoop without an Engine's registry uses it
       def default
         @default ||= registry.freeze

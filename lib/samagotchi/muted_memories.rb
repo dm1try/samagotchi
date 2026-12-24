@@ -5,7 +5,7 @@ require_relative "tools/memory"
 module Samagotchi
   # Memories hidden from one session (`--mute NAME`): name normalization and
   # the index-text filter, shared by the Engine (the prompt's index, the
-  # identity auto-load, the preload list) and the KernelLoop (a memory_read
+  # identity auto-load, the preload list) and the ToolHost (a memory_read
   # guard). Nothing on disk changes: a muted memory keeps its file and its
   # index line.
   module MutedMemories

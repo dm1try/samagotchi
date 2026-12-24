@@ -97,8 +97,8 @@ has no parts to read:
 - The overflow guard, with `memory.read_max_chars` at 0: a result over half the model's context window (in characters,
   tokens x `context.chars_per_token`) is cut. A context overflow is a hard failure (`LLM::FailedTurn.keeps_work?` is
   false), so the turn's work rolls back and a retry would repeat the same read. The window is the loop's own:
-  `KernelLoop#tool_output_window` (the client's probe, the turn's `window_tokens` setting), or for `LLM::ChatLoop` its
-  adapter's model list too (`ToolRunner.new(kernel, window:)`). An unknown window (`ContextWindow` falling back to
+  `ToolHost#tool_output_window` (the client's probe, the turn's `window_tokens` setting), or for `LLM::ChatLoop` its
+  adapter's model list too (`ToolRunner.new(tool_host, window:)`). An unknown window (`ContextWindow` falling back to
   its default) has no guard. It checks this one result, not the context already used.
 
 The line is `[cut: N of M chars; the rest is in the memory's .md file in <the memories dir(s) searched>: read it with
@@ -160,7 +160,7 @@ An older result keeps the line it was saved with.
 
 `:head_tail_ref` cuts the whole text as one block, the same way, and saves nothing: the tool returns its text as a
 `Tools::RefText` whose `ref_path` is the file the whole of it is in (a reply's file holds only the reply, not the
-`session:`/`status:` header) (`KernelLoop#dispatch` passes it on as the
+`session:`/`status:` header) (`ToolHost#dispatch` passes it on as the
 result's `ref_path:`), and the gap line names it: `[cut: N of M chars not shown; the task's whole output is in
 <output_path>: read it with start_line/end_line or rg it]`. A handed-over execute's task has a stderr log of its
 own: `RefText#stderr_path` (passed on as `ref_stderr_path:`) adds `(its stderr in <stderr_path>)` after the path.

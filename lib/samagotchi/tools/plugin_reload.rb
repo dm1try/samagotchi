@@ -5,7 +5,7 @@ require_relative "../tool_names"
 module Samagotchi
   module Tools
     # plugin_reload: the agent's road to /reload (plan D). Thin: its
-    # arguments go to the session's Plugin::AgentSwitch (the kernel's
+    # arguments go to the session's Plugin::AgentSwitch (the tool host's
     # Services#plugin_switch), which asks the user on a card and parks an
     # approved switch for the turn's end; its answer is the tool's text.
     class PluginReload

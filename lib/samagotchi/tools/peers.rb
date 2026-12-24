@@ -14,8 +14,8 @@ module Samagotchi
     # (cancel_reason: :signal, :manual, …; nil while it runs), and the
     # toolkit names the session knows (toolkit_names: the built-in, config
     # and plugin kits a delegate may name; nil: not known, no check).
-    # Engine hands KernelLoop one that follows its current
-    # session (Engine::PeerView); this plain one is for specs and a kernel
+    # Engine hands its ToolHost one that follows its current
+    # session (Engine::PeerView); this plain one is for specs and a host
     # without an Engine.
     Peers = Struct.new(:session_id, :cwd, :state_dir, :cancelled, :relay, :model_ref, :thinking, :reasoning_history,
                        :cancel_reason, :toolkit_names, keyword_init: true) do

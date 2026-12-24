@@ -8,8 +8,8 @@ module Samagotchi
   # (LLMContextApply), until one succeeds. Two things set it: a turn that
   # failed on a context overflow (#note!, the error's #context_overflow?,
   # as LLM::FailedTurn#keeps_work? reads it), and a reply a full window cut
-  # short (#succeeded!). The kernel owns it and ChatLoop uses the same one:
-  # a chat turn's forget_outputs applies through the kernel, and a success
+  # short (#succeeded!). The ToolHost owns it and both loops use it:
+  # a chat turn's forget_outputs applies through the host, and a success
   # on either loop clears it (a /model switch moves a session between them).
   #
   # While the window is truly full every reply sets it again, so each small
