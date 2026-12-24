@@ -31,14 +31,15 @@ RSpec.describe Samagotchi::ReprefillMeter, "log lines" do
   def message(size, letter = "x", **more) = { role: "user", content: letter * size, **more }
 
   # One request: a build when +parts+ is given, then what goes out.
-  def ask(*messages, system: "S" * 100, tools: %w[read], model: "m", client: host, iteration: 1, parts: nil, layers: [], thinking: nil)
+  def ask(*messages, system: "S" * 100, tools: %w[read], model: "m", client: host, iteration: 1, parts: nil, layers: [], thinking: nil,
+          control_tokens: nil)
     if parts
       meter.take_words
       meter.head(parts: parts, layers: layers, thinking: thinking)
     end
     meter.sending(model, client: client, iteration: iteration) do
       Samagotchi::RequestPrefix.chat(messages: [{ role: "system", content: system }, *messages],
-                                     tools: tools.map { |name| { function: { name: name } } }, thinking: {})
+                                     tools: tools.map { |name| { function: { name: name } } }, thinking: {}, control_tokens: control_tokens)
     end
   end
 
@@ -138,6 +139,19 @@ RSpec.describe Samagotchi::ReprefillMeter, "log lines" do
     expect(cache_lines).to eq(["prompt_changed iteration=1 at=model why=model kept_est=0 prev=300000"])
     ask(message(10), client: Object.new)
     expect(cache_lines).to eq(["prompt_changed iteration=1 at=model kept_est=0 prev=300000"])
+  end
+
+  it "names control tokens sent in another form, not the first request that holds some" do
+    ask(message(10), parts: parts)
+    answer(300_000, 299_000)
+    ask(message(10), message(20), control_tokens: :keep)
+    answer(300_000, 299_000)
+    expect(cache_lines).to eq([])
+
+    ask(message(10), message(20), message(30), control_tokens: :escape)
+    answer(300_000, 9_000)
+    expect(cache_lines).to eq(["prompt_changed iteration=1 at=control_tokens prev=300000",
+                               "cache_miss iteration=1 by=chi at=control_tokens prompt=300000 cached=9000 prev=300000 idle_s=0"])
   end
 
   describe "a new worker" do

@@ -3,6 +3,7 @@
 require "json"
 require_relative "anthropic_wire"
 require_relative "../llm_context_view"
+require_relative "../request_prefix"
 require_relative "../steer"
 require_relative "../tool_loads"
 require_relative "../vision_context"
@@ -14,7 +15,8 @@ module Samagotchi
     # the loop that includes it: @adapter (what its wire takes) and
     # @stable_length (the system prompt's shared part), #settings (the
     # turn's), #vision, #llm_context_view, #reasoning_history,
-    # #replays_content?, #tool_changes? and #strip_model_thought.
+    # #replays_content?, #tool_changes?, #thinking_fields and
+    # #strip_model_thought.
     module ChatWire
       # engine-format conversation -> OpenAI wire messages. Model turns are
       # thought-stripped and carry their tool_calls; tool responses go as tool
@@ -161,6 +163,14 @@ module Samagotchi
         conversation.drop(boundary).sum do |entry|
           entry[:role].to_s == "model" && thought?(entry) && !LLMContextView.left_out?(entry) ? entry[:thinking].length : 0
         end
+      end
+
+      # What a request about to go out sends, for the ReprefillMeter:
+      # +messages+ (#wire_messages) and +tools+ (its definitions).
+      # @return [RequestPrefix::Chat]
+      def request_prefix(messages, tools, model)
+        RequestPrefix.chat(messages: messages, tools: tools, thinking: thinking_fields(model),
+                           control_tokens: @adapter.control_tokens_form(messages: messages, tools: tools, model: model))
       end
 
       private

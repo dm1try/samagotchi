@@ -180,7 +180,7 @@ module Samagotchi
 
     def why(change, before)
       case change.at
-      when :thinking then nil
+      when :thinking, :control_tokens then nil
       when :history then change.dropped && [change.dropped]
       else
         words = @words.dup

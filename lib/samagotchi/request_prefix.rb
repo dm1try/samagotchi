@@ -10,9 +10,10 @@ module Samagotchi
   # its hash and size; the system prompt is the String the session holds.
   module RequestPrefix
     # at: the first that differs: :model (the other loop's request), :tools,
-    # :system, :thinking, :history. kept: the bytes of the earlier request
+    # :system, :thinking, :control_tokens (what the adapter does with them
+    # changed: LLM::LlamaServer), :history. kept: the bytes of the earlier request
     # before it, nil when that can't be said (:thinking: a template may
-    # render it anywhere). dropped: what the first changed message had and
+    # render it anywhere; :control_tokens). dropped: what the first changed message had and
     # now has not, :old_thinking or :old_images (nil: neither).
     Change = Data.define(:at, :kept, :dropped) do
       def initialize(at:, kept:, dropped: nil) = super
@@ -27,8 +28,9 @@ module Samagotchi
     PIECE = 4_096
 
     # A chat request. messages: [hash, bytes, has thinking, has an image] of
-    # each one after the system message.
-    Chat = Data.define(:tools, :tools_bytes, :system, :thinking, :messages) do
+    # each one after the system message. control_tokens: :escape or :keep,
+    # nil when the request holds none (OpenAIChat#control_tokens_form).
+    Chat = Data.define(:tools, :tools_bytes, :system, :thinking, :control_tokens, :messages) do
       def bytes = tools_bytes + system.bytesize + messages.sum { |message| message[1] }
 
       # @param previous [Chat, Native]
@@ -41,11 +43,15 @@ module Samagotchi
           return Change.new(at: :system, kept: tools_bytes + RequestPrefix.common_bytes(previous.system, system))
         end
         return Change.new(at: :thinking, kept: nil) unless thinking == previous.thinking
+        return Change.new(at: :control_tokens, kept: nil) if tokens_changed?(previous)
 
         history_change(previous)
       end
 
       private
+
+      # The first request to hold a control token changes nothing before it.
+      def tokens_changed?(previous) = [control_tokens, previous.control_tokens].compact.uniq.size > 1
 
       def history_change(previous)
         index = previous.messages.each_index.find { |at| messages[at]&.first != previous.messages[at].first } or return
@@ -83,15 +89,16 @@ module Samagotchi
       # @param tools [Array<Hash>] the request's definitions; a deferred one
       #   counts only as "there are some" (their list may grow unread)
       # @param thinking [Hash] the request's thinking fields
+      # @param control_tokens [Symbol, nil] OpenAIChat#control_tokens_form
       # @return [Chat]
-      def chat(messages:, tools:, thinking:)
+      def chat(messages:, tools:, thinking:, control_tokens: nil)
         system = messages.first&.dig(:role) == "system" ? messages.first[:content].to_s : nil
         deferred, declared = tools.partition { |tool| tool[:defer_loading] }
         rest = (system ? messages.drop(1) : messages).map do |message|
           [message.hash, size(message), thinking?(message), image?(message)].freeze
         end
         Chat.new(tools: [declared, deferred.any?].hash, tools_bytes: size(declared), system: system.to_s, thinking: thinking.hash,
-                 messages: rest.freeze)
+                 control_tokens: control_tokens, messages: rest.freeze)
       end
 
       # @param prompt [String] the formatted prompt
