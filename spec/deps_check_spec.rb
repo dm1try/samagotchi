@@ -18,10 +18,11 @@ RSpec.describe DepsCheck do
   let(:hosts) { [llama, splash, public_host] }
   let(:commands) do
     {
-      %w[bundle outdated --only-explicit --parseable] =>
+      %w[bundle outdated --parseable] =>
         ["Fetching gem metadata from https://rubygems.org/...\n\n" \
-         "rubocop (newest 1.92.0, installed 1.91.0, requested ~> 1.91)\nwebmock (newest 3.34.0, installed 3.26.2)\n",
-         "", 1],
+         "rubocop (newest 1.92.0, installed 1.91.0, requested ~> 1.91)\nwebmock (newest 3.34.0, installed 3.26.2)\n" \
+         "rack (newest 3.2.9, installed 3.2.7)\nreline (newest 0.8.0, installed 0.6.3)\n" \
+         "public_suffix (newest 7.1.0, installed 7.0.5)\n", "", 1],
       %w[npm outdated --json] =>
         [JSON.generate("eslint" => { "current" => "10.13.0", "wanted" => "10.14.0", "latest" => "10.14.0" }), "", 1],
       %w[npm audit --json] => [JSON.generate(audit_data), "", 1]
@@ -40,13 +41,75 @@ RSpec.describe DepsCheck do
     } }
   end
 
+  let(:lockfile) do
+    <<~LOCK
+      PATH
+        remote: .
+        specs:
+          samagotchi (0.1.0)
+            nokogiri
+            rack (>= 2.0)
+            reline (~> 0.6.3)
+
+      GEM
+        remote: https://rubygems.org/
+        specs:
+          addressable (2.9.0)
+            public_suffix (>= 2.0.2, < 8.0)
+          nokogiri (1.19.4-arm64-darwin)
+          nokogiri (1.19.4-x86_64-linux-gnu)
+          public_suffix (7.0.5)
+          rack (3.2.7)
+          reline (0.6.3)
+          rubocop (1.91.0)
+          webmock (3.26.2)
+            addressable (>= 2.8.0)
+
+      PLATFORMS
+        arm64-darwin
+        x86_64-linux-gnu
+
+      DEPENDENCIES
+        rubocop (~> 1.91)
+        samagotchi!
+        webmock
+
+      BUNDLED WITH
+        4.0.10
+    LOCK
+  end
+  # OSV's advisories by gem name; every other gem of the lockfile has none.
+  let(:gem_advisories) do
+    { "rack" => [osv("GHSA-rack-low", "Slow parse", "LOW"), osv("GHSA-rack-high", "Memory hole", "HIGH")] }
+  end
+
   after { FileUtils.rm_rf(tmp) }
 
   before do
+    File.write(File.join(tmp, "Gemfile.lock"), lockfile)
+    stub_osv
     allow(Open3).to receive(:capture3) do |*argv, chdir:|
       expect(chdir).to eq(tmp)
       out, err, code = commands.fetch(argv)
       [out, err, instance_double(Process::Status, success?: code.zero?)]
+    end
+  end
+
+  def osv(id, summary, severity) =
+    { "id" => id, "summary" => summary, "database_specific" => { "severity" => severity } }
+
+  # OSV's two calls: the batch says which gems have advisories (ids only),
+  # the query gives one gem's in full.
+  def stub_osv
+    stub_request(:post, "https://api.osv.dev/v1/querybatch").to_return do |request|
+      results = JSON.parse(request.body)["queries"].map do |query|
+        found = gem_advisories[query["package"]["name"]]
+        found ? { "vulns" => found.map { |v| v.slice("id") } } : {}
+      end
+      { body: JSON.generate("results" => results) }
+    end
+    stub_request(:post, "https://api.osv.dev/v1/query").to_return do |request|
+      { body: JSON.generate("vulns" => gem_advisories.fetch(JSON.parse(request.body)["package"]["name"])) }
     end
   end
 
@@ -114,17 +177,39 @@ RSpec.describe DepsCheck do
       expect(out).to include("rubocop 1.91.0 → 1.92.0 (Gemfile ~> 1.91)", "webmock 3.26.2 → 3.34.0")
       expect(out).to include("eslint 10.13.0 → 10.14.0")
       expect(out).not_to include("Fetching gem metadata")
-      advisories = out.lines.grep(/advisory/)
+      advisories = out[/^npm.*/m].lines.grep(/advisory/)
       expect(advisories.map(&:strip)).to eq([
         "NEW advisory critical: minimist · Prototype pollution https://github.com/advisories/GHSA-crit",
         "NEW advisory low: brace-expansion · ReDoS https://github.com/advisories/GHSA-low"
       ])
     end
 
+    it "lists the gemspec's runtime gems too, with the gemspec's requirement, and no gem that only another gem needs" do
+      out = check
+      expect(out).to include("rack 3.2.7 → 3.2.9 (gemspec >= 2.0)", "reline 0.6.3 → 0.8.0 (gemspec ~> 0.6.3)")
+      expect(out).not_to include("public_suffix")
+    end
+
+    it "lists the known holes of the gems in Gemfile.lock, most severe first" do
+      expect(check[/^Ruby gems.*?(?=^npm)/m].lines.grep(/advisory/).map(&:strip)).to eq([
+        "NEW advisory high: rack 3.2.7 · Memory hole https://osv.dev/vulnerability/GHSA-rack-high",
+        "NEW advisory low: rack 3.2.7 · Slow parse https://osv.dev/vulnerability/GHSA-rack-low"
+      ])
+    end
+
+    it "sends OSV each rubygems.org gem's name and version once, and nothing else" do
+      check
+      names = { "addressable" => "2.9.0", "nokogiri" => "1.19.4", "public_suffix" => "7.0.5", "rack" => "3.2.7",
+                "reline" => "0.6.3", "rubocop" => "1.91.0", "webmock" => "3.26.2" }
+      queries = names.map { |name, v| { "package" => { "ecosystem" => "RubyGems", "name" => name }, "version" => v } }
+      expect(a_request(:post, "https://api.osv.dev/v1/querybatch")
+        .with(body: { "queries" => queries }, headers: { "User-Agent" => "deps-check" })).to have_been_made.once
+    end
+
     it "marks everything NEW on the first run and nothing on a second run that saw the same" do
       first = check
       expect(first).to include("first run: all NEW")
-      expect(new_lines(first).size).to eq(7)
+      expect(new_lines(first).size).to eq(11)
       second = check(now: Time.utc(2026, 10, 22, 13))
       expect(second).to include("NEW = changed since 2026-10-22T12:00:00Z")
       expect(new_lines(second)).to be_empty
@@ -133,18 +218,21 @@ RSpec.describe DepsCheck do
     it "marks NEW only what changed since the last run, NEW lines first" do
       check
       WebMock.reset!
+      stub_osv
       stub_llama(build: "b11790-def")
       stub_splash
       stub_github(splash_tag: "1.4.1")
-      commands[%w[bundle outdated --only-explicit --parseable]][0] =
+      commands[%w[bundle outdated --parseable]][0] =
         "rubocop (newest 1.92.0, installed 1.91.0, requested ~> 1.91)\nwebmock (newest 3.35.0, installed 3.26.2)\n"
+      gem_advisories["webmock"] = [osv("GHSA-webmock", "Leak", "MODERATE")]
       out = check
       expect(new_lines(out)).to eq([
         "NEW llama.cpp 192.168.1.29:8081  b11790-def · gemma.gguf · upstream b11803 (2026-10-21), 13 builds behind " \
         "https://github.com/ggml-org/llama.cpp/releases/tag/b11803",
         "NEW splash 192.168.1.29:8082  version unknown · Qwen3.6-35B · upstream 1.4.1 (2026-10-20) " \
         "https://github.com/incoai/splash/releases/tag/1.4.1",
-        "NEW webmock 3.26.2 → 3.35.0"
+        "NEW webmock 3.26.2 → 3.35.0",
+        "NEW advisory moderate: webmock 3.26.2 · Leak https://osv.dev/vulnerability/GHSA-webmock"
       ])
     end
 
@@ -157,7 +245,8 @@ RSpec.describe DepsCheck do
       expect(data["engines"]["upstream"]["splash"]).to eq(
         "tag" => "1.4.0", "date" => "2026-10-20", "url" => "https://github.com/incoai/splash/releases/tag/1.4.0"
       )
-      expect(data["gems"]["outdated"].first).to include("name" => "rubocop", "requested" => "~> 1.91")
+      expect(data["gems"]["outdated"].first).to include("name" => "rack", "requested" => ">= 2.0", "requested_by" => "gemspec")
+      expect(data["gems"]["advisories"].map { |a| a["id"] }).to eq(%w[GHSA-rack-high GHSA-rack-low])
       expect(data["npm"]["advisories"].map { |a| a["id"] }).to eq(%w[https://github.com/advisories/GHSA-crit
                                                                      https://github.com/advisories/GHSA-low])
     end
@@ -243,14 +332,38 @@ RSpec.describe DepsCheck do
     stub_github
     hosts.clear
     check
-    commands[%w[bundle outdated --only-explicit --parseable]] = ["", "Could not reach rubygems.org\n", 7]
+    commands[%w[bundle outdated --parseable]] = ["", "Could not reach rubygems.org\n", 7]
     commands[%w[npm audit --json]] = [JSON.generate("error" => { "summary" => "audit endpoint down" }), "", 1]
     out = check
     expect(out).to include("bundle outdated failed: Could not reach rubygems.org", "npm audit: audit endpoint down")
     expect(out).to include("no Splash or llama.cpp host on a private address")
     state = JSON.parse(File.read(state_path))
-    expect(state["gems"]).to eq("rubocop" => "1.92.0", "webmock" => "3.34.0")
+    expect(state["gems"]).to eq("rack" => "3.2.9", "reline" => "0.8.0", "rubocop" => "1.92.0", "webmock" => "3.34.0")
     expect(state["advisories"].size).to eq(2)
+  end
+
+  it "says in one line that OSV can't be asked, and keeps the advisories it knew" do
+    hosts.clear
+    check
+    replies = [{ status: 503, body: "busy" }, { body: "<html>" }, { body: "[]" }, { body: '{"results":[]}' }]
+    replies.each do |reply|
+      stub_request(:post, "https://api.osv.dev/v1/querybatch").to_return(reply)
+      expect(check.lines.grep(/gem advisories/)).to contain_exactly(/\A    gem advisories: api\.osv\.dev: \S.*\n\z/)
+    end
+    stub_request(:post, "https://api.osv.dev/v1/querybatch").to_timeout
+    out = check
+    expect(out).to include("    gem advisories: ", "    rack 3.2.7 → 3.2.9")
+    expect(out).not_to include("gem advisories: none")
+    stub_osv
+    expect(new_lines(check)).to be_empty
+  end
+
+  it "says when no gem has a known hole, and when Gemfile.lock can't be read" do
+    hosts.clear
+    gem_advisories.clear
+    expect(check).to include("    gem advisories: none")
+    File.delete(File.join(tmp, "Gemfile.lock"))
+    expect(check).to include("    bundle outdated: No such file", "    gem advisories: No such file")
   end
 
   describe ".local_host?" do

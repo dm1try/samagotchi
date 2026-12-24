@@ -779,7 +779,9 @@ lines go into that round's follow-ups), it doesn't gate, and CI doesn't run it. 
   answer prints "down, skipped"; one that is neither is left out. Each line carries the newest upstream release
   (GitHub, no auth) with its URL, for a model to read the notes: llama.cpp's newest `b<N>` tag and how many builds
   behind the host is, Splash's newest release.
-- **Ruby gems:** `bundle outdated --only-explicit` (direct dependencies, with the Gemfile's requirement).
+- **Ruby gems:** `bundle outdated`, cut to our direct dependencies: the Gemfile's gems and the gemspec's runtime gems,
+  each with its requirement. Then the known holes of every gem in `Gemfile.lock` by severity, from
+  [OSV](https://osv.dev) (no account; it is sent gem names and versions only).
 - **npm:** `npm outdated` (direct) and `npm audit`'s advisories by severity.
 
 A section that can't be read (offline, a GitHub rate limit) says why and the others go on. What a run saw goes to

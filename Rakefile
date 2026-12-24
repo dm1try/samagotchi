@@ -101,8 +101,8 @@ end
 
 namespace :deps do
   desc "What our dependencies did since the last check: Splash/llama.cpp hosts in config.yml vs upstream, outdated " \
-       "gems, outdated npm packages and npm audit; NEW marks changes (state: $XDG_STATE_HOME/samagotchi/deps-check.json, " \
-       "DEPS_CHECK_STATE overrides). Informational, always exits 0. deps:check[json]: the same as JSON"
+       "gems and their advisories, outdated npm packages and npm audit; NEW marks changes " \
+       "(state: $XDG_STATE_HOME/samagotchi/deps-check.json, DEPS_CHECK_STATE overrides). Informational, always exits 0. deps:check[json]: the same as JSON"
   task :check, [:format] do |_t, args|
     abort "usage: rake deps:check or rake 'deps:check[json]'" unless [nil, "json"].include?(args[:format])
 

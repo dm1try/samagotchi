@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "bundler"
 require "fileutils"
 require "ipaddr"
 require "json"
@@ -16,7 +17,8 @@ require "uri"
 # - engines: each Splash and llama.cpp host in chi's config.yml on a private
 #   or loopback address (never a public API), what runs there, and the
 #   newest upstream release (GitHub, no auth);
-# - Ruby gems: `bundle outdated --only-explicit`;
+# - Ruby gems: `bundle outdated`, the Gemfile's gems and the gemspec's, and
+#   OSV's advisories for every gem in Gemfile.lock (names and versions only);
 # - npm: `npm outdated` and `npm audit` advisories.
 #
 # What a run saw goes to a state file outside the repo (the engines are this
@@ -30,6 +32,11 @@ module DepsCheck
   REPOS = { "splash" => SPLASH_REPO, "llama.cpp" => LLAMA_REPO }.freeze
   PROBE_TIMEOUT = 2
   GITHUB_TIMEOUT = 10
+  OSV_URL = "https://api.osv.dev/v1"
+  OSV_TIMEOUT = 10
+  SEVERITIES = %w[critical high moderate low info].freeze
+  NETWORK_ERRORS = [SystemCallError, IOError, Timeout::Error, OpenSSL::SSL::SSLError, SocketError,
+                    Net::HTTPBadResponse, Net::ProtocolError].freeze
   STATE_ENV = "DEPS_CHECK_STATE"
   SPLASH_VERSION_TASK = 'rake "deps:splash_version[X.Y.Z]"'
   # Host names taken as on this machine or its LAN without a DNS lookup.
@@ -132,7 +139,7 @@ module DepsCheck
     end
 
     { kind: nil, status: "other" }
-  rescue SystemCallError, IOError, Timeout::Error, OpenSSL::SSL::SSLError, SocketError
+  rescue *NETWORK_ERRORS
     { kind: nil, status: "down" }
   end
 
@@ -167,11 +174,14 @@ module DepsCheck
 
   def get_json(url, timeout:, headers: {})
     uri = URI(url)
+    request_json(uri, Net::HTTP::Get.new(uri, { "User-Agent" => "samagotchi-deps-check" }.merge(headers)), timeout)
+  end
+
+  def request_json(uri, request, timeout)
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = uri.scheme == "https"
     http.open_timeout = timeout
     http.read_timeout = timeout
-    request = Net::HTTP::Get.new(uri, { "User-Agent" => "samagotchi-deps-check" }.merge(headers))
     response = http.request(request)
     unless response.is_a?(Net::HTTPSuccess)
       limited = %w[403 429].include?(response.code)
@@ -212,7 +222,7 @@ module DepsCheck
     errors = []
     rows.map { |row| row[2] }.compact.uniq.sort.each do |kind|
       upstreams[kind] = upstream(kind)
-    rescue Error, SystemCallError, IOError, Timeout::Error, OpenSSL::SSL::SSLError, SocketError => e
+    rescue Error, *NETWORK_ERRORS => e
       errors << "upstream #{kind}: #{e.message}"
     end
 
@@ -270,10 +280,15 @@ module DepsCheck
     [newest.to_i - mine.to_i, 0].max
   end
 
-  # `bundle outdated --only-explicit --parseable`: exit 1 just means
-  # something is outdated; a line it can't parse is progress noise.
   def gems_section(root, previous)
-    out, err, status = run_command(%w[bundle outdated --only-explicit --parseable], root)
+    outdated_gems(root, previous).merge(gem_advisories(root, previous))
+  end
+
+  # `bundle outdated --parseable`, cut to our direct gems (its own
+  # --only-explicit leaves out the gemspec's): exit 1 just means something is
+  # outdated; a line it can't parse is progress noise.
+  def outdated_gems(root, previous)
+    out, err, status = run_command(%w[bundle outdated --parseable], root)
     gems = out.lines.filter_map do |line|
       m = line.match(/\A(\S+) \(newest ([^,]+), installed ([^,)]+)(?:, requested ([^)]+))?\)/) or next
       { "name" => m[1], "current" => m[3], "newest" => m[2], "requested" => m[4] }
@@ -282,11 +297,71 @@ module DepsCheck
       return { "outdated" => [], "error" => "bundle outdated failed: #{first_line(err, out)}" }
     end
 
+    lock = lockfile(root)
+    from_gemspec = gemspec_requirements(lock)
+    gems.select! { |g| lock.dependencies.key?(g["name"]) || from_gemspec.key?(g["name"]) }
     seen = previous["gems"] || {}
-    gems.each { |g| g["new"] = seen[g["name"]] != g["newest"] }
+    gems.each do |g|
+      g["requested_by"] = "Gemfile" if g["requested"]
+      g["requested"] ||= from_gemspec[g["name"]]
+      g["requested_by"] ||= "gemspec" if g["requested"]
+      g["new"] = seen[g["name"]] != g["newest"]
+    end
     { "outdated" => new_first(gems.sort_by { |g| g["name"] }), "error" => nil }
-  rescue SystemCallError => e
-    { "outdated" => [], "error" => "bundle outdated: #{e.message}" }
+  rescue SystemCallError, Bundler::BundlerError => e
+    { "outdated" => [], "error" => "bundle outdated: #{first_line(e.message)}" }
+  end
+
+  # OSV's advisories (osv.dev, no account) for the gems in Gemfile.lock, the
+  # ones other gems bring in too. It is sent their names and versions only.
+  # The batch call answers with ids, so a gem that has any is asked for alone.
+  def gem_advisories(root, previous)
+    queries = locked_gems(lockfile(root)).map do |name, version|
+      { "package" => { "ecosystem" => "RubyGems", "name" => name }, "version" => version }
+    end
+    results = osv("querybatch", { "queries" => queries }, "results")
+    raise Error, "#{URI(OSV_URL).host}: unexpected reply" unless results.size == queries.size
+
+    affected = queries.zip(results).filter_map { |query, result| query if result["vulns"] }
+    seen = previous["gem_advisories"] || []
+    rows = affected.flat_map do |query|
+      osv("query", query, "vulns").map { |vuln| gem_advisory(query, vuln, seen) }
+    end
+    { "advisories" => new_first(most_severe_first(rows)), "advisories_error" => nil }
+  rescue Error, Bundler::BundlerError, *NETWORK_ERRORS => e
+    { "advisories" => [], "advisories_error" => "gem advisories: #{first_line(e.message)}" }
+  end
+
+  def gem_advisory(query, vuln, seen_ids)
+    { "id" => vuln["id"], "package" => query["package"]["name"], "version" => query["version"],
+      "severity" => (vuln.dig("database_specific", "severity") || "unknown").downcase, "title" => vuln["summary"],
+      "url" => "https://osv.dev/vulnerability/#{vuln["id"]}", "new" => !seen_ids.include?(vuln["id"]) }
+  end
+
+  # The +key+ list (of hashes) in OSV's answer to +body+.
+  def osv(path, body, key)
+    uri = URI("#{OSV_URL}/#{path}")
+    request = Net::HTTP::Post.new(uri, { "User-Agent" => "deps-check", "Content-Type" => "application/json" })
+    request.body = JSON.generate(body)
+    reply = request_json(uri, request, OSV_TIMEOUT)
+    list = reply[key] if reply.is_a?(Hash)
+    raise Error, "#{uri.host}: unexpected reply" unless list.is_a?(Array) && list.all?(Hash)
+
+    list
+  end
+
+  def lockfile(root) = Bundler::LockfileParser.new(File.read(File.join(root, "Gemfile.lock")))
+
+  # What our own gemspec asks for, by gem name: nil for any version.
+  def gemspec_requirements(lock)
+    own = lock.specs.select { |spec| spec.source.is_a?(Bundler::Source::Path) }
+    own.flat_map(&:dependencies).to_h { |dep| [dep.name, dep.requirement.none? ? nil : dep.requirement.to_s] }
+  end
+
+  # [name, version] of each gem from a gem server, once for all its platforms.
+  def locked_gems(lock)
+    lock.specs.select { |spec| spec.source.is_a?(Bundler::Source::Rubygems) }
+        .map { |spec| [spec.name, spec.version.to_s] }.uniq
   end
 
   # `npm outdated --json` and `npm audit --json` exit non-zero when they
@@ -325,7 +400,6 @@ module DepsCheck
   # npm audit's vulnerabilities: one row per advisory (its GHSA url as the
   # id), with the package and severity; most severe first.
   def advisories(audit, seen_ids)
-    order = %w[critical high moderate low info]
     rows = (audit["vulnerabilities"] || {}).flat_map do |package, vuln|
       Array(vuln["via"]).grep(Hash).map do |via|
         id = via["url"] || via["source"].to_s
@@ -333,8 +407,11 @@ module DepsCheck
           "title" => via["title"], "url" => via["url"], "new" => !seen_ids.include?(id) }
       end
     end
-    rows.uniq { |r| [r["id"], r["package"]] }
-        .sort_by { |r| [order.index(r["severity"]) || order.size, r["package"], r["id"]] }
+    most_severe_first(rows.uniq { |r| [r["id"], r["package"]] })
+  end
+
+  def most_severe_first(rows)
+    rows.sort_by { |r| [SEVERITIES.index(r["severity"]) || SEVERITIES.size, r["package"], r["id"]] }
   end
 
   def run_command(argv, root) = Open3.capture3(*argv, chdir: root)
@@ -389,6 +466,11 @@ module DepsCheck
       "engines" => engines,
       "upstream" => upstream,
       "gems" => gems,
+      "gem_advisories" => if report["gems"]["advisories_error"]
+                            previous["gem_advisories"] || []
+                          else
+                            report["gems"]["advisories"].map { |a| a["id"] }.uniq
+                          end,
       "npm" => npm_failed ? previous["npm"] || {} : report["npm"]["outdated"].to_h { |n| [n["name"], n["latest"]] },
       "advisories" => audit_failed ? previous["advisories"] || [] : report["npm"]["advisories"].map { |a| a["id"] }.uniq
     }
@@ -404,13 +486,18 @@ module DepsCheck
     out << "    no Splash or llama.cpp host on a private address in config.yml" if engines["hosts"].empty?
     out += engines["errors"].map { |e| "    #{e}" }
 
-    out += ["", "Ruby gems (bundle outdated, direct)"]
+    out += ["", "Ruby gems (bundle outdated, direct; advisories)"]
     gems = report["gems"]
     out << "    #{gems["error"]}" if gems["error"]
     out += gems["outdated"].map do |g|
-      line("#{g["name"]} #{g["current"]} → #{g["newest"]}#{" (Gemfile #{g["requested"]})" if g["requested"]}", g["new"])
+      line("#{g["name"]} #{g["current"]} → #{g["newest"]}#{" (#{g["requested_by"]} #{g["requested"]})" if g["requested"]}", g["new"])
     end
     out << "    all up to date" if gems["outdated"].empty? && !gems["error"]
+    out << "    #{gems["advisories_error"]}" if gems["advisories_error"]
+    out += gems["advisories"].map do |a|
+      line("advisory #{a["severity"]}: #{a["package"]} #{a["version"]} · #{a["title"]} #{a["url"]}", a["new"])
+    end
+    out << "    gem advisories: none" if gems["advisories"].empty? && !gems["advisories_error"]
 
     out += ["", "npm (outdated, direct; audit)"]
     npm = report["npm"]
