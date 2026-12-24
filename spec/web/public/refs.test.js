@@ -122,10 +122,11 @@ test("refTarget: a diff line outside a row or a card, and a row without a ref, a
   plain.remove();
 });
 
-test("refTarget: a read row's numbered line opens the file at that line; an unnumbered one is none", () => {
+for (const cutLine of ["[cut: 4 of 9 chars; read it in parts]",
+  "[cut: 4 of 9 chars; lines 40-40 of 90 shown; read on with start_line: 41]"]) test(`refTarget: a read row's numbered line opens the file at that line; an unnumbered one is none (${cutLine})`, () => {
   const root = mount(toolRowHtml({
     key: "1:3", tool: "read", status: "ok", title: "b.rb", ref: { kind: "file", path: "/p/b.rb", line: 40, end_line: 41 },
-    output: "[read]\nx\ny\n[cut: 4 of 9 chars; read it in parts]",
+    output: `[read]\nx\ny\n${cutLine}`,
   }));
   const [x, y, cut] = root.querySelectorAll(".activity-read .read-line");
   assert.equal(refTarget(y).line, 41);

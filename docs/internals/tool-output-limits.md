@@ -67,8 +67,24 @@ built-in name; a tool with none gets `:head`):
 | `execute` | `:head_tail_file` | a short head, a long tail, one gap line between them; the whole output saved in the session's folder |
 | `task_wait` | `:head_tail_ref` | the same head and tail, the gap line naming the task's log (`output_path`, `Tools::RefText`); nothing saved |
 | `delegate`, `delegate_result` | `:head_tail_ref` | the same, the gap line naming the child's reply file (its `output/<timestamp>.txt`); nothing saved |
-| `read` and every other tool (`task_get`/`task_list`/`task_create`/`task_stop`, `web_fetch`, `context_read`, plugin and MCP tools) | `:head` | the first chars, then `[cut: N of M chars; read it in parts]` |
+| `read` of a text file | `:head` | the first chars, then which whole lines they hold and the call that reads on (`ToolOutputCut.read_line`, below) |
+| every other tool (`task_get`/`task_list`/`task_create`/`task_stop`, `web_fetch`, `context_read`, plugin and MCP tools) | `:head` | the first chars, then `[cut: N of M chars; read it in parts]` |
 | `memory_read` | `:head`, its own cap | not cut by `max_tool_output_chars`; see below |
+
+A cut `read` ends with the line it reached, one of:
+
+```
+[cut: 9918 of 32900 chars; lines 1-304 of 1000 shown; read on with start_line: 305]
+[cut: 9907 of 15200 chars; lines 40-190 of 40-300 shown; read on with start_line: 191, end_line: 300]
+```
+
+The second is a read with an `end_line`: `40-300` is the range asked for, and `end_line` keeps the next read in it.
+The numbers are the file's, and a line cut in the middle doesn't count as shown, so reading on starts at it: the
+whole lines shown and the next read join with nothing missing or repeated. They come from the result
+(`Tools::Read::TextResult#lines_held`, passed on as the dispatch's `file_lines:`), never from a second look at the file. The
+line is `[cut: N of M chars; read it in parts]` when a number would not help (no whole line fits: one line longer
+than the cap; only the clamped `end_line` note is cut), when it doesn't fit the cap, and for what isn't the file's lines (a head+tail
+preview, a plugin's own `read`). `ToolOutputCut::HEAD_CUT` matches both forms: saved sessions hold the old one.
 
 `memory_read` is the one tool `max_tool_output_chars` does not cap, in any form (a name, a comma list, a blank name for the
 indexes): a memory is read whole, since a model that needs the skill pays for all of it anyway. `ToolRunner#output_cap`

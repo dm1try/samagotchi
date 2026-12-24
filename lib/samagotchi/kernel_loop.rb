@@ -1183,6 +1183,9 @@ module Samagotchi
         dispatched[:ref_path] = result.ref_path
         dispatched[:ref_stderr_path] = result.stderr_path if result.stderr_path
       end
+      # Which lines of its file a read's text holds
+      # (Tools::Read::TextResult): the cut of a long one says where to read on.
+      dispatched[:file_lines] = result.lines_held if result.respond_to?(:lines_held)
       # The tools a find_tools hit loads (Tools::ToolIndex::FoundText),
       # saved with a chat result (ToolResponse.single).
       dispatched[:loaded] = result.loaded if result.respond_to?(:loaded) && !Array(result.loaded).empty?

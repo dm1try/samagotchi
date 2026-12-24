@@ -67,11 +67,14 @@ RSpec.describe Samagotchi::WorkingSet, ".timeline_of" do
   it "marks a head/tail preview and a cut output partial, kept as is" do
     preview = "truncated=true\npath=#{cart}\n\n[TRUNCATED_PREVIEW_HEAD]\nline 1\n[... omitted 9 bytes ...]"
     conversation = [head, *read("c1", "t1", text: preview),
-                    *read("c2", "t2", { "start_line" => 5 }, text: "line 5\n[cut: 9000 of 20000 chars; read it in parts]")]
+                    *read("c2", "t2", { "start_line" => 5 }, text: "line 5\n[cut: 9000 of 20000 chars; read it in parts]"),
+                    *read("c3", "t3", { "start_line" => 5 },
+                          text: "line 5\nli\n[cut: 9000 of 20000 chars; lines 5-5 of 90 shown; read on with start_line: 6]")]
 
     events = timeline(conversation).events
 
     expect(events.map { |e| e.lines.to_h }).to eq([{ first: nil, last: nil, whole: true, partial: true },
+                                                   { first: 5, last: nil, whole: false, partial: true },
                                                    { first: 5, last: nil, whole: false, partial: true }])
     expect(events.first.text).to eq(preview)
   end

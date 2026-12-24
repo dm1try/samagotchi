@@ -311,10 +311,15 @@ RSpec.describe Samagotchi::MemoryUsage do
       call("c2", "memory_read", { "name" => "a" }),
       result("c2", "[memory_read]\n#{"x" * 300}\n[cut: 100 of 400 chars; read it in parts]")
     ])
+    save_session("readon", working_directory: repo, messages: [
+      { "role" => "user", "content" => "go" },
+      call("c3", "read", { "path" => File.join(project_dir(repo), "a.md") }),
+      result("c3", "[read]\nx\nx\n[cut: 9 of 400 chars; lines 1-1 of 9 shown; read on with start_line: 2]")
+    ])
 
     summary = report
-    expect(summary.cut_reads).to eq(1)
-    expect(row(summary, "a", "project").cut_reads).to eq(1)
+    expect(summary.cut_reads).to eq(2)
+    expect(row(summary, "a", "project").cut_reads).to eq(2)
   end
 
   it "counts a session file with a project_root that is not a path as unreadable" do

@@ -147,6 +147,19 @@ RSpec.describe Samagotchi::LLMContextStale do
       expect(found(conversation)).to be_empty
     end
 
+    it "takes a cut read that says where to read on as covering nothing, its next part too; the part that ends it covers its own lines" do
+      cut = "#{body}\n[cut: 900 of 4000 chars; lines 1-20 of 80 shown; read on with start_line: 21]"
+      conversation = [head, *[
+        ["c1", {}, body], ["c2", {}, cut], ["c3", { "start_line" => 21 }, body], ["c4", { "start_line" => 30, "end_line" => 40 }, body],
+        ["c5", { "start_line" => 21, "end_line" => 60 }, cut.sub("1-20 of 80", "21-30 of 21-60").sub("21]", "31, end_line: 60]")],
+        ["c6", { "start_line" => 25 }, body]
+      ].flat_map do |id, args, text|
+        [chat_model(chat_call(id, "read", { "path" => "lib/cart.rb" }.merge(args))), chat_result(id, "read", text, id.sub("c", "t"))]
+      end]
+
+      expect(found(conversation).to_h { |f| [f.run.ref.id, f.by.ref.id] }).to eq("t4" => "t6")
+    end
+
     it "takes a later read that came back truncated or cut as covering nothing" do
       preview = "truncated=true\npath=lib/big.rb\npreview_strategy=head_tail\n\n[TRUNCATED_PREVIEW_HEAD]\n#{body}"
       cut = "#{body}\n[cut: 900 of 4000 chars; read it in parts]"

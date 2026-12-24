@@ -172,7 +172,7 @@ module Samagotchi
       end
       cap = output_cap(call, max_tool_output_chars, context)
       truncated = !cap.nil? && output.length > cap
-      capped, saved = truncated ? cut(call, output, cap, result, context) : output
+      capped, saved = truncated ? cut(call, output, cap, result, context, text_at: output.length - tool_text.length) : output
       output_file = saved.path if saved.is_a?(ToolOutputFiles::Saved)
 
       # The call's outcome as its activity line has it (worked out from the
@@ -287,12 +287,15 @@ module Samagotchi
     # @param result [Hash] the dispatch's: its ref_path is the file the
     #   whole text is in (a task's log, a child's reply: Tools::RefText),
     #   for task_wait and delegate; ref_stderr_path, a task's stderr log
+    # @param text_at [Integer] where the tool's own text starts in +output+,
+    #   after its lead and a ran-as line
     # @return [Array(String, Object)] the text, and the saved file (or why
     #   there is none) when it was cut that way
-    def cut(call, output, cap, result, context)
+    def cut(call, output, cap, result, context, text_at:)
       ToolOutputCut.apply(output, cap: cap, tool: call[:name],
                                   save: ->(text, dry: false) { save_output(call, text, context.session_dir, dry: dry) },
                                   line: (memory_cut_line(call) if call[:name] == MEMORY_READ),
+                                  text_at: text_at, file_lines: result[:file_lines],
                                   ref: result[:ref_path], ref_stderr: result[:ref_stderr_path],
                                   head_chars: Tools::OutputGuardrails.config_positive_int("execute.cut_head_chars",
                                                                                           ToolOutputCut::HEAD_CHARS))

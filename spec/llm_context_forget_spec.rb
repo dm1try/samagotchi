@@ -150,6 +150,11 @@ RSpec.describe Samagotchi::LLMContextForget do
     expect(forget(entries, { "keep" => ["t1:400-410"], "note" => "n" }, loose))
       .to include("- t1: keep 400-410 is outside its lines (120-159, the file's)")
     expect(forget(entries, { "keep" => ["t2:3-5"], "note" => "n" }, loose)).to include("- t2: a preview of a big file")
+    ["read it in parts", "lines 1-9 of 80 shown; read on with start_line: 10"].each do |words|
+      cut = [{ role: "system", content: "base" }, *step(1, "read", { "path" => "c.rb" }, "#{source}\n[cut: 900 of 4000 chars; #{words}]"),
+             { role: "model", content: "", tool_calls: [{ id: "c9", name: "forget_outputs", arguments: {} }] }]
+      expect(forget(cut, { "keep" => ["t1:3-5"], "note" => "n" }, loose)).to include("- t1: a preview of a big file")
+    end
     expect(forget(entries, { "keep" => ["t1:121-122"], "note" => "b.rb's head" }, loose)).to start_with("forgot t1")
     sent = Samagotchi::LLMContextView.new(strategy: %i[stale forget]).messages(entries)
     expect(sent[3][:content]).to end_with("lines 121-122 kept:\nline 2 of a.rb\nline 3 of a.rb")
