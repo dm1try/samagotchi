@@ -114,13 +114,14 @@ RSpec.describe BundleReadiness do
 
     it "finds the specs that load a bundle, through their support files too, not through spec_helper" do
       write("spec/path_spec.rb" => "File.expand_path(\"../lib/samagotchi/bundles/nah\", __dir__)\n",
-            "spec/kit_spec.rb" => "shipped_bundle(\"nah\")\n", "spec/join_spec.rb" => "File.join(SHIPPED_DIR, \"nah\", \"plugin.rb\")\n",
+            "spec/kit_spec.rb" => "shipped_bundle(\"nah\")\n", "spec/shipped_spec.rb" => "Bundle.shipped(\"nah\", settings: {})\n",
+            "spec/join_spec.rb" => "File.join(SHIPPED_DIR, \"nah\", \"plugin.rb\")\n",
             "spec/support/nah.rb" => "DIR = \"lib/samagotchi/bundles/nah\"\n", "spec/support/more.rb" => "require_relative \"nah\"\n",
             "spec/deep/support_spec.rb" => "require_relative \"../support/more\"\n",
             "spec/spec_helper.rb" => "require_relative \"support/nah\"\n", "spec/plain_spec.rb" => "require_relative \"spec_helper\"\n",
             "spec/comment_spec.rb" => "# lib/samagotchi/bundles/nah\n", "spec/other_spec.rb" => "\"lib/samagotchi/bundles/nah-other\"\n",
             "spec/gem_contents_spec.rb" => "\"lib/samagotchi/bundles/nah/manifest.yml\"\n")
-      expect(names.core_specs("nah")).to eq(%w[spec/deep/support_spec.rb spec/join_spec.rb spec/kit_spec.rb spec/path_spec.rb])
+      expect(names.core_specs("nah")).to eq(%w[spec/deep/support_spec.rb spec/join_spec.rb spec/kit_spec.rb spec/path_spec.rb spec/shipped_spec.rb])
     end
 
     it "lists only files this repo has" do
