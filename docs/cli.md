@@ -789,6 +789,8 @@ In an attached terminal:
 - `-p` sends its prompt once attached, `--model` switches the worker's model
   first, and `--no-interrupt` applies to each prompt this terminal sends.
 - Prompt history (↑), Tab completion and the idle status line work there.
+- If the input line itself fails, one line says why and the prompt comes back empty. If it fails again within 2 s, the
+  terminal detaches (exit 1), and the session keeps running.
 - The attached view needs reline 0.6.x to draw around the open prompt; with
   another version it prints plainly.
 

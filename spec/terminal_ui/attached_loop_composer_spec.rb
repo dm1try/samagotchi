@@ -304,3 +304,66 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "Ctrl-C and exit at an idle
     expect(client).to have_received(:request_exit).twice.with(client_id: "tui:1")
   end
 end
+
+RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "a read that fails" do
+  let(:screen) { RecordingSurface.new(columns: 80) }
+  let(:client) { instance_double(Samagotchi::BridgeClient, session_id: "s-1234") }
+  let(:ack) { Samagotchi::BridgeClient::Response.new(status: 202, body: '{"enqueued_id":"e1"}') }
+  let(:now) { [0.0] }
+
+  before do
+    allow(client).to receive(:follow) do |&block|
+      block.call("type" => "snapshot", "snapshot" => { "messages" => [], "current_turn" => nil, "queued" => [], "event_seq" => 1 })
+      double("stream", close: nil)
+    end
+    allow(client).to receive(:post_turn).and_return(ack)
+    allow(Samagotchi::Log).to receive(:exception)
+    allow(Reline::IOGate).to receive(:deprep)
+  end
+
+  # Each entry is a read: a line, nil (Ctrl-D), or [error, at] for a read
+  # that raises at time +at+.
+  def run_reads(*reads, **opts)
+    @attached = described_class.new(client: client, screen: screen, client_id: "tui:1", clock: -> { now.first }, **opts)
+    @attached.run(input: lambda do |_prompt, _prefill|
+      entry = reads.shift
+      next entry unless entry.is_a?(Array)
+
+      error, now[0] = entry
+      raise error
+    end)
+  end
+
+  def reader = @attached.instance_variable_get(:@reader)
+
+  it "says so on one line, logs it, and takes the next line" do
+    error = TypeError.new("no implicit conversion\nof nil")
+
+    expect(run_reads([error, 10.0], "hello", nil)).to eq(:detached)
+
+    expect(screen.lines.grep(/input line failed/))
+      .to eq(["(the input line failed: TypeError: no implicit conversion; what you typed in it is lost)"])
+    expect(client).to have_received(:post_turn).once.with(prompt: "hello", client_id: "tui:1")
+    expect(Samagotchi::Log).to have_received(:exception).once.with(:attached, "input_read_failed", error)
+  end
+
+  it "detaches when the next read fails at once, saying how to come back" do
+    expect(run_reads([TypeError.new("one"), 10.0], [TypeError.new("two"), 11.0], "never read")).to eq(:failed)
+
+    expect(screen.lines.last(2)).to eq(
+      ["(the input line failed: TypeError: one; what you typed in it is lost)",
+       "Detached: the prompt can't be shown (the input line failed again: TypeError: two). " \
+       "The session keeps running. Re-attach with: chi --attach s-1234"]
+    )
+    expect(reader).not_to be_alive
+    # Bracketed paste isn't left on in the shell.
+    expect(Reline::IOGate).to have_received(:deprep)
+    expect(client).not_to have_received(:post_turn)
+  end
+
+  it "doesn't offer a scratch session, which goes with its terminal" do
+    expect(run_reads([TypeError.new("one"), 10.0], [TypeError.new("two"), 10.0], scratch: true)).to eq(:failed)
+
+    expect(screen.lines.last).to eq("Detached: the prompt can't be shown (the input line failed again: TypeError: two).")
+  end
+end
