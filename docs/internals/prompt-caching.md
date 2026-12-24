@@ -291,7 +291,7 @@ is prefilled once. The native and the chat loop use the same plan.
   | Field | Says |
   |---|---|
   | `by` | `chi`: what chi changed is enough for the miss. `server`: chi kept at least half of the last prompt. `unknown`: a new worker's first request with the same system prompt and tools (the history can't be compared) |
-  | `at` | The first that differs: `model` (the model, its host or the loop), `tools`, `system`, `thinking` (the request's thinking fields), `history`. On the native loop the tools are in the system prompt |
+  | `at` | The first that differs: `model` (the model, its host or the loop), `tools`, `system`, `thinking` (the request's thinking fields), `control_tokens` (they go out in the other form now, `LLM::LlamaServer`: the host gave another answer; no `kept_est`), `history`. On the native loop the tools are in the system prompt |
   | `changed` | For `tools` and `system`: the prompt parts that differ, by kind and scope (`indexes@project`), a plugin section as `bundle/name`. Never a memory's name or a path |
   | `why` | The reset's word (above), `layers` (the LLM context layers), `thinking` (the native level), `new_worker`, `new_version` (another chi version saved the session). For `history`, `old_thinking`: a new turn dropped the last one's thinking; `old_images`: the image window left out a message's images; without either, look for an `llm_context_apply` or `llm_context_edit` line beside it |
   | `kept_est`, `prev` | About how many tokens of the last prompt are still the same, and how many it had |
@@ -389,6 +389,11 @@ is prefilled once. The native and the chat loop use the same plan.
    `Prompt.format_with_images` give the same bytes with and without it (`spec/message_time_history_spec.rb`). A
    time the model should read is baked into the message's content when the message is made (a context note's
    frame, the reminders' header), so a replay sends the same bytes whatever the time zone or DST.
+8. **Control tokens' stand-ins are a function of the text alone** (`LLM::ControlTokens`, engine.md): the same history
+   gives the same bytes, an answer saved as real text goes back as the stand-in the server has cached, and a request
+   without such words, to a remote host or under `control_tokens: keep` is byte for byte what it would be without them.
+   A llama.cpp session that already held such words before chi did this is read again once, from the first one, when its
+   worker restarts on the newer chi.
 
 ## Server-side settings worth knowing
 

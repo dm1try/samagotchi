@@ -25,6 +25,10 @@ and commands may change between minor versions. How releases are made:
 
 - `chi web`: the peers list now follows the cards and lines of any bundle built on `Samagotchi::Plugin::Peer`. Before, only chi's own three peer bundles refreshed it, so after a pair wait ran out another bundle's waiting chip could stay up to a minute ([docs/peers.md](docs/peers.md)).
 
+### Security
+
+- On llama.cpp with `api: openai`, text in files, web pages and tool results that looks like the model's control tokens (`<|im_start|>`, `<|turn>`) is no longer read as such. Before, a file could pose as a message from you, and copies of such text lost lines. chi now sends these words in another form and turns them back in answers and tool calls. It does not stop instructions written in plain words. llama.cpp behind `https` or a proxy, and other local servers: set `control_tokens: escape` on the host. A session that holds such text is read again once after the update ([docs/configuration.md](docs/configuration.md#control-tokens-in-text-control_tokens)).
+
 ## [0.224.0] - 2026-12-24
 
 ### Changed

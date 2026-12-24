@@ -1692,3 +1692,8 @@ or a folder in a variable. `!cmd` lines typed by you are not checked (see
 [Who may run a session command](#who-may-run-a-session-command)). The only
 real defence against an adversarial model is isolation (a sandbox, a git
 identity without push rights).
+
+Nor do they stop a file or a web page from asking the model for something in
+plain words. On llama.cpp chat hosts chi only keeps such text from posing as
+your message by its control tokens
+([Control tokens in text](configuration.md#control-tokens-in-text-control_tokens)).

@@ -245,6 +245,19 @@ loop:
   `LLMContextView#messages` (`wire_messages`, the native prompt and its warm-up), which reads such an entry as UTF-8
   and scrubs it first (`LLM::Utf8Scrub.messages`; a copy, the saved entry stays; the same Array when none needs it),
   before any regex pass (`Steer.wire_text`'s forged-frame quoting). The body's own scrub (`Utf8Scrub.call`) stays.
+- **Control tokens in plain text.** llama.cpp's chat API tokenizes the rendered prompt with its special tokens on, so
+  `<|im_start|>` in a tool result opens a turn. `OpenAIChat#chat` swaps such words for stand-ins as the last step on the
+  body (`LLM::ControlTokens.escape_request`: contents of every role, `reasoning_content`, tool calls' arguments, the
+  tools' texts and enum values; never names, ids, `pattern` or image data), and restores them in the answer:
+  `Assembly` for a stream (a tail that may be the start of a stand-in is held, under 80 characters, until its lane goes
+  on or ends), `#chat_once` for one body. Only a request that had something swapped gets its answer restored. So nothing
+  past the adapter sees a stand-in, but for a chunk event's raw `payload:`, which is read for its counts only. The gate
+  is `HostEntry#control_tokens_mode` (`:keep`, `:escape`, `:ask`); under `:ask`, `LLM::LlamaServer` goes by the server's
+  `/props`, asked only for a request that holds such a word, and keeps the last clear answer per server and model (a
+  404 or a 200 is one; a timeout, a 401 or a 503 isn't: escape until there is one). `IdleClient` takes the same mode
+  (`IdleTarget#control_tokens`; a bare `base_url` goes by its address). The native loop has its own
+  (`PromptLiteralGuard`), and `api: anthropic` none. Known limit, on every chat host: an answer that *quotes* a whole
+  thought or call block (`<think>…</think>`) is still read as one by `strip_model_thought` and `StrayToolCall`.
 - The first system message carries `cache_split:` (`SystemPrompt#stable_length`); where the adapters put cache
   breakpoints is prompt-caching.md's and anthropic.md's.
 - **Reasoning sent back** (`reasoning_content`) follows `TurnSettings#reasoning_history` (`ReasoningHistory.resolve`,
@@ -935,6 +948,7 @@ are in [architecture.md](../architecture.md)'s file table.
 | `reprefill_meter.rb` | `ReprefillMeter`: the Engine's one re-prefill baseline, given to both loops, and the log's `prompt_changed` and `cache_miss` lines (prompt-caching.md, "Reading the numbers") |
 | `request_prefix.rb` | `RequestPrefix`: what a request sent, as hashes and sizes, and where the next one first differs from it |
 | `llm/chat_loop.rb`, `llm/chat_wire.rb`, `llm/adapters.rb`, `llm/openai_chat.rb`, `llm/adapter_common.rb`, `llm/refusal_memo.rb` | The chat loop; its wire messages (`LLM::ChatWire`); `BY_API`; the OpenAI adapter; what both adapters share; refusals remembered |
+| `llm/control_tokens.rb`, `llm/llama_server.rb` | Control tokens in plain text as stand-ins and back; whether a server is a llama.cpp, which needs them |
 | `llm/anthropic_messages.rb`, `llm/anthropic_wire.rb`, `llm/anthropic_assembly.rb`, `llm/dialect.rb`, `llm/prompt_cache.rb` | The Messages adapter ([anthropic.md](anthropic.md)); cache breakpoints |
 | `llm/backend.rb`, `llm/native_backend.rb`, `llm/model_result.rb`, `llm/turn_settings.rb` | `ModelBackend`; `NativeBackend`; `ModelResult`; `TurnSettings` |
 | `llm/native_tool_normalizer.rb`, `llm/stream_drops.rb`, `llm/stray_tool_call.rb` | Adapter tool calls as chi's; a dropped stream asked again; a reply that is only a tool call |
