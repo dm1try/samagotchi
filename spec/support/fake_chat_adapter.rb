@@ -44,6 +44,7 @@ class FakeChatAdapter
   def replays_content? = false
   def loads_tools?(_model) = false
   def tool_changes?(_model) = false
+  def control_tokens_form(messages:, tools:, model:) = nil
 
   # Nothing is known of the efforts it offers (ModelListing#settle_efforts).
   def settle_efforts(_model, server:) = nil

@@ -398,6 +398,44 @@ expose the OpenAI-compatible chat endpoint. Workers, `--non-interactive` one-sho
 sessions all use the loop of the model's host. Hosts without
 a chat `api:` keep using llama.cpp's native `/completion`.
 
+### Control tokens in text (`control_tokens`)
+
+A model marks "here the user speaks" with special words such as `<|im_start|>` or `<|turn>`. llama.cpp's chat API reads
+them as the real thing wherever they stand, so a file or a web page that holds them can pose as a message from you, and
+a copy of such a file loses them. chi therefore sends these words to a llama.cpp chat host in another form,
+`[[<:|im_start|:>]]`, and turns them back in the model's answer, its thinking and its tool calls. Files, tools,
+hooks, saved sessions and the page always have the real text.
+
+```yaml
+hosts:
+  box:
+    host: 192.0.2.20
+    api: openai
+    control_tokens: escape   # or keep; unset: chi finds out
+```
+
+| `control_tokens:` | What chi does |
+|---|---|
+| unset, a local host | Asks the server's `/props` who it is, only when a request holds such a word. llama.cpp: the other form. Another server (Splash, vLLM, Ollama): the text goes as it is. No answer yet (loading, a key refused): the other form, until it says |
+| unset, a remote host | The text goes as it is; nothing is asked |
+| `escape` | Always the other form |
+| `keep` | Never |
+
+- **Set `escape`** for a llama.cpp chi doesn't find by itself: behind `https` or a public name (it counts as remote),
+  under a url path, or behind a proxy such as llama-swap. Set it too for another server that reads these words in plain
+  text.
+- **Set `keep`** when you write such a word on purpose, for example `<|think|>` in AGENTS.md to switch a model's thinking.
+- The words are known by their shape (`<|name|>`, `<|name>`, `<name|>`, `<think>`, `<tool_call>`, `[INST]`…), whatever the
+  model. One that is no token for your model costs a few tokens more and comes back the same. In the model's own earlier
+  answers, the markup of a tool call (`<tool_call>`, `<|tool_call>`) goes as it is: an older session holds its calls so.
+- It covers recaps and other side requests on the host as well, a native host's too. It has no effect on
+  `api: anthropic` (chi warns), and a native host's own turns have their own guard.
+- It doesn't stop instructions written in plain words: a file can still *ask* the model to do something.
+- A model that writes only half of such a form, or puts it in a search pattern, gets what it wrote: an `edit` then finds
+  no match and says so.
+- Changing the setting makes the server read a session that holds such words again, once, from the first one. The debug
+  log says which form a host gets and why (`control_tokens mode=… reason=…`), never the text.
+
 ### API keys from the Keychain
 
 On macOS a key whose variable is unset (or blank) comes from the login Keychain: the generic password with

@@ -16,13 +16,14 @@ module Samagotchi
   # url: when given); url: the configured url, nil when host/port; api: a
   # symbol, nil when unset (llama_cpp's raw-prompt loop); auth: the header the API key goes in
   # (LLM::ApiKey::SCHEMES), nil when unset; dialect: an api: anthropic
-  # host's LLM::Dialect name, nil when unset; the rest as
+  # host's LLM::Dialect name, nil when unset; control_tokens: :escape or
+  # :keep, nil when unset (HostEntry#control_tokens_mode); the rest as
   # HostRegistry::HostEntry describes them, nil when unset; models:
   # {downcased id => HostModel}.
   HostConfig = Data.define(:name, :host, :port, :scheme, :url, :api, :api_key_env, :auth, :dialect, :profile,
                            :first_token_timeout, :stream_idle_timeout, :vision, :sampling, :thinking, :reasoning_history, :remote,
                            :window_tokens, :steer_cut_after, :llm_context_strategy, :llm_context_apply, :llm_context_budget_tokens,
-                           :models) do
+                           :control_tokens, :models) do
     # Every field but name may be left out: nil, models {}.
     def initialize(**fields)
       super(**members.to_h { |m| [m, nil] }, models: {}, **fields)
@@ -156,6 +157,7 @@ module Samagotchi
       kind = parse_api(name, value.call(:api), value.call(:transport)) or return nil
       location = parse_location(name, value, api: kind[:api]) or return nil
       fields[:dialect] = LLM::Dialect.parse(value.call(:dialect), where, api: kind[:api])
+      fields[:control_tokens] = parse_control_tokens(value.call(:control_tokens), where, api: kind[:api])
       new(name: name.downcase, **location, **kind, **fields)
     rescue StandardError => e
       # One entry that trips a reader is dropped on its own, and said so;
@@ -234,6 +236,23 @@ module Samagotchi
     end
     private_class_method :parse_api
 
+    # control_tokens: as written; an unknown value warns once and is ignored,
+    # and so is one on api: anthropic, whose adapter writes its own body.
+    # @return [Symbol, nil]
+    def self.parse_control_tokens(value, where, api:)
+      text = value.to_s.strip.downcase
+      return nil if text.empty?
+
+      problem = if !HostConfig::CONTROL_TOKENS.include?(text) then "must be one of #{HostConfig::CONTROL_TOKENS.join(", ")}"
+                elsif api == :anthropic then "has no effect on api: anthropic"
+                end
+      return text.to_sym unless problem
+
+      ConfigFile.warn_once "Warning: #{where}: control_tokens #{problem}; ignored"
+      nil
+    end
+    private_class_method :parse_control_tokens
+
     def self.invalid(name, reason)
       ConfigFile.warn_once "Warning: ignoring hosts entry '#{name}': #{reason}"
       nil
@@ -243,6 +262,8 @@ module Samagotchi
 
   # An api: anthropic host without url/host talks to Anthropic's own API.
   HostConfig::ANTHROPIC_URL = "https://api.anthropic.com"
+  # control_tokens: as written.
+  HostConfig::CONTROL_TOKENS = %w[escape keep].freeze
   # auth: as written => the LLM::ApiKey scheme.
   HostConfig::AUTH_SCHEMES = { "bearer" => :bearer, "x-api-key" => :x_api_key }.freeze
 end

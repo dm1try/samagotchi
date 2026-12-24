@@ -17,8 +17,11 @@ module Samagotchi
   # @!attribute price [ModelPrice, nil] the host's models: price for the
   #   id asked for (as EffectiveModel#price), what a side request's cost is
   #   estimated from; nil for none, and for a bare base_url target
-  IdleTarget = Data.define(:base_url, :api_key_env, :model, :label, :api, :auth, :dialect, :price) do
-    def initialize(api: :openai, auth: nil, dialect: nil, price: nil, **) = super
+  # @!attribute control_tokens [Symbol, nil] the host's
+  #   HostEntry#control_tokens_mode; nil for a bare base_url target
+  #   (IdleClient goes by its address)
+  IdleTarget = Data.define(:base_url, :api_key_env, :model, :label, :api, :auth, :dialect, :price, :control_tokens) do
+    def initialize(api: :openai, auth: nil, dialect: nil, price: nil, control_tokens: nil, **) = super
 
     # +entry+'s models: price for +id+ (the id asked for, case-insensitively).
     def self.price_of(entry, id) = entry.models&.dig(id.to_s.strip.downcase)&.price
@@ -56,7 +59,7 @@ module Samagotchi
       entry = resolved.entry
       new(base_url: entry.api_base_url, api_key_env: entry.api_key_env, model: resolved.bare_model,
           label: name.to_s.strip, api: api_of(entry), auth: entry.auth, dialect: dialect_of(entry),
-          price: price_of(entry, resolved.bare_model))
+          price: price_of(entry, resolved.bare_model), control_tokens: entry.control_tokens_mode)
     end
 
     # A side model's settings (recap.*, broadcast.triage_*) as a target:
@@ -104,7 +107,7 @@ module Samagotchi
       raise self::Unresolved.new(:incomplete, model: model, host_ref: host_ref) if blank(base_url).nil? || blank(model).nil?
 
       new(base_url: base_url.to_s.strip, api_key_env: api_key_env, model: model.to_s.strip, label: label.strip, api: api, auth: auth,
-          dialect: dialect, price: entry && price_of(entry, model))
+          dialect: dialect, price: entry && price_of(entry, model), control_tokens: entry&.control_tokens_mode)
     end
 
     # Whether resolving the settings once holds: they fix a host

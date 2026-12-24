@@ -28,12 +28,13 @@ RSpec.describe Samagotchi::IdleTarget do
   it "pins a host by host_ref, by the model's own host prefix or by base_url" do
     expect(resolve(model: "small", host_ref: "fw").to_h)
       .to eq(base_url: "https://api.example.test/inference/v1", api_key_env: "FW_KEY", model: "small", label: "small",
-             api: :openai, auth: nil, dialect: nil, price: nil)
+             api: :openai, auth: nil, dialect: nil, price: nil, control_tokens: :keep)
     expect(resolve(model: "box:small").to_h)
       .to eq(base_url: "http://box.test:8081/v1", api_key_env: nil, model: "small", label: "box:small", api: :openai,
-             auth: nil, dialect: nil, price: nil)
+             auth: nil, dialect: nil, price: nil, control_tokens: :ask)
     expect(resolve(model: "m", base_url: "http://other.test/v1 ").to_h)
-      .to eq(base_url: "http://other.test/v1", api_key_env: nil, model: "m", label: "m", api: :openai, auth: nil, dialect: nil, price: nil)
+      .to eq(base_url: "http://other.test/v1", api_key_env: nil, model: "m", label: "m", api: :openai, auth: nil, dialect: nil, price: nil,
+             control_tokens: nil)
   end
 
   # The api picks the side client's adapter (LLM::Adapters.build): a chat
@@ -69,6 +70,15 @@ RSpec.describe Samagotchi::IdleTarget do
       expect(resolve(model: "small", host_ref: "fw")).to have_attributes(api: :anthropic, dialect: "fireworks")
       expect(described_class.of_model(registry, "fw:small")).to have_attributes(api: :anthropic, dialect: "fireworks")
       expect(described_class.of_model(registry, "box:small").dialect).to be_nil
+    end
+
+    it "carries what the host does with control tokens, by host_ref and in of_model" do
+      expect(described_class.of_model(registry, "fw:small").control_tokens).to eq(:keep)
+      expect(described_class.of_model(registry, "box:small").control_tokens).to eq(:ask)
+
+      registry.entries["box"].control_tokens = :escape
+      expect(resolve(model: "small", host_ref: "box").control_tokens).to eq(:escape)
+      expect(described_class.of_model(registry, "box:small").control_tokens).to eq(:escape)
     end
 
     it "comes from the model's host in of_model" do

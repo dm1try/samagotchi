@@ -150,7 +150,10 @@ RSpec.describe Samagotchi::Testing::Sandbox do
   #  requires only log.rb, already loaded by the kit). Budget 317 plus a one-file margin
   #  (under 318: up to 317). 318 with Hooks::Payloads (hooks/payloads.rb, the hook events'
   #  builders since 2026-12-24; requires nothing): under 319, the margin used up.
-  it "requires no Engine with the kit, in under 319 chi files" do
+  #  320 with LLM::ControlTokens and LLM::LlamaServer (llm/control_tokens.rb, llm/llama_server.rb,
+  #  the OpenAI adapter's guard for llama.cpp since 2026-12-25; stdlib json, log.rb): under 321,
+  #  no margin.
+  it "requires no Engine with the kit, in under 321 chi files" do
     lib = File.expand_path("../../../lib", __dir__)
     script = 'lib = ARGV.fetch(0); require "samagotchi/testing"; ' \
              'print [$LOADED_FEATURES.count { |f| f.start_with?(lib + "/samagotchi/") }, ' \
@@ -159,6 +162,6 @@ RSpec.describe Samagotchi::Testing::Sandbox do
     expect(status).to be_success, err
     count, engine = out.split
     expect(engine).to eq("nil")
-    expect(Integer(count)).to be < 319
+    expect(Integer(count)).to be < 321
   end
 end

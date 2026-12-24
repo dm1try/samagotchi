@@ -129,7 +129,8 @@
     "api": "anthropic",
     "auth": null,
     "dialect": "fireworks",
-    "price": null
+    "price": null,
+    "control_tokens": "keep"
   },
   "backend": "Samagotchi::LLM::ChatLoop",
   "session_state_keys": [

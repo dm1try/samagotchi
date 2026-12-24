@@ -869,6 +869,7 @@ RSpec.describe Samagotchi::Client do
 
       props = client.server_props(model: "m")
       expect(props).to be_answered
+      expect(props.code).to eq(200)
       expect(props.body.dig("default_generation_settings", "n_ctx")).to eq(128_000)
       expect(client.context_window(model: "m")).to eq(128_000)
       expect(requests.size).to eq(1)
@@ -879,7 +880,7 @@ RSpec.describe Samagotchi::Client do
 
       props = client.server_props(model: "m")
       expect(props).not_to be_answered
-      expect(props.body).to be_nil
+      expect(props).to have_attributes(body: nil, code: 503)
     end
 
     it "reports a network failure as a failure and asks again after PROPS_FAILURE_TTL" do

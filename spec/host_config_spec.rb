@@ -116,6 +116,36 @@ RSpec.describe Samagotchi::HostConfig do
     end
   end
 
+  describe "control_tokens" do
+    def mode(raw) = described_class.parse("box", { "host" => "h", **raw }).control_tokens
+
+    it "reads escape and keep, on a native host too (its side requests), nil when unset" do
+      expect(mode("api" => "openai", "control_tokens" => "Escape ")).to eq(:escape)
+      expect(mode("control_tokens" => "keep")).to eq(:keep)
+      expect(mode({})).to be_nil
+    end
+
+    it "keeps the entry and ignores the value, warning once, when unknown or on api: anthropic" do
+      expect { expect(mode("control_tokens" => true)).to be_nil }
+        .to output(/hosts entry 'box': control_tokens must be one of escape, keep; ignored/).to_stderr
+      expect { expect(mode("api" => "anthropic", "control_tokens" => "escape")).to be_nil }
+        .to output(/hosts entry 'box': control_tokens has no effect on api: anthropic; ignored/).to_stderr
+    end
+
+    it "is a known hosts key (no unknown-key warning)" do
+      expect(Samagotchi::Config.validate_yaml_sections({ "hosts" => { "w" => { "host" => "h", "control_tokens" => "keep" } } })).to eq([])
+    end
+
+    it "decides the host's mode: the setting, else keep for a remote host and ask for a local one" do
+      hosts = { "local" => {}, "forced" => { control_tokens: :escape }, "off" => { control_tokens: :keep }, "far" => { remote: true },
+                "far_forced" => { remote: true, control_tokens: :escape } }
+      registry = Samagotchi::HostRegistry.new(hosts_config: hosts.transform_values { |raw| { host: "127.0.0.1", port: 1, api: "openai", **raw } })
+
+      expect(registry.entries.transform_values(&:control_tokens_mode))
+        .to eq("local" => :ask, "forced" => :escape, "off" => :keep, "far" => :keep, "far_forced" => :escape)
+    end
+  end
+
   describe "config" do
     it "knows steer_cut_after as a host and model key (no unknown-key warning)" do
       data = { "hosts" => { "w" => { "host" => "h", "steer_cut_after" => 0 } },
