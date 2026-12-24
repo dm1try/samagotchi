@@ -1196,6 +1196,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.settings` | the bundle's settings, frozen: config.yml's `bundles: <bundle>:` with the session's own `--set` values laid over it ([Per-session settings](#per-session-settings)); the config alone until the session is bound (in `register` and `chi.ctx`) |
 | `ctx.data_dir` | `$XDG_STATE_HOME/samagotchi/plugins/<bundle>/`, created on first use: what the bundle keeps across sessions (its pages read it as `runtime.data_dir`) |
 | `ctx.session_dir` | this session's own folder there, created on use, read now; nil with no session yet. `ctx.session_dir(create: false)` is the same path with no folder made, for a read, so a session that saved nothing leaves none (a `File.read` of what isn't there raises `Errno::ENOENT`); needs chi newer than 0.143.0. chi removes it when the session is deleted, discarded or pruned, so don't build the path yourself. A `sessions/<id>.json` an older version of your bundle kept moves in as `state.json` (chi still removes one left there). Needs chi newer than 0.142.0 |
+| `ctx.session_state_dir` | the folder chi keeps this session's files in, with every other session's. For a path the bundle hands on (vibe-peer names its mail flags beside it); keep the bundle's own files in `ctx.session_dir` |
 | `ctx.log` | `ctx.log.info(:event, key: value)`: debug-log records tagged `plugins`, with `bundle=<bundle>` |
 | `ctx.messages` | the conversation, as a frozen copy, without the system prompt. While a turn runs, a session worker's (attached, web) adds that turn so far: its prompt, the model's text and the lines merged into it (no tool calls or thinking); a `--non-interactive` one-shot's is the conversation before that turn. An entry may carry `at`, when it happened (docs/sessions.md, Message times). An entry you or a plugin hid or masked comes as the model reads it, marked `hidden: true` (a dropped step's entries empty, `left_out: true`); an edit made in the running turn shows after it ends |
 | `ctx.speaker(message)` | who wrote a message of `ctx.messages` or `ctx.sessions.read`: `:owner`, `:participant`, `:chi` (a note, a reminder, a `!cmd` line), `:sender` (an agent, a parent, `chi send`), `:plugin`, `:model` or `:tool`; nil for a non-Hash. Read it rather than the message's keys, which stay chi's own. Needs the next chi (guard it with `ctx.respond_to?(:speaker)`) |
@@ -2368,8 +2369,9 @@ that calls it, or for a real external bundle that does. No method on the chance 
    returns it from its command and never names the class (only a test reads its `rows`, `actions`, `secret`).
 2. `Samagotchi::Plugin::Peer` as a base class. A subclass defines `post`,
    `check_hint!`, `paired_lines`, `transport_line`, `peer_dir` and
-   `setup_paragraph` (optionally `skill_substitutions` and `skill_installed`), and sets `PEER`, `NAME`,
-   `APP`, `COMMAND`, `TOOL`, `READ_TOOL`, `USAGE`, `LEGACY_INBOX`, `LEGACY_OUTBOX` and `SCRIPTS_DIRS`. These
+   `setup_paragraph` (optionally `skill_substitutions` and `skill_installed`), and sets `PEER`, `BUNDLE`, `NAME`,
+   `APP`, `COMMAND`, `TOOL`, `TOOL_DESCRIPTION`, `TOOL_PARAMS`, `READ_TOOL`, `USAGE`, `STATUS_CARD`, `SKILL_CARD`,
+   `LEGACY_INBOX`, `LEGACY_OUTBOX` and `SCRIPTS_DIRS` (`INLINE_CHARS` has a default). These
    constants are read as `self.class::X`. It declares the peer (`chi.peer PEER`), the send tool and
    `<peer>_read` (a long message by its number, paged), and sends to the pairing's address
    (`ctx.peers.link`). The base names each send: `Peer.send_id(kind, title, text, salt)` (`s-` and 6 hex
