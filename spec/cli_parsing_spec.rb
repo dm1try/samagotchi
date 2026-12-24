@@ -176,22 +176,13 @@ RSpec.describe "chi subcommand argument parsing" do
   end
 
   describe "chi desktop" do
-    def command(*argv) = Samagotchi::DesktopCommand.new(argv, stdout: out, stderr: err, platform: ->(register:) { raise "not here" }, supported: true)
+    it "hands every word to the desktop bundle's command, or says how to install the bundle" do
+      status = Samagotchi::DesktopCommand.new(%w[install --help], stdout: out, stderr: err).run
+      expect([status, out.string, err.string]).to eq([1, "", "chi bundle run: bundle desktop isn't installed: chi bundle install desktop\n"])
 
-    it "takes --force and --login on install only, and the hidden --no-register" do
-      expect(Samagotchi::DesktopCommand.new(%w[--force --login --no-register], stdout: out, stderr: err).send(:parse, "install"))
-        .to eq(force: true, login: true, no_register: true)
-      expect(Samagotchi::DesktopCommand.new(%w[--no-register], stdout: out, stderr: err).send(:parse, "status"))
-        .to eq(no_register: true)
-    end
-
-    it "refuses anything else as an unknown option with the usage, exit 2" do
-      [%w[install --bogus], %w[upgrade --force], %w[install foo], %w[install --help], %w[install --force=1]].each do |argv|
-        err.truncate(0)
-        err.rewind
-        expect(command(*argv).run).to eq(2), argv.inspect
-        expect(err.string).to eq("chi desktop: unknown option #{argv[1]}\n#{Samagotchi::DesktopCommand::USAGE}"), argv.inspect
-      end
+      expect(Samagotchi::BundleCommand).to receive(:new).with(%w[run desktop status --x], stdout: out, stderr: err)
+                                                        .and_return(instance_double(Samagotchi::BundleCommand, run: 7))
+      expect(Samagotchi::DesktopCommand.new(%w[status --x], stdout: out, stderr: err).run).to eq(7)
     end
   end
 

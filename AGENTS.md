@@ -132,7 +132,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - chi as an MCP server (`chi mcp serve`, `POST /api/mcp`, `McpServer::Protocol`/`Tools`/`Stdio`/`Http`) → `docs/mcp-server.md`
 - Thin clients (`POST …/ask`, wait tokens, `SessionAccess::Exchange`, `SessionAccess::Ask`) → `docs/thin-clients.md`; the pieces → `docs/internals/remote-sessions.md` (Exchange)
 - `chi broadcast` → `docs/broadcast.md`
-- macOS desktop helper → `docs/desktop.md`
+- macOS desktop helper (the desktop bundle; `chi bundle run`, a bundle's `command:`) → `docs/desktop.md`, `docs/plugins.md` (A terminal command)
 - Memory scopes, tools, overlays, model notes, skills, bundles' memories → `docs/memory.md`
 - Settings, config.yml, env vars → `docs/configuration.md`
 - CLI commands and the terminal → `docs/cli.md`

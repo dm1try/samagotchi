@@ -5,7 +5,6 @@ require_relative "cli/flags"
 require_relative "chi_home"
 require_relative "child_env"
 require_relative "config"
-require_relative "desktop"
 require_relative "gem_update"
 require_relative "helper_launch"
 require_relative "installed_gem"
@@ -16,6 +15,7 @@ require_relative "memory_bundle/remote_tags"
 require_relative "memory_bundle/shipped_update"
 require_relative "memory_bundle/system_bundle"
 require_relative "session"
+require_relative "update_command/helper_refresh"
 require_relative "update_lock"
 require_relative "version"
 require_relative "web/lan"
@@ -24,7 +24,7 @@ require "json"
 
 module Samagotchi
   # `chi update`: brings an installed chi up to date in one go: the system
-  # bundle, the shipped bundles the user installed, and the macOS helper.
+  # bundle, the shipped bundles the user installed, and the macOS helper (its bundle does it).
   # Unedited things update; edited ones merge or stay behind (.md) or are replaced,
   # copied to the trash first, and reported (hooks, plugin, rules, scripts). Live
   # workers and a running chi web are reported, never restarted. The bundles
@@ -40,8 +40,8 @@ module Samagotchi
       Usage: chi update [--dry-run] [--to VERSION] [--json] [--no-gem] [--no-bundles] [--no-desktop]
         Updates this chi's install: the gem (from rubygems.org), then the
         system bundle, the bundles chi ships that you installed (chi bundle
-        list), and the desktop helper (macOS; rebuilt only when its sources
-        changed). A memory file you edited takes the update in a text merge
+        list), and the desktop helper (macOS, with the desktop bundle;
+        rebuilt only when its sources changed). A memory file you edited takes the update in a text merge
         (the old file goes to the bundle trash), or stays behind as it is when
         no merge is possible, and the table says which and why; each run
         retries a file left behind, though one an older chi marked, with a base
@@ -100,15 +100,16 @@ module Samagotchi
               restore: ["restored missing files", "would restore missing files"] }.freeze
 
     # @param gem_spec [Gem::Specification, nil] the installed gem (nil: a checkout)
-    # @param platform [#call] register: → a Desktop::MacOS-like object
+    # @param helper [HelperLaunch] the installed desktop helper
+    # @param helper_child [#call, nil] runs its bundle (HelperRefresh)
     # @param exec [#call] argv → replaces this process (the new chi's update)
     # @param bundler [Boolean] running under Bundler (bundle exec)
     # @param home [#current, #record_first!] the chi home (ChiHome)
     # @param env [Hash] IN_HOME_ENV is taken out of it
     # @param lock [#acquire, #holder] the one-update-at-a-time lock (UpdateLock)
     def initialize(argv, stdout: $stdout, stderr: $stderr, gem_spec: InstalledGem.spec,
-                   shipped_dir: MemoryBundle::SourceNormalizer::SHIPPED_DIR, platform: nil,
-                   supported: Desktop.supported?, state_dir: Session.default_state_dir, web: nil,
+                   shipped_dir: MemoryBundle::SourceNormalizer::SHIPPED_DIR, helper: HelperLaunch.new, helper_child: nil,
+                   supported: HelperLaunch.supported?, state_dir: Session.default_state_dir, web: nil,
                    gem_update: nil, exec: nil, bundler: nil, home: ChiHome, env: ENV, lock: UpdateLock)
       @home = home
       @lock = lock
@@ -123,7 +124,8 @@ module Samagotchi
       @stderr = stderr
       @gem_spec = gem_spec
       @shipped_dir = shipped_dir
-      @platform = platform || Desktop::MacOS.method(:from_config)
+      @helper = helper
+      @helper_child = helper_child
       @supported = supported
       @state_dir = state_dir
       @newer_outside = 0
@@ -250,7 +252,7 @@ module Samagotchi
 
     def notice(options, text) = (options[:json] ? @stderr : @stdout).puts(text)
 
-    def helper_launch_path = @supported ? HelperLaunch.new.path : nil
+    def helper_launch_path = @supported ? @helper.path : nil
 
     # @return [Hash, Integer] the options, or the usage error's exit status
     #   (every error reads "unknown option", a --gem-from without its value too)
@@ -366,6 +368,7 @@ module Samagotchi
       rows = MemoryBundle::ShippedUpdate.plan(shipped_dir: @shipped_dir)
       rows = MemoryBundle::ShippedUpdate.apply(rows) unless @dry_run
       note_newer_outside(rows)
+      @desktop_coming = @dry_run && rows.any? { |r| Array(r.adds).include?(HelperLaunch::BUNDLE) }
       rows.map { |r| bundle_row(r) }
     end
 
@@ -475,11 +478,12 @@ module Samagotchi
         return skipped(row, why)
       end
 
-      result = Desktop::Refresh.new(@platform.call(register: !options[:no_register]), dry_run: @dry_run).run
+      result = HelperRefresh.new(@helper, home: @run_home, child: @helper_child)
+                            .run(dry_run: @dry_run, register: !options[:no_register], coming: @desktop_coming)
       row.from = result.from
       row.to = result.to
       row.status = result.status
-      row.failed = result.failed?
+      row.failed = result.failed
       row
     end
 

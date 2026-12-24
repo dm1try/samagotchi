@@ -1,0 +1,28 @@
+---
+name: desktop
+version: 0.1.0
+scope: system
+description: "The macOS helper app (chi desktop): sends selected text or images from any app to a session"
+trust_level: reviewed
+# command: is new in the next chi (release:bump sets the floor)
+requires_chi: ">= 0.224.0"
+requires_chi_next: true
+scripts:
+  desktop.rb: sha256:b497335c20f3021c593968a7db1c180d93a6626a6828bf110c52b2e515f1a614
+  command.rb: sha256:8b266167d9374bf761b172a664658a7f93f4e3c36b5fdd2458a1f3778edb0324
+  macos.rb: sha256:796f89fb1b6d503a41c17c02024c695774d513e656a6e780e69c949cbe6ae8cc
+  refresh.rb: sha256:9a5600e7907bde183c56d78ef8969e13f35ebb95d20f802afd97c5282a57fe59
+  Info.plist.erb: sha256:835ec2e4e2a7afd0eb95ca271a5c6171d80adc6d6c40ddba4b2b922462ffa1eb
+  AgentTerminal.swift: sha256:321e2c8f2e81cf266a03cfadeb34d9b1df96768934481dbe2dc5cb8df75c5ff9
+  App.swift: sha256:a3200c7fdbcb28383cf0326b4f29e02435815fc1d99c62b1a43b8aa231eb6025
+  Broadcast.swift: sha256:33efa1190874585b354e4e7ad3a5c78c980a0293bdda4be11f0ed00bcf9c8f1f
+  ChiRunner.swift: sha256:642ef8bdd2aeeb74599c90e32f10f1e7367e2ff0cbe3ac1032d8d6ea0644daee
+  Hotkey.swift: sha256:9d91007aacf7ef230ec2e001aef2fe35b4f43eefec2a4388df085f7bc9b76378
+  Images.swift: sha256:69da59afaec88800a0f7e6e5cd5fabab7bff7abcee0f91482df7fced2a9f1814
+  Kitty.swift: sha256:56320147631ff3a83129f7f3aa38f094a8268f1c8c25afe075e2d9e0f0a23be1
+  Models.swift: sha256:8416574c352c996d7eef4332bac9c52527efe0e8bb4cdc349b1661afc311c5fc
+  Panel.swift: sha256:6ffceb907cf40eb1d7b3c404f036e42725cd3234b3aea9d3e29aebd00f42d812
+  ProcessRunner.swift: sha256:a030161b6d8ad4b294e3832ae33b72a91294237bf24bd9bcc16febc9df04c84a
+  Sessions.swift: sha256:71b7ef53050990136f9c2fdeb81200befa49416ab21d080cac97b092448981e4
+  Tmux.swift: sha256:047d00b5aa0a7f1a78b59e3d62d24c1e1eedecbe3612870bde009ab1dd749b89
+command: desktop.rb

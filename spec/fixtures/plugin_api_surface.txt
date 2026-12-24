@@ -94,6 +94,7 @@ command.runtime.host_keys[].store_command experimental
 command.runtime.launch experimental
 command.runtime.launch.app_dir experimental
 command.runtime.launch.app_path experimental
+command.runtime.launch.app_version experimental
 command.runtime.launch.argv experimental
 command.runtime.launch.config_home experimental
 command.runtime.launch.home_problem experimental

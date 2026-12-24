@@ -6,20 +6,18 @@ require "open3"
 require "securerandom"
 require "socket"
 require "tmpdir"
-require "spec_helper"
-require "samagotchi/desktop"
 require "samagotchi/context_quote"
+require "samagotchi/testing/rspec"
+require_relative "support/desktop_helpers"
 
-RSpec.describe "the desktop helper's Swift sources", :macos_build do
+RSpec.describe "the desktop helper's Swift sources", :macos_build, if: ENV["SAMAGOTCHI_MACOS_BUILD"] == "1" do
+  include DesktopHelpers
+
   # One build for the file: swiftc takes ~15 s.
   before(:all) do
-    # The around hook skips each example without SAMAGOTCHI_MACOS_BUILD, but
-    # before(:all) runs first: don't build (no swiftc on Linux CI) then.
-    next unless ENV["SAMAGOTCHI_MACOS_BUILD"] == "1"
-
     @build_dir = Dir.mktmpdir("desktop-build")
-    @macos = Samagotchi::Desktop::MacOS.new(app_dir: File.join(@build_dir, "Apps"),
-                                            support_dir: File.join(@build_dir, "Support"), register: false)
+    @macos = helper_of(app_dir: File.join(@build_dir, "Apps"), support_dir: File.join(@build_dir, "Support"),
+                       source_dir: @build_dir, register: false)
     @macos.install
   end
 
@@ -44,7 +42,7 @@ RSpec.describe "the desktop helper's Swift sources", :macos_build do
     let(:temp_dir) { File.join(tmp, "t").tap { |d| FileUtils.mkdir_p(d) } }
     let(:log) { File.join(tmp, "kitty.log") }
     let(:launch) { File.join(tmp, "launch.json") }
-    let(:fake) { File.expand_path("../fixtures/desktop/fake_kitty", __dir__) }
+    let(:fake) { File.expand_path("fixtures/fake_kitty", __dir__) }
     let(:agents) { %w[claude codex] }
     let(:listen_on) { "unix:$SOCKDIR/kitty.${KITTY_PID}" }
     let(:base) { "kitty.${KITTY_PID}" }
@@ -318,7 +316,7 @@ RSpec.describe "the desktop helper's Swift sources", :macos_build do
         File.write(File.join(ls_dir, "kitty-1.json"), JSON.generate([{ "id" => 1, "tabs" => [{ "windows" => [
           { "id" => 4, "title" => "", "cwd" => "/w", "foreground_processes" => [{ "cmdline" => ["claude"] }] }
         ] }] }]))
-        fake = File.expand_path("../fixtures/desktop/fake_kitty", __dir__)
+        fake = File.expand_path("fixtures/fake_kitty", __dir__)
         write_launch({ "binary" => File.join(tmp, "no", "tmux"), "socket_dir" => socket_dir, "agents" => agents },
                      kitty: { "listen_on" => "unix:#{sock_dir}/kitty", "binary" => fake, "agents" => agents })
         # fake_kitty is a ruby script: it needs the PATH to ruby.
@@ -996,7 +994,7 @@ end
 RSpec.describe "the desktop helper's Swift sources, as text" do
   it "use no SwiftUI macros or property wrappers the Command Line Tools may lack" do
     # code only: comments explain why they're avoided
-    sources = Dir[File.join(Samagotchi::HelperLaunch::SOURCES_DIR, "*.swift")].map { |path| File.read(path).gsub(%r{//.*$}, "") }.join
+    sources = Dir[File.join(DesktopHelpers::SCRIPTS, "*.swift")].map { |path| File.read(path).gsub(%r{//.*$}, "") }.join
     expect(sources).to include("struct PanelView")
     expect(sources).not_to match(/@State\b|@Observable\b|#Preview|@Entry\b/)
   end

@@ -245,6 +245,7 @@ can push recent sessions out.
 ## Install
 
 ```sh
+chi bundle install desktop     # once: the bundle with the app's sources (the dev profile has it too)
 chi desktop install            # build it into ~/Applications and start it
 chi desktop install --login    # … and start it at login (macOS shows a "Login Item Added" notice)
 ```
@@ -268,6 +269,11 @@ repoints it, so running it from a project with another Ruby (or an older chi) le
 the Ruby or chi the helper runs is gone (a Ruby upgrade, a removed worktree), `chi update` fails the helper's row
 with "chi not found at …: run chi desktop install --force from the shell whose chi it should run".
 
+The app and its commands are the shipped [desktop bundle](bundles.md#the-desktop-bundle)'s: `chi desktop …` is short
+for `chi bundle run desktop …`. Without the bundle an installed app goes on working, `chi desktop` says how to install
+the bundle, and the helper's row of `chi update` too. Once the bundle is there, nothing is rebuilt but for the usual
+reasons below.
+
 `chi update` keeps it current: it rebuilds and restarts the helper only when its Swift sources changed since the
 build (`launch.json` records their digest), keeping the Ruby, chi and PATH it runs. A newer chi that left the
 sources alone only rewrites `launch.json` (its version and settings), which the app reads at each send, so the app
@@ -280,12 +286,11 @@ keeps its older version number and that's fine. An older chi than the one that w
 | `chi desktop install [--force] [--login]` | builds, installs and starts it; `--force` replaces an existing copy |
 | `chi desktop upgrade` | rebuilds it for this chi and restarts it, keeping the login setting (always; `chi update` does it only when needed) |
 | `chi desktop refresh [--dry-run]` | only what is needed, as `chi update` does: rebuilds and restarts it when its Swift sources changed, rewrites its launch file when chi's version, `kitty:`, `tmux:` or `broadcast.triage_deadline` changed (or it has no PATH), else changes nothing. Keeps the Ruby, chi and PATH it runs, and leaves alone what a newer chi set up. The last line says what it did; it fails (exit 1) when that Ruby or chi is gone, or the build fails |
-| `chi desktop uninstall` | quits it and removes the app, its login item, launch file and settings |
+| `chi desktop uninstall` | quits it and removes the app, its login item, launch file and settings. Do this before `chi bundle uninstall desktop`, which leaves the app where it is |
 | `chi desktop status` | version against chi's, how it runs chi, state dirs, PATH, Service, hotkey, process, login item, host keys |
 
-`chi self` has a `desktop` line: `0.1.x (matches)`, `0.1.w (up to date for chi 0.1.x)` (an older build whose sources
-haven't changed), `0.1.w (chi is 0.1.x: chi update)` (a rebuild is due) or `not installed`. `chi desktop status`
-says the same.
+The commands run only while the bundle's files are as chi installed them: after an edit of one of them, `chi desktop`
+names the file and changes nothing (`chi bundle install desktop --force` puts it back).
 
 ## How it runs chi
 

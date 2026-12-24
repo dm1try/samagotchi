@@ -184,6 +184,17 @@ RSpec.describe Samagotchi::BundleCommand::Runtime do
       .to have_attributes(argv: ["/r/ruby", "-e", "boot", "--"], env: { "XDG_CONFIG_HOME" => "/cfg" })
   end
 
+  it "chi runs an installed gem's RubyGems wrapper, not the versioned bin/chi inside the gem" do
+    allow(Samagotchi::ChiHome).to receive(:current).and_return(nil)
+    FileUtils.mkdir_p(File.join(tmp, "bin"))
+    File.write(File.join(tmp, "bin", "chi"), "")
+    spec = Gem::Specification.new { |s| s.name = "samagotchi"; s.version = "9.9.9" }
+    spec.loaded_from = File.join(tmp, "specifications", "samagotchi-9.9.9.gemspec")
+    allow(spec).to receive(:full_gem_path).and_return(Samagotchi::InstalledGem::ROOT)
+    allow(Gem).to receive(:loaded_specs).and_return("samagotchi" => spec)
+    expect(runtime.chi.argv).to eq([RbConfig.ruby, File.join(tmp, "bin", "chi")])
+  end
+
   it "launch compares the installed app with the sources in the bundle's own scripts/" do
     FileUtils.mkdir_p(File.join(tmp, "scripts"))
     File.write(File.join(tmp, "scripts", "App.swift"), "x")

@@ -233,45 +233,6 @@ RSpec.describe Samagotchi::SelfReport do
     end
   end
 
-  describe "desktop" do
-    let(:plist) { File.join(tmp, "Applications", "Chi Helper.app", "Contents", "Info.plist") }
-
-    def install_helper(version)
-      FileUtils.mkdir_p(File.dirname(plist))
-      File.write(plist, "<key>CFBundleShortVersionString</key>\n<string>#{version}</string>")
-    end
-
-    # The helper itself is macOS-only; these read its plist, which works anywhere.
-    before { allow(Samagotchi::Desktop).to receive(:supported?).and_return(true) }
-
-    it "says not installed" do
-      expect(field("desktop")).to eq("not installed")
-    end
-
-    it "says the helper matches this chi" do
-      install_helper(Samagotchi::VERSION)
-      expect(field("desktop")).to eq("#{Samagotchi::VERSION} (matches)")
-    end
-
-    it "says chi update when the helper is another version built from other sources" do
-      install_helper("0.0.1")
-      expect(field("desktop")).to eq("0.0.1 (chi is #{Samagotchi::VERSION}: chi update)")
-    end
-
-    it "says an older helper is up to date when its sources are unchanged" do
-      install_helper("0.0.1")
-      helper = Samagotchi::Desktop::MacOS.new(env: { "HOME" => tmp })
-      FileUtils.mkdir_p(File.dirname(helper.launch_path))
-      File.write(helper.launch_path, JSON.generate("version" => "0.0.1", "argv" => [RbConfig.ruby], "sources_sha" => helper.sources_sha))
-      expect(field("desktop")).to eq("0.0.1 (up to date for chi #{Samagotchi::VERSION})")
-    end
-
-    it "says macOS only elsewhere" do
-      allow(Samagotchi::Desktop).to receive(:supported?).and_return(false)
-      expect(field("desktop")).to eq("- (macOS only)")
-    end
-  end
-
   it "flags a missing config file" do
     expect(field("config")).to end_with("config.yml (missing)")
   end

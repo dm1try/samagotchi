@@ -1820,6 +1820,21 @@ this API (`lib/samagotchi/bundles/inline-widgets/plugin.rb`) and has no settings
 - **Uninstall**: `chi bundle uninstall inline-widgets` takes the sections out of new sessions' prompts (a session you
   have open needs `chi sessions restart ID`); blocks already in a history still draw, since the drawing is chi web's own.
 
+## The desktop bundle
+
+The macOS helper app, **Chi Helper**: select text (or an image) in any app and send it to a session, from the Services
+menu or with ⌃⌥⌘N. The `dev` profile has it.
+
+```sh
+chi bundle install desktop     # the bundle
+chi desktop install            # build the app and start it
+```
+
+It has no plugin and no settings of its own: it is one [terminal command](plugins.md#a-terminal-command)
+(`chi desktop …` is `chi bundle run desktop …`) and the app's Swift sources, which it compiles on your Mac. `chi update`
+updates the bundle, then the app when its sources changed. What it can paste into is chi's `kitty:` and `tmux:` settings.
+To take it off, `chi desktop uninstall` first, then `chi bundle uninstall desktop`. All of it: [desktop.md](desktop.md).
+
 ## The knowledge bundle
 
 `chi bundle install knowledge` (or the `dev` profile) installs the bundle shipped with chi

@@ -1,17 +1,16 @@
 # frozen_string_literal: true
 
-require "open3"
-require "rbconfig"
 require "stringio"
-require "spec_helper"
-require "samagotchi/desktop_command"
+require "samagotchi/testing/rspec"
+require_relative "../scripts/command"
 
-RSpec.describe Samagotchi::DesktopCommand do
+RSpec.describe ChiDesktop::Command do
   let(:out) { StringIO.new }
   let(:err) { StringIO.new }
-  let(:macos) { instance_double(Samagotchi::Desktop::MacOS, warnings: []) }
+  let(:macos) { instance_double(ChiDesktop::MacOS, warnings: []) }
   let(:made_with) { [] }
   let(:supported) { true }
+  let(:key) { Struct.new(:name, :state, :store_command) }
 
   def run(*argv)
     factory = lambda do |register:|
@@ -30,6 +29,15 @@ RSpec.describe Samagotchi::DesktopCommand do
   it "refuses an unknown subcommand" do
     expect(run("frob")).to eq(2)
     expect(err.string).to include("unknown subcommand frob")
+  end
+
+  it "refuses anything but each subcommand's own flags as an unknown option, with the usage" do
+    [%w[install --bogus], %w[upgrade --force], %w[install foo], %w[install --help], %w[install --force=1]].each do |argv|
+      err.truncate(0)
+      err.rewind
+      expect(run(*argv)).to eq(2), argv.inspect
+      expect(err.string).to eq("chi desktop: unknown option #{argv[1]}\n#{described_class::USAGE}"), argv.inspect
+    end
   end
 
   context "off macOS" do
@@ -64,7 +72,7 @@ RSpec.describe Samagotchi::DesktopCommand do
 
     it "prints an install error on one line and exits 1, without the warnings" do
       allow(macos).to receive(:warnings).and_return(["from a linked git worktree"])
-      allow(macos).to receive(:install).and_raise(Samagotchi::Desktop::MacOS::Error, "already installed (0.1.1); use chi desktop upgrade")
+      allow(macos).to receive(:install).and_raise(ChiDesktop::MacOS::Error, "already installed (0.1.1); use chi desktop upgrade")
       expect(run("install")).to eq(1)
       expect(err.string).to eq("chi desktop: already installed (0.1.1); use chi desktop upgrade\n")
     end
@@ -90,7 +98,7 @@ RSpec.describe Samagotchi::DesktopCommand do
 
   it "a failed upgrade prints only its error" do
     allow(macos).to receive(:warnings).and_return(["from a linked git worktree"])
-    allow(macos).to receive(:upgrade).and_raise(Samagotchi::Desktop::MacOS::Error, "chi desktop needs the Command Line Tools")
+    allow(macos).to receive(:upgrade).and_raise(ChiDesktop::MacOS::Error, "chi desktop needs the Command Line Tools")
     expect(run("upgrade")).to eq(1)
     expect(err.string).to eq("chi desktop: chi desktop needs the Command Line Tools\n")
   end
@@ -130,7 +138,7 @@ RSpec.describe Samagotchi::DesktopCommand do
 
     it "exits 1 with the whole error of a failed build, or of a Ruby that is gone, and prints no result" do
       allow(macos).to receive(:stale?).and_return(true)
-      allow(macos).to receive(:upgrade).and_raise(Samagotchi::Desktop::MacOS::Error, "swiftc failed:\nerror: nope")
+      allow(macos).to receive(:upgrade).and_raise(ChiDesktop::MacOS::Error, "swiftc failed:\nerror: nope")
       expect([run("refresh"), out.string, err.string]).to eq([1, "", "chi desktop: swiftc failed:\nerror: nope\n"])
 
       allow(macos).to receive(:launch_problem).and_return("chi not found at /gone/ruby: …")
@@ -184,12 +192,12 @@ RSpec.describe Samagotchi::DesktopCommand do
         installed: true, app_path: "/A/Chi Helper.app", chi_version: "0.1.19", app_version: "0.1.19",
         launch_argv: ["/r/ruby", "/c/bin/chi"], launch_ok: true, baked_dirs: {}, service: true, running: true,
         login: "enabled", hotkey: nil,
-        host_keys: [{ name: "FW_KEY", hosts: ["fw"], state: :keychain },
-                    { name: "WORK_KEY", hosts: ["work"], state: :shell_only },
-                    { name: "LAB_KEY", hosts: ["lab"], state: :unset }]
+        host_keys: [key.new("FW_KEY", :keychain, "store FW_KEY"),
+                    key.new("WORK_KEY", :shell_only, "store WORK_KEY"),
+                    key.new("LAB_KEY", :unset, "store LAB_KEY")]
       )
       run("status")
-      expect(out.string).to match(/^host keys\s+FW_KEY keychain · WORK_KEY this shell only \(security add-generic-password -s chi -a WORK_KEY -w\) · LAB_KEY unset \(security add-generic-password -s chi -a LAB_KEY -w\)$/)
+      expect(out.string).to match(/^host keys\s+FW_KEY keychain · WORK_KEY this shell only \(store WORK_KEY\) · LAB_KEY unset \(store LAB_KEY\)$/)
     end
 
     it "says to upgrade on a version mismatch or a stale launch file, and what's missing" do
@@ -216,12 +224,5 @@ RSpec.describe Samagotchi::DesktopCommand do
     run("status")
     expect(out.string).to include("0.1.19 (up to date: chi 0.1.20 changed nothing in it)")
     expect(out.string).not_to include("(missing: chi desktop install --force)")
-  end
-
-  it "is reachable from bin/chi" do
-    chi = File.expand_path("../bin/chi", __dir__)
-    out, _err, status = Open3.capture3(RbConfig.ruby, chi, "desktop", "--help", stdin_data: "")
-    expect(status.exitstatus).to eq(0)
-    expect(out).to include("Usage: chi desktop")
   end
 end

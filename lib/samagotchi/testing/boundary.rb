@@ -83,6 +83,16 @@ module Samagotchi
           "Samagotchi::PeerOutbox.offer" => "spec: drives a hook offer",
           "Samagotchi::PeerOutbox.confirm" => "spec: confirms a hook offer"
         ),
+        # Its command gets chi's objects (runtime.chi, runtime.launch); its specs make them for temp folders.
+        "desktop" => {
+          'require "samagotchi/helper_launch"' => "spec: for HelperLaunch",
+          "Samagotchi::HelperLaunch.new" => "spec: runtime.launch over a temp home: the kit could run a bundle's command",
+          'require "samagotchi/this_chi"' => "spec: for ThisChi",
+          "Samagotchi::ThisChi.current" => "spec: runtime.chi for a given env and chi home",
+          "Samagotchi::ChiHome::Record.new" => "spec: a chi home for runtime.chi to boot",
+          'require "samagotchi/context_quote"' => "spec: for ContextQuote",
+          "Samagotchi::ContextQuote.block" => "spec: the app writes a quote as chi reads it"
+        },
         "github-pr" => {
           "Samagotchi::Session.new_session" => "spec: #{SESSION} (ctx.delegate?, ctx.fork?, ctx.context read it)",
           "Samagotchi::ContextSources.session_location" => "spec: reads and removes the session's sources (added_by), " \

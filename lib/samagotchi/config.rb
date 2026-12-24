@@ -364,13 +364,13 @@ module Samagotchi
                 check: ->(value) { "at least 1" unless value >= 1 }),
       Entry.new(key: "update.min_age_hours",     yaml_path: %w[update min_age_hours],     type: :integer, default: 24,               expose: %i[env config], lifecycle: :web_start,
                 check: ->(value) { "at least 0" unless value >= 0 }),
-      # The desktop helper's kitty targets (Desktop::MacOS.kitty_settings, one of its terminal_settings): listen_on copied from kitty.conf (unset = none),
+      # The desktop helper's kitty targets (the desktop bundle's macos.rb bakes them into its launch file): listen_on copied from kitty.conf (unset = none),
       # the kitty binary, and the foreground programs listed, "|"-separated (a YAML list works too; "*" = every window).
       # listen_on and binary are also read live by a worker's Panes (/claude show, the sessions here list).
       Entry.new(key: "kitty.listen_on",          yaml_path: %w[kitty listen_on],          type: :string, default: nil,              expose: %i[env config], lifecycle: :next_pane_lookup),
       Entry.new(key: "kitty.binary",             yaml_path: %w[kitty binary],             type: :string, default: "/Applications/kitty.app/Contents/MacOS/kitty", expose: %i[env config], lifecycle: :next_pane_lookup),
       Entry.new(key: "kitty.agents",             yaml_path: %w[kitty agents],             type: :string, default: DESKTOP_AGENTS,   expose: %i[env config], lifecycle: :desktop_update),
-      # Its tmux targets (Desktop::MacOS.tmux_settings): off until enabled; the tmux binary (unset = the tmux on
+      # Its tmux targets (the same): off until enabled; the tmux binary (unset = the tmux on
       # chi's PATH when the launch file is written) and the foreground programs listed, as kitty.agents.
       Entry.new(key: "tmux.enabled",             yaml_path: %w[tmux enabled],             type: :bool,   default: false,            expose: %i[env config], lifecycle: :desktop_update),
       Entry.new(key: "tmux.binary",              yaml_path: %w[tmux binary],              type: :string, default: nil,              expose: %i[env config], lifecycle: :desktop_update),

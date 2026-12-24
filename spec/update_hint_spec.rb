@@ -71,7 +71,7 @@ RSpec.describe Samagotchi::UpdateHint do
     let(:launch) { File.join(tmp, "Library", "Application Support", Samagotchi::HelperLaunch::APP_NAME, "launch.json") }
     let(:helper_env) { { "HOME" => tmp, "XDG_CONFIG_HOME" => File.join(tmp, "config") } }
 
-    before { allow(Samagotchi::Desktop).to receive(:supported?).and_return(true) }
+    before { allow(Samagotchi::HelperLaunch).to receive(:supported?).and_return(true) }
 
     def write_launch(baked)
       FileUtils.mkdir_p(File.dirname(launch))
@@ -90,6 +90,13 @@ RSpec.describe Samagotchi::UpdateHint do
       FileUtils.rm_f(launch)
       with_env("HOME" => tmp) { expect(described_class.default_helper({ "HOME" => tmp })).not_to be_nil }
       expect(described_class.default_helper(helper_env)).to be_nil
+    end
+
+    it "compares the app with the installed desktop bundle's sources, and with none when it isn't installed" do
+      write_launch({ "XDG_CONFIG_HOME" => File.join(tmp, "config") })
+      expect(described_class.default_helper(helper_env).sources_sha).to be_nil
+      allow(Samagotchi::HelperLaunch).to receive(:bundle_sources).and_return(File.join(shipped, "desktop", "scripts"))
+      expect(described_class.default_helper(helper_env).sources_sha).to match(/\A\h{64}\z/)
     end
   end
 

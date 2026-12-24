@@ -2284,7 +2284,7 @@ exit ToolParts::Command.new(args, runtime).run
   - `runtime.host_keys(config_home:)`: the API keys the hosts of that config.yml name: `name`, `hosts`, `state`
     (`:keychain`, `:shell_only`, `:unset`) and `store_command`. Never a key's value.
   - `runtime.launch`: what the macOS desktop helper's launch file says. It is there for the
-    [desktop helper](desktop.md).
+    [desktop bundle](bundles.md#the-desktop-bundle).
 - **What is checked**: the whole bundle must be as installed. `chi bundle run` refuses, in one line and with exit 1, a
   bundle that isn't installed, one this chi is too old for, a manifest.yml or any script that changed since the
   install, and a bundle with no `command:`. An error the script raises is one line too, exit 1; Ctrl-C is 130.

@@ -2,10 +2,13 @@
 
 require "json"
 require "tmpdir"
-require "spec_helper"
-require "samagotchi/desktop"
+require "fileutils"
+require "samagotchi/testing/rspec"
+require_relative "support/desktop_helpers"
 
-RSpec.describe Samagotchi::Desktop::MacOS do
+RSpec.describe ChiDesktop::MacOS do
+  include DesktopHelpers
+
   # Records every command; answers from a table keyed by the program name.
   class DesktopFakeRunner
     attr_reader :calls
@@ -33,9 +36,9 @@ RSpec.describe Samagotchi::Desktop::MacOS do
   end
 
   subject(:macos) do
-    described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
-                        source_dir: source_dir, ruby: "/opt/ruby/bin/ruby", version: "9.9.9",
-                        arch: "arm64", sources_dir: sources_dir, register: register)
+    helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
+              source_dir: source_dir, ruby: "/opt/ruby/bin/ruby", version: "9.9.9",
+              arch: "arm64", sources_dir: sources_dir, register: register)
   end
 
   let(:tmp) { Dir.mktmpdir("desktop-macos") }
@@ -64,7 +67,7 @@ RSpec.describe Samagotchi::Desktop::MacOS do
   before do
     File.write(File.join(sources_dir, "App.swift"), "// app")
     File.write(File.join(sources_dir, "Panel.swift"), "// panel")
-    FileUtils.cp(File.join(Samagotchi::HelperLaunch::SOURCES_DIR, "Info.plist.erb"), sources_dir)
+    FileUtils.cp(File.join(DesktopHelpers::SCRIPTS, "Info.plist.erb"), sources_dir)
   end
 
   after { FileUtils.remove_entry(tmp) }
@@ -88,18 +91,6 @@ RSpec.describe Samagotchi::Desktop::MacOS do
       config = macos.launch_config
       expect(config["argv"]).to eq(["/opt/ruby/bin/ruby", File.join(source_dir, "bin", "chi")])
       expect(config["version"]).to eq("9.9.9")
-    end
-
-    it "runs an installed gem's RubyGems wrapper, not the versioned bin/chi inside the gem" do
-      base = File.join(tmp, "gems")
-      FileUtils.mkdir_p(File.join(base, "bin"))
-      File.write(File.join(base, "bin", "chi"), "")
-      spec = Gem::Specification.new { |s| s.name = "samagotchi"; s.version = "9.9.9" }
-      spec.loaded_from = File.join(base, "specifications", "samagotchi-9.9.9.gemspec")
-      allow(spec).to receive(:full_gem_path).and_return(source_dir)
-      allow(Gem).to receive(:loaded_specs).and_return("samagotchi" => spec)
-
-      expect(macos.launch_config["argv"]).to eq(["/opt/ruby/bin/ruby", File.join(base, "bin", "chi")])
     end
 
     # Never RUBYLIB; GEM_HOME/GEM_PATH only for a [ruby, chi] argv (its wrapper may need them).
@@ -141,10 +132,10 @@ RSpec.describe Samagotchi::Desktop::MacOS do
     it "boots the chi home when there is one: its ruby, its gem path in the -e string, then --" do
       home = Samagotchi::ChiHome::Record.new(ruby: "/home/ruby", gem_home: "/home/gems", gem_path: "/home/gems",
                                              mise: nil, set_at: "t", set_by_version: "9.9.9")
-      helper = described_class.new(app_dir: app_dir, support_dir: support_dir,
-                                   env: env.merge("GEM_HOME" => "/g", "GEM_PATH" => "/g", "RUBYLIB" => "/l"),
-                                   runner: runner, source_dir: source_dir, ruby: "/opt/ruby/bin/ruby", version: "9.9.9",
-                                   arch: "arm64", sources_dir: sources_dir, chi_home: home)
+      helper = helper_of(app_dir: app_dir, support_dir: support_dir,
+                         env: env.merge("GEM_HOME" => "/g", "GEM_PATH" => "/g", "RUBYLIB" => "/l"),
+                         runner: runner, source_dir: source_dir, ruby: "/opt/ruby/bin/ruby", version: "9.9.9",
+                         arch: "arm64", sources_dir: sources_dir, chi_home: home)
       config = helper.launch_config
       expect(config["argv"]).to eq(["/home/ruby", "-e",
                                     "Gem.paths = {'GEM_HOME' => \"/home/gems\", 'GEM_PATH' => \"/home/gems\"}; " \
@@ -166,46 +157,35 @@ RSpec.describe Samagotchi::Desktop::MacOS do
   end
 
   describe "#host_keys" do
-    let(:keychain) { Struct.new(:items) { def read(name) = items[name] }.new({ "FW_KEY" => "sk-keychain-1" }) }
-    let(:config_home) { File.join(tmp, "helper-config") }
+    let(:key) { Struct.new(:name, :hosts, :state, :store_command) }
+    let(:asked) { [] }
+    let(:macos) do
+      keys = [key.new("FW_KEY", ["fw"], :keychain, "store FW"), key.new("WORK_KEY", %w[work work2], :shell_only, "store WORK"),
+              key.new("LAB_KEY", ["lab"], :unset, "store LAB")]
+      helper_of(app_dir: app_dir, support_dir: support_dir, env: env, source_dir: source_dir, runner: runner,
+                host_keys: ->(dir) { (asked << dir) && keys })
+    end
 
-    before do
-      Samagotchi::HostKeys.keychain = keychain
-      FileUtils.mkdir_p(File.join(config_home, "samagotchi"))
-      File.write(File.join(config_home, "samagotchi", "config.yml"), <<~YAML)
-        hosts:
-          fw: { url: "https://fw.test/v1", api: openai, api_key_env: FW_KEY }
-          work: { url: "https://work.test/v1", api: openai, api_key_env: WORK_KEY }
-          work2: { url: "https://work2.test/v1", api: openai, api_key_env: WORK_KEY }
-          lab: { url: "https://lab.test/v1", api: openai, api_key_env: LAB_KEY }
-          off: { url: "https://off.test/v1", api: openai, api_key_env: OFF_KEY, enabled: false }
-          box: { host: 127.0.0.1, port: 8080 }
-      YAML
+    it "asks for the config the helper's chi reads: the launch file's, not the terminal's" do
+      env["XDG_CONFIG_HOME"] = "/shell"
+      expect(macos.host_keys.map(&:name)).to eq(%w[FW_KEY WORK_KEY LAB_KEY])
       FileUtils.mkdir_p(support_dir)
-      File.write(launch_file, JSON.generate("env" => { "XDG_CONFIG_HOME" => config_home }))
-      env["WORK_KEY"] = "sk-shell-2"
+      File.write(launch_file, JSON.generate("env" => { "XDG_CONFIG_HOME" => "/baked" }))
+      macos.host_keys
+      expect(asked).to eq([File.join(tmp, ".config"), "/baked"])
     end
 
-    it "reads the launch file's config: Keychain keys, keys only this shell has, unset ones; no disabled host" do
-      expect(macos.host_keys).to eq([{ name: "FW_KEY", hosts: ["fw"], state: :keychain },
-                                     { name: "WORK_KEY", hosts: %w[work work2], state: :shell_only },
-                                     { name: "LAB_KEY", hosts: ["lab"], state: :unset }])
+    it "warns after an install about each key the helper won't get" do
+      expect(macos.warnings).to eq(["WORK_KEY is set in this shell only: the helper's new sessions and model list won't reach " \
+                                    "host work, work2 until it is in the Keychain (store WORK)",
+                                    "LAB_KEY is unset: the helper's new sessions and model list won't reach " \
+                                    "host lab until it is in the Keychain (store LAB)"])
     end
+  end
 
-    it "warns after an install about each key the helper won't get, never showing a key" do
-      warnings = macos.warnings
-      expect(warnings.size).to eq(2)
-      expect(warnings[0]).to eq("WORK_KEY is set in this shell only: the helper's new sessions and model list won't reach " \
-                                "host work, work2 until it is in the Keychain (security add-generic-password -s chi -a WORK_KEY -w)")
-      expect(warnings[1]).to start_with("LAB_KEY is unset: ")
-      expect(warnings.join).not_to include("sk-")
-    end
-
-    it "ignores the terminal's XDG_CONFIG_HOME when the launch file bakes none" do
-      File.write(launch_file, JSON.generate("env" => {}))
-      env["XDG_CONFIG_HOME"] = config_home
-      expect(macos.host_keys).to eq([])
-    end
+  it "shows nothing of its env or launch file when inspected or printed" do
+    env["OPENROUTER_API_KEY"] = "sk-secret"
+    expect([macos.inspect, macos.pretty_inspect.chomp]).to eq(["#<ChiDesktop::MacOS>"] * 2)
   end
 
   describe "#info_plist" do
@@ -269,8 +249,8 @@ RSpec.describe Samagotchi::Desktop::MacOS do
 
     it "with no Command Line Tools says how to get them and writes nothing" do
       runner = DesktopFakeRunner.new("xcrun" => ["xcrun: error: unable to find utility", false])
-      macos = described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
-                                  source_dir: source_dir, sources_dir: sources_dir, arch: "arm64")
+      macos = helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
+                        source_dir: source_dir, sources_dir: sources_dir, arch: "arm64")
       expect { macos.install }.to raise_error(described_class::Error, /xcode-select --install/)
       expect(runner.programs).to eq(["xcrun"])
       expect(File.exist?(app_dir)).to be(false)
@@ -281,9 +261,9 @@ RSpec.describe Samagotchi::Desktop::MacOS do
       macos.install
       old_launch = File.read(launch_file)
       failing = DesktopFakeRunner.new("xcrun" => ["/usr/bin/swiftc\n", true], "swiftc" => ["App.swift:1: error: nope", false])
-      macos2 = described_class.new(app_dir: app_dir, support_dir: support_dir, env: env.merge("XDG_STATE_HOME" => "/new"),
-                                   runner: failing, source_dir: source_dir, version: "10.0.0", arch: "arm64",
-                                   sources_dir: sources_dir)
+      macos2 = helper_of(app_dir: app_dir, support_dir: support_dir, env: env.merge("XDG_STATE_HOME" => "/new"),
+                         runner: failing, source_dir: source_dir, version: "10.0.0", arch: "arm64",
+                         sources_dir: sources_dir)
       expect { macos2.install(force: true) }.to raise_error(described_class::Error, /App.swift:1: error: nope/)
       expect(File.read(File.join(app, "Contents", "Info.plist"))).to include("9.9.9")
       expect(File.read(launch_file)).to eq(old_launch)
@@ -291,8 +271,8 @@ RSpec.describe Samagotchi::Desktop::MacOS do
     end
 
     it "with --no-register runs no pbs, lsregister, open or pkill" do
-      no_reg = described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
-                                   source_dir: source_dir, arch: "arm64", sources_dir: sources_dir, register: false)
+      no_reg = helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
+                         source_dir: source_dir, arch: "arm64", sources_dir: sources_dir, register: false)
       no_reg.install
       expect(runner.programs).to eq(%w[xcrun swiftc codesign])
     end
@@ -320,8 +300,8 @@ RSpec.describe Samagotchi::Desktop::MacOS do
           File.write(out, "binary")
         end
       end
-      described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
-                          arch: "arm64", sources_dir: sources_dir).upgrade
+      helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
+                arch: "arm64", sources_dir: sources_dir).upgrade
       expect(runner.calls.first).to eq([exe, "--login", "status"])
       expect(runner.calls).to include([exe, "--login", "on"])
     end
@@ -334,8 +314,8 @@ RSpec.describe Samagotchi::Desktop::MacOS do
     end
 
     it "--no-register never touches the login item" do
-      no_reg = described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
-                                   source_dir: source_dir, arch: "arm64", sources_dir: sources_dir, register: false)
+      no_reg = helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
+                         source_dir: source_dir, arch: "arm64", sources_dir: sources_dir, register: false)
       no_reg.install(login: true)
       no_reg.uninstall
       expect(runner.calls.map(&:first)).not_to include(exe)
@@ -407,8 +387,8 @@ RSpec.describe Samagotchi::Desktop::MacOS do
     end
 
     def helper(version: "9.9.9", env: self.env, ruby: File.join(tmp, "ruby"))
-      described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
-                          ruby: ruby, version: version, arch: "arm64", sources_dir: sources_dir)
+      helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
+                ruby: ruby, version: version, arch: "arm64", sources_dir: sources_dir)
     end
 
     def launch_json = JSON.parse(File.read(launch_file))
@@ -540,9 +520,9 @@ RSpec.describe Samagotchi::Desktop::MacOS do
 
       it "keeps a newer version when another setting makes a refresh from an older chi" do
         edit_launch { |l| l["version"] = "9.9.10" }
-        older = described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
-                                    source_dir: source_dir, ruby: other_ruby, version: "9.9.9", arch: "arm64",
-                                    sources_dir: sources_dir, broadcast_timeout: 5.0)
+        older = helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
+                          source_dir: source_dir, ruby: other_ruby, version: "9.9.9", arch: "arm64",
+                          sources_dir: sources_dir, broadcast_timeout: 5.0)
         expect(older.launch_outdated?).to be(true)
         older.refresh_launch_file
         expect(launch_json).to include("version" => "9.9.10", "argv" => argv, "broadcast_timeout" => 5.0)
@@ -617,9 +597,9 @@ RSpec.describe Samagotchi::Desktop::MacOS do
       it "moves to the home's boot on upgrade, without GEM_*; keep_launch over a home boot takes none either" do
         home = Samagotchi::ChiHome::Record.new(ruby: File.join(tmp, "ruby"), gem_home: "/hg", gem_path: "/hg", mise: nil,
                                                set_at: "t", set_by_version: "9.9.9")
-        homed = described_class.new(app_dir: app_dir, support_dir: support_dir, env: env.merge("GEM_HOME" => "/shell"),
-                                    runner: runner, source_dir: source_dir, ruby: File.join(tmp, "ruby"), version: "9.9.9",
-                                    arch: "arm64", sources_dir: sources_dir, chi_home: home)
+        homed = helper_of(app_dir: app_dir, support_dir: support_dir, env: env.merge("GEM_HOME" => "/shell"),
+                          runner: runner, source_dir: source_dir, ruby: File.join(tmp, "ruby"), version: "9.9.9",
+                          arch: "arm64", sources_dir: sources_dir, chi_home: home)
         homed.upgrade
         expect(launch_json["argv"][1]).to eq("-e")
         expect(launch_json["env"].keys).not_to include("GEM_HOME", "GEM_PATH")
@@ -660,14 +640,14 @@ RSpec.describe Samagotchi::Desktop::MacOS do
     end
 
     def helper(kitty: nil)
-      described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
-                          ruby: File.join(tmp, "ruby"), version: "9.9.9", arch: "arm64", sources_dir: sources_dir,
-                          terminals: { "kitty" => kitty }.compact)
+      helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
+                ruby: File.join(tmp, "ruby"), version: "9.9.9", arch: "arm64", sources_dir: sources_dir,
+                terminals: { "kitty" => kitty }.compact)
     end
 
     it "leaves the launch file as it was without them, and writes a kitty section with them" do
-      plain = described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
-                                  ruby: File.join(tmp, "ruby"), version: "9.9.9", arch: "arm64", sources_dir: sources_dir)
+      plain = helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
+                        ruby: File.join(tmp, "ruby"), version: "9.9.9", arch: "arm64", sources_dir: sources_dir)
       plain.install
       before = File.binread(launch_file)
       helper.install(force: true)
@@ -679,9 +659,9 @@ RSpec.describe Samagotchi::Desktop::MacOS do
     end
 
     it "writes the kitty section between sources_sha and broadcast_timeout, byte for byte" do
-      made = described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
-                                 ruby: File.join(tmp, "ruby"), version: "9.9.9", arch: "arm64", sources_dir: sources_dir,
-                                 terminals: { "kitty" => kitty }, broadcast_timeout: 30.0)
+      made = helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
+                       ruby: File.join(tmp, "ruby"), version: "9.9.9", arch: "arm64", sources_dir: sources_dir,
+                       terminals: { "kitty" => kitty }, broadcast_timeout: 30.0)
       made.install
       expect(File.read(launch_file)).to eq(<<~JSON)
         {
@@ -728,7 +708,7 @@ RSpec.describe Samagotchi::Desktop::MacOS do
 
     describe ".kitty_settings" do
       def settings(values)
-        described_class.kitty_settings(->(key) { values.fetch(key) { Samagotchi::Config.find_by_key(key).default } })
+        described_class.kitty_settings(->(key) { values.fetch(key) { Samagotchi::Config.get(key) } })
       end
 
       it "is nil while kitty.listen_on is unset or blank" do
@@ -746,21 +726,17 @@ RSpec.describe Samagotchi::Desktop::MacOS do
       end
 
       it "are the kitty entry of .terminal_settings, which leaves a terminal out while it is off" do
-        get = ->(values) { ->(key) { values.fetch(key) { Samagotchi::Config.find_by_key(key).default } } }
+        get = ->(values) { ->(key) { values.fetch(key) { Samagotchi::Config.get(key) } } }
         expect(described_class.terminal_settings(get.call({}))).to eq({})
         expect(described_class.terminal_settings(get.call("kitty.listen_on" => "unix:/k")))
           .to eq("kitty" => settings("kitty.listen_on" => "unix:/k"))
       end
 
-      it "reach the helper from chi desktop and chi update (their default platforms)" do
-        require "samagotchi/desktop_command"
-        require "samagotchi/update_command"
+      it "reach the helper the command makes" do
         original = ENV["SAMAGOTCHI_KITTY_LISTEN_ON"]
         ENV["SAMAGOTCHI_KITTY_LISTEN_ON"] = "unix:/tmp/kitty.${KITTY_PID}"
-        [Samagotchi::DesktopCommand.new([]), Samagotchi::UpdateCommand.new([], web: ["127.0.0.1", 1])].each do |command|
-          made = command.instance_variable_get(:@platform).call(register: false)
-          expect(made.launch_config["kitty"]).to include("listen_on" => "unix:/tmp/kitty.${KITTY_PID}")
-        end
+        made = configured_helper(tmp)
+        expect(made.launch_config["kitty"]).to include("listen_on" => "unix:/tmp/kitty.${KITTY_PID}")
       ensure
         ENV["SAMAGOTCHI_KITTY_LISTEN_ON"] = original
       end
@@ -790,9 +766,9 @@ RSpec.describe Samagotchi::Desktop::MacOS do
     end
 
     def helper(terminals = {})
-      described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
-                          ruby: File.join(tmp, "ruby"), version: "9.9.9", arch: "arm64", sources_dir: sources_dir,
-                          broadcast_timeout: 30.0, terminals: terminals)
+      helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
+                ruby: File.join(tmp, "ruby"), version: "9.9.9", arch: "arm64", sources_dir: sources_dir,
+                broadcast_timeout: 30.0, terminals: terminals)
     end
 
     it "writes a tmux section after kitty's, and before the broadcast timeout" do
@@ -825,7 +801,7 @@ RSpec.describe Samagotchi::Desktop::MacOS do
       let(:path_env) { { "PATH" => "#{File.join(tmp, "nothing")}:#{bin}" } }
 
       def settings(values, env = path_env)
-        described_class.tmux_settings(->(key) { values.fetch(key) { Samagotchi::Config.find_by_key(key).default } }, env: env)
+        described_class.tmux_settings(->(key) { values.fetch(key) { Samagotchi::Config.get(key) } }, env: env)
       end
 
       def put_tmux
@@ -875,16 +851,12 @@ RSpec.describe Samagotchi::Desktop::MacOS do
         expect(settings("tmux.enabled" => true, "tmux.agents" => "claude| * |")["agents"]).to eq(%w[claude *])
       end
 
-      it "reaches the helper from chi desktop and chi update with SAMAGOTCHI_TMUX_ENABLED" do
-        require "samagotchi/desktop_command"
-        require "samagotchi/update_command"
+      it "reaches the helper the command makes with SAMAGOTCHI_TMUX_ENABLED" do
         original = ENV["SAMAGOTCHI_TMUX_ENABLED"]
         ENV["SAMAGOTCHI_TMUX_ENABLED"] = "true"
-        [Samagotchi::DesktopCommand.new([]), Samagotchi::UpdateCommand.new([], web: ["127.0.0.1", 1])].each do |command|
-          made = command.instance_variable_get(:@platform).call(register: false)
-          # Not the binary: CI hosts may or may not have a tmux.
-          expect(made.launch_config["tmux"]).to include("agents" => %w[claude codex gemini aider opencode cursor-agent amp goose])
-        end
+        made = configured_helper(tmp)
+        # Not the binary: CI hosts may or may not have a tmux.
+        expect(made.launch_config["tmux"]).to include("agents" => %w[claude codex gemini aider opencode cursor-agent amp goose])
       ensure
         ENV["SAMAGOTCHI_TMUX_ENABLED"] = original
       end
@@ -911,9 +883,9 @@ RSpec.describe Samagotchi::Desktop::MacOS do
     end
 
     def helper(broadcast_timeout: nil)
-      described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
-                          ruby: File.join(tmp, "ruby"), version: "9.9.9", arch: "arm64", sources_dir: sources_dir,
-                          broadcast_timeout: broadcast_timeout)
+      helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
+                ruby: File.join(tmp, "ruby"), version: "9.9.9", arch: "arm64", sources_dir: sources_dir,
+                broadcast_timeout: broadcast_timeout)
     end
 
     it "is left out without one, written with one, and a changed one outdates the launch file (no rebuild)" do
@@ -932,18 +904,14 @@ RSpec.describe Samagotchi::Desktop::MacOS do
     describe ".broadcast_timeout" do
       it "is broadcast.triage_deadline plus 10 s: triage, then the deliveries and chi's start" do
         expect(described_class.broadcast_timeout(->(_key) { 45 })).to eq(55.0)
-        expect(described_class.broadcast_timeout(->(key) { Samagotchi::Config.find_by_key(key).default })).to eq(30.0)
+        expect(described_class.broadcast_timeout(->(key) { Samagotchi::Config.get(key) })).to eq(30.0)
       end
 
-      it "reaches the helper from chi desktop and chi update (their default platforms)" do
-        require "samagotchi/desktop_command"
-        require "samagotchi/update_command"
+      it "reaches the helper the command makes" do
         original = ENV["SAMAGOTCHI_BROADCAST_TRIAGE_DEADLINE"]
         ENV["SAMAGOTCHI_BROADCAST_TRIAGE_DEADLINE"] = "50"
-        [Samagotchi::DesktopCommand.new([]), Samagotchi::UpdateCommand.new([], web: ["127.0.0.1", 1])].each do |command|
-          made = command.instance_variable_get(:@platform).call(register: false)
-          expect(made.launch_config["broadcast_timeout"]).to eq(60.0)
-        end
+        made = configured_helper(tmp)
+        expect(made.launch_config["broadcast_timeout"]).to eq(60.0)
       ensure
         ENV["SAMAGOTCHI_BROADCAST_TRIAGE_DEADLINE"] = original
       end
@@ -962,8 +930,8 @@ RSpec.describe Samagotchi::Desktop::MacOS do
       dump = "{ NSBundleIdentifier = \"dev.samagotchi.chi-helper\"; }"
       status_runner = DesktopFakeRunner.new(described_class::PBS => [dump, true], "pgrep" => ["123\n", true],
                                             "ChiHelper" => ["enabled\n", true])
-      status = described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: status_runner,
-                                   source_dir: source_dir, version: "9.9.10", sources_dir: sources_dir).status
+      status = helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: status_runner,
+                         source_dir: source_dir, version: "9.9.10", sources_dir: sources_dir).status
       expect(status).to include(installed: true, app_version: "9.9.9", chi_version: "9.9.10",
                                 launch_argv: ["/opt/ruby/bin/ruby", File.join(source_dir, "bin", "chi")],
                                 launch_ok: false, baked_dirs: { "XDG_STATE_HOME" => "/state" },
@@ -983,8 +951,8 @@ RSpec.describe Samagotchi::Desktop::MacOS do
       File.write(ruby, "")
       FileUtils.mkdir_p(File.join(source_dir, "bin"))
       File.write(File.join(source_dir, "bin", "chi"), "")
-      described_class.new(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
-                          ruby: ruby, arch: "arm64", sources_dir: sources_dir).install
+      helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
+                ruby: ruby, arch: "arm64", sources_dir: sources_dir).install
       expect(macos.status[:launch_ok]).to be(true)
     end
   end
