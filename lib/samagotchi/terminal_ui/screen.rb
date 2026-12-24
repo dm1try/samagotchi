@@ -102,8 +102,9 @@ module Samagotchi
       end
 
       # Reline rendered: +lines+ are its rows of [x, width, content] layers
-      # (prompt, input, dialog), the cursor is at (+cursor_x+, +cursor_y+)
-      # inside them.
+      # (prompt, input, dialog; reline 0.8 puts the layer's name first:
+      # [name, x, width, content]), the cursor is at (+cursor_x+,
+      # +cursor_y+) inside them.
       def draw_editor(lines, cursor_x, cursor_y)
         synchronize do
           @editor = lines.map { |layers| compose(layers) }
@@ -303,7 +304,7 @@ module Samagotchi
         layers.each do |layer|
           next unless layer
 
-          x, w, content = layer
+          *, x, w, content = layer
           base_width = Reline::Unicode.calculate_width(base, true)
           base << (" " * (x - base_width)) if base_width < x
           head, = Reline::Unicode.take_mbchar_range(base, 0, x, padding: true)
