@@ -2356,8 +2356,9 @@ message_actions:
 - The command gets one text: the words of `command:` with `{turn}` replaced by the turn's id, a newline, then what
   the user typed (it may have more lines, and is never empty): `about <turn id>\n<text>`.
 - The command is this bundle's own, public, `anytime: true` (a button works while a turn runs) and has no `params:`.
-  It shows its answer itself, as a card for example. When it isn't registered, or raises `CommandError`, or answers
-  with an error, the page says so and the user's text stays in the message box.
+  It shows its answer itself, as a card for example. When it isn't registered, the page says so and the user's text
+  stays in the message box. Once the worker took it the box is emptied: a `CommandError` it raises later is shown as
+  any command's error is.
 - `ctx.messages(through: turn_id)` is the conversation up to the end of that turn, so the answer is the last one in
   it. It raises `Samagotchi::Plugin::CommandError` when the turn isn't in the conversation, has no answer, or the user
   hid its answer from the model; let it raise, its words are the command's error.
