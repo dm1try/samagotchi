@@ -1483,6 +1483,117 @@ RSpec.describe Samagotchi::UpdateCommand do
     end
   end
 
+  # The whole table row, from an installed app's files in a temp home: the commands it runs are faked.
+  context "with a real helper's files (macOS)" do
+    let(:supported) { true }
+    let(:commands) { [] }
+    let(:swiftc) { ["", true] }
+    let(:terminals) { {} }
+    let(:helper_ruby) { File.join(tmp, "ruby").tap { |f| File.write(f, "") } }
+    let(:runner) do
+      Class.new do
+        def initialize(commands, swiftc) = (@commands = commands
+                                            @swiftc = swiftc)
+
+        def run(argv)
+          @commands << argv.first(2).join(" ")
+          argv.include?("swiftc") && !argv.include?("--find") ? @swiftc : ["", true]
+        end
+      end.new(commands, swiftc)
+    end
+    let(:helper) do
+      Samagotchi::Desktop::MacOS.new(env: { "HOME" => tmp, "PATH" => "/a" }, runner: runner, register: false, arch: "arm64",
+                                     ruby: helper_ruby, chi_path: helper_ruby, chi_home: nil, terminals: terminals)
+    end
+
+    # Installed by chi 0.0.9, then edited by the block.
+    def installed
+      plist = File.join(helper.app_path, "Contents", "Info.plist")
+      FileUtils.mkdir_p([File.dirname(plist), File.dirname(helper.launch_path)])
+      File.write(plist, "<key>CFBundleShortVersionString</key>\n<string>0.0.9</string>")
+      launch = helper.launch_config
+      yield launch if block_given?
+      File.write(helper.launch_path, JSON.generate(launch))
+    end
+
+    def row(*) = [run("--no-gem", "--no-bundles", *), line("Chi Helper").sub(/\AChi Helper +/, "")]
+    def launch = JSON.parse(File.read(helper.launch_path))
+
+    it "is not installed, or up to date with nothing run and nothing written" do
+      expect(row).to eq([0, "not installed"])
+      installed
+      before = File.read(helper.launch_path)
+      expect(row).to match([0, /\A0\.0\.9 +up to date\z/])
+      expect(out.string).to end_with("everything is up to date\n")
+      expect([File.read(helper.launch_path), commands]).to eq([before, []])
+    end
+
+    it "rewrites the launch file for an older version or other settings, and only says so in a dry run" do
+      installed { |l| l["version"] = "0.0.9" }
+      expect(row("--dry-run").last).to end_with("  up to date (would refresh the launch file)")
+      expect(launch["version"]).to eq("0.0.9")
+      expect(row.last).to end_with("  up to date (launch file refreshed)")
+      expect(launch["version"]).to eq(Samagotchi::VERSION)
+      expect(commands).to eq([])
+    end
+
+    it "rebuilds when the sources changed, keeping the Ruby, chi and PATH the file names" do
+      installed do |l|
+        l["sources_sha"] = "old"
+        l["env"]["PATH"] = "/kept"
+      end
+      expect(row("--dry-run").last).to match(/\A0\.0\.9 +#{Regexp.escape(Samagotchi::VERSION)}  would update \(rebuilds and restarts it\)\z/)
+      expect(commands).to eq([])
+      expect(row.last).to match(/\A0\.0\.9 +#{Regexp.escape(Samagotchi::VERSION)}  updated \(restarted\)\z/)
+      expect(launch).to include("sources_sha" => helper.sources_sha, "argv" => [helper_ruby, helper_ruby])
+      expect(launch["env"]["PATH"]).to eq("/kept")
+      expect(out.string).to end_with("done\n")
+      expect(out.string).not_to include("building")
+    end
+
+    context "when the compiler fails" do
+      let(:swiftc) { ["error: nope\n", false] }
+
+      it "fails the row with the error's first line, and --json keeps the version it was for" do
+        installed { |l| l["sources_sha"] = "old" }
+        status, text = row
+        expect([status, text]).to match([1, /\A0\.0\.9 +#{Regexp.escape(Samagotchi::VERSION)}  failed \(swiftc failed:\)\z/])
+        run("--no-gem", "--no-bundles", "--json")
+        expect(JSON.parse(out.string).find { |r| r["component"] == "Chi Helper" })
+          .to include("from" => "0.0.9", "to" => Samagotchi::VERSION, "status" => "failed (swiftc failed:)", "failed" => true)
+      end
+    end
+
+    it "fails when the Ruby the file names is gone, and leaves a newer chi's file alone" do
+      installed do |l|
+        l["argv"] = ["/gone/ruby", helper_ruby]
+        l["sources_sha"] = "old"
+      end
+      status, text = row
+      expect(status).to eq(1)
+      expect(text).to end_with("  failed (chi not found at /gone/ruby: run chi desktop install --force from the shell whose chi it should run)")
+
+      installed do |l|
+        l["version"] = "999.0.0"
+        l["sources_sha"] = "old"
+      end
+      before = File.read(helper.launch_path)
+      status, text = row
+      expect(status).to eq(0)
+      expect(text).to end_with("  up to date (kept: chi 999.0.0 set it up; this chi is older)")
+      expect([File.read(helper.launch_path), commands]).to eq([before, []])
+    end
+
+    context "with tmux on and no tmux found" do
+      let(:terminals) { { "tmux" => { "binary" => "", "socket_dir" => "/s", "agents" => [] } } }
+
+      it "adds the warning to the row" do
+        installed
+        expect(row.last).to end_with("  up to date; tmux.enabled but no tmux found on PATH: set tmux.binary")
+      end
+    end
+  end
+
   describe "live processes" do
     def listener = TCPServer.new("127.0.0.1", 0).tap { |s| servers << s }
 
