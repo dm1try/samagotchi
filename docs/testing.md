@@ -661,7 +661,7 @@ the coordinator's call:
 CI on main is the last border; it never records. The macOS suite is not part of it: `.github/workflows/macos.yml`
 (`rspec-macos`, the same steps as `rspec` on `macos-latest`) runs once a night on main (03:17 UTC) and by hand
 (`gh workflow run macos.yml`), because GitHub's macOS runners were often not handed out and a push's run went red
-with no test run. Its last run on main must be green before a release (docs/releasing.md, runbook step 1).
+with no test run. A release doesn't wait for it when `rake release:check` ran on a Mac (docs/releasing.md, runbook step 1).
 
 ## Worktrees
 

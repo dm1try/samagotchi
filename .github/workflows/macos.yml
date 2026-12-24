@@ -3,8 +3,9 @@ name: macOS
 # The rspec suite on macOS, once a night on main and by hand
 # (`gh workflow run macos.yml`), not on every push: GitHub's macOS runners
 # are often not handed out, and a push's run then went red with no test run
-# (docs/testing.md, "When the full suite runs"). Before a release, its last run on main is
-# green (docs/releasing.md, runbook step 1).
+# (docs/testing.md, "When the full suite runs"). Optional for a release: a red
+# test here is fixed first, a run that got no runner holds nothing up when
+# release:check ran on a Mac (docs/releasing.md, runbook step 1).
 on:
   schedule:
     - cron: "17 3 * * *" # 03:17 UTC, off the hour
