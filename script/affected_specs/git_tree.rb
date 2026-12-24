@@ -19,8 +19,6 @@ module AffectedSpecs
         files("lib/samagotchi/bundles").select { |path| path.match?(%r{\Alib/samagotchi/bundles/[^/]+/spec/.*_spec\.rb\z}) }
     end
 
-    def node_tests = files("spec/web/public").select { |path| path.match?(%r{\Aspec/web/public/[^/]+\.test\.js\z}) }
-
     # A file of the tree; nil when it lacks it. At a commit each file is
     # read once (Picker and the map's verdicts both read it).
     def read(path)

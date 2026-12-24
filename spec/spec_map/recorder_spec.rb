@@ -117,4 +117,16 @@ RSpec.describe "script/spec-map record" do
     expect([@map.load_time?("lib/demo.rb", "at_load"), runners("at_load")]).to eq([true, []])
     expect(@map.knows?("lib/demo.rb", "never")).to be(false)
   end
+
+  # It changes the repo and the map on disk; the other examples read @map.
+  it "gives a new spec its row in a real affected-specs --run" do
+    write(@repo, "spec/new_spec.rb", "RSpec.describe('new') { it { expect([Demo.called, system(*#{spawned("require 'demo'; Demo.nested")})]).to eq([1, true]) } }\n")
+    env = { "SPEC_MAP_DIR" => nil, "SPEC_MAP_ROOT" => nil, "SPEC_MAP_SPEC" => nil }
+    out, status = Open3.capture2e(env, RbConfig.ruby, File.expand_path("../../script/affected-specs", __dir__), "--run", chdir: @repo)
+
+    expect([status.exitstatus, out.lines.last]).to eq([0, "affected-specs: green: 1 spec file\n"]), out
+    map = SpecMap.read(File.join(@repo, "tmp/spec_map.json"))
+    expect(map.methods_of("spec/new_spec.rb")).to eq(%w[lib/demo.rb#called lib/demo.rb#nested])
+    expect(map.specs_for("lib/demo.rb", %w[called])).to eq(%w[spec/call_spec.rb spec/new_spec.rb])
+  end
 end

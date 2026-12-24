@@ -102,6 +102,13 @@ RSpec.describe SpecMap do
       expect(%w[x y].map { |name| new.volatile?("lib/a.rb", name) } + [new.volatile?("lib/b.rb", "z")]).to eq([false, true, true])
     end
 
+    it "leaves out a spec file whose row a --run added" do
+      old.add_rows({ "methods" => %w[lib/a.rb#y], "specs" => { "spec/n_spec.rb" => { "t" => 1.0, "m" => [0] } } }, %w[spec/n_spec.rb])
+      same = map({ "spec/a_spec.rb" => %w[lib/a.rb#x lib/a.rb#y], "spec/b_spec.rb" => %w[lib/a.rb#x] })
+
+      expect(same.fill_volatile(old)).to eq([0, "computed"])
+    end
+
     it "carries the old list over (the keys the new map has) for another commit, a dirty or a red map" do
       [{ sha: "def" }, { dirty: true }, { failures: 2 }].each do |stamp|
         new = map({ "spec/a_spec.rb" => %w[lib/a.rb#y], "spec/b_spec.rb" => %w[lib/a.rb#x] }, **stamp)
@@ -111,6 +118,66 @@ RSpec.describe SpecMap do
       end
       expect(map({ "spec/a_spec.rb" => %w[lib/b.rb#z] }, sha: "def").fill_volatile(old)).to eq([0, "carried over"])
       expect(map({ "spec/a_spec.rb" => %w[lib/b.rb#z] }).fill_volatile(nil)).to eq([0, "carried over"])
+    end
+  end
+
+  describe ".add_rows" do
+    let(:file) { File.join(dir, "spec_map.json") }
+
+    def data(specs)
+      keys = specs.values.flatten.uniq
+      { "methods" => keys, "specs" => specs.transform_values { |m| { "t" => 2.0, "m" => m.map { |key| keys.index(key) } } } }
+    end
+
+    it "adds a row for a spec file without one, marked, and leaves a recording's row alone" do
+      map({ "spec/a_spec.rb" => %w[lib/a.rb#x lib/a.rb#y] }).write(file)
+      new = data("spec/n_spec.rb" => %w[lib/a.rb#y], "spec/a_spec.rb" => %w[lib/a.rb#y])
+
+      expect(described_class.add_rows(file, new, %w[spec/n_spec.rb spec/a_spec.rb spec/not_run_spec.rb])).to eq(%w[spec/n_spec.rb])
+      written = described_class.read(file)
+      expect(written.specs_for("lib/a.rb", %w[y])).to eq(%w[spec/a_spec.rb spec/n_spec.rb])
+      expect(written.specs_for("lib/a.rb", %w[x])).to eq(%w[spec/a_spec.rb])
+      expect([written.seconds("spec/n_spec.rb"), written.by_run?("spec/n_spec.rb"), written.by_run?("spec/a_spec.rb")]).to eq([2.0, true, false])
+    end
+
+    it "takes a new file's methods, not a new method of a file the map has: a change to that one still picks the whole file" do
+      map({ "spec/a_spec.rb" => %w[lib/a.rb#x] }).write(file)
+      described_class.add_rows(file, data("spec/n_spec.rb" => %w[lib/a.rb#new lib/n.rb#go lib/a.rb#x]), %w[spec/n_spec.rb])
+
+      written = described_class.read(file)
+      expect(written.methods_of("spec/n_spec.rb")).to eq(%w[lib/a.rb#x lib/n.rb#go])
+      expect(written.knows?("lib/a.rb", "new")).to be(false)
+      expect(written.specs_for_file("lib/n.rb")).to eq(%w[spec/n_spec.rb])
+    end
+
+    it "keeps every row when several processes add theirs at once" do
+      map({ "spec/a_spec.rb" => %w[lib/a.rb#x] }).write(file)
+      pids = (1..6).map do |i|
+        fork do
+          5.times { |n| described_class.add_rows(file, data("spec/p#{i}_#{n}_spec.rb" => %w[lib/a.rb#x]), ["spec/p#{i}_#{n}_spec.rb"]) }
+          exit!(0)
+        end
+      end
+
+      expect(pids.map { |pid| Process.wait2(pid).last.success? }).to all(be(true))
+      expect(described_class.read(file).spec_paths.size).to eq(31)
+    end
+
+    it "leaves the old map whole when a writer dies before its rename, and its lock does not stay" do
+      map({ "spec/a_spec.rb" => %w[lib/a.rb#x] }).write(file)
+      pid = fork do
+        File.singleton_class.prepend(Module.new { def rename(*) = Process.kill("KILL", Process.pid) })
+        described_class.add_rows(file, data("spec/n_spec.rb" => %w[lib/a.rb#x]), %w[spec/n_spec.rb])
+      end
+
+      expect(Process.wait2(pid).last.termsig).to eq(9)
+      expect(described_class.read(file).spec_paths).to eq(%w[spec/a_spec.rb])
+      expect(described_class.add_rows(file, data("spec/m_spec.rb" => %w[lib/a.rb#x]), %w[spec/m_spec.rb])).to eq(%w[spec/m_spec.rb])
+    end
+
+    it "makes no map where there is none" do
+      expect(described_class.add_rows(file, data("spec/n_spec.rb" => %w[lib/a.rb#x]), %w[spec/n_spec.rb])).to eq([])
+      expect(File.exist?(file)).to be(false)
     end
   end
 

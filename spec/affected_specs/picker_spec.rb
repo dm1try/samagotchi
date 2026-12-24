@@ -3,13 +3,12 @@
 require_relative "../../script/affected_specs/picker"
 
 # script/affected-specs' mapping, on an in-memory tree: changed paths in,
-# ranked spec picks, node tests and hints out.
+# ranked spec picks, the page tests' files and hints out.
 RSpec.describe AffectedSpecs::Picker do
   # Answers what Picker asks of a GitTree from a { path => text } hash.
   # +lines+: { path => the line numbers its change touches }.
   FakeTree = Struct.new(:files, :lines) do
     def spec_files = files.keys.select { |path| path.end_with?("_spec.rb") }
-    def node_tests = files.keys.select { |path| path.end_with?(".test.js") }
     def read(path) = files[path]
     def added_lines(path) = files.fetch(path, "").lines(chomp: true).each_with_index.map { |line, index| [index + 1, line] }
 
@@ -212,10 +211,15 @@ RSpec.describe AffectedSpecs::Picker do
     end
   end
 
-  it "picks the SSE compatibility parity test for its recorder, Bridge, event fanout and handlers" do
-    test = "spec/web/public/compat_wire_parity.test.js"
-    files[test] = ""
+  it "runs the page tests for the page's files, what they read, and the Bridge's events they play" do
     changed = %w[
+      lib/samagotchi/web/public/index.html
+      lib/samagotchi/web/public/vendor/lit-html.js
+      spec/web/public/exports_baseline.json
+      spec/shared/turn_drawings/steer.json
+      spec/fixtures/composer_routes.json
+      package-lock.json
+      lib/samagotchi/steer.rb
       script/release/compat_wire.rb
       lib/samagotchi/bridge.rb
       lib/samagotchi/bridge/turn_routes.rb
@@ -223,12 +227,7 @@ RSpec.describe AffectedSpecs::Picker do
       lib/samagotchi/web/public/stream_handlers.js
     ]
 
-    changed.each do |path|
-      result = pick(path)
-
-      expect(paths(result.node)).to eq([test])
-      expect(result.node.first.reason).to eq("rule: compares recorded worker SSE events and snapshots through today's page handlers (#{path})")
-    end
+    expect(pick("lib/samagotchi/engine.rb", *changed).page).to eq(changed)
   end
 
   it "picks top-level specs named after extracted loop subfolders first" do
@@ -461,11 +460,11 @@ RSpec.describe AffectedSpecs::Picker do
     expect(result.hints).to eq(["hub: AttachedLoop (lib/samagotchi/terminal_ui/attached_loop.rb) is named in 43 spec files; the full run covers it"])
   end
 
-  it "maps a web file to its node test and the tests importing it, with the lint and e2e hint" do
+  it "runs the page tests for a web file, with the lint and e2e hint" do
     result = pick("lib/samagotchi/web/public/activity.js")
 
     expect(result.ruby).to eq([])
-    expect(paths(result.node)).to eq(%w[spec/web/public/activity.test.js spec/web/public/tally.test.js])
+    expect([result.page, result.unmatched]).to eq([%w[lib/samagotchi/web/public/activity.js], []])
     expect(result.hints).to eq([AffectedSpecs::WEB_JS_HINT])
   end
 
@@ -509,7 +508,7 @@ RSpec.describe AffectedSpecs::Picker do
   it "picks nothing for a change no spec matches, and names the unmatched code file" do
     result = pick("README.md", "lib/samagotchi/lonely.rb")
 
-    expect([result.ruby, result.node, result.hints]).to eq([[], [], []])
+    expect([result.ruby, result.page, result.hints]).to eq([[], [], []])
     expect(result.unmatched).to eq(["lib/samagotchi/lonely.rb"])
   end
 

@@ -11,11 +11,11 @@ module AffectedSpecs
     def initialize(path:, reason:, required: false) = super
   end
 
-  # What Picker#pick returns: the Ruby specs and the node tests, best first
-  # and uncapped, the hints to print, the changed code files nothing
+  # What Picker#pick returns: the Ruby specs, best first and uncapped, the
+  # changed files the page tests run for (PAGE_FILES), the hints to print, the changed code files nothing
   # matched and the notes (a skipped tier, a hub method: these three shown
   # only with --why).
-  Result = Data.define(:ruby, :node, :hints, :unmatched, :notes)
+  Result = Data.define(:ruby, :page, :hints, :unmatched, :notes)
 
   # The contract suite: the specs that hold chi's plugin API and the shipped
   # bundles to each other, and the API to its checked-in list
@@ -104,10 +104,9 @@ module AffectedSpecs
       specs: %w[spec/docs_configuration_spec.rb], why: "reads docs/configuration.md against Config::ENTRIES" },
     { match: %w[docs/hooks.md lib/samagotchi/tools/builtin_calls.rb],
       specs: %w[spec/docs_hooks_call_fields_spec.rb], why: "reads docs/hooks.md against Tools::BuiltinCalls" },
-    { match: %w[script/release/compat_wire.rb lib/samagotchi/bridge.rb lib/samagotchi/bridge/**/*.rb lib/samagotchi/event_fanout.rb
-                lib/samagotchi/web/public/stream_handlers.js],
-      node_tests: %w[spec/web/public/compat_wire_parity.test.js],
-      why: "compares recorded worker SSE events and snapshots through today's page handlers" },
+    { match: %w[spec/web/public/**/*.js script/affected_specs/picker.rb],
+      specs: %w[spec/affected_specs/page_files_spec.rb], always: true,
+      why: "reads every page test for the files it reads vs PAGE_FILES (under 1 s)" },
     { match: %w[lib/samagotchi/terminal_ui/attached_loop/** lib/samagotchi/terminal_ui/join_replay.rb
                 lib/samagotchi/terminal_ui/own_turns.rb
                 lib/samagotchi/terminal_ui/exit_lines.rb],
@@ -213,6 +212,17 @@ module AffectedSpecs
       why: "pins every bundle file state × command" }
   ].freeze
 
+  # A change to one of these runs the page tests, all of them (`npm test`,
+  # 15 s): the page's own files, and what page tests read
+  # (spec/affected_specs/page_files_spec.rb finds a file missing here). The
+  # Bridge's files are here for compat_wire_parity.test.js, which plays their
+  # recorded events through the page's handlers.
+  PAGE_FILES = %w[lib/samagotchi/web/public/**/* spec/web/public/**/* spec/shared/**/* spec/fixtures/**/*
+                  spec/e2e/support/env.js eslint.config.js package.json package-lock.json
+                  lib/samagotchi/peer_note.rb lib/samagotchi/speaker.rb lib/samagotchi/steer.rb
+                  script/release/compat_wire.rb lib/samagotchi/bridge.rb lib/samagotchi/bridge/**/*.rb
+                  lib/samagotchi/event_fanout.rb].freeze
+
   # A constant named in more spec files than this is a hub: listing them
   # helps no one, the full run covers it.
   HUB_SPECS = 40
@@ -245,7 +255,7 @@ module AffectedSpecs
   # files first, then one beside the file, see #place), (5) specs naming a
   # method the change touches and the file's class (#add_callers, Prism
   # 1.0+), (6) specs naming the changed file's main constant, (5b) specs
-  # naming only such a method. +tree+ answers spec_files, node_tests,
+  # naming only such a method. +tree+ answers spec_files,
   # read(path), mentions(word, paths, word:) (spec path => count),
   # mentions_each(words, paths) (word => { spec path => count }),
   # changed_lines(path) and added_lines(path) (TimingHints).
@@ -262,6 +272,9 @@ module AffectedSpecs
       path.end_with?(".rb") || (path.start_with?("script/") && File.extname(path).empty?)
     end
 
+    # Whether the page tests run for a change to +path+.
+    def self.page_file?(path) = PAGE_FILES.any? { |glob| File.fnmatch?(glob, path, File::FNM_PATHNAME) }
+
     def initialize(changed:, tree:)
       @changed = changed.uniq
       @tree = tree
@@ -269,7 +282,6 @@ module AffectedSpecs
 
     def pick
       @ruby = {}
-      @node = {}
       @hints = []
       @unmatched = []
       @notes = []
@@ -286,26 +298,23 @@ module AffectedSpecs
       add_callers(callers, of_constant: true)
       code_files.each { |path| add_mentions(path) }
       add_callers(callers, of_constant: false)
-      @unmatched = code_files.reject { |path| matched?(path) }
+      page = @changed.select { |path| self.class.page_file?(path) }
+      @unmatched = code_files.reject { |path| matched?(path) || page.include?(path) }
       @hints << web_hint if @changed.any? { |path| web?(path) }
       @changed.each { |path| @hints << "everything depends on #{path}: run `script/spec-map record`" if EVERYTHING.include?(path) }
       @hints.concat(TimingHints.new(changed: @changed, tree: @tree).hints)
-      Result.new(ruby: @ruby.values, node: @node.values, hints: @hints.uniq, unmatched: @unmatched, notes: @notes)
+      Result.new(ruby: @ruby.values, page: page, hints: @hints.uniq, unmatched: @unmatched, notes: @notes)
     end
 
     private
 
     def spec_files = @spec_files ||= @tree.spec_files.sort
     def spec_set = @spec_set ||= spec_files.to_h { |path| [path, true] }
-    def node_tests = @node_tests ||= @tree.node_tests.sort
 
-    # Changed files a spec could be named after: Ruby and JS code, spec
-    # support files and the shared/fixture data specs read.
+    # Changed files a spec could be named after: Ruby code, spec support
+    # files and the shared/fixture data specs read.
     def code_files
-      @code_files ||= @changed.select do |path|
-        ruby_code?(path) || web_js?(path) || path.start_with?("spec/support/", "spec/shared/", "spec/fixtures/") ||
-          (path.start_with?("spec/web/public/") && path.end_with?(".js") && !path.end_with?(".test.js"))
-      end
+      @code_files ||= @changed.select { |path| ruby_code?(path) || path.start_with?("spec/support/", "spec/shared/", "spec/fixtures/") }
     end
 
     def ruby_code?(path) = self.class.ruby_code?(path)
@@ -320,9 +329,7 @@ module AffectedSpecs
       return unless path
 
       (@matched ||= {})[from] = true
-      if path.end_with?(".test.js")
-        @node[path] ||= Pick.new(path: path, reason: reason)
-      elsif @ruby.key?(path)
+      if @ruby.key?(path)
         @ruby[path] = @ruby[path].with(required: true) if required
       else
         @ruby[path] = Pick.new(path: path, reason: reason, required: required)
@@ -333,18 +340,12 @@ module AffectedSpecs
 
     # 1: a changed spec runs first.
     def add_changed(path)
-      add(path, "changed", path, required: true) if spec_set.key?(path) || node_tests.include?(path)
+      add(path, "changed", path, required: true) if spec_set.key?(path)
     end
 
     # 2: the spec at the mirrored path, or at the top named after the
     # folders and file (terminal_ui/foo.rb -> terminal_ui_foo_spec.rb).
     def add_strong(path)
-      if web_js?(path)
-        name = File.basename(path, ".js")
-        test = "spec/web/public/#{name}.test.js"
-        add(test, "named after #{path}", path) if node_tests.include?(test)
-        return
-      end
       return if bundle?(path) || !ruby_code?(path)
 
       parts = name_parts(path)
@@ -378,11 +379,6 @@ module AffectedSpecs
             add(spec, "rule: #{rule[:why]} (#{path})", path, required: rule[:always] == true)
           end
         end
-        Array(rule[:node_tests]).each do |pattern|
-          node_tests.each do |test|
-            add(test, "rule: #{rule[:why]} (#{path})", path) if File.fnmatch?(pattern, test, File::FNM_PATHNAME)
-          end
-        end
       end
     end
 
@@ -400,15 +396,9 @@ module AffectedSpecs
       end
     end
 
-    # 4: a bundle's specs by its name; a node test importing the changed
-    # web file; a spec naming a support or data file; a dev script's spec
+    # 4: a bundle's specs by its name; a spec naming a support or data file; a dev script's spec
     # folder. A code file's name matches are #add_name_matches.
     def add_weak(path)
-      if web_js?(path) || path.start_with?("spec/web/public/")
-        name = File.basename(path)
-        @tree.mentions("/#{name}", node_tests).each_key { |test| add(test, "imports #{path}", path) unless test == path }
-        return
-      end
       if path.start_with?("spec/support/", "spec/shared/", "spec/fixtures/")
         add_data_users(path)
         return
@@ -504,7 +494,7 @@ module AffectedSpecs
             else
               File.basename(path)
             end
-      @tree.mentions(key, spec_files + node_tests).keys.sort.each { |spec| add(spec, "uses #{path}", path) unless spec == path }
+      @tree.mentions(key, spec_files).keys.sort.each { |spec| add(spec, "uses #{path}", path) unless spec == path }
     end
 
     # 5: specs naming a method the change touches (the innermost def around

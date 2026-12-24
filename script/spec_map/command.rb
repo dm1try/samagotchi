@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-require "fileutils"
 require "open3"
 require "time"
 require_relative "map"
+require_relative "recording"
 require_relative "../spec_processes"
 
 class SpecMap
@@ -72,33 +72,31 @@ class SpecMap
         n = @argv.shift
       end
       return refuse("not in a git repository") unless root
-      return refuse("already inside a recording (SPEC_MAP_DIR is set)") if @env["SPEC_MAP_DIR"]
+      return refuse("already inside a recording (SPEC_MAP_DIR is set)") if Recording.inside?(@env)
 
-      file = SpecMap.path(root)
+      Recording.parts(root) { |parts| record_to(SpecMap.path(root), parts, n) }
+    rescue Refused => e
+      refuse("#{e.message}; no map written")
+    end
+
+    def record_to(file, parts, n)
       sha = git("rev-parse", "HEAD")
       dirty = !git("status", "--porcelain").to_s.empty?
-      parts = File.join(root, "tmp", "spec_map_parts-#{Process.pid}-#{Time.now.strftime("%Y%m%d%H%M%S")}")
-      FileUtils.mkdir_p(parts)
       status, interrupted = SpecProcesses.balanced(SpecMap.read(file)) { |balance| run_suite(parts, n, balance) }
       return refuse("interrupted: no map written") if interrupted
 
       data = SpecMap.merge(parts)
       map = stamp(data, sha: sha, dirty: dirty, exit: status.exitstatus || 1)
-      volatile = map.fill_volatile(SpecMap.read(file))
-      map.write(file)
+      volatile = SpecMap.locked(file) { map.fill_volatile(SpecMap.read(file)).tap { map.write(file) } }
       @out.puts summary(map, data, volatile)
       status.success? ? 0 : (status.exitstatus || 1)
-    rescue Refused => e
-      refuse("#{e.message}; no map written")
-    ensure
-      FileUtils.rm_rf(parts) if parts
     end
 
     # [Process::Status, interrupted?]. Ctrl-C reaches the suite through the
     # terminal; a TERM sent to this process is passed on.
     def run_suite(parts, n, balance)
       interrupted = false
-      env = suite_env(parts)
+      env = Recording.env(parts, root: root, env: @env)
       pid = Process.spawn(env, *suite_command(n, balance), chdir: root)
       previous = %w[INT TERM].to_h do |signal|
         [signal, trap(signal) do
@@ -110,15 +108,6 @@ class SpecMap
       [status, interrupted || status.signaled?]
     ensure
       previous&.each { |signal, handler| trap(signal, handler || "DEFAULT") }
-    end
-
-    # RUBYOPT is set here, outside the suite, so Bundler's unbundled env
-    # (chi bundle test's child) keeps it.
-    def suite_env(parts)
-      child = File.expand_path("child.rb", __dir__)
-      rubyopt = @env["RUBYOPT"].to_s.split.reject { |opt| opt.end_with?("/script/spec_map/child.rb") }
-      { "SPEC_MAP_DIR" => parts, "SPEC_MAP_ROOT" => root, "SPEC_MAP_SPEC" => nil,
-        "RUBYOPT" => [*rubyopt, "-r#{child}"].join(" ") }
     end
 
     def suite_command(n, balance = [])

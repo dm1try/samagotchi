@@ -5,14 +5,14 @@ require "optparse"
 require_relative "git_tree"
 require_relative "map_picks"
 require_relative "picker"
-require_relative "thread_leftovers"
+require_relative "run"
 require_relative "../spec_processes"
 
 module AffectedSpecs
   # script/affected-specs [RANGE] [--why] [--all] [--cap N] [--run] [--map FILE | --no-map] [--audit FILE]
   #
   # The Ruby specs go to stdout, one per line (`script/affected-specs --run`
-  # runs them); the node tests, hints, the "more" line and the spec map's
+  # runs them, and the page tests); the page tests' line, hints, the "more" line and the spec map's
   # summary go to stderr.
   class CLI
     DEFAULT_CAP = 16
@@ -20,11 +20,15 @@ module AffectedSpecs
     # A spec file named in any text: a failures log, a pasted CI log.
     SPEC_PATH = %r{(?:\./)?((?:spec|lib/samagotchi/bundles/[\w-]+/spec)/[\w/.-]*?_spec\.rb)}
 
-    def initialize(argv, out: $stdout, err: $stderr, dir: Dir.pwd)
+    # +shell+, +env+ and +page_command+: what --run starts its commands with.
+    def initialize(argv, out: $stdout, err: $stderr, dir: Dir.pwd, shell: method(:system), env: ENV, page_command: PageTests::COMMAND)
       @argv = argv.dup
       @out = out
       @err = err
       @dir = dir
+      @shell = shell
+      @env = env
+      @page_command = page_command
     end
 
     # @return [Integer] 0, or 2 for a usage or git error
@@ -47,7 +51,7 @@ module AffectedSpecs
       picks = MapPicks.new(map: map, tree: tree, files: changed) if map
       return audit(result, options, picks) if options[:audit]
 
-      report(result, options, picks)
+      report(result, options, picks, changed)
     end
 
     private
@@ -67,7 +71,8 @@ module AffectedSpecs
           docs or source as text, the other name matches, specs that name a changed method
           and its class (prism >= 1.0), specs that name the changed file's class, then specs
           that name only the method.
-          Ruby specs on stdout (--run runs them); node tests and hints on stderr.
+          Ruby specs on stdout; the page tests (npm test, all of them, when a file they
+          read changed) and hints on stderr. --run runs both, the best picks first.
 
           RANGE: A..B, A...B (from their merge-base), or a base REV (compared with the
           working tree). Default: the merge-base with main (or origin/main), plus
@@ -80,7 +85,7 @@ module AffectedSpecs
 
           options[:cap] = n
         end
-        o.on("--run", "Run the Ruby picks: rspec, or parallel_rspec above #{MapPicks::PARALLEL_SECONDS} recorded seconds") do
+        o.on("--run", "Run the picks (parallel_rspec above #{MapPicks::PARALLEL_SECONDS} recorded seconds) and the page tests; the last line says green or RED") do
           options[:run] = true
         end
         o.on("--jobs N", Integer, "Processes for a parallel --run (default #{SpecProcesses.picked}: one per two cores, #{SpecProcesses::MOST_PICKED} at most)") do |n|
@@ -149,22 +154,15 @@ module AffectedSpecs
       SpecMap.read(options[:map]) || fail_with("cannot read the spec map #{options[:map]}") || false
     end
 
-    def report(result, options, map_picks)
+    def report(result, options, map_picks, changed)
       ruby, more, missing, executing = listed(result, options, map_picks)
       @err.puts "affected-specs: not in this checkout, skipped: #{missing.map(&:path).join(" ")}" unless missing.empty?
-      node = options[:cap] ? result.node.first(options[:cap]) : result.node
       if ruby.empty?
         @err.puts "affected-specs: no Ruby specs picked; a bare `bundle exec rspec` runs the whole suite"
       end
       ruby.each { |pick| @out.puts(options[:why] ? "#{pick.path}  # #{pick.reason}" : pick.path) }
       @err.puts "affected-specs: #{more} more (--all lists them)" if more.positive?
-      unless node.empty?
-        if options[:why]
-          node.each { |pick| @err.puts "npm: #{pick.path}  # #{pick.reason}" }
-        else
-          @err.puts "npm test targets: node --import ./spec/web/public/storage_shim.js --test #{node.map(&:path).join(" ")}"
-        end
-      end
+      @err.puts page_line(result.page, options) if result.page.any?
       result.hints.each { |hint| @err.puts "affected-specs: #{hint}" }
       if options[:why]
         result.unmatched.each { |path| @err.puts "affected-specs: no spec found for #{path}" }
@@ -176,14 +174,19 @@ module AffectedSpecs
       elsif (options[:why] || options[:run]) && !options[:no_map]
         @err.puts "affected-specs: #{NO_MAP}"
       end
-      return 0 unless options[:run] && !ruby.empty?
+      return 0 unless options[:run] && (ruby.any? || result.page.any?)
 
       @out.flush
-      leftovers = ThreadLeftovers.new(@root)
-      leftovers.clear
-      status = run_specs(ruby.map(&:path), map_picks, options[:jobs] || SpecProcesses.picked)
-      leftovers.hint&.then { |hint| @err.puts "affected-specs: #{hint}" }
-      status
+      Run.new(root: @root, files: ruby.map(&:path), changed: changed, map_picks: map_picks,
+              page_tests: (PageTests.new(@root, command: @page_command) if result.page.any?),
+              map_file: (SpecMap.path(@root) if map_picks && !options[:map]),
+              jobs: options[:jobs] || SpecProcesses.picked, err: @err, shell: @shell, env: @env).call
+    end
+
+    def page_line(files, options)
+      more = files.size - 1
+      which = options[:why] || more.zero? ? files.join(", ") : "#{files.first} and #{more} more"
+      "affected-specs: page tests: all of them#{", npm test" unless options[:run]} (changed: #{which})"
     end
 
     # [the Ruby picks to show, how many more, the picks this checkout
@@ -203,23 +206,6 @@ module AffectedSpecs
       gone, ruby = listing.ruby.partition { |pick| !File.file?(File.join(@root, pick.path)) }
       executing = listing.executing - gone.count(&:required)
       [ruby, listing.more, missing + gone, executing]
-    end
-
-    # Up to PARALLEL_SECONDS recorded seconds (a spec without a row counts
-    # one), or without a map: rspec. Above: parallel_rspec, with a --format
-    # on its command line: that replaces .rspec_parallel's formatters, its
-    # two loggers included, so tmp/parallel_runtime_rspec.log and
-    # tmp/parallel_failures.log stay as the last full run left them
-    # (parallel_tests 5.9.0; a plain `parallel_rspec FILES` rewrites the
-    # runtime log with only these files). The map's seconds balance the groups.
-    def run_specs(files, map_picks, jobs)
-      if map_picks && files.sum { |file| map_picks.seconds(file) } > MapPicks::PARALLEL_SECONDS
-        return SpecProcesses.balanced(map_picks.map) do |balance|
-          system("bundle", "exec", "parallel_rspec", "-n", jobs.to_s, *balance, "-o", "--format progress", *files, chdir: @root) ? 0 : 1
-        end
-      end
-
-      system("bundle", "exec", "rspec", *files, chdir: @root) ? 0 : 1
     end
 
     # The line that says what the answer rests on: the map's commit and

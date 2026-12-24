@@ -17,8 +17,8 @@
 #   script/affected-specs --audit tmp/parallel_failures.log           # which failing specs it picked
 #
 # RANGE defaults to the merge-base with main plus uncommitted and untracked
-# files. Ruby specs go to stdout; node tests (npm test targets), hints and
-# the summary to stderr. Plain git, no Bundler: it answers in well under a
+# files. Ruby specs go to stdout; the page tests' line (npm test, all of them,
+# when a file they read changed), hints and the summary to stderr. Plain git, no Bundler: it answers in well under a
 # second. See docs/testing.md.
 
 require_relative "affected_specs/cli"
