@@ -149,6 +149,24 @@ module Samagotchi
       # The command that stores the key for +name+ (prompting for it).
       def store_command(name) = "security add-generic-password -s #{SERVICE} -a #{name} -w"
 
+      # Each key the enabled hosts of a config.yml name (api_key_env:) and
+      # whether a chi started outside a shell gets it: its bare env has no
+      # keys, so only the Keychain's count. Never the key.
+      # @param config_home [String] the XDG_CONFIG_HOME whose config.yml it is
+      # @return [Array<Hash>] name:, hosts: (their names), state: :keychain,
+      #   :shell_only (set in +env+, not in the Keychain) or :unset
+      def listing(config_home:, env: ENV)
+        # Here, not at the top: every model request loads this file.
+        require_relative "host_config"
+        hosts = HostConfig.all(env: { "XDG_CONFIG_HOME" => config_home }).values.select(&:api_key_env).group_by(&:api_key_env)
+        hosts.map do |name, entries|
+          state = if from_keychain(name, env: env) then :keychain
+                  else from_env(name, env) ? :shell_only : :unset
+                  end
+          { name: name, hosts: entries.map(&:name), state: state }
+        end
+      end
+
       # Names only: the cache holds keys.
       def inspect = "#<#{name} cached=#{@mutex.synchronize { @cache.keys }.inspect}>"
 

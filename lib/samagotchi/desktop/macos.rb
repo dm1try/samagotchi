@@ -327,23 +327,9 @@ module Samagotchi
         ["tmux.enabled but no tmux found on PATH: set tmux.binary"]
       end
 
-      # Each configured host key (api_key_env:) and whether the helper's chi
-      # gets it: the helper's bare env has no keys, so only the Keychain's
-      # count (HostKeys). :keychain, :shell_only (set in this shell, not in
-      # the Keychain) or :unset. Hosts come from the config the helper's chi
-      # reads: the launch file's XDG_CONFIG_HOME when baked; disabled hosts
-      # are left out. @return [Array<Hash>] name:, hosts:, state:
-      def host_keys
-        config_env = { "XDG_CONFIG_HOME" => launch_config_home }
-        hosts = HostConfig.all(env: config_env).values.select(&:api_key_env).group_by(&:api_key_env)
-        hosts.map do |name, entries|
-          state = if HostKeys.from_keychain(name, env: @env) then :keychain
-                  elsif !@env[name].to_s.strip.empty? then :shell_only
-                  else :unset
-                  end
-          { name: name, hosts: entries.map(&:name), state: state }
-        end
-      end
+      # The host keys and whether the helper's chi gets each
+      # (HostKeys.listing), by the config it reads.
+      def host_keys = HostKeys.listing(config_home: launch_config_home, env: @env)
 
       def info_plist
         ERB.new(File.read(File.join(SOURCES_DIR, "Info.plist.erb")))
