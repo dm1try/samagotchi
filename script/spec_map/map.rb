@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "json"
 require "open3"
 
@@ -13,6 +14,9 @@ require "open3"
 #     "methods": ["lib/samagotchi/schedules.rb#late?", …],
 #     "specs": { "spec/schedules_spec.rb": { "t": 2.99, "m": [0, 17] }, … },
 #     "load": [3, 9], "volatile": [5] }
+#
+# A row with "by_run": true is not from the recording: `script/affected-specs
+# --run` added it (.add_rows) for a spec file the map had none for.
 #
 # A method key is "<path from the repo root>#<def name>" (no class: defs of
 # one name in one file share it). `load`: methods that ran while the spec
@@ -127,10 +131,37 @@ class SpecMap
 
   # The methods whose executing spec files differ between two maps (a
   # method only one of them has counts), as keys.
+  # A spec file whose row a --run added in either counts in neither: that is
+  # another tree, not another run order.
   def self.volatile_between(one, other)
-    mine = one.specs_by_key
-    theirs = other.specs_by_key
+    added = (one.spec_paths + other.spec_paths).select { |spec| one.by_run?(spec) || other.by_run?(spec) }
+    mine = one.specs_by_key(except: added)
+    theirs = other.specs_by_key(except: added)
     (mine.keys | theirs.keys).reject { |key| mine.fetch(key, []) == theirs.fetch(key, []) }
+  end
+
+  # Yields with the lock on the map +file+ every writer takes (several
+  # worktrees write one map): what is read in the block is still there when it
+  # writes. The kernel frees it when a process dies; readers need none, a
+  # write replaces the file whole (#write).
+  def self.locked(file)
+    FileUtils.mkdir_p(File.dirname(file))
+    File.open("#{file}.lock", File::RDWR | File::CREAT, 0o644) do |lock|
+      lock.flock(File::LOCK_EX)
+      yield
+    end
+  end
+
+  # Adds the rows of +specs+ from +data+ (.merge's, of a green run) to the map
+  # at +file+, as it is now. No map there: nothing.
+  # @return [Array<String>] the spec files that got a row
+  def self.add_rows(file, data, specs)
+    locked(file) do
+      map = read(file)
+      added = map ? map.add_rows(data, specs) : []
+      map.write(file) if added.any?
+      added
+    end
   end
 
   attr_reader :data
@@ -175,10 +206,10 @@ class SpecMap
   def specs_for_file(file) = specs_with(file_ids.fetch(file, []).reject { |id| floor_ids.include?(id) })
 
   # { method key => its executing spec files, sorted } for every method a
-  # row has (one pass over the rows).
-  def specs_by_key
+  # row has (one pass over the rows), without the spec files +except+.
+  def specs_by_key(except: [])
     by_id = Hash.new { |hash, id| hash[id] = [] }
-    rows.keys.sort.each { |spec| rows[spec]["m"].each { |id| by_id[id] << spec } }
+    (rows.keys - except).sort.each { |spec| rows[spec]["m"].each { |id| by_id[id] << spec } }
     by_id.to_h { |id, specs| [method_keys[id], specs] }
   end
 
@@ -199,6 +230,9 @@ class SpecMap
   def volatile?(file, name) = id_in?(file, name, "volatile")
 
   def row?(spec) = rows.key?(spec)
+
+  # Whether +spec+'s row was added by a --run, not by the recording.
+  def by_run?(spec) = rows.dig(spec, "by_run") == true
 
   # The seconds +spec+ took in the recording run; nil without a row.
   def seconds(spec) = rows.dig(spec, "t")
@@ -221,13 +255,39 @@ class SpecMap
     [@data["volatile"].size, how]
   end
 
-  # Writes the map to +file+ atomically.
+  # Adds a row for each of +specs+ that +data+ (.merge's) has one for; a
+  # recording's row stays. A method the map lacks is left out when it has
+  # others of that file: known, the method would be answered by these specs
+  # alone, while the recording's specs may run it too; unknown, a change to it
+  # picks all who run the file. So a row only ever adds picks.
+  # @return [Array<String>] the spec files that got a row
+  def add_rows(data, specs)
+    known = file_ids.keys.to_set
+    added = specs.select { |spec| data["specs"].key?(spec) && (!row?(spec) || by_run?(spec)) }
+    added.each do |spec|
+      row = data["specs"][spec]
+      ids = row["m"].filter_map do |id|
+        key = data["methods"][id]
+        next key_ids[key] if key_ids.key?(key) || known.include?(key.split("#", 2).first)
+
+        method_keys << key
+        key_ids[key] = method_keys.size - 1
+      end
+      rows[spec] = { "t" => row["t"], "m" => ids.sort, "by_run" => true }
+    end
+    @file_ids = nil
+    added
+  end
+
+  # Writes the map to +file+ atomically: a crash leaves the old one.
   def write(file)
     dir = File.dirname(file)
     FileUtils.mkdir_p(dir)
     tmp = "#{file}.#{Process.pid}.tmp"
     File.write(tmp, JSON.generate(@data))
     File.rename(tmp, file)
+  ensure
+    FileUtils.rm_f(tmp) if tmp
   end
 
   private
