@@ -185,6 +185,8 @@ attached context sources are not copied. Chi installs its shipped `guardrails` a
 the default cap is $1 and `--set cost-cap.cap=N` changes it. Other `--set KEY=VALUE` entries are typed config
 values under `bundles: <tried-bundle>:`; unlike `chi --set BUNDLE.KEY=VALUE`, they are not session settings and
 aren't checked against `session_settings:`. `--memory` and `--mute` accept comma-separated names and repeat.
+Without `--toolkit` the turn runs on `full`, whatever your `toolkit.default` is, so the bundle's own tools are
+declared; `--toolkit lean` shows how the bundle does in a session that doesn't declare them.
 `--timeout` defaults to 300 seconds. An ask that no one can answer or a guardrail denial is traced and warned
 about without changing the child's exit status; hook questions made with `ctx.ask_user` are invisible in
 non-interactive mode. `--keep` retains the temporary sandbox and prints its path and debug log. `--json` writes

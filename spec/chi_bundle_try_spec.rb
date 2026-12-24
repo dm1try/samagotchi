@@ -686,6 +686,24 @@ RSpec.describe Samagotchi::BundleCommand::Try::Sandbox do
     end
 
     describe Samagotchi::BundleCommand::Try::Run do
+      it "runs the child on full without --toolkit, on the named kit with it" do
+        Dir.mktmpdir do |dir|
+          sandbox = Struct.new(:child_env, :work_dir).new({}, dir)
+          commands = []
+          allow(Open3).to receive(:popen3).and_wrap_original do |original, env, *command, **kwargs, &block|
+            commands << command
+            original.call(env, "true", **kwargs, &block)
+          end
+
+          [{}, { toolkit: "lean" }].each do |options|
+            described_class.new(sandbox).run(prompt: "test", options: options, timeout: 5)
+          end
+
+          expect(commands.map { |command| command.each_cons(2).select { |flag, _| flag == "--toolkit" } })
+            .to eq([[%w[--toolkit full]], [%w[--toolkit lean]]])
+        end
+      end
+
       it "forwards an interrupt received while the child is starting" do
         previous = Signal.trap("INT") {}
         Dir.mktmpdir do |dir|

@@ -27,6 +27,7 @@ module Samagotchi
             memories, prompt additions, sessions and attached context sources are not. Shipped guardrails and a
             $1 cost cap are installed for the run. --set KEY=VALUE sets the tried bundle's config.yml bundles entry;
             --set cost-cap.cap=N overrides the cap (unlike chi --set BUNDLE.KEY=VALUE, these are config settings).
+            The turn runs on the full toolkit, so the bundle's own tools are declared; --toolkit names another.
             --memory and --mute accept comma-separated names and repeat. --keep retains the sandbox and debug log.
             --json prints the experimental machine-readable trace.
             Exit status: child turn's status; 1 on install failure or timeout; 2 for usage; 130 on Ctrl-C.
