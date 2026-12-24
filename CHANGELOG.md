@@ -15,6 +15,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- When a long `read` is cut, its last line now says which lines were shown and the exact `start_line` to read on from, so the model no longer guesses.
+- When a long `web_fetch` is cut, the page's text (up to 500,000 characters) is saved in the session's folder, and the last line names the file and where to read on.
 - Reading long shell commands takes less than half the time, so a big session with many commands opens faster in `chi web`. The guardrails read every command exactly as before.
 - Long sessions prepare each model request a little faster.
 
