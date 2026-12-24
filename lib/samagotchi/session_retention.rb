@@ -168,6 +168,11 @@ module Samagotchi
     # (session.sweep_interval_hours).
     MARKER = ".last_retention"
     SWEEP_INTERVAL_HOURS = 24
+    # A sweep that comes this long after the last one more likely means a
+    # wrong clock than a chi web that was off, and a wrong clock makes every
+    # session look expired. Half of the default 14 days of age: a clock that
+    # jumped far enough to empty the list is always seen.
+    IMPLAUSIBLE_GAP_SECONDS = 7 * 86_400
 
     def self.sweep_if_due(state_dir: nil)
       sd = state_dir || Session.default_state_dir
@@ -178,6 +183,7 @@ module Samagotchi
       marker = File.join(sd, MARKER)
       if File.exist?(marker)
         age = Time.now - File.mtime(marker)
+        return postponed_round(marker, age) if implausible_gap?(age, interval)
         return if age < interval
       end
       result = begin
@@ -198,6 +204,24 @@ module Samagotchi
       result
     rescue StandardError => e
       Log.warn(:worker, "retention_failed", echo: "[retention] sweep failed: #{e.class}: #{e.message}", error: e.class.name)
+      nil
+    end
+
+    # Whether +age+ (seconds since the last sweep, by the computer's clock)
+    # says the clock is wrong, or was at the last sweep: too long ago, or
+    # ahead of now by more than one interval. A slow
+    # session.sweep_interval_hours gets twice its interval, so it still sweeps.
+    private_class_method def self.implausible_gap?(age, interval)
+      age > [IMPLAUSIBLE_GAP_SECONDS, interval * 2].max || age < -interval
+    end
+
+    # Everything a sweep takes is aged by the clock, so none of it runs: the
+    # marker is written anew and the round one interval later sweeps as usual.
+    private_class_method def self.postponed_round(marker, age)
+      FileUtils.touch(marker)
+      days = (age.abs / 86_400).round(1)
+      last = age.negative? ? "#{days} days in the future" : "#{days} days ago"
+      Log.warn(:worker, "retention_postponed", msg: "the last sweep was #{last}: the clock may be wrong, nothing deleted", gap_s: age.round)
       nil
     end
 

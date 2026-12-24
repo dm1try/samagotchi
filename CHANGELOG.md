@@ -19,6 +19,8 @@ and commands may change between minor versions. How releases are made:
 - When its context is nearly full, a delegate child that can't start children is no longer told to delegate work to subagents.
 - In the terminal, Tab after `@lib/` lists what is in that folder. Before, it offered nothing until you typed the next letter.
 - An error in the terminal's input line no longer leaves you without a prompt and without a word. chi says what failed and shows the prompt again; if it fails again within 2 seconds, chi detaches and prints how to come back. The session keeps running ([docs/cli.md](docs/cli.md)).
+- A computer clock that jumps ahead no longer empties the session list. When the last automatic clean-up seems to be more than 7 days ago, chi waits one more day before it deletes old sessions ([docs/sessions.md](docs/sessions.md)).
+- In `chi web`, a session whose worker is frozen now opens after 30 seconds instead of 60.
 
 ## [0.223.0] - 2026-12-24
 
