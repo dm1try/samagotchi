@@ -5,10 +5,6 @@ require "fileutils"
 require "open3"
 require "time"
 require "samagotchi/testing/rspec"
-require "samagotchi/memory_bundle/installer"
-require "samagotchi/pages"
-require "samagotchi/pages/launch"
-require "samagotchi/page_command"
 
 # The knowledge bundle's page as installed: a run (a real runner process, as
 # `chi page run` and chi web's Refresh start it) over fixture catalogs
@@ -18,7 +14,7 @@ require "samagotchi/page_command"
 # with TZ=UTC, so the weeks hold whatever day it runs; dates are masked in
 # the golden. UPDATE_GOLDENS=1 rewrites it after an intended change.
 RSpec.describe "The knowledge bundle's page", :bundle do
-  let(:shipped) { File.expand_path("..", __dir__) }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:golden) { File.join(File.expand_path("fixtures", __dir__), "page_golden.json") }
   let(:day) { 86_400 }
   let(:monday) do
@@ -26,7 +22,7 @@ RSpec.describe "The knowledge bundle's page", :bundle do
     start = today - (today.cwday - 1)
     Time.utc(start.year, start.month, start.day, 12)
   end
-  let(:data_dir) { Samagotchi::Paths.plugin_data_dir("knowledge") }
+  let(:data_dir) { sandbox.data_dir("knowledge") }
   let(:acme) { File.join(data_dir, "projects", "acme_1234abcd") }
   let(:system) { File.join(data_dir, "system") }
   let(:sqlite) { File.executable?("/usr/bin/sqlite3") ? "/usr/bin/sqlite3" : "sqlite3" }
@@ -41,7 +37,6 @@ RSpec.describe "The knowledge bundle's page", :bundle do
 
   before do
     skip "SAMAGOTCHI_SKIP_SQLITE=1" if ENV["SAMAGOTCHI_SKIP_SQLITE"] == "1"
-    Samagotchi::MemoryBundle::Installer.new(source: shipped, name: "knowledge", scope: "system", strict: true).run
   end
 
   def iso(time) = time.utc.iso8601(3)
@@ -92,17 +87,20 @@ RSpec.describe "The knowledge bundle's page", :bundle do
 
   def settings(values) = sandbox.config("bundles" => { "knowledge" => values })
 
+  # A run, good or failed.
+  def launch = Samagotchi::Testing::Pages.run(bundle_dir, "knowledge")
+
   def run_page
-    result = Samagotchi::Pages::Launch.run("knowledge")
-    expect(result).to be_ok, result.page.error&.message
-    result.page
+    run = launch
+    expect(run).to be_ok, run.error
+    run
   end
 
   def texts(page) = page.blocks.select { |block| block["type"] == "text" }.map { |block| block["text"] }
   def tables(page) = page.blocks.select { |block| block["type"] == "table" }
   def table(page, label) = tables(page).find { |block| block["columns"].first["label"] == label }
   def column(block, key) = block["rows"].map { |row| row[block["columns"].index { |c| c["key"] == key }] }
-  def lines(page) = Samagotchi::PageCommand.lines(page).join("\n")
+  def lines(page) = page.lines.join("\n")
 
   # Two catalogs: a project's with meaning search on (and a rotated log, a
   # torn last line, a pass that failed, a failing source), and the system
@@ -198,7 +196,7 @@ RSpec.describe "The knowledge bundle's page", :bundle do
     settings("mask" => true)
     page = run_page
     expect(texts(page)[1]).to include("catalog 2: index unreadable\n").or end_with("catalog 2: index unreadable")
-    expect(JSON.generate(page.to_json_hash)).not_to include("MARKER")
+    expect(page.json).not_to include("MARKER")
   end
 
   it "fails with one fixed message under mask, naming no path, and with the error's own words without" do
@@ -207,12 +205,12 @@ RSpec.describe "The knowledge bundle's page", :bundle do
     File.chmod(0o000, projects)
     skip "running as root: a 000 folder still reads" if File.readable?(projects)
     settings("mask" => true)
-    result = Samagotchi::Pages::Launch.run("knowledge")
+    result = launch
     expect(result).not_to be_ok
-    expect(result.page.error.message).to eq("the knowledge page failed (mask is on: no details)")
-    [result.stderr, lines(result.page)].each { |text| expect(text).not_to include("projects") }
+    expect(result.error).to eq("the knowledge page failed (mask is on: no details)")
+    [result.stderr, lines(result)].each { |text| expect(text).not_to include("projects") }
     settings("mask" => false)
-    expect(Samagotchi::Pages::Launch.run("knowledge").page.error.message).to include("Permission denied")
+    expect(launch.error).to include("Permission denied")
   ensure
     File.chmod(0o700, projects) if projects
   end

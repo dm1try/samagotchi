@@ -7,9 +7,10 @@ require "samagotchi/testing/rspec"
 # test (bundle.set(cost:)), the Continue / Stop question answered from the
 # queue, the state file in the example's sandbox.
 RSpec.describe "The cost-cap bundle", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:state_file) { File.join(sandbox.state_dir, "plugins", "cost-cap", "sessions", "test-session", "state.json") }
 
-  def plugin(settings = { "default" => 3.0 }, cost: 0.0) = shipped_bundle("cost-cap", settings: settings, host: { cost: cost })
+  def plugin(settings = { "default" => 3.0 }, cost: 0.0) = load_bundle(bundle_dir, settings: settings, host: { cost: cost })
 
   def generation(bundle) = bundle.fire(:before_generation, iteration: 1)
 
@@ -163,7 +164,7 @@ RSpec.describe "The cost-cap bundle", :bundle do
     end
 
     it "takes a session's own cap: (chi --set cost-cap.cap=N) over child: and default:, under the state file" do
-      bundle = shipped_bundle("cost-cap", settings: { "default" => 5.0, "child" => 2.0 }, session_settings: { cap: 0.5 },
+      bundle = load_bundle(bundle_dir, settings: { "default" => 5.0, "child" => 2.0 }, session_settings: { cap: 0.5 },
                                           host: { cost: 0.6 })
       allow(bundle.ctx).to receive(:delegate?).and_return(true)
       expect(bundle.command("/cap")).to start_with("cost-cap: $0.60 spent of $0.50")
@@ -177,20 +178,20 @@ RSpec.describe "The cost-cap bundle", :bundle do
     end
 
     it "takes cap: false, 0 or a negative number (--set cost-cap.cap=off, 0, -1) as no cap for the session, over default:" do
-      bundle = shipped_bundle("cost-cap", settings: { "default" => 0.1 }, session_settings: { cap: false }, host: { cost: 1.0 })
+      bundle = load_bundle(bundle_dir, settings: { "default" => 0.1 }, session_settings: { cap: false }, host: { cost: 1.0 })
       generation(bundle)
       expect(bundle.questions).to be_empty
       expect(bundle.command("/cap")).to eq("cost-cap: no cap ($1.00 spent)")
       [0, -1].each do |cap|
-        expect(shipped_bundle("cost-cap", settings: { "default" => 0.1 }, session_settings: { cap: cap }, host: { cost: 1.0 })
+        expect(load_bundle(bundle_dir, settings: { "default" => 0.1 }, session_settings: { cap: cap }, host: { cost: 1.0 })
           .command("/cap")).to eq("cost-cap: no cap ($1.00 spent)"), cap.to_s
       end
     end
 
     it "lists cap as its one session setting, a number or off (the manifest types it, so --set refuses another value)" do
-      expect { shipped_bundle("cost-cap", session_settings: { default: 1 }) }
+      expect { load_bundle(bundle_dir, session_settings: { default: 1 }) }
         .to raise_error(ArgumentError, "session_settings cost-cap.default: cost-cap takes cap")
-      expect { shipped_bundle("cost-cap", session_settings: { cap: "five" }) }
+      expect { load_bundle(bundle_dir, session_settings: { cap: "five" }) }
         .to raise_error(ArgumentError, "session_settings cost-cap.cap: cost-cap takes a number (or off) for cap, not \"five\"")
     end
 

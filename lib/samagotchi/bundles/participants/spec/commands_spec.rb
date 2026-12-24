@@ -7,7 +7,8 @@ require "samagotchi/testing/rspec"
 # double and the reply (rows, actions, secret, warning). Their names are
 # core's fallbacks too: the bundle's commands take their place.
 RSpec.describe "The participants bundle's commands", :bundle do
-  let(:bundle) { shipped_bundle("participants") }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+  let(:bundle) { load_bundle(bundle_dir) }
   let(:grants) { bundle.recorder.grants }
   let(:link) { Samagotchi::Testing::GrantsDouble::LINK }
 

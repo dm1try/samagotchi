@@ -23,7 +23,7 @@ RSpec.describe "The codex-peer plugin", :bundle do
   let(:messages) { [] }
   # The plugin as chi loads it, for this session.
   let(:bundle) do
-    shipped_bundle("codex-peer", host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
+    load_bundle(shipped, host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
   end
   let(:plugin_class) { bundle.namespace::Plugin }
   let(:thread_id) { "019a1b2c-3d4e-7f80-9abc-def012345678" }

@@ -31,6 +31,7 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
     sandbox.fake_executable("gh", %(echo "gh $*" >> "#{log}"\nexit 1\n))
   end
 
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:real_git) do
     ENV.fetch("PATH").split(File::PATH_SEPARATOR).map { |dir| File.join(dir, "git") }
        .find { |path| File.executable?(path) && !path.start_with?(sandbox.bin_dir) }
@@ -39,7 +40,7 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
   let(:work) { File.join(sandbox.root, "vendor-src") }
   let(:bare) { File.join(sandbox.root, "vendor.git") }
   let(:cwd) { File.join(sandbox.root, "here").tap { |dir| FileUtils.mkdir_p(dir) } }
-  let(:bundle) { shipped_bundle("knowledge", settings: { "refresh_budget_ms" => 10_000 }, host: { cwd: cwd, session_id: "s-1" }) }
+  let(:bundle) { load_bundle(bundle_dir, settings: { "refresh_budget_ms" => 10_000 }, host: { cwd: cwd, session_id: "s-1" }) }
 
   def git(dir, *args)
     out, status = Open3.capture2e(real_git, "-C", dir, "-c", "user.name=x", "-c", "user.email=x@x", *args)

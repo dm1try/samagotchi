@@ -4,7 +4,8 @@ require "samagotchi/testing/rspec"
 
 # The knowledge bundle's vector maths (Vectors: pure functions).
 RSpec.describe "The knowledge bundle's vectors", :bundle do
-  let(:vectors) { shipped_bundle("knowledge").namespace::Plugin::Vectors }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+  let(:vectors) { load_bundle(bundle_dir).namespace::Plugin::Vectors }
 
   def unit(*hot, dim: 768)
     Array.new(dim, 0.0).tap { |vec| hot.each { |i| vec[i] = 1.0 / Math.sqrt(hot.size) } }

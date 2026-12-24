@@ -106,16 +106,7 @@ module Samagotchi
         "knowledge" => {
           'require "samagotchi/redact"' => "for Redact: a ctx helper that redacts a text as a participant's page shows it could replace it",
           "Samagotchi::Redact.text" => "a past session's text and title, redacted before the index stores them",
-          "Samagotchi::Redact::Viewer.new" => "Redact.text's viewer (no folder, nothing of a participant's)",
-          # The kit has no page runner: the page's spec runs it through chi's own (Pages::Launch), as reflect's.
-          'require "samagotchi/memory_bundle/installer"' => "spec: installs the bundle as chi does (the page and its settings are read from the record)",
-          "Samagotchi::MemoryBundle::Installer.new" => "spec: installs the bundle as chi does",
-          'require "samagotchi/pages"' => "spec: for Pages",
-          'require "samagotchi/pages/launch"' => "spec: for Pages::Launch",
-          'require "samagotchi/page_command"' => "spec: for PageCommand.lines, the --format lines the budget is on",
-          "Samagotchi::Pages::Launch.run" => "spec: a run as chi page run and chi web's Refresh start it: a kit page runner could replace it",
-          "Samagotchi::PageCommand.lines" => "spec: the page as `chi page run --format lines` prints it (the budget, the mask)",
-          "Samagotchi::Paths.plugin_data_dir" => "spec: where the fixture catalogs go (the folder ctx.data_dir and runtime.data_dir name)"
+          "Samagotchi::Redact::Viewer.new" => "Redact.text's viewer (no folder, nothing of a participant's)"
         },
         "loop-guard" => {
           'require "samagotchi/llm/native_tool_normalizer"' => "spec: for NativeToolNormalizer",
@@ -134,31 +125,6 @@ module Samagotchi
           "Samagotchi::ProjectEnv.current" => "starts a server in the session's project env: needs a ctx tools-env API",
           "Samagotchi::ProjectEnv.respond_to?" => "checks the worker has ProjectEnv.spawn_env (an older chi doesn't)",
           "Samagotchi::ProjectEnv.spawn_env" => "starts a server in the session's project env: needs a ctx tools-env API"
-        },
-        # The kit has no page runner: the page's spec runs it through chi's own (Pages::Launch).
-        "reflect" => {
-          'require "samagotchi/memory_bundle/installer"' => "spec: installs the bundle as chi does (the page and its settings are read from the record)",
-          "Samagotchi::MemoryBundle::Installer.new" => "spec: installs the bundle as chi does",
-          'require "samagotchi/pages"' => "spec: for Pages",
-          'require "samagotchi/pages/launch"' => "spec: for Pages::Launch",
-          'require "samagotchi/page_command"' => "spec: for PageCommand.lines, the --format lines the budget is on",
-          "Samagotchi::Pages::Launch.run" => "spec: a run as chi page run and chi web's Refresh start it: a kit page runner could replace it",
-          "Samagotchi::Pages::MAX_OUTPUT_BYTES" => "spec: the output cap the page stays under",
-          "Samagotchi::PageCommand.lines" => "spec: the page as `chi page run --format lines` prints it (the budget)",
-          "Samagotchi::Paths.state_dir" => "spec: where the fixture sessions and schedules.json go",
-          "Samagotchi::Paths.tilde" => "spec: the project's folder as the page shows it"
-        },
-        "schedules" => {
-          'require "samagotchi/memory_bundle/installer"' => "spec: installs the bundle as chi does (the page is listed from the record)",
-          "Samagotchi::MemoryBundle::Installer.new" => "spec: installs the bundle as chi does",
-          'require "samagotchi/pages"' => "spec: for Pages",
-          'require "samagotchi/pages/launch"' => "spec: for Pages::Launch",
-          "Samagotchi::Pages::Launch.run" => "spec: a run as chi web's Refresh starts it: a kit page runner could replace it",
-          "Samagotchi::Pages::Store" => "spec: the page as listed and stored",
-          "Samagotchi::Pages.scripts_dir" => "spec: the owner's pages folder stays unmade",
-          "Samagotchi::Pages::MAX_OUTPUT_BYTES" => "spec: the output cap the page stays under",
-          "Samagotchi::Pages::MAX_TEXT_BYTES" => "spec: the text block cap the off and unreadable texts stay under",
-          "Samagotchi::Paths.state_dir" => "spec: where the fixture schedules.json goes"
         },
         "slow-commands" => {
           'require "samagotchi/guardrails/shell_lex"' => "for ShellLex",

@@ -6,13 +6,14 @@ require "json"
 require "samagotchi/testing/rspec"
 
 RSpec.describe "The vibe-peer plugin", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:tmpdir) { File.realpath(Dir.mktmpdir("vibe-peer")) }
   let(:state_dir) { File.join(File.dirname(sandbox.state_dir), "samagotchi", "sessions") }
   let(:session) do
     Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
                        .tap { |s| s.save(state_dir: state_dir) }
   end
-  let(:bundle) { shipped_bundle("vibe-peer", host: { session_id: session.id, cwd: tmpdir, state_dir: state_dir }) }
+  let(:bundle) { load_bundle(bundle_dir, host: { session_id: session.id, cwd: tmpdir, state_dir: state_dir }) }
   let(:address) { "019a1b2c-3d4e-7f80-9abc-def012345678" }
 
   before { ENV["VIBE_HOME"] = File.join(tmpdir, "vibe-home") }
@@ -50,7 +51,7 @@ RSpec.describe "The vibe-peer plugin", :bundle do
   end
 
   it "shows status before a session has been saved" do
-    no_session = shipped_bundle("vibe-peer", host: { session_id: nil, cwd: tmpdir, state_dir: state_dir })
+    no_session = load_bundle(bundle_dir, host: { session_id: nil, cwd: tmpdir, state_dir: state_dir })
     expect(no_session.command("/vibe")).to be_nil
     expect(no_session.cards.last[:body]).to include("not paired")
   end

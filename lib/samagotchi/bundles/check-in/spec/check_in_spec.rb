@@ -6,11 +6,13 @@ require "samagotchi/testing/rspec"
 # "Testing a bundle"); spec/samagotchi/plugin/check_in_bundle_spec.rb installs it
 # and runs real turns.
 RSpec.describe "The check-in plugin", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+
   # The plugin as chi loads it, for session s1. Each call is a new load (a
   # worker's restart): the same sandbox, so the same data dir. Its progress
   # judgment is off here, as it is in chi until the user sets a mode.
   def plugin(settings = {})
-    shipped_bundle("check-in", settings: settings, host: { session_id: "s1" })
+    load_bundle(bundle_dir, settings: settings, host: { session_id: "s1" })
       .tap { |bundle| bundle.judgments.mode("progress", "off") }
   end
 

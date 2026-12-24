@@ -7,11 +7,12 @@ require "samagotchi/testing/rspec"
 # chosen events (no real sleeping); spec/samagotchi/plugin/slow_commands_bundle_spec.rb
 # installs the bundle and loads it in an Engine, voting through the real Gate.
 RSpec.describe "The slow-commands bundle", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:tmpdir) { Dir.mktmpdir("slow-commands-") }
   let(:project) { File.join(tmpdir, "repo").tap { |dir| FileUtils.mkdir_p(dir) } }
   # The plugin's ctx.data_dir in the example's sandbox.
   let(:data_dir) { File.join(sandbox.state_dir, "plugins", "slow-commands").tap { |dir| FileUtils.mkdir_p(dir) } }
-  let(:mod) { shipped_bundle("slow-commands").namespace }
+  let(:mod) { load_bundle(bundle_dir).namespace }
   let(:timed_out) { "Error: command timed out after 120s\n(killed at the limit; for a long command use task_create, then task_wait)" }
 
   after { FileUtils.rm_rf(tmpdir) }
@@ -19,7 +20,7 @@ RSpec.describe "The slow-commands bundle", :bundle do
   # The plugin as chi loads it, its session in +project+. Each call is a
   # new load (another session's or a restarted worker's plugin): the same
   # sandbox, so the same data dir.
-  def plugin(settings = {}, declared_tools: nil) = shipped_bundle("slow-commands", settings: settings, host: { cwd: project, **(declared_tools ? { declared_tools: declared_tools } : {}) })
+  def plugin(settings = {}, declared_tools: nil) = load_bundle(bundle_dir, settings: settings, host: { cwd: project, **(declared_tools ? { declared_tools: declared_tools } : {}) })
 
   def notices(p) = p.notices.map { |notice| [notice.text, notice.level] }
 

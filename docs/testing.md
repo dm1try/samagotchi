@@ -495,9 +495,12 @@ any other file requires it, so a spec file run alone still finds its requires. E
 ## Bundle specs: the test kit
 
 A shipped bundle's plugin is tested through the bundle test kit (`samagotchi/testing`,
-[plugins.md](plugins.md#testing-a-bundle-experimental)): `shipped_bundle("check-in", settings: …)` loads it through
-chi's own loaders, registries, `ctx` and guardrail Gate, with the session, the hook helpers and `ctx.sessions`
-recorded. No fake `chi` or `ctx`: what the kit can't express is a kit change (with a kit spec), not a local fake.
+[plugins.md](plugins.md#testing-a-bundle-experimental)): `load_bundle(File.expand_path("..", __dir__), settings: …)`
+loads the folder the spec is in through chi's own loaders, registries, `ctx` and guardrail Gate, with the session, the
+hook helpers and `ctx.sessions` recorded. No fake `chi` or `ctx`: what the kit can't express is a kit change (with a
+kit spec), not a local fake.
+`shipped_bundle("check-in")` loads the copy inside the chi that runs the test: for core's specs only, because a bundle
+tested against another chi must not test that chi's copy.
 
 These specs live **next to the bundle**, in `lib/samagotchi/bundles/<name>/spec/` (their fixtures in its
 `spec/fixtures/`), and require only `samagotchi/testing/rspec` (tagged `:bundle` by their path): no `spec_helper`, no

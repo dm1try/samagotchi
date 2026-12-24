@@ -8,9 +8,10 @@ require "samagotchi/testing/rspec"
 RSpec.describe "The knowledge bundle's embedder", :bundle do
   before { skip "SAMAGOTCHI_SKIP_SQLITE=1" if ENV["SAMAGOTCHI_SKIP_SQLITE"] == "1" }
 
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:url) { "http://127.0.0.1:18089" }
   let(:endpoint) { "#{url}/v1/embeddings" }
-  let(:bundle) { shipped_bundle("knowledge") }
+  let(:bundle) { load_bundle(bundle_dir) }
   let(:ns) { bundle.namespace::Plugin }
   let(:embedder) { ns::Embedder.new(url) }
   let(:dir) { File.join(sandbox.state_dir, "plugins", "knowledge", "catalogs", "c") }

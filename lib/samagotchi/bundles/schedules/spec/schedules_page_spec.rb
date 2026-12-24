@@ -3,9 +3,6 @@
 require "json"
 require "fileutils"
 require "samagotchi/testing/rspec"
-require "samagotchi/memory_bundle/installer"
-require "samagotchi/pages"
-require "samagotchi/pages/launch"
 
 # The schedules bundle as installed: its page lists, and a run (a real
 # runner process, as chi web's Refresh starts it) draws the blocks the
@@ -13,10 +10,11 @@ require "samagotchi/pages/launch"
 # The fixture has never ticked (last_tick_at null), so the tick warning
 # always shows. UPDATE_GOLDENS=1 rewrites the golden after an intended change.
 RSpec.describe "The schedules bundle's page", :bundle do
-  let(:shipped) { File.expand_path("..", __dir__) }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:fixtures) { File.expand_path("fixtures", __dir__) }
-  let(:store_path) { File.join(Samagotchi::Paths.state_dir, "schedules.json") }
-  let(:store) { Samagotchi::Pages::Store }
+  let(:store_path) { File.join(sandbox.state_dir, "schedules.json") }
+  # Where the owner's own pages go.
+  let(:owner_pages) { File.join(ENV.fetch("XDG_CONFIG_HOME"), "samagotchi", "pages") }
 
   around do |example|
     saved = ENV.fetch("TZ", nil)
@@ -26,31 +24,28 @@ RSpec.describe "The schedules bundle's page", :bundle do
     ENV["TZ"] = saved
   end
 
-  before do
-    Samagotchi::MemoryBundle::Installer.new(source: shipped, name: "schedules", scope: "system", strict: true).run
-  end
-
   def schedules_file(text)
     FileUtils.mkdir_p(File.dirname(store_path))
     File.write(store_path, text)
   end
 
   def run_page
-    result = Samagotchi::Pages::Launch.run("schedules")
-    [result, result.page.blocks]
+    run = Samagotchi::Testing::Pages.run(bundle_dir, "schedules")
+    [run, run.blocks]
   end
 
   def texts(blocks) = blocks.select { |block| block["type"] == "text" }.map { |block| block["text"] }
 
   it "is a page of the bundle's, never ran, with no pages folder of the owner's" do
-    expect(store.list.map { |page| [page.name, page.bundle, page.state] }).to eq([["schedules", "schedules", :never_ran]])
-    expect(File.exist?(Samagotchi::Pages.scripts_dir)).to be(false)
+    expect(Samagotchi::Testing::Pages.list(bundle_dir).map { |page| [page.name, page.bundle, page.state] }).to eq([["schedules", "schedules", :never_ran]])
+    expect(File.exist?(owner_pages)).to be(false)
   end
 
   it "draws every schedule, why one is off, what can't be read and the recent runs (golden)" do
     schedules_file(File.read(File.join(fixtures, "store.json")))
     result, blocks = run_page
-    expect(result).to be_ok, result.page.error&.message
+    expect(result).to be_ok, result.error
+    expect(File.exist?(owner_pages)).to be(true) # a run makes it
     golden = File.join(fixtures, "page_golden.json")
     actual = "#{JSON.pretty_generate(blocks)}\n"
     File.write(golden, actual) if ENV["UPDATE_GOLDENS"]
@@ -74,7 +69,7 @@ RSpec.describe "The schedules bundle's page", :bundle do
 
     result, blocks = run_page
 
-    expect(result).to be_ok, result.page.error&.message
+    expect(result).to be_ok, result.error
     expect(texts(blocks)).to include("Turned off:\n\n- Nightly — failed, and no retry fixes it: #{fix} · " \
                                      "`chi schedule enable c0ffee00`")
     table = blocks.find { |block| block["type"] == "table" }
@@ -94,8 +89,8 @@ RSpec.describe "The schedules bundle's page", :bundle do
     schedules_file("{not json")
     result, blocks = run_page
     expect(result).not_to be_ok
-    expect(result.page.error.message).to match(/schedules\.json is not readable JSON .*: fix or remove it before changing schedules/)
-    expect(blocks).to eq(good.page.blocks)
+    expect(result.error).to match(/schedules\.json is not readable JSON .*: fix or remove it before changing schedules/)
+    expect(blocks).to eq(good.blocks)
     expect(File.read(store_path)).to eq("{not json")
   end
 
@@ -109,10 +104,10 @@ RSpec.describe "The schedules bundle's page", :bundle do
     end + (1..30).map { |i| { "id" => format("bad%05d", i) } }
     schedules_file(JSON.generate(data))
     result, blocks = run_page
-    expect(result).to be_ok, result.page.error&.message
+    expect(result).to be_ok, result.error
     off = texts(blocks).find { |text| text.start_with?("Turned off:") }
     unreadable = texts(blocks).find { |text| text.start_with?("Can't be read:") }
-    [off, unreadable].each { |text| expect(text.bytesize).to be < Samagotchi::Pages::MAX_TEXT_BYTES / 4 }
+    [off, unreadable].each { |text| expect(text.bytesize).to be < Samagotchi::Testing::Pages::MAX_TEXT_BYTES / 4 }
     expect(off.lines.last).to eq("- and 30 more: `chi schedule list --all`")
     expect(off.lines[2].size).to be < 260
     expect(unreadable.lines.last).to start_with("- and 10 more: ")
@@ -129,8 +124,8 @@ RSpec.describe "The schedules bundle's page", :bundle do
     end
     schedules_file(JSON.generate(data))
     result, blocks = run_page
-    expect(result).to be_ok, result.page.error&.message
-    expect(JSON.generate(result.page.to_json_hash).bytesize).to be < Samagotchi::Pages::MAX_OUTPUT_BYTES
+    expect(result).to be_ok, result.error
+    expect(result.json.bytesize).to be < Samagotchi::Testing::Pages::MAX_OUTPUT_BYTES
     tables = blocks.select { |block| block["type"] == "table" }
     expect(tables.map { |table| table["rows"].size }).to eq([100, 50])
     expect(texts(blocks)).to include("Schedules\n\nThe first 100; 20 more in `chi schedule list --all`.",

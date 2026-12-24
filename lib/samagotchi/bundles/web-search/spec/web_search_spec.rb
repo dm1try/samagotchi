@@ -6,9 +6,10 @@ require "samagotchi/testing/rspec"
 # The web-search plugin through the bundle test kit: SearXNG's JSON API
 # answered by bundle.http stubs, the URLs the plugin sends written out.
 RSpec.describe "The web-search bundle", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:base) { "http://127.0.0.1:8888/search?q=ruby+prism&format=json&pageno=1" }
 
-  def plugin(settings = {}, host = {}) = shipped_bundle("web-search", settings: settings, host: host)
+  def plugin(settings = {}, host = {}) = load_bundle(bundle_dir, settings: settings, host: host)
 
   def searxng(results: [], answers: [], suggestions: [], unresponsive: [])
     { query: "ruby prism", number_of_results: results.size, results: results, answers: answers,

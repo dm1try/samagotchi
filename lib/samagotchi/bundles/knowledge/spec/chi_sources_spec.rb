@@ -14,6 +14,7 @@ require "samagotchi/testing/rspec"
 RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundle do
   before { skip "SAMAGOTCHI_SKIP_SQLITE=1" if ENV["SAMAGOTCHI_SKIP_SQLITE"] == "1" }
 
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:repo) do
     File.join(sandbox.root, "acme").tap do |dir|
       FileUtils.mkdir_p(dir)
@@ -24,7 +25,7 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
     end
   end
   let(:bundle) do
-    shipped_bundle("knowledge", settings: { "refresh_budget_ms" => 10_000 }, host: { cwd: repo, session_id: own_id })
+    load_bundle(bundle_dir, settings: { "refresh_budget_ms" => 10_000 }, host: { cwd: repo, session_id: own_id })
   end
   let(:own_id) { "aaaaaaaa-0000-4000-8000-000000000001" }
   let(:other_id) { "bbbbbbbb-0000-4000-8000-000000000002" }

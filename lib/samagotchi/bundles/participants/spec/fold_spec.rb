@@ -9,7 +9,8 @@ require "samagotchi/testing/rspec"
 RSpec.describe "The participants bundle's fold", :bundle do
   subject(:fold) { fold_class.new }
 
-  let(:bundle) { shipped_bundle("participants") }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+  let(:bundle) { load_bundle(bundle_dir) }
   let(:fold_class) { bundle.namespace::Plugin::Fold }
 
   def start(id, **fields) = fold.apply({ type: :turn_started, turn_id: id, prompt: "p #{id}", at: "t", **fields })

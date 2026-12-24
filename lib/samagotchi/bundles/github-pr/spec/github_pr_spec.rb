@@ -41,7 +41,7 @@ RSpec.describe "The github-pr bundle", :bundle do
 
   # The bundle as chi loads it, with these settings (a second load is a
   # worker's restart: the same session, the same sandbox).
-  def load(with_settings = settings) = shipped_bundle("github-pr", settings: with_settings, host: host_values)
+  def load(with_settings = settings) = load_bundle(shipped, settings: with_settings, host: host_values)
 
   # Only the fakes and the system's own tools: no gh of the user's (the
   # sandbox puts ENV back after the example).

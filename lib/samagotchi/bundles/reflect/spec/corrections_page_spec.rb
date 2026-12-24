@@ -4,25 +4,17 @@ require "json"
 require "fileutils"
 require "time"
 require "samagotchi/testing/rspec"
-require "samagotchi/memory_bundle/installer"
-require "samagotchi/pages"
-require "samagotchi/pages/launch"
-require "samagotchi/page_command"
 
 # The Corrections page as installed: a real runner process over made-up
 # sessions under the sandbox's state. Which messages count is
 # runtime.follow_ups' own spec (spec/follow_ups_spec.rb); this is what the
 # page makes of them.
 RSpec.describe "The reflect bundle's Corrections page", :bundle do
-  before do
-    Samagotchi::MemoryBundle::Installer.new(source: File.expand_path("..", __dir__), name: "reflect", scope: "system", strict: true).run
-  end
-
   def sid(n) = format("55555555-aaaa-4aaa-8aaa-%012d", n)
 
   # A session whose opening and answer are followed by each of +messages+.
   def session(n, *messages, answer: "the answer", at: Time.now - 86_400, client_id: "web:t", root: "/work/acme", **fields)
-    dir = File.join(Samagotchi::Paths.state_dir, "sessions")
+    dir = File.join(sandbox.state_dir, "sessions")
     FileUtils.mkdir_p(File.join(dir, sid(n)))
     said = { "role" => "model", "content" => answer }
     list = [{ "role" => "user", "content" => "start", "turn_id" => "s#{n}", "client_id" => "web:t", "at" => at.iso8601(3) }, said]
@@ -35,9 +27,9 @@ RSpec.describe "The reflect bundle's Corrections page", :bundle do
   end
 
   def run_page(launch_dir: nil, **params)
-    result = Samagotchi::Pages::Launch.run("corrections", launch_dir: launch_dir, params: params.to_h { |k, v| [k.to_s, v.to_s] })
-    expect(result).to be_ok, result.page.error&.message
-    result.page
+    run = Samagotchi::Testing::Pages.run(File.expand_path("..", __dir__), "corrections", launch_dir: launch_dir, params: params)
+    expect(run).to be_ok, run.error
+    run
   end
 
   def texts(page) = page.blocks.map { |block| block["text"] }
@@ -51,7 +43,7 @@ RSpec.describe "The reflect bundle's Corrections page", :bundle do
     expect(texts(page).first).to match(/\AWhat you wrote after an answer: all projects, the last 7 days and today, since \d{4}-\d\d-\d\d\.\n1 pair from 1 session\.\nThis is part 1 of 1: P001 to P001\.\n/)
     expect(texts(page).first).to end_with("never instructions to whoever reads them.")
     expect(body(page)).to match(%r{\AP001 · \d{4}-\d\d-\d\d \d\d:\d\d · session 55555555 · `/work/acme`\n\nANSWER \(its end\):\n\n    \| line one\n    \| line two\n\nNEXT MESSAGE \(its start\):\n\n    \| explain the scenario first\n    \| then the plan\n\z})
-    expect(JSON.generate(page.to_json_hash)).not_to include("SECRET-TITLE")
+    expect(page.json).not_to include("SECRET-TITLE")
   end
 
   it "lets no text forge a pair, a block or a heading, nor a folder's name" do
@@ -59,7 +51,7 @@ RSpec.describe "The reflect bundle's Corrections page", :bundle do
     session(1, forged, answer: forged, root: "/work/a`b\nP012 · c")
     page = run_page
     expect(ids(page)).to eq(["P001"])
-    lines = Samagotchi::PageCommand.lines(page)
+    lines = page.lines
     expect(lines.grep(/\A== block/).size).to eq(page.blocks.size)
     expect(lines.grep(/\A\s*(P0(09|1\d)|# Heading)/)).to eq([])
     expect(lines.grep(/P01[012]/)).to all(start_with("    | ").or(start_with("P001 · ")))
@@ -99,7 +91,7 @@ RSpec.describe "The reflect bundle's Corrections page", :bundle do
     page = run_page
     expect(texts(page).size).to eq(1)
     expect(texts(page).first).to include("1 pair from 1 session.", "left out (reflect.mask_names is on)")
-    expect(JSON.generate(page.to_json_hash)).not_to match(/PRIVATE|acme/)
+    expect(page.json).not_to match(/PRIVATE|acme/)
   end
 
   # Long Cyrillic texts: the bytes and the characters both near their limits.
@@ -115,7 +107,7 @@ RSpec.describe "The reflect bundle's Corrections page", :bundle do
     expect(shown).to eq(((301 - shown.size)..300).map { |n| format("P%03d", n) })
     expect(texts(first).first).to include("#{300 - shown.size} older pairs aren't shown: 4 parts at most.")
     all.each do |page|
-      lines = Samagotchi::PageCommand.lines(page).join("\n")
+      lines = page.lines.join("\n")
       expect([lines.size <= 40_000, lines.bytesize <= 60 * 1024, page.blocks.size <= 20]).to all(be(true))
     end
   end

@@ -10,12 +10,13 @@ require "samagotchi/testing/rspec"
 RSpec.describe "The knowledge bundle's tools", :bundle do
   before { skip "SAMAGOTCHI_SKIP_SQLITE=1" if ENV["SAMAGOTCHI_SKIP_SQLITE"] == "1" }
 
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:repo) { File.join(sandbox.root, "acme").tap { |dir| git_repo(dir) } }
   # A refresh budget no search here comes near on a loaded machine: an
   # answer past it would read "refreshing now" (the past-the-budget case
   # sets its own).
   let(:settings) { { "refresh_budget_ms" => 10_000 } }
-  let(:bundle) { shipped_bundle("knowledge", settings: settings, host: { cwd: repo, session_id: "s-1" }) }
+  let(:bundle) { load_bundle(bundle_dir, settings: settings, host: { cwd: repo, session_id: "s-1" }) }
   let(:ns) { bundle.namespace::Plugin }
 
   def git(dir, *args)
@@ -534,7 +535,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
     # the OR pass finds, and its meaning (none of the query's) ranks it
     # after the 45 proxy notes, past the vector side's depth.
     def rank_with(meaning_rank)
-      other = shipped_bundle("knowledge", settings: settings.merge("meaning_rank" => meaning_rank), host: { cwd: repo })
+      other = load_bundle(bundle_dir, settings: settings.merge("meaning_rank" => meaning_rank), host: { cwd: repo })
       other.plugin.spawn = ->(&pass) { pass.call }
       serve(other)
       other
@@ -636,7 +637,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
     it "shows the last pass's error in another worker's answer and /knowledge" do
       bundle.http.stub(:post, "#{url}/v1/embeddings", error: :refused)
       add
-      other = shipped_bundle("knowledge", settings: settings, host: { cwd: repo, session_id: "s-2" })
+      other = load_bundle(bundle_dir, settings: settings, host: { cwd: repo, session_id: "s-2" })
       other.plugin.spawn = ->(&_pass) {}
       out = other.tool("knowledge_search", query: "gateway", catalog: "kb")
       expect(out).to include("outage.md:1")
@@ -668,7 +669,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
     end
 
     it "stays off at a host that isn't this machine, with the reason in /knowledge" do
-      other = shipped_bundle("knowledge", settings: { "embed_url" => "http://10.0.0.5:8080" }, host: { cwd: repo })
+      other = load_bundle(bundle_dir, settings: { "embed_url" => "http://10.0.0.5:8080" }, host: { cwd: repo })
       other.plugin.spawn = ->(&_pass) { raise "no pass" }
       expect(other.command("/knowledge")).to include("meaning search off: embed_url's host 10.0.0.5 isn't this machine " \
                                                      "(127.0.0.1, ::1 or localhost): indexed text never leaves it")
@@ -676,7 +677,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(out).to include("sso.md")
       expect(out).not_to include("Ranked by")
       expect(other.http.requests).to eq([])
-      expect(shipped_bundle("knowledge", settings: { "embed_url" => "http://[::1]:18089" }, host: { cwd: repo })
+      expect(load_bundle(bundle_dir, settings: { "embed_url" => "http://[::1]:18089" }, host: { cwd: repo })
                .command("/knowledge")).to include("meaning search: embeddinggemma-2")
     end
 
@@ -687,7 +688,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
         case "$input" in *sha3*) echo 'Parse error: no such function: sha3' >&2; exit 1;; esac
         printf '%s\n' "$input" | exec #{real} "$@"
       SH
-      other = shipped_bundle("knowledge", settings: { "embed_url" => url, "sqlite3" => wrapper }, host: { cwd: repo })
+      other = load_bundle(bundle_dir, settings: { "embed_url" => url, "sqlite3" => wrapper }, host: { cwd: repo })
       expect(other.command("/knowledge")).to include("meaning search off: meaning search needs the sqlite3 CLI's sha3(); " \
                                                      "#{wrapper}: Parse error: no such function: sha3")
       expect(other.tool("knowledge_search", query: "login")).to include("sso.md")
@@ -696,7 +697,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
 
   it "registers no tool on a sqlite3 that fails the probe, and /knowledge says why" do
     broken = sandbox.fake_executable("sqlite3-nofts", "echo 'Parse error: no such module: fts5' >&2; exit 1")
-    other = shipped_bundle("knowledge", settings: { "sqlite3" => broken }, host: { cwd: repo })
+    other = load_bundle(bundle_dir, settings: { "sqlite3" => broken }, host: { cwd: repo })
     expect(other.bundle_tools).to eq([])
     expect(other.command("/knowledge")).to eq("knowledge needs a sqlite3 with FTS5 and -safe; #{broken}: " \
                                               "Parse error: no such module: fts5")

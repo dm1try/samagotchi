@@ -10,7 +10,8 @@ require "samagotchi/testing/rspec"
 # output) passes, and the projector's own shape (symbol keys, no owner
 # event_seq).
 RSpec.describe "The participants bundle's audience", :bundle do
-  let(:bundle) { shipped_bundle("participants") }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
+  let(:bundle) { load_bundle(bundle_dir) }
   let(:audience) { bundle.audience(:participant) }
   let(:probes) { Samagotchi::Testing::AudienceProbes }
 

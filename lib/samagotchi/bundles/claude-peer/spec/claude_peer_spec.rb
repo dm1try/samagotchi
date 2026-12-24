@@ -25,7 +25,7 @@ RSpec.describe "The claude-peer plugin", :bundle do
   let(:messages) { [] }
   # The plugin as chi loads it, for this session.
   let(:bundle) do
-    shipped_bundle("claude-peer", host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
+    load_bundle(shipped, host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
   end
   let(:socket) { File.join(tmpdir, "inbox.sock") }
   let(:data_dir) { File.join(state_home, "samagotchi", "plugins", "claude-peer") }
@@ -532,7 +532,7 @@ RSpec.describe "The claude-peer plugin", :bundle do
   # tmpdir.
   describe "codex-peer's start hook (hooks.json)" do
     let(:codex) do
-      shipped_bundle("codex-peer", host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
+      load_bundle(File.expand_path("../../codex-peer", __dir__), host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
     end
     let(:codex_dir) { File.join(tmpdir, "codex-home") }
     let(:hooks) { File.join(codex_dir, "hooks.json") }

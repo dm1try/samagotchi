@@ -14,9 +14,10 @@ require "samagotchi/testing/rspec"
 # header: where the terminal cycle begins) must trigger within its first
 # window_sentences sentences.
 RSpec.describe "The loop-guard thinking watch", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:fixtures) { File.expand_path("fixtures/thinking", __dir__) }
   # The module chi evaluated the plugin in (ThinkingWatch, Plugin).
-  let(:mod) { shipped_bundle("loop-guard").namespace }
+  let(:mod) { load_bundle(bundle_dir).namespace }
   let(:batch) { Samagotchi::Hooks::StreamWatch::EVERY_CHARS }
 
   # A fixture's text, its header lines ("# key: value") dropped and read.
@@ -240,7 +241,7 @@ RSpec.describe "The loop-guard thinking watch", :bundle do
     end
 
     # The plugin as chi loads it; notices, cards and acts read the last one.
-    def plugin(settings = {}) = (@bundle = shipped_bundle("loop-guard", settings: settings))
+    def plugin(settings = {}) = (@bundle = load_bundle(bundle_dir, settings: settings))
 
     # The events it registered hooks for.
     def events(bundle) = all_events.reject { |event| bundle.hook_names(event).empty? }
