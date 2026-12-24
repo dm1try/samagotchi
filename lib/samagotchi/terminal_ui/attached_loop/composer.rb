@@ -210,6 +210,30 @@ module Samagotchi
           nil
         end
 
+        # A read raised and the reader started a new one (LineReader#failed).
+        def read_failed(error)
+          Log.exception(:attached, "input_read_failed", error)
+          @screen.commit("(the input line failed: #{error_words(error)}; what you typed in it is lost)")
+        end
+
+        # It raised again at once and the reader ended: with no prompt this
+        # terminal can only leave. The session goes on, except a scratch one,
+        # which its AttachLauncher deletes.
+        # @return [Symbol] :failed
+        def reader_dead(error)
+          Log.exception(:attached, "input_reader_dead", error)
+          line = "Detached: the prompt can't be shown (the input line failed again: #{error_words(error)})."
+          line += " The session keeps running. Re-attach with: #{via.attach(@client.session_id)}" unless @scratch
+          detach(line)
+          # A read whose first draw raises never gets to turn bracketed paste
+          # off again (Reline does that after the prompt is drawn).
+          Reline::IOGate.deprep(nil)
+          :failed
+        end
+
+        # The error on one line.
+        def error_words(error) = "#{error.class}: #{error.message.to_s.lines.first.to_s.strip}"
+
         # On the reader thread, from Reline's Ctrl-C: what the line held, and
         # when. During a turn or a shell command the press goes to the loop (it stops that)
         # and the read goes on with the typed text still in it;

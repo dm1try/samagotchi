@@ -91,9 +91,9 @@ module Samagotchi
       #   back to it), and its #client_id, when it has one, names this
       #   TUI's streams and requests there (#client_id)
       # @return [Symbol] :detached, :closed when the worker went away,
-      #   :failed when the --model switch didn't go through, or (input from a
-      #   pipe) :turn_failed / :empty_answer / :removed / :unanswered
-      #   (AttachedLoop#run)
+      #   :failed when the --model switch didn't go through or the prompt
+      #   can't be read any more, or (input from a pipe) :turn_failed /
+      #   :empty_answer / :removed / :unanswered (AttachedLoop#run)
       def run(attach: nil, resume: nil, prompt: nil, model: nil, no_interrupt: false, default_input: true,
               memories: [], muted_memories: [], llm_context: {}, thinking: nil, appended_prompt_files: [], toolkit: nil,
               toolkit_flags: [], settings: nil, parent_answers: nil, scratch: false, verbose: false, state_dir: nil,

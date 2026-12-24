@@ -111,13 +111,9 @@ module Samagotchi
         return [] if fragment.start_with?("/")
         return [] if fragment.split("/").include?("..")
 
-        dir_part = ""
-        entry_prefix = fragment
-
-        if fragment.include?("/")
-          dir_part = fragment.sub(%r{[^/]*\z}, "")
-          entry_prefix = fragment.split("/").last.to_s
-        end
+        # The name starts after the last slash: "lib/" lists all of lib.
+        entry_prefix = fragment[%r{[^/]*\z}]
+        dir_part = fragment.delete_suffix(entry_prefix)
 
         base_dir = dir_part.empty? ? Dir.pwd : File.expand_path(dir_part, Dir.pwd)
         return [] unless path_within_cwd?(base_dir)

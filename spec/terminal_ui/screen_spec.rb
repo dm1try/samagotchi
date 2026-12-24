@@ -37,6 +37,18 @@ RSpec.describe Samagotchi::TerminalUI::Screen do
     expect(cursor).to eq([1, 5])
   end
 
+  it "draws the same line from reline 0.8's rows, which name each layer" do
+    rows = prompt_row("> ", "abcdef") << nil << [4, 3, "XYZ"]
+    names = [:builtin_prompt, :builtin_line, nil, :dialog_autocomplete]
+    screen.draw_editor([rows], 8, 0)
+    drawn = term.lines
+
+    screen.draw_editor([rows.zip(names).map { |row, name| row && [name, *row] }], 8, 0)
+
+    expect(drawn).to eq(["> abXYZf"])
+    expect(term.lines).to eq(drawn)
+  end
+
   it "commits output above the region, which follows it down" do
     screen.set_slot(:activity, ["| thinking…"])
     screen.set_slot(:status, ["ctx 12%"])

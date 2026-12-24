@@ -9,22 +9,36 @@ module Samagotchi
     # (anything with #<<, such as a Thread::Queue); the attached loop reads
     # this way. #reprompt makes it drop the open read and start
     # again with the current prompt (a question opened or closed); #prefill
-    # starts it again with text already typed in (a failed prompt).
+    # starts it again with text already typed in (a failed prompt). A read
+    # that raises is told to the sink and started again; one that raises
+    # again at once ends the reader (#failed).
     class LineReader
       # Raised into the reader thread; only lands inside a read.
       class Reprompt < StandardError; end
       # Ends the reader from inside its read, so Reline restores the terminal.
       class Stop < StandardError; end
 
+      # Two failed reads this close (seconds) end the reader: a read that
+      # can't even draw its prompt would fail forever.
+      FAILED_AGAIN_WINDOW = 2.0
+      # What a read raises once its terminal is gone (the window was closed).
+      TERMINAL_GONE = [Errno::EIO, Errno::ENXIO, Errno::ENOTTY, Errno::EBADF].freeze
+
+      # @param sink [#<<] gets [:line, String|nil], [:interrupt, Hash|nil],
+      #   [:read_failed, error] (the read starts again) and
+      #   [:reader_dead, error] (it doesn't: the reader ended)
       # @param prompt [#call] -> the prompt for the next read
       # @param read [#call] (prompt, prefill) -> line (nil = Ctrl-D)
       # @param prefill [String, nil] typed into the first read
-      def initialize(sink, prompt:, read:, prefill: nil)
+      # @param clock [#call] monotonic seconds
+      def initialize(sink, prompt:, read:, prefill: nil, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
         @sink = sink
         @prompt = prompt
         @read = read
         @current = nil
         @prefill = prefill
+        @clock = clock
+        @failed_at = nil
       end
 
       # @return [String, nil] the prompt of the read in progress
@@ -93,7 +107,13 @@ module Samagotchi
             @current = @prompt.call
             prefill = @prefill
             @prefill = nil
-            line = Thread.handle_interrupt(Reprompt => :immediate, Stop => :immediate) { @read.call(@current, prefill) }
+            begin
+              line = Thread.handle_interrupt(Reprompt => :immediate, Stop => :immediate) { @read.call(@current, prefill) }
+            rescue Reprompt, Stop
+              raise
+            rescue StandardError => e
+              failed(e) ? next : break
+            end
             @sink << [:line, line]
             break if line.nil?
           rescue Reprompt
@@ -106,6 +126,25 @@ module Samagotchi
         end
       rescue Stop
         nil
+      end
+
+      # Tell the sink that a read raised +error+. What was typed isn't put
+      # back: Reline may still hold the line before it, and a text that
+      # broke the read would break the next one.
+      # @return [Boolean] whether to read again
+      def failed(error)
+        return false if terminal_gone?(error)
+
+        now = @clock.call
+        again = @failed_at && now - @failed_at <= FAILED_AGAIN_WINDOW
+        @failed_at = now
+        @sink << [again ? :reader_dead : :read_failed, error]
+        !again
+      end
+
+      # Nobody is left to read a message, nor to type.
+      def terminal_gone?(error)
+        TERMINAL_GONE.any? { |gone| error.is_a?(gone) } || (error.is_a?(IOError) && $stdin.closed?)
       end
 
       def line_empty? = typed_text.to_s.strip.empty?

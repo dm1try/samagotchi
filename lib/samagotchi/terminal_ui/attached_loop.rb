@@ -198,7 +198,8 @@ module Samagotchi
       # the worker goes away. The worker keeps running after a detach; /exit
       # asks it to exit too, and it does unless something still needs it.
       # @return [Symbol] :detached, :closed when the worker went away,
-      #   :failed when the first command (--model) didn't go through, or
+      #   :failed when the first command (--model) didn't go through or
+      #   the prompt can't be read any more (#reader_dead), or
       #   (wait_at_eof) :turn_failed when one of this run's prompts failed,
       #   :empty_answer when one ended with no answer, and :unanswered when
       #   a question came after the input ended; :removed when this run took
@@ -228,7 +229,8 @@ module Samagotchi
             RelineSeam.echo_above(method(:gap_above_echo)) { read.call(prompt, prefill) }
           end
         end
-        @reader = LineReader.new(queue, prompt: method(:prompt_text), read: echoed_read, prefill: default_input_text).start
+        @reader = LineReader.new(queue, prompt: method(:prompt_text), read: echoed_read, prefill: default_input_text,
+                                        clock: @clock).start
         loop do
           kind, payload = next_item(queue)
           case kind
@@ -248,6 +250,8 @@ module Samagotchi
             ended = take_line(payload)
             return ended if ended
           when :interrupt then return :detached if interrupt(payload) == :detach
+          when :read_failed then read_failed(payload)
+          when :reader_dead then return reader_dead(payload)
           end
         end
       ensure
