@@ -2907,7 +2907,7 @@ Need to inspect the filesystem first.
         "done"
       end
 
-      own = qwen_kernel.turn_settings
+      own = qwen_kernel.tool_host.turn_settings
       qwen_kernel.run([{ role: "user", content: "hi" }])
       qwen_kernel.run([{ role: "user", content: "hi" }], context: run_context(settings: own.with(sampling: { temperature: 0.6 })))
       qwen_kernel.run([{ role: "user", content: "hi" }], context: run_context(settings: own.with(sampling: {})))

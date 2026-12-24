@@ -166,7 +166,8 @@ RSpec.shared_context "the mcp bundle in an Engine" do
   def definition_tokens(schemas)
     tools = Samagotchi::Tools::Registry.new
     schemas.each { |schema| tools.register(schema[:name], schema: schema, handler: ->(*) {}, source: "mcp") }
-    chat = Samagotchi::LLM::ChatLoop.new(kernel: Struct.new(:tools, :turn_settings).new(tools, Samagotchi::LLM::TurnSettings.none))
+    tool_host = Struct.new(:tools, :turn_settings).new(tools, Samagotchi::LLM::TurnSettings.none)
+    chat = Samagotchi::LLM::ChatLoop.new(kernel: Struct.new(:tool_host).new(tool_host))
     chat.tool_definitions.sum { |definition| Samagotchi::TokenUsage.estimate(JSON.generate(definition)) }
   end
 

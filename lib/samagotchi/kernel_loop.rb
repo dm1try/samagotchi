@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "forwardable"
 require_relative "iteration_limit"
 require_relative "model_profile"
 require_relative "tool_call_parser"
@@ -90,12 +89,6 @@ module Samagotchi
     # The re-prefill meter: the Engine hands its own to a kernel it is given.
     attr_writer :reprefill
 
-    extend Forwardable
-
-    def_delegators :@tool_host, :services, :hooks, :tools, :reminder_store, :guardrail_gate, :llm_context_overflow,
-                   :client, :client=, :model_key, :tool_output_window, :guard_generation, :turn_settings,
-                   :llm_context_turn, :llm_context_turn=, :dispatch_tool_call, :own_context
-
     # @return [Hash, nil] ContextStatus#last_count, for the next turn's first estimate
     attr_accessor :last_count
 
@@ -132,8 +125,8 @@ module Samagotchi
     # @param wipe_tally [LLMContextForget::Tally, nil] a step-limit Continue's
     #   previous turn count; nil starts a fresh count.
     # @param context [TurnContext] the run's turn (Engine#generate's); a
-    #   bare kernel's own (ToolHost#own_context) by default. Its settings take the
-    #   run's model name: this run's own copy, never published.
+    #   bare kernel's own (ToolHost#own_context) by default. Its settings
+    #   take the run's model name: this run's own copy, never published.
     # @return [LLM::ModelResult] final visible response with continuation metadata
     def run(messages, max_iterations: IterationLimit::DEFAULT, on_stream_event: nil, cancel_controller: nil, model_name: nil, max_tool_output_chars: nil, pending_input: nil,
             reasoning_since: nil, wipe_tally: nil, context: @tool_host.own_context)
@@ -176,6 +169,9 @@ module Samagotchi
     end
 
     private
+
+    # The run's LLM::TurnSettings (ToolHost#turn_settings).
+    def turn_settings = @tool_host.turn_settings
 
     # ── One turn (#run) ────────────────────────────────────────────────────────
 

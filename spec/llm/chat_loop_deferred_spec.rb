@@ -19,8 +19,8 @@ require_relative "../support/test_kernel"
 RSpec.describe "ChatLoop's deferred tools" do
   let(:kernel) do
     test_kernel(tools: Samagotchi::Tools::Builtins.registry).tap do |k|
-      Samagotchi::Tools::ToolIndex.new.declare(k.tools)
-      k.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
+      Samagotchi::Tools::ToolIndex.new.declare(k.tool_host.tools)
+      k.tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
       allow(k.tool_host).to receive(:dispatch_tool_call) do |call|
         { output: "[#{call[:name]}] done", activity: { action: "ran", tool: call[:name].to_s, status: "ok" } }
       end

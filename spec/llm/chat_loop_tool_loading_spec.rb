@@ -23,10 +23,10 @@ RSpec.describe "A find_tools hit loads its tools (ChatLoop on a Messages host)" 
   let(:index) { Samagotchi::Tools::ToolIndex.new }
   let(:kernel) do
     test_kernel(tools: Samagotchi::Tools::Builtins.registry).tap do |k|
-      index.declare(k.tools)
-      k.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
+      index.declare(k.tool_host.tools)
+      k.tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
       index.refresh!
-      k.tools["list_sessions"].handler = ->(_call, _kctx) { "abc123 idle ~/w" }
+      k.tool_host.tools["list_sessions"].handler = ->(_call, _kctx) { "abc123 idle ~/w" }
     end
   end
   # The turn's settings: high thinking, all reasoning, a host that loads tools.

@@ -20,14 +20,14 @@ RSpec.describe "TUI hooks forwarding regression" do
   describe "Engine owns hooks, KernelLoop reuses them" do
     it "propagates Engine registry to an externally-supplied KernelLoop" do
       external_kernel = Samagotchi::KernelLoop.new(client: client)
-      expect(external_kernel.hooks).to be_nil
+      expect(external_kernel.tool_host.hooks).to be_nil
 
       engine = Samagotchi::Engine.new(client: client, kernel: external_kernel)
 
       engine_hooks = engine.hooks
       expect(engine_hooks).to be_a(Samagotchi::Hooks::Registry)
-      expect(external_kernel.hooks).to be(engine_hooks)
-      expect(external_kernel.hooks).not_to be_nil
+      expect(external_kernel.tool_host.hooks).to be(engine_hooks)
+      expect(external_kernel.tool_host.hooks).not_to be_nil
     end
 
     it "hands its own reminder store and tools to an externally-supplied KernelLoop" do
@@ -35,8 +35,8 @@ RSpec.describe "TUI hooks forwarding regression" do
 
       engine = Samagotchi::Engine.new(client: client, kernel: external_kernel)
 
-      expect(external_kernel.reminder_store).to be(engine.reminder_store)
-      expect(external_kernel.tools).to be(engine.tools)
+      expect(external_kernel.tool_host.reminder_store).to be(engine.reminder_store)
+      expect(external_kernel.tool_host.tools).to be(engine.tools)
     end
 
     it "hands an externally-supplied KernelLoop all its services at once, as it builds its own with" do
@@ -44,7 +44,7 @@ RSpec.describe "TUI hooks forwarding regression" do
 
       engine = Samagotchi::Engine.new(client: client, kernel: external_kernel, muted_memories: ["gh-helper"])
 
-      services = external_kernel.services
+      services = external_kernel.tool_host.services
       expect(services).to be_frozen
       expect(services.gate).to be_a(Samagotchi::Guardrails::Gate)
       expect(services.peers).to be_a(Samagotchi::Engine::PeerView).and(have_attributes(engine: engine))
@@ -62,7 +62,7 @@ RSpec.describe "TUI hooks forwarding regression" do
       engine.register_hook(:before_generation) { |ev| fired << ev[:type] }
 
       # KernelLoop should fire the same registry entry
-      external_kernel.hooks.fire(:before_generation, { type: :before_generation })
+      external_kernel.tool_host.hooks.fire(:before_generation, { type: :before_generation })
       expect(fired).to eq([:before_generation])
     end
   end

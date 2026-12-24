@@ -29,7 +29,7 @@ module Samagotchi
           pending_input: pending_input,
           reasoning_since: reasoning_since,
           wipe_tally: wipe_tally,
-          context: context || @kernel.own_context
+          context: context || @kernel.tool_host.own_context
         )
       end
     end

@@ -145,7 +145,7 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
     next_engine = described_class.new(client: client, kernel: next_kernel, profile: "gemma4")
     next_engine.run_turn(sess, "hi")
 
-    expect(next_kernel.tools.toolkit.groups).to eq(["postgres"])
+    expect(next_kernel.tool_host.tools.toolkit.groups).to eq(["postgres"])
     expect(sess.toolkit).to eq(Samagotchi::Toolkit.new(name: "mine"))
   end
 
