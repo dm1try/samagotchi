@@ -9,10 +9,12 @@ module Samagotchi
   # name; any other tool gets :head).
   #
   # :head keeps the first chars and ends with head_line ("[cut: N of M
-  # chars; read it in parts]"): read (which has line ranges) and every tool
-  # with no policy of its own. memory_read's cut (a memory.read_max_chars
-  # cap) ends with memory_line instead, which says where the rest is
-  # (the memory's .md file, read with start_line): memory_read has no parts.
+  # chars; read it in parts]"): read and every tool with no policy of its
+  # own. A read of a text file says more (read_line): which of the file's
+  # lines are shown whole and the start_line to read on from. memory_read's
+  # cut (a memory.read_max_chars cap) ends with memory_line instead, which
+  # says where the rest is (the memory's .md file, read with start_line):
+  # memory_read has no parts.
   #
   # :head_tail_file (execute) keeps a short head and a long tail, whole
   # lines, with one gap line between them, and saves the whole output
@@ -23,6 +25,11 @@ module Samagotchi
   # (stdout gets about two thirds of the room), its exit line always kept.
   # The cut text still fits the cap, and comes from the content alone (no
   # clock): the same output gives the same text.
+  #
+  # :head_file (web_fetch, which can't fetch a part) keeps the first chars,
+  # saves the tool's whole text the same way, its long lines wrapped
+  # (ToolOutputFiles.wrap: a page's text is one line), and ends with
+  # saved_line: the file and its line to read on from.
   #
   # :head_tail_ref (task_wait, delegate, delegate_result) cuts the same
   # way, as one block, and saves nothing: the whole is already in a file (a
@@ -46,7 +53,11 @@ module Samagotchi
     end
 
     POLICIES = { "execute" => :head_tail_file, "task_wait" => :head_tail_ref, "delegate" => :head_tail_ref,
-                 "delegate_result" => :head_tail_ref }.freeze
+                 "delegate_result" => :head_tail_ref, "web_fetch" => :head_file }.freeze
+
+    # The most chars of a :head_file text that are saved: under read's
+    # hard limit (read.hard_max_bytes, 2 MB) at four bytes a char.
+    SAVED_MAX_CHARS = 500_000
 
     # What a :head_tail_ref tool's file holds, for its gap line.
     REF_WHAT = { "task_wait" => "the task's whole output", "delegate" => "the child's whole reply",
@@ -57,9 +68,14 @@ module Samagotchi
     # with one of these.
     CUT_OPEN = /\[cut: \d+(?: of \d+)? chars/
 
-    # A head cut's last line (head_line), as LLMContextStale recognizes a
-    # partial read by it. Kept in sync with head_line by its spec.
-    HEAD_CUT = /#{CUT_OPEN}; read it in parts\]\z/
+    # read_line's words after CUT_OPEN.
+    READ_ON = /lines \d+-\d+ of \d+(?:-\d+)? shown; read on with start_line: \d+(?:, end_line: \d+)?/
+
+    # A head cut's last line, as LLMContextStale recognizes a partial read
+    # by it: head_line's (all a cut read had before read_line, in saved
+    # sessions; still a read's with no whole line to show) or read_line's.
+    # Kept in sync with both by its spec.
+    HEAD_CUT = /#{CUT_OPEN}; (?:read it in parts|#{READ_ON})\]\z/
 
     # Is +line+ one of those markers on its own line? A body that only
     # mentions "[cut: ..." is not a cut result.
@@ -127,8 +143,18 @@ module Samagotchi
     # @param ref_stderr [String, nil] :head_tail_ref: its stderr's file, if apart
     # @param line [#call, nil] (kept, total) → the cut line of a :head cut
     #   (head_line when nil): memory_read's names the memory file
-    def apply(output, cap:, tool:, save: nil, ref: nil, ref_stderr: nil, head_chars: HEAD_CHARS, line: nil)
+    # @param text_at [Integer] where the tool's own text starts in +output+
+    # @param file_lines [Tools::Read::TextResult::Lines, nil] a read's: the
+    #   file's lines that text holds
+    # @param whole [Tools::WebFetch::CutText, nil] :head_file: the page
+    #   when the tool cut it itself, so +output+ holds only its start
+    def apply(output, cap:, tool:, save: nil, ref: nil, ref_stderr: nil, head_chars: HEAD_CHARS, line: nil, text_at: 0,
+              file_lines: nil, whole: nil)
       kind = policy(tool)
+      if file_lines && (text = read_head(output, cap, file_lines, text_at))
+        return [text, nil]
+      end
+      return head_file(output, cap, text_at, save, whole) if kind == :head_file
       return [head(output, cap, line: line), nil] if kind == :head || cap < MIN_TAIL * 3
 
       if kind == :head_tail_ref
@@ -175,6 +201,59 @@ module Samagotchi
       keep = cap - line.call(cap, output.length).length
       keep = cap unless keep.positive?
       "#{output[0, keep]}#{line.call(keep, output.length)}"
+    end
+
+    # A read's +output+ cut to +cap+ chars, read_line last. nil (the plain
+    # head cut then) when that line would not help: no whole line fits
+    # before it, or the cut is after the file's last line (in read's note of
+    # a clamped end_line); or when it doesn't fit the cap.
+    def read_head(output, cap, file_lines, text_at)
+      longest = read_line(cap, output.length, file_lines, file_lines.last)
+      keep = cap - longest.length
+      return nil unless keep > text_at
+
+      # A line cut in the middle isn't shown: reading on starts at it.
+      next_line = file_lines.next_line(output[text_at...keep].count("\n"))
+      next_line && "#{output[0, keep]}#{read_line(keep, output.length, file_lines, next_line)}"
+    end
+
+    # A cut read's last line: the file's lines shown whole, of the file's (or
+    # of the asked range, 40-200), and the call that reads on from there.
+    def read_line(kept, total, file_lines, next_line)
+      to = file_lines.end_line
+      "\n[cut: #{kept} of #{total} chars; lines #{file_lines.first}-#{next_line - 1} of " \
+        "#{"#{file_lines.first}-" if to}#{file_lines.last} shown; read on with start_line: #{next_line}#{", end_line: #{to}" if to}]"
+    end
+
+    # The :head_file cut of +output+, whose tool's text starts at
+    # +text_at+, and what +save+ returned. The file holds the text alone, no
+    # lead. A +whole+ page never shows more than the tool gave of it.
+    def head_file(output, cap, text_at, save, whole)
+      text = whole ? whole.whole_text : output[text_at..]
+      most = whole ? text_at + whole.shown_chars : output.length
+      lines = ToolOutputFiles.wrap(text[0, SAVED_MAX_CHARS])
+      total = text_at + text.length
+      saved = save ? save.call(lines, dry: true) : "no session"
+      if saved.is_a?(ToolOutputFiles::Saved)
+        keep = [cap - saved_line(total, total, text, lines, saved, saved.lines).length, most].min
+        saved = keep < MIN_TAIL ? "max_tool_output_chars is too small" : save.call(lines)
+      end
+      if saved.is_a?(ToolOutputFiles::Saved)
+        next_line = ToolOutputFiles.wrapped_line_at(text, lines, keep - text_at)
+        return ["#{output[0, keep]}#{saved_line(keep, total, text, lines, saved, next_line)}", saved]
+      end
+
+      reason = saved
+      [head(output[0, most], cap, line: ->(kept, _) { "\n[cut: #{[kept, most].min} of #{total} chars; the rest wasn't saved (#{reason})]" }), reason]
+    end
+
+    # A :head_file cut's last line: where the text is, and the line of that
+    # file the cut fell in.
+    def saved_line(kept, total, text, lines, saved, next_line)
+      what = text.length > SAVED_MAX_CHARS ? "its first #{SAVED_MAX_CHARS} chars are" : "the whole text is"
+      wrapped = text.start_with?(lines) ? "" : ", long ones wrapped"
+      "\n[cut: #{kept} of #{total} chars; #{what} saved in #{saved.path} (#{saved.bytes} bytes, #{saved.lines} lines#{wrapped}): " \
+        "read it with start_line: #{next_line} or rg it]"
     end
 
     # memory_read's cut line: the rest is in the memory's file, which read

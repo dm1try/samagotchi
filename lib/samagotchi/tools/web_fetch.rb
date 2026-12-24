@@ -16,6 +16,20 @@ module Samagotchi
 
       def self.name        = NAME
 
+      # A page's text cut at MAX_OUTPUT_BYTES (a String), with #whole_text,
+      # all of it, and #shown_chars, how many of its first chars this text
+      # has (its end says it was cut): ToolRunner's cut saves the whole
+      # (ToolOutputCut's :head_file).
+      class CutText < String
+        attr_reader :whole_text, :shown_chars
+
+        def initialize(text, whole_text, shown_chars:)
+          @whole_text = whole_text
+          @shown_chars = shown_chars
+          super(text)
+        end
+      end
+
       def self.call(url)
         url = url.to_s.strip
         return "Error: URL is required" if url.empty?
@@ -31,7 +45,7 @@ module Samagotchi
         return handle_http_error(response, uri) unless response.is_a?(Net::HTTPSuccess)
 
         content_type = response["content-type"] || ""
-        return to_utf8(extract_text_from_html(response.body)) if content_type.include?("text/html")
+        return limited(extract_text_from_html(response.body)) if content_type.include?("text/html")
         return to_utf8(response.body) if content_type.include?("text/")
 
         "Error: unsupported content type: #{content_type}"
@@ -148,16 +162,19 @@ module Samagotchi
 
         return "Error: no visible text content found in HTML" if text.empty?
 
-        # Truncate to max output bytes
-        if text.bytesize > MAX_OUTPUT_BYTES
-          suffix = "... [TRUNCATED - content too large]"
-          budget = MAX_OUTPUT_BYTES - suffix.bytesize
-          truncated = text.byteslice(0, budget)
-          truncated = truncated.encode("UTF-8", invalid: :replace, undef: :replace)
-          text = "#{truncated}#{suffix}"
-        end
-
         text
+      end
+
+      # +text+ cut to MAX_OUTPUT_BYTES, the whole of a longer one with it.
+      def self.limited(text)
+        return to_utf8(text) if text.bytesize <= MAX_OUTPUT_BYTES
+
+        suffix = "... [TRUNCATED - content too large]"
+        budget = MAX_OUTPUT_BYTES - suffix.bytesize
+        truncated = text.byteslice(0, budget)
+        shown_chars = truncated.scrub("").length
+        truncated = truncated.encode("UTF-8", invalid: :replace, undef: :replace)
+        CutText.new(to_utf8("#{truncated}#{suffix}"), to_utf8(text), shown_chars: shown_chars)
       end
     end
   end

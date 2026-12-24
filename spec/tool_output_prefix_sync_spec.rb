@@ -92,6 +92,8 @@ RSpec.describe "tool-output prefixes the readers rely on" do
     expect(image).to match("a.png (1×1 PNG) is an image; the model reads no images")
     expect(image).to match("a.png (PNG) is not attached: at most 8 images per tool result")
     expect(Samagotchi::ToolOutputCut.head_line(10, 20).lstrip).to match(marker)
+    lines = Samagotchi::Tools::Read::TextResult::Lines.new(first: 1, last: 9, end_line: nil)
+    expect(Samagotchi::ToolOutputCut.read_line(10, 20, lines, 3).lstrip).to match(marker)
   end
 
   it "keeps turn_html.js's execute labels in step with what Tools::Execute writes and ToolOutputCut reads" do

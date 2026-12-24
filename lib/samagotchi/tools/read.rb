@@ -34,6 +34,34 @@ module Samagotchi
         def image_only? = true
       end
 
+      # A text file's lines as read answers them: the text itself (a
+      # String), and which of the file's lines it holds. ToolRunner's cut of
+      # a long one says from #lines_held which line it reached and where to
+      # read on (ToolOutputCut.read_line). The preview of a big file and an
+      # error are plain Strings.
+      class TextResult < String
+        # The file's lines +first+ to +last+. +end_line+: the end_line a
+        # read that goes on must give too (the asked range's end), nil when
+        # it reads to the end of the file.
+        Lines = Data.define(:first, :last, :end_line) do
+          # The line to read on from when +shown+ whole lines are shown,
+          # nil when that doesn't move on (none is) or nothing is left.
+          def next_line(shown)
+            first + shown if shown.positive? && first + shown <= last
+          end
+        end
+
+        def initialize(text, first:, last:, end_line: nil)
+          @lines_held = Lines.new(first: first, last: last, end_line: end_line)
+          super(text)
+          @read_bytes = bytesize
+        end
+
+        # nil once the text was changed in place (a plugin that adds a note
+        # to a read's result): its lines aren't the file's any more.
+        def lines_held = bytesize == @read_bytes ? @lines_held : nil
+      end
+
       # How far into a file its size is looked for (a JPEG's frame header
       # can follow a large EXIF block).
       IMAGE_HEADER_BYTES = 256 * 1024
@@ -61,7 +89,7 @@ module Samagotchi
           return "Error: file too large: #{path} (#{size} bytes, hard limit #{hard_max_bytes} bytes)."
         end
 
-        return File.read(path) if size <= truncate_at_bytes
+        return whole_file(path) if size <= truncate_at_bytes
 
         build_truncated_preview(path: path, file_size: size, preview_bytes: preview_bytes)
       rescue Errno::ENOENT
@@ -69,6 +97,20 @@ module Samagotchi
       rescue StandardError => e
         "Error: #{e.message}"
       end
+
+      # A line ends at its "\n", as read_range counts them; a last line may
+      # have none. Counted on the bytes: the text may not be valid UTF-8.
+      def self.whole_file(path)
+        text = File.read(path)
+        bytes = text.b
+        last = bytes.count("\n") + (bytes.empty? || bytes.end_with?("\n") ? 0 : 1)
+        TextResult.new(text, first: 1, last: last, end_line: (last unless end_optional?))
+      end
+      private_class_method :whole_file
+
+      # Whether a start_line alone reads to the end of the file.
+      def self.end_optional? = OutputGuardrails.env_bool("SAMAGOTCHI_READ_END_OPTIONAL", default: true)
+      private_class_method :end_optional?
 
       def self.image_result(path)
         info = ImageHeader.read(File.binread(path, IMAGE_HEADER_BYTES))
@@ -136,7 +178,7 @@ module Samagotchi
         # Option C: end_line is optional and means "to EOF" when omitted
         # (unless SAMAGOTCHI_READ_END_OPTIONAL=false).
         unless end_provided
-          return "Error: start_line and end_line must both be provided for range reads" unless OutputGuardrails.env_bool("SAMAGOTCHI_READ_END_OPTIONAL", default: true)
+          return "Error: start_line and end_line must both be provided for range reads" unless end_optional?
 
           end_num = total_lines
         end
@@ -151,6 +193,7 @@ module Samagotchi
 
           clamp_note = "\n[read: end_line #{end_num} exceeds #{total_lines} lines; returning lines #{start_num}-#{total_lines}]"
           end_num = total_lines
+          end_provided = false
 
         end
 
@@ -161,7 +204,8 @@ module Samagotchi
         return "Error: start_line must be <= end_line" if start_num > end_num
 
         content = lines[(start_num - 1)..(end_num - 1)].join
-        clamp_note.empty? ? content : content + clamp_note
+        TextResult.new(content + clamp_note, first: start_num, last: end_num,
+                                             end_line: (end_num if end_provided || !end_optional?))
       end
       private_class_method :read_range
 

@@ -8,10 +8,10 @@ requires_chi: ">= 0.195.0"
 requires_chi_next: "the corrections page reads runtime.follow_ups"
 files:
   skill_reflect.md:
-    sha256: sha256:5168dee1341d677f9a1c02df1561f5add71e489e00c036d066b5bd78c24065c6
+    sha256: sha256:c10841bce4fdb4b629cdeda7651c79a2e20a192ce7f8cf7dc2cd6aec01e129bd
     description: "Nightly reflect: read this project's reflect page, pick at most 3 problems, verify each, suggest the exact change; never apply"
   skill_reflect_corrections.md:
-    sha256: sha256:a60c0cef89e6496595b3ae3f2e3a96f20a941a8446f64f0cf65ca15045f84906
+    sha256: sha256:3ca93972dc220ddbc5b9c6677dafcad128111a0eda20dd1001f21fa9a64a53e2
     description: "Reflect on the user's corrections, when they ask: read what they wrote after chi's answers, find what repeats, suggest at most 3 exact changes; never apply"
 scripts:
   corrections.rb: sha256:49efa7937f05e4b992560944fd5c53b519fab62d9b1e2d07e4db78209761bb60

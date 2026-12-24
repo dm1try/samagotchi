@@ -6,7 +6,7 @@ require_relative "atomic_file"
 
 module Samagotchi
   # The whole output of a tool call ToolRunner cut (ToolOutputCut's
-  # :head_tail_file), saved in the session's folder, tool_output/
+  # :head_tail_file and :head_file), saved in the session's folder, tool_output/
   # (sessions/<id>/tool_output/; not output/, the session's reply outbox),
   # so the model reads or rg's it instead of running the command again.
   #
@@ -17,6 +17,13 @@ module Samagotchi
   module ToolOutputFiles
     DIR = "tool_output"
     MAX_FILES = 50
+    # The longest line of a wrapped text (#wrap).
+    WRAP_CHARS = 500
+    # One line of it, only while more than WRAP_CHARS of the line are left:
+    # up to the last space that fits (it becomes the newline), else that
+    # many chars.
+    WRAP = /\G(?=[^\n]{#{WRAP_CHARS + 1}})(?:([^\n]{1,#{WRAP_CHARS}}) |([^\n]{#{WRAP_CHARS}}))/
+    private_constant :WRAP
 
     # Where a saved output is, and its size.
     Saved = Data.define(:path, :bytes, :lines)
@@ -54,6 +61,28 @@ module Samagotchi
     # The lines a text has, a last line with no newline counted.
     def line_count(text)
       text.count("\n") + (text.empty? || text.end_with?("\n") ? 0 : 1)
+    end
+
+    # +text+ with each line longer than WRAP_CHARS broken at a space, the
+    # others as they are: a page's text can be one line, which read (by
+    # line numbers) and rg can't take a part of.
+    def wrap(text)
+      text.each_line.map { |line| line.length > WRAP_CHARS ? line.gsub(WRAP) { "#{$1 || $2}\n" } : line }.join
+    end
+
+    # The number of the line of +wrapped+ (#wrap of +text+) that holds
+    # +text+'s char +at+.
+    def wrapped_line_at(text, wrapped, at)
+      number = 0
+      from = 0
+      wrapped.each_line do |line|
+        number += 1
+        from += line.delete_suffix("\n").length
+        # The char the newline stands for; none where a word was broken.
+        from += 1 if [" ", "\n"].include?(text[from])
+        break if from > at
+      end
+      number
     end
 
     # A tool name safe in a file name (a plugin's or an MCP tool's).

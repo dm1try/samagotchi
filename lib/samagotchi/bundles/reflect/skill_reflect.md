@@ -15,8 +15,9 @@ anything on your own: the owner decides.
      `[cut: lines A-B of the saved file not shown …; the whole output is saved in PATH (… bytes, N lines) …]`. The
      tail it showed does not count as read. `read` PATH with `start_line`/`end_line`, 30 lines a read (a Failing
      call row is long): the first read's `start_line` is A, and each next read's `start_line` is the previous
-     read's `end_line` + 1. A read that ends `[cut: … read it in parts]` stopped early: read the same `start_line`
-     again with half as many lines. Stop only when a read reaches line N (its `end_line` is N, or it ends
+     read's `end_line` + 1. A read that ends with a `[cut: …]` line stopped early. If that line says
+     `read on with start_line: M, end_line: …`, make the next read exactly that. If it says `read it in parts`,
+     read the same `start_line` again with half as many lines. Stop only when a read reaches line N (its `end_line` is N, or it ends
      `[read: end_line … exceeds N lines; returning lines …-N]`), with no `[cut: …]`. Read every part before you
      judge anything, every night: the carry note is no stand-in for the page. Never run the page again to see the
      rest.

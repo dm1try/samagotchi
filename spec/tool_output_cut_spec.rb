@@ -3,6 +3,7 @@
 require "json"
 require "samagotchi/tool_output_cut"
 require "samagotchi/tool_output_files"
+require "samagotchi/tools/read"
 
 RSpec.describe Samagotchi::ToolOutputCut do
   # The shared cases (the web's turn_html.test.js runs the same file
@@ -38,6 +39,44 @@ RSpec.describe Samagotchi::ToolOutputCut do
     end
   end
 
+  describe "a read's cut (file_lines)" do
+    def lines(first, last, end_line = nil) = Samagotchi::Tools::Read::TextResult::Lines.new(first: first, last: last, end_line: end_line)
+
+    def cut(text, file_lines, cap: 200, lead: "[read]\n")
+      described_class.apply(lead + text, cap: cap, tool: "read", text_at: lead.length, file_lines: file_lines).first
+    end
+
+    let(:text) { (1..100).map { |i| "row #{i}\n" }.join }
+
+    it "names the last whole line shown, the file's last line and the line to read on from" do
+      shown = cut(text, lines(1, 100))
+      kept = shown.index("\n[cut: ")
+      whole = shown[7...kept].count("\n")
+      expect(whole).to be > 10
+      expect(shown).to eq("#{"[read]\n#{text}"[0, kept]}\n[cut: #{kept} of #{text.length + 7} chars; " \
+                          "lines 1-#{whole} of 100 shown; read on with start_line: #{whole + 1}]")
+      expect(shown.length).to be <= 200
+    end
+
+    it "counts from the read's first line, and keeps an asked end_line" do
+      expect(cut(text, lines(41, 140))).to match(/; lines 41-(\d+) of 140 shown; read on with start_line: \d+\]\z/)
+      expect(cut(text, lines(41, 140, 140))).to match(/; lines 41-(\d+) of 41-140 shown; read on with start_line: \d+, end_line: 140\]\z/)
+    end
+
+    it "doesn't count a lead or a ran-as line as the file's" do
+      plain = cut(text, lines(1, 100))
+      ran_as = cut(text, lines(1, 100), cap: 222, lead: "ran as: read path=a.rb\n[read]\n")
+      expect(ran_as[/lines .*/]).to eq(plain[/lines .*/])
+    end
+
+    it "keeps today's line when no whole line is shown, only the clamp note is cut, or it doesn't fit the cap" do
+      expect(cut("x" * 300, lines(1, 1))).to end_with("chars; read it in parts]")
+      expect(cut("#{"x" * 300}\nb\n", lines(1, 2))).to end_with("chars; read it in parts]")
+      expect(cut("a\nb\n\n#{"n" * 300}", lines(1, 2))).to end_with("chars; read it in parts]")
+      expect(cut(text, lines(1, 100), cap: 60)).to eq(described_class.head("[read]\n#{text}", 60))
+    end
+  end
+
   describe ".preview (a web row's output)" do
     let(:long) { "#{(1..300).map { |i| "line #{i}" }.join("\n")}\nexit: 0" }
 
@@ -59,6 +98,16 @@ RSpec.describe Samagotchi::ToolOutputCut do
     # LLMContextStale marks a partial read by it.
     it "matches the line head_line writes" do
       expect("abc#{described_class.head_line(3, 99)}").to match(described_class::HEAD_CUT)
+    end
+
+    it "matches the lines read_line writes, on their own line and last only" do
+      [nil, 90].each do |end_line|
+        lines = Samagotchi::Tools::Read::TextResult::Lines.new(first: 4, last: 90, end_line: end_line)
+        line = described_class.read_line(3, 99, lines, 7)
+        expect("abc#{line}").to match(described_class::HEAD_CUT)
+        expect(described_class.cut_marker_line?(line)).to be(true)
+        expect("abc#{line}\nmore").not_to match(described_class::HEAD_CUT)
+      end
     end
   end
 

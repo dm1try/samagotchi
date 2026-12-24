@@ -28,6 +28,8 @@ test("readLines drops the gate's ran-as line before the tag", () => {
 test("readLines numbers nothing after a cut, the clamped-range note or an omitted marker; the newline before one is its own", () => {
   assert.deepEqual(pairs(readLines(row("[read]\na\nb\n[cut: 4 of 99 chars; read it in parts]"))),
     [["a", 1], ["b", 2], ["[cut: 4 of 99 chars; read it in parts]", null]]);
+  const readOn = "[cut: 4 of 99 chars; lines 1-1 of 9 shown; read on with start_line: 2]";
+  assert.deepEqual(pairs(readLines(row(`[read]\na\nb\n${readOn}`))), [["a", 1], ["b", 2], [readOn, null]]);
   assert.deepEqual(pairs(readLines(row("[read]\na\n\n[cut: 2 of 99 chars; read it in parts]"))),
     [["a", 1], ["[cut: 2 of 99 chars; read it in parts]", null]]);
   const clamped = "[read]\nx\ny\n\n[read: end_line 9 exceeds 4 lines; returning lines 3-4]";
