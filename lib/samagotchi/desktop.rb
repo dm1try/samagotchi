@@ -10,6 +10,7 @@ module Samagotchi
   # class next to MacOS.
   module Desktop
     autoload :MacOS, "samagotchi/desktop/macos"
+    autoload :Refresh, "samagotchi/desktop/refresh"
 
     module_function
 

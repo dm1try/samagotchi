@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-require "digest"
 require "erb"
 require "fileutils"
+require "forwardable"
 require "json"
 require "open3"
 require "rbconfig"
@@ -12,6 +12,7 @@ require_relative "../self_report"
 require_relative "../chi_home"
 require_relative "../installed_gem"
 require_relative "../config"
+require_relative "../helper_launch"
 require_relative "../host_keys"
 require_relative "../redacted_inspect"
 require_relative "../paths"
@@ -27,14 +28,14 @@ module Samagotchi
     # (and smokes with register: false) never touch the real system.
     class MacOS
       include RedactedInspect
+      extend Forwardable
 
       class Error < StandardError
       end
 
-      APP_NAME = "Chi Helper"
+      APP_NAME = HelperLaunch::APP_NAME
       BUNDLE_ID = "dev.samagotchi.chi-helper"
       EXECUTABLE = "ChiHelper"
-      SOURCES_DIR = File.expand_path("macos", __dir__)
       PBS = "/System/Library/CoreServices/pbs"
       LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
       # Built next to the target without an .app suffix, so Launch Services
@@ -49,7 +50,7 @@ module Samagotchi
       # GEM_HOME): the chi home's boot sets its gem path itself, and they
       # would reach every tool its sessions run (a project's `bundle exec`).
       ENV_ALLOWLIST = %w[XDG_CONFIG_HOME XDG_STATE_HOME].freeze
-      GEM_ENV = %w[GEM_HOME GEM_PATH].freeze
+      GEM_ENV = HelperLaunch::GEM_ENV
       # What older launch files carried and a refresh drops (#refresh_launch_file).
       DROPPED_ENV = %w[GEM_HOME GEM_PATH RUBYLIB].freeze
       # PATH is separately filtered to absolute dirs and frozen when written,
@@ -134,15 +135,15 @@ module Samagotchi
         (get.call("broadcast.triage_deadline") || BROADCAST_TRIAGE_DEADLINE).to_f + BROADCAST_MARGIN
       end
 
-      attr_reader :app_dir, :support_dir
+      # What is installed, as the rest of chi reads it (HelperLaunch).
+      def_delegators :@launch, :app_dir, :support_dir, :app_path, :installed?, :stale?, :sources_sha, :launch_problem
+      def_delegator :@launch, :path, :launch_path
 
       def initialize(app_dir: nil, support_dir: nil, env: ENV, runner: Runner.new,
                      source_dir: SelfReport::SOURCE_DIR, ruby: RbConfig.ruby, version: VERSION,
-                     arch: nil, sources_dir: SOURCES_DIR, register: true, chi_path: nil, terminals: {},
+                     arch: nil, sources_dir: HelperLaunch::SOURCES_DIR, register: true, chi_path: nil, terminals: {},
                      broadcast_timeout: nil, chi_home: ChiHome.current(gem_spec: InstalledGem.spec(source_dir)))
-        home = env["HOME"] || Dir.home
-        @app_dir = app_dir || File.join(home, "Applications")
-        @support_dir = support_dir || File.join(home, "Library", "Application Support", APP_NAME)
+        @launch = HelperLaunch.new(env: env, app_dir: app_dir, support_dir: support_dir, sources_dir: sources_dir)
         @env = env
         @runner = runner
         @source_dir = source_dir
@@ -150,19 +151,15 @@ module Samagotchi
         @ruby = ruby
         @version = version
         @arch = arch
-        @sources_dir = sources_dir
         @register = register
         @terminals = terminals
         @broadcast_timeout = broadcast_timeout
         @chi_home = chi_home
       end
 
-      def app_path = File.join(@app_dir, "#{APP_NAME}.app")
-      def launch_path = File.join(@support_dir, "launch.json")
       # Written by the app at launch: its hotkey and whether macOS took it.
-      def hotkey_path = File.join(@support_dir, "hotkey.json")
+      def hotkey_path = File.join(support_dir, "hotkey.json")
       def executable_path = File.join(app_path, "Contents", "MacOS", EXECUTABLE)
-      def installed? = File.directory?(app_path)
 
       # What the helper runs: the chi home's boot (ChiHome: its ruby, its gem
       # path in the -e string, then "--" and the helper's args) when there
@@ -178,7 +175,7 @@ module Samagotchi
       def launch_config
         env = { "LANG" => LANG }
         argv = launch_argv
-        names = home_boot?(argv) ? ENV_ALLOWLIST : ENV_ALLOWLIST + GEM_ENV
+        names = HelperLaunch.home_boot?(argv) ? ENV_ALLOWLIST : ENV_ALLOWLIST + GEM_ENV
         names.each { |name| env[name] = @env[name] unless @env[name].to_s.empty? }
         path = self.class.baked_path(@env)
         env["PATH"] = path if path
@@ -193,92 +190,20 @@ module Samagotchi
         @chi_home ? @chi_home.boot_argv(run: ChiHome::CHI_BOOT) + ["--"] : [@ruby, @chi_path]
       end
 
-      # A digest of what a build compiles: the Swift sources and the
-      # Info.plist template. The launch file records the one it was built
-      # from, so a new chi rebuilds only when these changed.
-      def sources_sha
-        files = Dir[File.join(@sources_dir, "*.swift")].sort + [File.join(SOURCES_DIR, "Info.plist.erb")]
-        Digest::SHA256.hexdigest(files.map { |f| "#{File.basename(f)}\0#{File.binread(f)}" }.join("\0"))
-      end
-
-      # Whether the installed app needs a rebuild (chi desktop upgrade): its
-      # sources changed since the build (a launch file without a digest
-      # counts as changed), or the launch file's ruby or chi is gone (a Ruby
-      # upgrade moved them).
-      def stale?
-        return false unless installed?
-
-        launch = read_launch
-        launch["sources_sha"] != sources_sha || !launch_ok?(launch)
-      end
-
       # The launch file names an older chi version than this one (or none), or
       # other terminal settings, broadcast timeout or a missing bakeable PATH:
       # refresh_launch_file fixes that without a rebuild. A different argv or
       # baked PATH, or a newer version, is intentional: the ruby, chi and PATH
       # the helper runs change only with chi desktop install --force or upgrade.
       def launch_outdated?
-        launch = read_launch
+        launch = @launch.read
         older_version?(launch["version"]) ||
           TERMINALS.map { launch[_1] } != TERMINALS.map { @terminals[_1] } ||
           launch["broadcast_timeout"] != @broadcast_timeout || path_missing?(launch)
       end
 
-      # Why chi update can't keep the launch file's ruby or chi: one of them
-      # is gone. nil when it runs, or has no usable argv (a refresh writes
-      # this chi's then). Only the absolute paths in it count (a boot
-      # string, "-e" and "--" are not paths), as ChiRunner.swift checks.
-      def launch_problem
-        argv = usable_argv(read_launch)
-        argv && argv_problem(argv)
-      end
-
-      # Why the launch file doesn't boot +home+ (chi home doctor), or nil:
-      # it runs [ruby, chi] (installed before the home), boots another Ruby
-      # or gem path (the home was set since), or bakes GEM_HOME/GEM_PATH
-      # under the home's boot. Each fixed by chi desktop upgrade. nil without
-      # a launch file.
-      # @param home [ChiHome::Record]
-      # @return [String, nil]
-      def home_problem(home)
-        launch = read_launch
-        argv = usable_argv(launch)
-        return nil unless argv
-
-        unless home_boot?(argv)
-          return "the desktop helper runs #{argv.first(2).join(" ")}, not the chi home's boot: chi desktop upgrade"
-        end
-        unless ChiHome.real(argv[0]) == ChiHome.real(home.ruby) && argv[2].to_s.start_with?("#{home.prelude};")
-          return "the desktop helper boots the chi home as it was (#{argv[0]}), not as it is now: chi desktop upgrade"
-        end
-
-        env = launch["env"]
-        baked = env.is_a?(Hash) ? GEM_ENV.select { |key| env.key?(key) } : []
-        return nil if baked.empty?
-
-        "the desktop helper's launch file sets #{baked.join(", ")} for its sessions' tools: chi desktop upgrade"
-      end
-
-      # The config dir the helper's chi reads (its home.json, config.yml):
-      # the launch file's XDG_CONFIG_HOME when baked, else ~/.config.
-      # @return [String]
-      def launch_config_home
-        baked = read_launch["env"]
-        dir = baked["XDG_CONFIG_HOME"] if baked.is_a?(Hash)
-        # Spelled out: Paths.config_home's ~ is this process's HOME, not @env's.
-        dir.to_s.empty? ? File.join(@env["HOME"] || Dir.home, ".config") : dir
-      end
-
-      # Whether the helper's chi reads this chi's config dir (home.json,
-      # config.yml): false for a run with XDG_CONFIG_HOME elsewhere (a spec,
-      # a smoke run), whose home and bundles the helper never sees, though
-      # its launch file sits under the real ~/Library.
-      def reads_this_config?
-        File.expand_path(launch_config_home) == Paths.config_home(env: @env)
-      end
-
       # The chi version the launch file names, nil without one.
-      def launch_version = read_launch["version"]
+      def launch_version = @launch.read["version"]
 
       # The launch file names a newer chi than this one: an older chi's
       # chi update keeps the helper as it is (no rebuild from older sources).
@@ -297,12 +222,12 @@ module Samagotchi
       # [ruby, wrapper] argv may find its gem only through them).
       def refresh_launch_file
         config = launch_config
-        old = read_launch
-        config["argv"] = usable_argv(old) || config["argv"]
+        old = @launch.read
+        config["argv"] = @launch.argv || config["argv"]
         config["version"] = old["version"] unless older_version?(old["version"])
         old_env = old["env"]
         if old_env.is_a?(Hash)
-          dropped = home_boot?(config["argv"]) ? DROPPED_ENV : DROPPED_ENV - GEM_ENV
+          dropped = HelperLaunch.home_boot?(config["argv"]) ? DROPPED_ENV : DROPPED_ENV - GEM_ENV
           config["env"] = old_env.except(*dropped)
           path = self.class.baked_path(@env)
           config["env"]["PATH"] = path if config["env"]["PATH"].to_s.empty? && path
@@ -327,26 +252,12 @@ module Samagotchi
         ["tmux.enabled but no tmux found on PATH: set tmux.binary"]
       end
 
-      # Each configured host key (api_key_env:) and whether the helper's chi
-      # gets it: the helper's bare env has no keys, so only the Keychain's
-      # count (HostKeys). :keychain, :shell_only (set in this shell, not in
-      # the Keychain) or :unset. Hosts come from the config the helper's chi
-      # reads: the launch file's XDG_CONFIG_HOME when baked; disabled hosts
-      # are left out. @return [Array<Hash>] name:, hosts:, state:
-      def host_keys
-        config_env = { "XDG_CONFIG_HOME" => launch_config_home }
-        hosts = HostConfig.all(env: config_env).values.select(&:api_key_env).group_by(&:api_key_env)
-        hosts.map do |name, entries|
-          state = if HostKeys.from_keychain(name, env: @env) then :keychain
-                  elsif !@env[name].to_s.strip.empty? then :shell_only
-                  else :unset
-                  end
-          { name: name, hosts: entries.map(&:name), state: state }
-        end
-      end
+      # The host keys and whether the helper's chi gets each
+      # (HostKeys.listing), by the config it reads.
+      def host_keys = HostKeys.listing(config_home: @launch.config_home, env: @env)
 
       def info_plist
-        ERB.new(File.read(File.join(SOURCES_DIR, "Info.plist.erb")))
+        ERB.new(File.read(@launch.plist_template))
            .result_with_hash(bundle_id: BUNDLE_ID, app_name: APP_NAME, executable: EXECUTABLE, version: @version)
       end
 
@@ -394,12 +305,12 @@ module Samagotchi
 
       # @return [Boolean] false when there was nothing to remove
       def uninstall
-        return false unless installed? || File.exist?(@support_dir)
+        return false unless installed? || File.exist?(support_dir)
 
         self.login = false
         quit
         FileUtils.rm_rf(app_path)
-        FileUtils.rm_rf(@support_dir)
+        FileUtils.rm_rf(support_dir)
         if @register
           @runner.run(["defaults", "delete", BUNDLE_ID])
           @runner.run([PBS, "-update"])
@@ -411,7 +322,7 @@ module Samagotchi
         result = { installed: installed?, app_path: app_path, chi_version: @version }
         return result unless result[:installed]
 
-        launch = read_launch
+        launch = @launch.read
         argv = Array(launch["argv"])
         env = launch["env"].is_a?(Hash) ? launch["env"] : {}
         dump, = @runner.run([PBS, "-dump"])
@@ -422,7 +333,7 @@ module Samagotchi
           login: login,
           hotkey: hotkey.is_a?(Hash) ? hotkey : nil,
           launch_argv: argv,
-          launch_ok: launch_ok?(launch),
+          launch_ok: @launch.runs?,
           stale: stale?,
           baked_dirs: env.select { |name, _| name.start_with?("XDG_") },
           baked_path: env["PATH"],
@@ -442,7 +353,7 @@ module Samagotchi
       # rename(2) can't replace a non-empty dir: old aside, new in, old gone;
       # the old copy comes back if the second rename fails.
       def swap_in(build)
-        old = File.join(@app_dir, OLD_NAME)
+        old = File.join(app_dir, OLD_NAME)
         FileUtils.rm_rf(old)
         had_old = installed?
         File.rename(app_path, old) if had_old
@@ -465,15 +376,14 @@ module Samagotchi
       end
 
       def build_app
-        build = File.join(@app_dir, BUILD_NAME)
+        build = File.join(app_dir, BUILD_NAME)
         FileUtils.rm_rf(build)
         macos_dir = File.join(build, "Contents", "MacOS")
         FileUtils.mkdir_p(macos_dir)
         File.write(File.join(build, "Contents", "Info.plist"), info_plist)
-        sources = Dir[File.join(@sources_dir, "*.swift")].sort
         # Through xcrun: swiftc run by its bare path finds no SDK.
         compile = ["xcrun", "--sdk", "macosx", "swiftc", "-O", "-swift-version", "5", "-target", "#{arch}-apple-macos13", "-parse-as-library",
-                   *sources, "-o", File.join(macos_dir, EXECUTABLE)]
+                   *@launch.swift_files, "-o", File.join(macos_dir, EXECUTABLE)]
         run!(compile, "swiftc failed")
         run!(["codesign", "--force", "--sign", "-", build], "codesign failed")
         build
@@ -499,24 +409,12 @@ module Samagotchi
         end
       end
 
-      def read_launch
-        launch = JSON.parse(File.read(launch_path))
-        launch.is_a?(Hash) ? launch : {}
-      rescue SystemCallError, JSON::ParserError
-        {}
-      end
-
       # This chi is newer than the version the launch file names; a missing or
       # unreadable version counts as older.
       def older_version?(version)
         Gem::Version.new(@version) > Gem::Version.new(version.to_s)
       rescue ArgumentError
         true
-      end
-
-      def usable_argv(launch)
-        argv = launch["argv"]
-        argv if argv.is_a?(Array) && !argv.empty? && argv.all? { |path| path.is_a?(String) && !path.empty? }
       end
 
       def path_missing?(launch)
@@ -526,58 +424,22 @@ module Samagotchi
         !env.is_a?(Hash) || env["PATH"].to_s.empty?
       end
 
-      # A launch file whose argv runs (#argv_problem finds nothing).
-      def launch_ok?(launch)
-        argv = usable_argv(launch)
-        !argv.nil? && argv_problem(argv).nil?
-      end
-
-      # Why a launch argv (strings) can't run chi, or nil: its ruby isn't an
-      # absolute path, an absolute path in it is gone, or it boots the chi
-      # home (home.json's ruby) and the home can't boot chi
-      # (ChiHome.problem). home.json is the one the helper's chi reads
-      # (#launch_config_home), not this process's.
-      def argv_problem(argv)
-        return "the launch file's ruby #{argv[0]} isn't an absolute path: run chi desktop install --force" unless argv[0].start_with?("/")
-
-        missing = launch_paths(argv).reject { |path| File.exist?(path) }
-        unless missing.empty?
-          return "chi not found at #{missing.join(", ")}: run chi desktop install --force from the shell whose chi it should run"
-        end
-        return nil unless home_boot?(argv)
-
-        home = begin
-          ChiHome.read(path: ChiHome.path(env: { "XDG_CONFIG_HOME" => launch_config_home }))
-        rescue ChiHome::Invalid
-          nil
-        end
-        why = home && ChiHome.real(home.ruby) == ChiHome.real(argv[0]) && ChiHome.problem(home)
-        why ? "the chi home it boots can't run chi (#{why}): chi home doctor" : nil
-      end
-
-      # The argv entries that are paths (absolute): a boot's "-e", its
-      # string and "--" are not.
-      def launch_paths(argv) = Array(argv).select { |arg| arg.is_a?(String) && arg.start_with?("/") }
-
-      # An argv in the chi home's boot form ([ruby, "-e", boot, "--"]).
-      def home_boot?(argv) = argv.is_a?(Array) && argv[1] == "-e"
-
       def write_launch_file(config = launch_config, keep_launch: false)
         if keep_launch
-          old = read_launch
-          config["argv"] = usable_argv(old) || config["argv"]
+          old = @launch.read
+          config["argv"] = @launch.argv || config["argv"]
           old_env = old["env"]
           old_path = old_env["PATH"] if old_env.is_a?(Hash)
           config["env"]["PATH"] = old_path unless old_path.to_s.empty?
           # A kept [ruby, wrapper] argv keeps the GEM_* its gem was found
           # through; a kept home boot takes none.
-          if home_boot?(config["argv"])
+          if HelperLaunch.home_boot?(config["argv"])
             config["env"] = config["env"].except(*GEM_ENV)
           elsif old_env.is_a?(Hash)
             config["env"].merge!(old_env.slice(*GEM_ENV))
           end
         end
-        FileUtils.mkdir_p(@support_dir)
+        FileUtils.mkdir_p(support_dir)
         AtomicFile.write(launch_path, JSON.pretty_generate(config) + "\n")
       end
 

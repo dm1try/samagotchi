@@ -211,7 +211,7 @@ module Samagotchi
                  chi guardrails rule <id>         print "asks" if that rule votes ask on this machine now
                  chi judgments ls | report NAME  System 1's saved asks on this machine
                  chi toolkit report [--days N]   grade toolkit suggestions against the tools sessions used
-                 chi desktop <install|upgrade|uninstall|status>   macOS "Send to chi" helper
+                 chi desktop <install|upgrade|refresh|uninstall|status>   macOS "Send to chi" helper
                  chi models [--format json] [TEXT]   the models --model takes, from every host
                  chi home [set [--ruby PATH] | doctor]   the Ruby every chi launch boots
                  chi project [init [DIR]]         this folder's project; init makes a folder in no git repository one

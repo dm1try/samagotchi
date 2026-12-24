@@ -81,7 +81,7 @@ RSpec.describe Samagotchi::HomeDoctor do
   end
 
   context "with the desktop helper" do
-    let(:helper) { instance_double(Samagotchi::Desktop::MacOS, launch_problem: nil, home_problem: nil) }
+    let(:helper) { instance_double(Samagotchi::HelperLaunch, launch_problem: nil, home_problem: nil) }
 
     before { stub_version("1.2.3") }
 
@@ -96,8 +96,43 @@ RSpec.describe Samagotchi::HomeDoctor do
     end
   end
 
+  # The row's whole text, from a launch file in a temp home.
+  context "with a helper's launch file (macOS)" do
+    let(:helper_env) { { "HOME" => tmp, "XDG_CONFIG_HOME" => File.join(tmp, "config") } }
+    let(:helper) { described_class.default_helper(env: helper_env) }
+
+    before do
+      stub_version("1.2.3")
+      allow(Samagotchi::Desktop).to receive(:supported?).and_return(true)
+    end
+
+    def launch(argv, env = {})
+      file = File.join(tmp, "Library", "Application Support", "Chi Helper", "launch.json")
+      FileUtils.mkdir_p(File.dirname(file))
+      File.write(file, JSON.generate("argv" => argv, "env" => env.merge("XDG_CONFIG_HOME" => File.join(tmp, "config"))))
+    end
+
+    def helper_lines(...)
+      launch(...)
+      lines.grep(/helper|chi not found|launch file/)
+    end
+
+    it "has no row on the home, and one line for each thing wrong" do
+      boot = home.boot_argv(run: Samagotchi::ChiHome::CHI_BOOT) + ["--"]
+      expect(helper_lines(boot)).to eq([])
+      expect(helper_lines(boot, "GEM_HOME" => "/g"))
+        .to eq(["warn  the desktop helper's launch file sets GEM_HOME for its sessions' tools: chi desktop upgrade"])
+      expect(helper_lines([ruby, ruby]))
+        .to eq(["warn  the desktop helper runs #{ruby} #{ruby}, not the chi home's boot: chi desktop upgrade"])
+      expect(helper_lines([ruby, "-e", "Gem.paths = {}; gem 'samagotchi'", "--"]))
+        .to eq(["warn  the desktop helper boots the chi home as it was (#{ruby}), not as it is now: chi desktop upgrade"])
+      expect(helper_lines(["/gone/ruby", ruby]))
+        .to eq(["fail  chi not found at /gone/ruby: run chi desktop install --force from the shell whose chi it should run"])
+    end
+  end
+
   describe ".default_helper" do
-    let(:launch) { File.join(tmp, "Library", "Application Support", Samagotchi::Desktop::MacOS::APP_NAME, "launch.json") }
+    let(:launch) { File.join(tmp, "Library", "Application Support", Samagotchi::HelperLaunch::APP_NAME, "launch.json") }
     let(:env) { { "HOME" => tmp, "XDG_CONFIG_HOME" => File.join(tmp, "config") } }
 
     before { allow(Samagotchi::Desktop).to receive(:supported?).and_return(true) }
@@ -111,13 +146,13 @@ RSpec.describe Samagotchi::HomeDoctor do
       expect(described_class.default_helper(env: env)).to be_nil
 
       write_launch({ "XDG_CONFIG_HOME" => File.join(tmp, "config") })
-      expect(described_class.default_helper(env: env)&.launch_path).to eq(launch)
+      expect(described_class.default_helper(env: env)&.path).to eq(launch)
 
       write_launch({ "XDG_CONFIG_HOME" => File.join(tmp, "elsewhere") })
       expect(described_class.default_helper(env: env)).to be_nil
       write_launch({})
       expect(described_class.default_helper(env: env)).to be_nil
-      with_env("HOME" => tmp) { expect(described_class.default_helper(env: { "HOME" => tmp })&.launch_path).to eq(launch) }
+      with_env("HOME" => tmp) { expect(described_class.default_helper(env: { "HOME" => tmp })&.path).to eq(launch) }
     end
   end
 

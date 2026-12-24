@@ -64,6 +64,7 @@ RSpec.describe Samagotchi::Desktop::MacOS do
   before do
     File.write(File.join(sources_dir, "App.swift"), "// app")
     File.write(File.join(sources_dir, "Panel.swift"), "// panel")
+    FileUtils.cp(File.join(Samagotchi::HelperLaunch::SOURCES_DIR, "Info.plist.erb"), sources_dir)
   end
 
   after { FileUtils.remove_entry(tmp) }
@@ -149,38 +150,6 @@ RSpec.describe Samagotchi::Desktop::MacOS do
                                     "Gem.paths = {'GEM_HOME' => \"/home/gems\", 'GEM_PATH' => \"/home/gems\"}; " \
                                     "gem 'samagotchi', '>= 0.a'; load Gem.bin_path('samagotchi', 'chi')", "--"])
       expect(config["env"]).to eq("LANG" => "en_US.UTF-8")
-    end
-  end
-
-  describe "#home_problem" do
-    let(:home) do
-      Samagotchi::ChiHome::Record.new(ruby: "/home/ruby", gem_home: "/home/gems", gem_path: "/home/gems",
-                                      mise: nil, set_at: "t", set_by_version: "9.9.9")
-    end
-
-    def launch(argv, env = {})
-      FileUtils.mkdir_p(support_dir)
-      File.write(launch_file, JSON.generate("version" => "9.9.9", "argv" => argv, "env" => env))
-    end
-
-    it "is nil without a launch file and for one that boots the home as it is" do
-      expect(macos.home_problem(home)).to be_nil
-      launch(home.boot_argv(run: Samagotchi::ChiHome::CHI_BOOT) + ["--"], "LANG" => "en_US.UTF-8")
-      expect(macos.home_problem(home)).to be_nil
-    end
-
-    it "says chi desktop upgrade for a [ruby, chi] argv, another home's boot, or baked GEM_*" do
-      launch(["/opt/ruby/bin/ruby", "/opt/ruby/bin/chi"], "GEM_HOME" => "/g")
-      expect(macos.home_problem(home))
-        .to eq("the desktop helper runs /opt/ruby/bin/ruby /opt/ruby/bin/chi, not the chi home's boot: chi desktop upgrade")
-
-      launch(home.with(gem_path: "/old/gems").boot_argv(run: Samagotchi::ChiHome::CHI_BOOT) + ["--"])
-      expect(macos.home_problem(home)).to eq("the desktop helper boots the chi home as it was (/home/ruby), " \
-                                             "not as it is now: chi desktop upgrade")
-
-      launch(home.boot_argv(run: Samagotchi::ChiHome::CHI_BOOT) + ["--"], "GEM_HOME" => "/g", "GEM_PATH" => "/g")
-      expect(macos.home_problem(home)).to eq("the desktop helper's launch file sets GEM_HOME, GEM_PATH for its " \
-                                             "sessions' tools: chi desktop upgrade")
     end
   end
 
@@ -607,65 +576,6 @@ RSpec.describe Samagotchi::Desktop::MacOS do
         edit_launch { |l| l.delete("argv") }
         helper(ruby: other_ruby).upgrade(keep_launch: true)
         expect(launch_json["argv"]).to eq([other_ruby, File.join(source_dir, "bin", "chi")])
-      end
-
-      it "names a missing ruby or chi in launch_problem, and nothing otherwise" do
-        expect(helper.launch_problem).to be_nil
-        edit_launch { |l| l["argv"] = ["/gone/ruby", File.join(source_dir, "bin", "chi")] }
-        expect(helper.launch_problem).to eq("chi not found at /gone/ruby: run chi desktop install --force " \
-                                            "from the shell whose chi it should run")
-        edit_launch { |l| l["argv"] = [] }
-        expect(helper.launch_problem).to be_nil
-      end
-
-      it "needs an absolute ruby and strings only" do
-        edit_launch { |l| l["argv"] = ["ruby", File.join(source_dir, "bin", "chi")] }
-        expect(helper.launch_problem).to start_with("the launch file's ruby ruby isn't an absolute path")
-        expect(helper.stale?).to be(true)
-        edit_launch { |l| l["argv"] = [File.join(tmp, "ruby"), 3] }
-        expect(helper.stale?).to be(true)
-        expect(helper.launch_problem).to be_nil # a refresh writes this chi's argv
-      end
-
-      # home.json is the one the helper's chi reads: the launch file's
-      # XDG_CONFIG_HOME, else the helper env's ~/.config.
-      it "names the chi home's problem when the argv boots a home that can't run chi" do
-        empty = File.join(tmp, "empty-gems").tap { |d| FileUtils.mkdir_p(d) }
-        File.chmod(0o755, File.join(tmp, "ruby"))
-        home = Samagotchi::ChiHome::Record.new(ruby: File.join(tmp, "ruby"), gem_home: empty, gem_path: empty, mise: nil,
-                                               set_at: "t", set_by_version: "9.9.9")
-        Samagotchi::ChiHome.write!(home, path: File.join(tmp, ".config", "samagotchi", "home.json"))
-        edit_launch { |l| l["argv"] = [File.join(tmp, "ruby"), "-e", "Gem.paths = {}; gem 'samagotchi'", "--"] }
-        expect(helper.launch_problem).to eq("the chi home it boots can't run chi (no samagotchi in the home's gems " \
-                                            "(#{empty})): chi home doctor")
-        expect(helper.stale?).to be(true)
-      end
-
-      it "reads the chi home from the config dir the launch file bakes, not this process's" do
-        Dir.mktmpdir do |config|
-          empty = File.join(tmp, "empty-gems").tap { |d| FileUtils.mkdir_p(d) }
-          File.chmod(0o755, File.join(tmp, "ruby"))
-          home = Samagotchi::ChiHome::Record.new(ruby: File.join(tmp, "ruby"), gem_home: empty, gem_path: empty, mise: nil,
-                                                 set_at: "t", set_by_version: "9.9.9")
-          Samagotchi::ChiHome.write!(home, path: File.join(config, "samagotchi", "home.json"))
-          edit_launch { |l| l["argv"] = [File.join(tmp, "ruby"), "-e", "Gem.paths = {}; gem 'samagotchi'", "--"] }
-          with_config_home(config) { expect(helper.launch_problem).to be_nil }
-
-          edit_launch { |l| l["env"] = (l["env"] || {}).merge("XDG_CONFIG_HOME" => config) }
-          expect(helper.launch_problem).to start_with("the chi home it boots can't run chi")
-        end
-      end
-
-      # As ChiRunner.swift checks: "-e", the boot string and "--" are not paths.
-      it "checks only the absolute paths of a chi home boot argv" do
-        boot = [File.join(tmp, "ruby"), "-e", "Gem.paths = {}; gem 'samagotchi'", "--"]
-        edit_launch { |l| l["argv"] = boot }
-        expect(helper.launch_problem).to be_nil
-        expect(helper.stale?).to be(false)
-
-        edit_launch { |l| l["argv"] = ["/gone/ruby", *boot.drop(1)] }
-        expect(helper.launch_problem).to start_with("chi not found at /gone/ruby:")
-        expect(helper.stale?).to be(true)
       end
 
       it "drops GEM_* and RUBYLIB from the kept env on refresh once the argv boots the chi home" do

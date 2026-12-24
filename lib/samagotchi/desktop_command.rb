@@ -6,27 +6,30 @@ require_relative "desktop"
 require_relative "host_keys"
 
 module Samagotchi
-  # `chi desktop install|upgrade|uninstall|status`: the native helper that
+  # `chi desktop install|upgrade|refresh|uninstall|status`: the native helper that
   # sends selected text (or images) to sessions, live, stopped or new, as a
   # message or a context note (macOS for now).
   class DesktopCommand
     include CLI::Command
 
     USAGE = <<~TEXT
-      Usage: chi desktop <install|upgrade|uninstall|status>
+      Usage: chi desktop <install|upgrade|refresh|uninstall|status>
         install [--force] [--login]
                            build "Chi Helper" into ~/Applications (needs the Command Line Tools)
                            and start it: Services > "Send to chi", or ⌃⌥⌘N with the clipboard,
                            sends text or images to a session (live, stopped or new) as a
                            message (⏎) or a context note (⌘⏎). --login: start it at login
                            too (else it runs until you log out)
-        upgrade            rebuild it for this chi and restart it (chi update does this only
-                           when its sources changed)
+        upgrade            rebuild it for this chi and restart it, whatever changed
+        refresh [--dry-run]
+                           do only what is needed, as chi update does: rebuild it when its
+                           sources changed, rewrite its launch file after an edit of kitty:
+                           or tmux:, else nothing. It keeps the Ruby, chi and PATH it runs
         uninstall          remove it, its settings and its launch file
         status             installed version, how it runs chi, Service and process state
     TEXT
 
-    SUBCOMMANDS = %w[install upgrade uninstall status].freeze
+    SUBCOMMANDS = %w[install upgrade refresh uninstall status].freeze
 
     # --no-register (hidden) on each; --help is an unknown option after the
     # subcommand.
@@ -36,6 +39,12 @@ module Samagotchi
       f.switch "--force"
       f.switch "--login"
     end
+
+    REFRESH_FLAGS = CLI::Flags.new(args: false) do |f|
+      f.switch "--no-register"
+      f.switch "--dry-run"
+    end
+    SUBCOMMAND_FLAGS = { "install" => INSTALL_FLAGS, "refresh" => REFRESH_FLAGS }.freeze
 
     # @param platform [#call] register: → a Desktop::MacOS-like object
     def initialize(argv, stdout: $stdout, stderr: $stderr, platform: nil, supported: Desktop.supported?)
@@ -78,7 +87,7 @@ module Samagotchi
 
     # @return [Hash, Integer] the options, or the usage error's exit status
     def parse(sub)
-      parsed = (sub == "install" ? INSTALL_FLAGS : FLAGS).parse(@argv)
+      parsed = SUBCOMMAND_FLAGS.fetch(sub, FLAGS).parse(@argv)
       return usage_error(parsed.error.message) if parsed.error
 
       parsed.options
@@ -95,6 +104,18 @@ module Samagotchi
     def upgrade(helper, _options)
       helper.upgrade { |line| @stdout.puts(line) }
       print_warnings(helper)
+      0
+    end
+
+    # Its last line is what happened, in the words of chi update's row.
+    def refresh(helper, options)
+      result = Desktop::Refresh.new(helper, dry_run: options[:dry_run] || false).run { |line| @stdout.puts(line) }
+      if result.failed?
+        @stderr.puts("chi desktop: #{result.error}")
+        return 1
+      end
+
+      @stdout.puts(result.status)
       0
     end
 

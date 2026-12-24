@@ -32,6 +32,26 @@ RSpec.describe Samagotchi::HostKeys do
     expect(described_class.source("BOX_KEY", env: {})).to eq(:keychain)
   end
 
+  it "lists the enabled hosts' keys of a config.yml by where a chi without this shell's variables gets them" do
+    Dir.mktmpdir do |config_home|
+      FileUtils.mkdir_p(File.join(config_home, "samagotchi"))
+      File.write(File.join(config_home, "samagotchi", "config.yml"), <<~YAML)
+        hosts:
+          box: { url: "https://box.test/v1", api: openai, api_key_env: BOX_KEY }
+          work: { url: "https://work.test/v1", api: openai, api_key_env: WORK_KEY }
+          work2: { url: "https://work2.test/v1", api: openai, api_key_env: WORK_KEY }
+          lab: { url: "https://lab.test/v1", api: openai, api_key_env: LAB_KEY }
+          off: { url: "https://off.test/v1", api: openai, api_key_env: OFF_KEY, enabled: false }
+      YAML
+      fake.items["BOX_KEY"] = "sk-keychain"
+      env = { "BOX_KEY" => "sk-env", "WORK_KEY" => "sk-env", "LAB_KEY" => " " }
+      expect(described_class.listing(config_home: config_home, env: env))
+        .to eq([{ name: "BOX_KEY", hosts: ["box"], state: :keychain },
+                { name: "WORK_KEY", hosts: %w[work work2], state: :shell_only },
+                { name: "LAB_KEY", hosts: ["lab"], state: :unset }])
+    end
+  end
+
   it "caches a hit for the process, but not a miss" do
     expect(described_class.fetch("BOX_KEY", env: {})).to be_nil
     expect(described_class.source("BOX_KEY", env: {})).to be_nil

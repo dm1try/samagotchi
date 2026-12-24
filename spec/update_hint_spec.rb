@@ -68,7 +68,7 @@ RSpec.describe Samagotchi::UpdateHint do
   end
 
   describe ".default_helper" do
-    let(:launch) { File.join(tmp, "Library", "Application Support", Samagotchi::Desktop::MacOS::APP_NAME, "launch.json") }
+    let(:launch) { File.join(tmp, "Library", "Application Support", Samagotchi::HelperLaunch::APP_NAME, "launch.json") }
     let(:helper_env) { { "HOME" => tmp, "XDG_CONFIG_HOME" => File.join(tmp, "config") } }
 
     before { allow(Samagotchi::Desktop).to receive(:supported?).and_return(true) }
@@ -80,7 +80,7 @@ RSpec.describe Samagotchi::UpdateHint do
 
     it "is the helper whose chi reads this chi's config dir, so an isolated run never hints about another's" do
       write_launch({ "XDG_CONFIG_HOME" => File.join(tmp, "config") })
-      expect(described_class.default_helper(helper_env)&.launch_path).to eq(launch)
+      expect(described_class.default_helper(helper_env)&.path).to eq(launch)
 
       write_launch({ "XDG_CONFIG_HOME" => File.join(tmp, "elsewhere") })
       expect(described_class.default_helper(helper_env)).to be_nil

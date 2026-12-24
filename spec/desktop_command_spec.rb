@@ -23,7 +23,7 @@ RSpec.describe Samagotchi::DesktopCommand do
 
   it "prints usage for no subcommand or help" do
     expect(run).to eq(0)
-    expect(out.string).to include("Usage: chi desktop <install|upgrade|uninstall|status>")
+    expect(out.string).to include("Usage: chi desktop <install|upgrade|refresh|uninstall|status>")
     expect(run("--help")).to eq(0)
   end
 
@@ -93,6 +93,54 @@ RSpec.describe Samagotchi::DesktopCommand do
     allow(macos).to receive(:upgrade).and_raise(Samagotchi::Desktop::MacOS::Error, "chi desktop needs the Command Line Tools")
     expect(run("upgrade")).to eq(1)
     expect(err.string).to eq("chi desktop: chi desktop needs the Command Line Tools\n")
+  end
+
+  describe "refresh" do
+    before do
+      allow(macos).to receive_messages(installed?: true, app_version: "0.0.9", launch_problem: nil, launch_newer?: false,
+                                       stale?: false, launch_outdated?: false, terminal_warnings: [])
+    end
+
+    it "changes nothing when nothing is needed, and says so" do
+      expect([run("refresh"), out.string, err.string]).to eq([0, "up to date\n", ""])
+      expect(made_with).to eq([true])
+    end
+
+    it "says when the app isn't installed" do
+      allow(macos).to receive(:installed?).and_return(false)
+      expect([run("refresh"), out.string]).to eq([0, "not installed\n"])
+    end
+
+    it "rewrites the launch file when only the settings changed; --dry-run and --no-register pass" do
+      allow(macos).to receive(:launch_outdated?).and_return(true)
+      expect(macos).to receive(:refresh_launch_file).once
+      expect(run("refresh", "--dry-run", "--no-register")).to eq(0)
+      expect(made_with).to eq([false])
+      run("refresh")
+      expect(out.string).to eq("up to date (would refresh the launch file)\nup to date (launch file refreshed)\n")
+    end
+
+    it "rebuilds when the sources changed, with its progress, keeping what the launch file runs; the result is last" do
+      allow(macos).to receive(:stale?).and_return(true)
+      expect(macos).to receive(:upgrade).with(keep_launch: true).once.and_yield("building…")
+      run("refresh", "--dry-run")
+      expect(run("refresh")).to eq(0)
+      expect(out.string).to eq("would update (rebuilds and restarts it)\nbuilding…\nupdated (restarted)\n")
+    end
+
+    it "exits 1 with the whole error of a failed build, or of a Ruby that is gone, and prints no result" do
+      allow(macos).to receive(:stale?).and_return(true)
+      allow(macos).to receive(:upgrade).and_raise(Samagotchi::Desktop::MacOS::Error, "swiftc failed:\nerror: nope")
+      expect([run("refresh"), out.string, err.string]).to eq([1, "", "chi desktop: swiftc failed:\nerror: nope\n"])
+
+      allow(macos).to receive(:launch_problem).and_return("chi not found at /gone/ruby: …")
+      expect(run("refresh")).to eq(1)
+      expect(err.string).to end_with("chi desktop: chi not found at /gone/ruby: …\n")
+    end
+
+    it "takes no --force" do
+      expect(run("refresh", "--force")).to eq(2)
+    end
   end
 
   describe "uninstall" do

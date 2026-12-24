@@ -5,6 +5,7 @@ require_relative "chi_home"
 require_relative "chi_shim"
 require_relative "config"
 require_relative "desktop"
+require_relative "helper_launch"
 require_relative "home_notice"
 require_relative "installed_gem"
 require_relative "log_line"
@@ -17,7 +18,7 @@ require_relative "version"
 module Samagotchi
   # `chi home doctor`'s rows: the chi home (ChiHome) and what should follow
   # it, each one line with a status and what to run. One check each; the
-  # text is the condition owner's (ChiHome, HomeNotice, Desktop::MacOS,
+  # text is the condition owner's (ChiHome, HomeNotice, HelperLaunch,
   # ChiShim, ProjectEnv) where another surface says the same.
   class HomeDoctor
     # +status+ :ok, :warn (works, not as intended) or :fail (a launch can't
@@ -30,7 +31,7 @@ module Samagotchi
     LOCKED_CHI = /^ {4}samagotchi \(/
 
     # @param home [ChiHome::Record, nil] home.json's record
-    # @param helper [Desktop::MacOS, nil] the desktop helper (nil off macOS)
+    # @param helper [HelperLaunch, nil] the desktop helper (nil off macOS)
     # @param sessions [#call] () → [Session] this machine's sessions
     def initialize(home:, env: ENV, cwd: Dir.pwd, gem_spec: InstalledGem.spec, helper: nil,
                    sessions: -> { Session.list(state_dir: Session.default_state_dir(env: env)) },
@@ -59,12 +60,12 @@ module Samagotchi
 
     # The desktop helper chi home doctor checks: this machine's, when it
     # is installed and its chi reads this chi's config dir (home.json's,
-    # Desktop::MacOS#reads_this_config?).
+    # HelperLaunch#reads_this_config?).
     def self.default_helper(env: ENV)
       return nil unless Desktop.supported?
 
-      helper = Desktop::MacOS.new(env: env, register: false)
-      return nil unless File.file?(helper.launch_path)
+      helper = HelperLaunch.new(env: env)
+      return nil unless File.file?(helper.path)
 
       helper.reads_this_config? ? helper : nil
     end
