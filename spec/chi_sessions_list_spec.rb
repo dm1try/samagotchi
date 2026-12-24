@@ -150,7 +150,7 @@ RSpec.describe "chi sessions list" do
       end
     end
 
-    it "marks a session whose last turn loop-guard stopped [looped], and no other" do
+    it "marks a session whose last turn a hook stopped with its name, and no other" do
       looped = make("kept repeating itself", last_turn: { "outcome" => "canceled", "cancel_reason" => "hook", "stopped_by" => "loop-guard" })
       other = make("stopped from the outside", last_turn: { "outcome" => "canceled", "cancel_reason" => "hook", "stopped_by" => "check-in" })
       plain = make("finished", last_turn: { "outcome" => "completed" })
@@ -158,7 +158,7 @@ RSpec.describe "chi sessions list" do
       out, err, status = run_chi
 
       expect(status).to eq(0), err
-      expect(out).to match(/^#{looped.id} .*  kept repeating itself \[looped\]\n/)
+      expect(out).to match(/^#{looped.id} .*  kept repeating itself \[stopped by loop-guard\]\n/)
       expect(out).to match(/^#{other.id} .*  stopped from the outside \[stopped by check-in\]\n/)
       expect(out).to match(/^#{plain.id} .*  finished\n/)
     end
@@ -170,7 +170,7 @@ RSpec.describe "chi sessions list" do
       [%w[--cwd /work], %w[--format text], %w[--live]].each do |args|
         out, err, status = run_chi(*args)
         expect(status).to eq(0), err
-        expect(out).to match(/^#{looped.id} .*  (app · )?kept repeating itself \[looped\]\n/), "#{args.join(" ")}: #{out}"
+        expect(out).to match(/^#{looped.id} .*  (app · )?kept repeating itself \[stopped by loop-guard\]\n/), "#{args.join(" ")}: #{out}"
       end
     end
 

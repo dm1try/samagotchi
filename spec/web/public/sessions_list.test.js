@@ -195,11 +195,11 @@ test("waitingBadge: a delegate's question relayed to its parent says where it wa
 });
 
 // A card's badge for a turn a hook stopped (the same marker as `chi sessions
-// list`'s "[looped]" / "[stopped by X]"): "looped" for loop-guard, "stopped by
-// <name>" for any other hook; null when the last turn ended otherwise.
-test("stoppedBadge: loop-guard says looped, another hook its name, otherwise null", () => {
+// list`'s "[stopped by X]"): the hook's name, loop-guard's as any other's; null
+// when the last turn ended otherwise.
+test("stoppedBadge: the hook's name, otherwise null", () => {
   assert.deepEqual(stoppedBadge({ id: "s", last_turn: { outcome: "canceled", cancel_reason: "hook", stopped_by: "loop-guard" } }),
-    { text: "looped", title: "loop-guard stopped the last turn" });
+    { text: "stopped by loop-guard", title: "loop-guard stopped the last turn" });
   assert.deepEqual(stoppedBadge({ id: "s", last_turn: { outcome: "canceled", cancel_reason: "hook", stopped_by: "my-hook" } }),
     { text: "stopped by my-hook", title: "my-hook stopped the last turn" });
   assert.equal(stoppedBadge({ id: "s", last_turn: { outcome: "completed", ended_at: "t" } }), null);
@@ -207,12 +207,12 @@ test("stoppedBadge: loop-guard says looped, another hook its name, otherwise nul
   assert.equal(stoppedBadge({ id: "s" }), null);
 });
 
-test("waitingSearchText matches the stopped badge's words too (looped, stopped by <name>)", () => {
-  assert.equal(waitingSearchText({ last_turn: { stopped_by: "loop-guard" } }), "looped");
+test("waitingSearchText matches the stopped badge's words too (stopped by <name>)", () => {
+  assert.equal(waitingSearchText({ last_turn: { stopped_by: "loop-guard" } }), "stopped by loop-guard");
   assert.equal(waitingSearchText({ last_turn: { stopped_by: "my-hook" } }), "stopped by my-hook");
   // Both, when the session waits and its last turn a hook stopped: a search
   // for either word finds it.
-  assert.equal(waitingSearchText({ pending_question: { id: "q", kind: "question" }, last_turn: { stopped_by: "loop-guard" } }), "waiting question looped");
+  assert.equal(waitingSearchText({ pending_question: { id: "q", kind: "question" }, last_turn: { stopped_by: "loop-guard" } }), "waiting question stopped by loop-guard");
   assert.equal(waitingSearchText({ status: "idle" }), "");
 });
 

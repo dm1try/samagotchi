@@ -199,7 +199,7 @@ RSpec.describe Samagotchi::SessionRow do
 
     it "adds the flags and the links" do
       expect(line(test_run: true, archived: true, stopped_by: "loop-guard", parent_id: "p" * 36, continues: "c" * 36))
-        .to end_with("the prompt [test] [archived] [looped]  ↳ pppppppp  ↪ cccccccc")
+        .to end_with("the prompt [test] [archived] [stopped by loop-guard]  ↳ pppppppp  ↪ cccccccc")
       expect(line(scratch: true, test_run: true, stopped_by: "check-in")).to end_with(" [scratch] [stopped by check-in]")
     end
   end

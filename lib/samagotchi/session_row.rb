@@ -164,10 +164,8 @@ module Samagotchi
 
     # "<cwd basename> · <last prompt, or the first preview>", one line.
     # The flags a list line carries: a chi scratch session, a test run, an
-    # archived one, and the turn's stopper: "[looped]" for loop-guard (the
-    # bundle's thinking watch, and the word `chi sessions stats` uses for
-    # its cuts), "[stopped by X]" for any other hook (a cut with no retry
-    # left records the same stopped_by).
+    # archived one, and the hook that stopped the last turn, "[stopped by
+    # loop-guard]" (a cut with no retry left records the same stopped_by).
     def self.flags(scratch:, test_run:, archived:, stopped_by: nil)
       flag = if scratch
                " [scratch]"
@@ -177,7 +175,7 @@ module Samagotchi
       flag += " [archived]" if archived
       return flag if stopped_by.to_s.empty?
 
-      flag + (stopped_by.to_s == "loop-guard" ? " [looped]" : " [stopped by #{stopped_by}]")
+      "#{flag} [stopped by #{stopped_by}]"
     end
 
     def self.desc_of(session) = desc_for(session.working_directory, summary_text(session))
