@@ -17,6 +17,24 @@ module AffectedSpecs
   # only with --why).
   Result = Data.define(:ruby, :node, :hints, :unmatched, :notes)
 
+  # The contract suite: the specs that hold chi's plugin API and the shipped
+  # bundles to each other (docs/testing.md, The contract suite).
+  CONTRACT_SPECS = %w[spec/samagotchi/testing/contract_spec.rb spec/samagotchi/testing/shipped_bundles_spec.rb
+                      spec/samagotchi/testing/boundary_spec.rb spec/samagotchi/bundle_command/check_spec.rb].freeze
+
+  # The files behind the plugin API (docs/plugins.md, Stable for bundles).
+  # By hand, since nothing here loads chi: boundary_spec checks that none is
+  # missing. Not version.rb: every release bump touches it.
+  API_FILES = %w[lib/samagotchi/plugin/**/* lib/samagotchi/hooks.rb lib/samagotchi/hooks/**/*
+                 lib/samagotchi/testing.rb lib/samagotchi/testing/**/*
+                 lib/samagotchi/guardrails/gate.rb lib/samagotchi/guardrails/context.rb lib/samagotchi/guardrails/targets.rb
+                 lib/samagotchi/bundle_manifest.rb lib/samagotchi/bundle_command/api_calls.rb
+                 lib/samagotchi/panels.rb lib/samagotchi/block_renderers.rb
+                 lib/samagotchi/session_metrics/cost.rb lib/samagotchi/session_metrics/usage.rb
+                 lib/samagotchi/commands/params.rb lib/samagotchi/tools/tool_index.rb lib/samagotchi/tools/execute.rb
+                 lib/samagotchi/task_files.rb lib/samagotchi/atomic_file.rb lib/samagotchi/log.rb lib/samagotchi/config.rb
+                 lib/samagotchi/git_env.rb lib/samagotchi/cancellation_controller.rb].freeze
+
   # Specs that read docs or source as text, or print a file's words through
   # another layer (the attached TUI's), which no name points at: a changed path
   # matching one of +match+ (File.fnmatch, ** spans folders) picks +specs+
@@ -57,6 +75,12 @@ module AffectedSpecs
     { match: %w[lib/samagotchi/bundles/**/* spec/e2e/support/bundles/**/*],
       specs: %w[spec/release/release_tools_spec.rb], always: true,
       why: "hashes every shipped and e2e bundle file against its manifest's sha256 lines (about 6 s)" },
+    { match: [*API_FILES, "lib/samagotchi/bundles/**/*", "script/affected_specs/picker.rb"],
+      specs: CONTRACT_SPECS, always: true,
+      why: "the contract suite: the plugin API, the test kit and every shipped bundle against each other, API_FILES too (about 10 s)" },
+    { match: %w[lib/samagotchi/plugin/**/*],
+      specs: %w[spec/chi_bundle_parts_cli_spec.rb], always: true,
+      why: "pins the reload words chi bundle prints, constants no map sees (under 1 s)" },
     { match: %w[docs/**/*.md AGENTS.md lib/samagotchi/bundles/system/self_map.md lib/samagotchi/guardrails/verdict.rb],
       specs: %w[spec/docs_*_spec.rb spec/samagotchi/plugin/http_echo_bundle_spec.rb
                 spec/samagotchi/plugin/sign_in_echo_bundle_spec.rb spec/samagotchi/plugin/todo_panel_bundle_spec.rb],

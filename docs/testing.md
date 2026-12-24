@@ -524,6 +524,18 @@ The kit's own specs, in `spec/samagotchi/testing/`, keep it and the bundles hone
   bundle's `Boundary::EXCEPTIONS` entry, each with why. A new internal reference fails it, and so does an exception
   no longer used. Fix the reference (the kit or a stable API), or add the exception with its why.
 
+### The contract suite
+
+The four specs above hold the plugin API and the bundles to each other. `script/affected-specs` always picks them
+(about 10 s together) for a change to:
+
+- a file behind the plugin API: `API_FILES` in `script/affected_specs/picker.rb`, and that file itself;
+- any file of a shipped bundle.
+
+`API_FILES` is written by hand. `boundary_spec.rb` fails when a file behind a stable name, or behind a class that
+`chi bundle check` knows, is not in it: add the file there. `version.rb` is left out on purpose, because every release
+changes it.
+
 ## Guardrail cases corpus
 
 `spec/fixtures/guardrails/cases.jsonl` holds one labelled tool call per line, run by

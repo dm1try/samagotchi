@@ -123,6 +123,26 @@ RSpec.describe AffectedSpecs::Picker do
     ])
   end
 
+  it "always picks the contract specs for a file of the plugin API or a shipped bundle, for no other lib file" do
+    contract = %w[spec/samagotchi/testing/contract_spec.rb spec/samagotchi/testing/shipped_bundles_spec.rb
+                  spec/samagotchi/testing/boundary_spec.rb spec/samagotchi/bundle_command/check_spec.rb]
+    files.merge!(contract.to_h { |path| [path, ""] })
+    required = ->(path) { paths(pick(path).ruby.select(&:required)) & contract }
+
+    %w[commands/params.rb plugin/peer.rb session_metrics/cost.rb bundles/check-in/plugin.rb].each do |file|
+      expect(required.call("lib/samagotchi/#{file}")).to match_array(contract), file
+    end
+    expect(required.call("lib/samagotchi/version.rb")).to eq([])
+  end
+
+  it "always picks the bundle parts CLI spec for chi's plugin code, whose words it pins" do
+    files["spec/chi_bundle_parts_cli_spec.rb"] = ""
+
+    picked = pick("lib/samagotchi/plugin/reload_words.rb").ruby.find { |entry| entry.path == "spec/chi_bundle_parts_cli_spec.rb" }
+
+    expect(picked&.required).to be(true)
+  end
+
   it "ranks the changed spec, the named spec, the rules, the other name matches, then the specs naming the class" do
     files["spec/events_drift_spec.rb"] = ""
     result = pick("spec/another_spec.rb", "lib/samagotchi/terminal_ui/attached_loop.rb")
