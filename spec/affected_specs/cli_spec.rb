@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "open3"
+require "rbconfig"
 require "stringio"
 require "tmpdir"
 require_relative "../../script/affected_specs/cli"
@@ -70,7 +71,7 @@ RSpec.describe AffectedSpecs::CLI do
     expect(run_cli).to eq([0, "spec/gadget_spec.rb\nspec/new_spec.rb\nspec/widget_spec.rb\nspec/uses_widget_spec.rb\n", ""])
   end
 
-  it "takes A..B and prints reasons, node tests and the web hint with --why" do
+  it "takes A..B and prints reasons, the page tests' files and the web hint with --why" do
     write("lib/samagotchi/web/public/panel.js")
     write("lib/samagotchi/gadget.rb", "module Samagotchi\n  class Gadget\n    def y = 2\n  end\nend\n")
     head = commit("web")
@@ -81,7 +82,7 @@ RSpec.describe AffectedSpecs::CLI do
     expect(status).to eq(0)
     expect(stdout).to eq("spec/gadget_spec.rb  # named after lib/samagotchi/gadget.rb\n")
     expect(stderr).to eq(<<~TEXT)
-      npm: spec/web/public/panel.test.js  # named after lib/samagotchi/web/public/panel.js
+      affected-specs: page tests: all of them, npm test (changed: lib/samagotchi/web/public/panel.js)
       affected-specs: web frontend changed: also run npm run lint and npm run e2e before handing over
       #{NO_MAP_NOTE.chomp}
     TEXT
@@ -97,7 +98,7 @@ RSpec.describe AffectedSpecs::CLI do
     expect(stdout).to eq("")
     expect(stderr).to eq(<<~TEXT)
       #{NO_RUBY_PICKS.chomp}
-      npm test targets: node --import ./spec/web/public/storage_shim.js --test spec/web/public/panel.test.js
+      affected-specs: page tests: all of them, npm test (changed: lib/samagotchi/web/public/panel.js)
       affected-specs: web frontend changed: also run npm run lint and npm run e2e before handing over
     TEXT
   end
@@ -202,11 +203,9 @@ RSpec.describe AffectedSpecs::CLI do
   end
 
   it "runs nothing with --run when nothing is picked, saying so" do
-    cli = described_class.new(["--run"], out: out, err: err, dir: repo)
-    allow(cli).to receive(:system)
+    cli = described_class.new(["--run"], out: out, err: err, dir: repo, shell: ->(*) { raise "ran" })
 
     expect(cli.run).to eq(0)
-    expect(cli).not_to have_received(:system)
     expect(out.string).to eq("")
     expect(err.string).to eq(NO_RUBY_PICKS + NO_MAP_NOTE)
   end
@@ -214,15 +213,14 @@ RSpec.describe AffectedSpecs::CLI do
   it "clears the leftover-thread logs before a --run and sums what the run left into one hint" do
     write("lib/samagotchi/widget.rb", "module Samagotchi\n  class Widget\n    def spin = 1\n  end\nend\n")
     write("tmp/thread_leftovers7.log", "./spec/old_spec.rb:1\tstale x9\n")
-    cli = described_class.new(["--run", "--no-map"], out: out, err: err, dir: repo)
-    allow(cli).to receive(:system) do |*, **|
+    shell = lambda do |*, **|
       expect(File).not_to exist(File.join(repo, "tmp/thread_leftovers7.log"))
       write("tmp/thread_leftovers.log", "./spec/widget_spec.rb:3\tweb/app.rb:12 x2, session-hub x1\n")
       write("tmp/thread_leftovers2.log", "./spec/gadget_spec.rb:9\tweb/app.rb:12 x1\n")
       true
     end
 
-    expect(cli.run).to eq(0)
+    expect(described_class.new(["--run", "--no-map"], out: out, err: err, dir: repo, shell: shell).run).to eq(0)
     hint = err.string.lines(chomp: true).grep(/left threads/)
     expect(hint.size).to eq(1)
     expect(hint.first).to start_with("affected-specs: timing: 2 examples left threads running (tmp/thread_leftovers*.log): " \
@@ -233,11 +231,17 @@ RSpec.describe AffectedSpecs::CLI do
 
   it "says nothing of threads when the run left none" do
     write("lib/samagotchi/widget.rb", "module Samagotchi\n  class Widget\n    def spin = 1\n  end\nend\n")
-    cli = described_class.new(["--run", "--no-map"], out: out, err: err, dir: repo)
-    allow(cli).to receive(:system).and_return(true)
-
-    expect(cli.run).to eq(0)
+    expect(described_class.new(["--run", "--no-map"], out: out, err: err, dir: repo, shell: ->(*, **) { true }).run).to eq(0)
     expect(err.string).not_to include("left threads")
+  end
+
+  it "runs the page tests with --run for a page change no Ruby spec is picked for: red when they are" do
+    write("lib/samagotchi/web/public/panel.js")
+    page = [RbConfig.ruby, "-e", "exit 1"]
+
+    expect(described_class.new(["--run"], out: out, err: err, dir: repo, shell: ->(*) { raise "ran" }, page_command: page).run).to eq(1)
+    expect(err.string).to include("affected-specs: page tests: all of them (changed: lib/samagotchi/web/public/panel.js)\n")
+      .and end_with("affected-specs: RED: page tests failed, see above (ran all page tests)\n")
   end
 
   it "refuses a negative --cap" do
@@ -330,23 +334,25 @@ RSpec.describe AffectedSpecs::CLI do
       expect(run_cli("--map", File.join(repo, "nope.json"))).to eq([2, "", "affected-specs: cannot read the spec map #{repo}/nope.json\n"])
     end
 
-    it "runs up to 15 recorded seconds with rspec, more with parallel_rspec and a --format that keeps the logs" do
+    it "runs the list in its order, and gives the clone's map a row for the green specs it has none for, never a --map's" do
+      own = File.join(repo, "tmp/spec_map.json")
+      write_map(own)
       runs = []
-      cli = ->(*args) { described_class.new(args, out: StringIO.new, err: StringIO.new, dir: repo) }
-      [cli.call("HEAD", "--run", "--map", map_file), cli.call("HEAD", "--run", "--all", "--map", map_file, "--jobs", "2")].each do |run|
-        allow(run).to receive(:system) { |*argv, **| runs << argv }
-        run.run
-      end
-      write("spec/uses_widget_spec.rb", "Widget.new # edited")
-      big = cli.call("HEAD", "--run", "--map", map_file)
-      allow(big).to receive(:system) { |*argv, **| runs << argv }
-      SpecMap.read(map_file).tap { |map| map.data["specs"]["spec/uses_widget_spec.rb"] = { "t" => 20.0, "m" => [] } }.write(map_file)
-      big.run
+      shell = lambda do |recorder, *argv, **|
+        runs << argv
+        next true if recorder.empty?
 
-      expect(runs).to match([%w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb],
-                             %w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb],
-                             ["bundle", "exec", "parallel_rspec", "-n", SpecProcesses.picked.to_s, "--runtime-log", a_kind_of(String), "-o", "--format progress", "spec/uses_widget_spec.rb",
-                              "spec/widget_spec.rb", "spec/spinner_spec.rb"]])
+        File.write(File.join(recorder["SPEC_MAP_DIR"], "runner-1.jsonl"),
+                   %({"spec":"spec/uses_widget_spec.rb","t":1,"m":["lib/samagotchi/widget.rb#stop"]}\n{"end":true}\n))
+        true
+      end
+      [["--map", map_file], []].each do |args|
+        expect(described_class.new(["HEAD", "--run", *args], out: out, err: err, dir: repo, shell: shell, env: {}).run).to eq(0)
+      end
+
+      expect(runs).to eq([%w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb]] * 2)
+      expect([map_file, own].map { |file| SpecMap.read(file).row?("spec/uses_widget_spec.rb") }).to eq([false, true])
+      expect(err.string).to end_with("affected-specs: green: 3 spec files\n")
     end
 
     it "audits a failures log: picked, beyond the cap, or missed with what the map knows" do
