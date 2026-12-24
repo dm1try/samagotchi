@@ -4,8 +4,7 @@ require "samagotchi/testing/rspec"
 
 # The source-links plugin's hook through the bundle test kit, on :question_asked: the
 # refs in the reply that asks a question (and in the question itself) as
-# refs on that reply. Its after_turn side is spec/samagotchi/bundles/
-# source_links_spec.rb's.
+# refs on that reply. Its after_turn side is after_turn_spec.rb's.
 RSpec.describe "The source-links bundle on a question", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:settings) do
