@@ -9,7 +9,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 export default class FlakySummary {
-  onBegin(_config, suite) {
+  onBegin(config, suite) {
+    this.shard = config.shard;
     this.suite = suite;
   }
 
@@ -17,7 +18,8 @@ export default class FlakySummary {
     const flaky = this.suite.allTests().filter((test) => test.outcome() === "flaky");
     if (flaky.length === 0) return;
 
-    const job = process.env.GITHUB_JOB || "local";
+    const shard = this.shard ? ` ${this.shard.current}/${this.shard.total}` : "";
+    const job = (process.env.GITHUB_JOB || "local") + shard;
     const lines = ["### Flaky: passed on retry", "", `Job: ${job} · ${flaky.length} test(s)`, "", "| Test | Where |", "|---|---|"];
     for (const test of flaky) {
       const title = test.titlePath().filter(Boolean).join(" › ");

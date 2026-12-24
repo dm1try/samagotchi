@@ -40,7 +40,10 @@ which names the expression and fails at once. The rule sees a DOM lookup by its 
 Locally `npm run e2e` runs one worker per two cores, 12 at most (`LOCAL_WORKERS` in `spec/e2e/playwright.config.js`;
 36 cores: 4 workers 237 s, 8 139 s, 12 109 s); `npm run e2e -- --workers=N` wins. CI keeps 2.
 
-CI's e2e job keeps the tests, chi and the fake model on the runner but runs Chromium in Playwright's image
+CI splits the suite over three e2e jobs with Playwright's `--shard` (`matrix.shard` in `ci.yml`): each runs a third of the
+tests on its own runner, and a red one doesn't stop the others. `npm run e2e -- --shard=2/3` runs the same third locally.
+
+An e2e job keeps the tests, chi and the fake model on the runner but runs Chromium in Playwright's image
 (`mcr.microsoft.com/playwright:v<version>-noble`, `playwright run-server` on the host network); the tests connect
 to it with `PW_TEST_CONNECT_WS_ENDPOINT`, and traces and the report stay on the runner. Nothing is installed with
 apt. The tag is the installed `@playwright/test`'s version, read at run time, so bumping it in `package-lock.json`
@@ -426,12 +429,12 @@ than 20 failed (a real breakage). The job fails either way: a flake is a bug to 
 does the same after `rake bundles:specs`: that run writes rspec's `--format json` report to
 `tmp/bundle_failures.json` (the failed examples' ids and full descriptions, as the main suite's summary has), and the rerun (`--rspec`) runs on the bundle test kit alone, as the specs ran.
 
-The e2e job is the one exception: under `CI` Playwright retries a failed test once (`retries` in
+The e2e jobs are the one exception: under `CI` Playwright retries a failed test once (`retries` in
 `spec/e2e/playwright.config.js`; a local `npm run e2e` has none). A test that passes on its retry passes the job,
-so a flake no longer costs an 11-minute rerun, but it is not hidden: `spec/e2e/support/flaky_summary.js` lists each
-one in the job summary under **Flaky: passed on retry** (project, file, title, line), and the job uploads the
-Playwright report with the failed try's trace. Treat it as an rspec flake: a bug to fix. A test that fails both
-tries fails the job, and after 10 such tests (`maxFailures`, CI only; a flake doesn't count) the run
+so a flake no longer costs a rerun, but it is not hidden: `spec/e2e/support/flaky_summary.js` lists each
+one in the job summary under **Flaky: passed on retry** (project, file, title, line) with its shard, and the job uploads the
+Playwright report with the failed try's trace (`playwright-report-<shard>`). Treat it as an rspec flake: a bug to fix. A test that fails both
+tries fails the job, and after 10 such tests (`maxFailures`, CI only; a flake doesn't count) that shard
 stops, so a broad break still reports within the job's 15 minutes.
 
 Every flake is classified into one of the four patterns, each with its own fix:
@@ -705,7 +708,8 @@ writes nothing. A second recording of the same commit, both clean and green, fil
   tmp/parallel_failures.log` (or a pasted CI log), then the fix by kind: a text reader gets a rule, a recorder gap a
   recorder fix, a stale map a recording.
 
-CI on main is the last border; it never records. The macOS suite is not part of it: `.github/workflows/macos.yml`
+CI on main is the last border; it never records. Each push to main gets its own full run at once, beside the runs of
+earlier pushes (a pull request's new push cancels its older run). The macOS suite is not part of it: `.github/workflows/macos.yml`
 (`rspec-macos`, the same steps as `rspec` on `macos-latest`) runs once a night on main (03:17 UTC) and by hand
 (`gh workflow run macos.yml`), because GitHub's macOS runners were often not handed out and a push's run went red
 with no test run. A release doesn't wait for it when `rake release:check` ran on a Mac (docs/releasing.md, runbook step 1).

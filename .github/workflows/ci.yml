@@ -8,8 +8,12 @@ on:
 permissions:
   contents: read
 
+# A pull request's new push cancels its older run. A push to main has a group
+# of its own (the run's id): it waits for no other push, and none is dropped
+# (GitHub keeps one waiting run per group and cancels the rest), so every
+# pushed commit gets its own full result; release.yml looks it up by commit.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -123,10 +127,19 @@ jobs:
       - name: Web frontend lint (npm run lint)
         run: npm run lint
 
+  # One job per shard: Playwright gives each an equal count of the tests, in
+  # file order (the lan and proxy projects are in the last one). A shard is a
+  # runner with its own browser and chis, so they share nothing. The total is
+  # the list's length: another shard is one more number here. Three should keep a
+  # shard under the slowest rspec job, so a fourth wouldn't end the run sooner.
   e2e:
-    name: web e2e (Playwright)
+    name: web e2e (Playwright ${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false # a red shard doesn't hide the others' results
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
@@ -169,7 +182,7 @@ jobs:
         id: e2e
         env:
           PW_TEST_CONNECT_WS_ENDPOINT: ws://127.0.0.1:3333/
-        run: bundle exec npm run e2e
+        run: bundle exec npm run e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: The browser server's log
         if: failure()
         run: docker logs playwright || true
@@ -178,6 +191,6 @@ jobs:
         if: failure() || steps.e2e.outputs.flaky != ''
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }} # one name per shard: a second upload to a name fails
           path: tmp/e2e/
           retention-days: 14
