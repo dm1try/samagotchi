@@ -428,6 +428,11 @@ module Samagotchi
         Panels.visible(@manifest.panels, holds: ->(name) { Web::Roles.holds?(seen_by, name) })
       end
 
+      # The manifest's buttons on an answer (message_actions:), as chi web
+      # draws them. Their command runs with #command: "/btw about <turn id>\n<text>".
+      # @return [Array<MessageActions::Action>]
+      def message_actions = @manifest.message_actions
+
       # What +role+ (:participant) sees through the audience this bundle
       # declared for it (chi.audience): a Testing::Audience (#sees, #probe)
       # with core's input filter and stages around the bundle's projector.

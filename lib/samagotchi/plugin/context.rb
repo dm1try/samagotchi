@@ -424,9 +424,17 @@ module Samagotchi
       # turn so far: its prompt, the model's text and the lines merged into
       # it; a one-shot's is the conversation before that turn
       # (#messages_partial?).
+      # @param through [String, nil] a turn's id (a message_actions: button
+      #   sends one): the conversation up to the end of that turn, so its
+      #   answer is the last one in it. Experimental.
       # @return [Array<Hash>]
-      def messages
-        Array(@host.messages.call).map { |message| message.dup.freeze }.freeze
+      # @raise [CommandError] +through+ names no turn of this conversation
+      #   with an answer, or its answer is hidden from the model: never the
+      #   newest answer instead, and never nothing (a question about nothing)
+      def messages(through: nil)
+        all = Array(@host.messages.call)
+        all = through_turn(all, through.to_s) unless through.nil?
+        all.map { |message| message.dup.freeze }.freeze
       end
 
       # Who wrote +message+ (an entry of #messages or ctx.sessions.read):
@@ -817,6 +825,23 @@ module Samagotchi
       end
 
       private
+
+      # +list+ up to the end of the turn +turn_id+ (#messages through:).
+      # The turn's last model message is its answer: one marked hidden
+      # (LLMContextView.side) is hidden from the model, also when a dropped
+      # one left an earlier message of the turn as the last with text.
+      def through_turn(list, turn_id)
+        # On use, as #speaker's: the testing kit's file budget.
+        require_relative "../llm_context_side"
+        turn = AnswerTail.turn_slice(list, turn_id) unless turn_id.empty?
+        answer = turn&.reverse_each&.find do |message|
+          AnswerTail.answer?(message) || (LLMContextView.hidden?(message) && %w[model assistant].include?(message[:role].to_s))
+        end
+        raise CommandError, "that answer is no longer in this conversation" unless answer
+        raise CommandError, "that answer is hidden from the model" if LLMContextView.hidden?(answer)
+
+        list[0..(list.index { |message| message.equal?(turn.last) })]
+      end
 
       def judgment_layer
         @host.judgments&.call or raise ArgumentError, "this chi has no judgments (plugins: false)"

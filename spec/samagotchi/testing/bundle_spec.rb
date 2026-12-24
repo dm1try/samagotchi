@@ -45,8 +45,8 @@ RSpec.describe Samagotchi::Testing::Bundle do
   end
 
   # A bundle in +dir+: plugin.rb, when given.
-  def write_bundle(plugin: nil, name: "kit-test")
-    manifest = { "name" => name, "version" => "1.0.0", "files" => {} }
+  def write_bundle(plugin: nil, name: "kit-test", manifest: {})
+    manifest = { "name" => name, "version" => "1.0.0", "files" => {}, **manifest }
     if plugin
       File.write(File.join(dir, "plugin.rb"), plugin)
       manifest["plugin"] = { "file" => "plugin.rb", "sha256" => "" }
@@ -83,6 +83,26 @@ RSpec.describe Samagotchi::Testing::Bundle do
         .to eq([{ "name" => "rules", "slot" => "participant_bar", "visible_to" => "kit-test.view",
                   "blocks" => [{ "text" => "chi acts under the owner's rules" }] }])
     end
+  end
+
+  # A button's command as chi web sends it: the turn's id, a newline, the text.
+  it "gives the manifest's buttons, and the conversation up to a turn to the command" do
+    write_bundle(plugin: <<~RUBY, manifest: { "message_actions" => [{ "name" => "n", "on" => "answer", "label" => "Note", "command" => "/note about {turn}" }] })
+      class Plugin
+        def register(chi)
+          chi.command("/note", "d", anytime: true) do |args, ctx|
+            turn, text = args.delete_prefix("about ").split("\\n", 2)
+            "\#{text}: \#{ctx.messages(through: turn).last[:content]}"
+          end
+        end
+      end
+    RUBY
+    bundle = load
+    bundle.set(messages: [{ role: "user", content: "q", turn_id: "t1" }, { role: "model", content: "first" },
+                          { role: "user", content: "q2", turn_id: "t2" }, { role: "model", content: "second" }])
+
+    action = bundle.message_actions.first
+    expect(bundle.command("#{action.command.sub("{turn}", "t1")}\nkeep it")).to eq("keep it: first")
   end
 
   it "loads the plugin through chi's loader, with chi's built-ins registered beside it" do

@@ -421,7 +421,7 @@ module Samagotchi
             result = Testing::Install.run(@dir, settings: @settings, sandbox: sandbox, force: true)
           end
         end
-        install_warnings(result.warnings)
+        install_warnings(manifest, result.warnings)
         # The loaders refuse a bundle requires_chi rules out: that's the requires-chi error.
         result.failures.each { |failure| install_failure(failure) unless @too_new && failure.reason.include?("it requires chi") }
         report_registered(manifest, result.registered)
@@ -448,13 +448,15 @@ module Samagotchi
         BundleSettingsCheck.record_warnings(manifest, @settings).each { |line| add(:warn, :settings, "manifest.yml", line, line: manifest_line("settings")) }
       end
 
-      def install_warnings(warnings)
+      def install_warnings(manifest, warnings)
         stale_reported = @findings.any? { |f| f.code == :sha }
         warnings.each do |warning|
           next if stale_reported && warning.start_with?("Checksum mismatch")
           # An unknown manifest key is check_keys' row, with the fix the install
           # can't offer; the same condition twice would be two rows.
           next if warning.include?("doesn't know the manifest key")
+          # check_message_actions' row.
+          next if manifest.message_actions_left_out.any? { |left| left.why == warning }
           next if @too_new && warning.include?("won't load:")
           # This machine's PATH, said at install; nothing a chi update changed.
           next if @installed && warning.start_with?("needs ")
@@ -477,6 +479,7 @@ module Samagotchi
         plugin = manifest.plugin ? manifest.plugin[:file] : "manifest.yml"
         registered.commands.each { |command| add(:info, :registered, plugin, "command #{command.name}") }
         check_views(manifest, registered.commands)
+        check_message_actions(manifest, registered.commands)
         registered.tools.each { |name| add(:info, :registered, plugin, "tool #{name}") }
         registered.hooks.each do |event, hooks|
           hooks.each do |hook|
@@ -491,6 +494,30 @@ module Samagotchi
           "peer" => registered.peers, "prompt section" => registered.prompt_sections,
           "audience" => registered.audiences }.each do |what, names|
           names.each { |name| add(:info, :registered, plugin, "#{what} #{name}") }
+        end
+      end
+
+      # A button's command gets one text (the turn id, a newline, the user's
+      # words) while a turn may run, and shows its answer itself: this
+      # bundle's own, public, anytime, without params:. An entry this chi
+      # leaves out is an error too: the author sees no button.
+      def check_message_actions(manifest, commands)
+        line = manifest_line("message_actions")
+        manifest.message_actions_left_out.each do |left|
+          add(@installed ? :warn : :error, :"message-action", "manifest.yml", left.why, line: line, fix: "chi update, or correct the entry")
+        end
+        manifest.message_actions.each do |action|
+          name = action.command_name
+          command = commands.find { |c| c.name == name }
+          problem = if command.nil? then "names #{name}, which this bundle doesn't register"
+                    elsif command.private_command then "names #{name}, which is private (a button's command is public)"
+                    elsif !command.anytime then "names #{name}, which isn't anytime: true (a button works while a turn runs)"
+                    elsif command.params then "names #{name}, which has params: (a button's command takes the text)"
+                    end
+          next add(:info, :"message-action", "manifest.yml", "button #{action.name} (on: #{action.on}): #{action.label}", line: line) unless problem
+
+          add(:error, :"message-action", "manifest.yml", "button #{action.name}: command #{problem}", line: line,
+                                                                                                  fix: "chi.command \"#{name}\", …, anytime: true, with no params:")
         end
       end
 

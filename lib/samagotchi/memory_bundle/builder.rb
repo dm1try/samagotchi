@@ -231,6 +231,8 @@ module Samagotchi
           block_renderers: parts.block_renderers,
           pages: manifest&.pages || [],
           panels: manifest&.panels || [],
+          message_actions: manifest&.message_actions || [],
+          message_actions_left_out: manifest&.message_actions_left_out || [],
           file_descriptions: manifest ? manifest.file_descriptions.slice(*files_map.keys) : {},
           session_settings: manifest&.session_settings || [],
           session_setting_types: manifest&.session_setting_types || {},

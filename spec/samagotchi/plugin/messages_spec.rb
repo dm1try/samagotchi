@@ -71,6 +71,64 @@ RSpec.describe "ctx.messages" do
     expect(ctx.messages.map { |m| [m[:role], m[:content]] }).to eq([%w[user now], %w[model ok]])
   end
 
+  describe "through:" do
+    let(:gone) { "that answer is no longer in this conversation" }
+
+    before do
+      session.messages = [
+        { role: "user", content: "q1", turn_id: "t1" }, { role: "model", content: "", tool_calls: [] },
+        { role: "tool", content: "out" }, { role: "model", content: "a1" },
+        { role: "user", content: "q2", turn_id: "t2" }, { role: "model", content: "a2" },
+        { role: "user", content: "stopped", turn_id: "t3" }
+      ]
+      engine.session = session
+    end
+
+    def through(turn_id) = ctx.messages(through: turn_id).map { |m| m[:content] }
+
+    it "ends with that turn's answer, the newest one's too" do
+      expect(through("t1")).to eq(["q1", "", "out", "a1"])
+      expect(through("t2").last).to eq("a2")
+      expect(ctx.messages(through: "t1")).to be_frozen
+      expect(ctx.messages.size).to eq(7)
+    end
+
+    it "raises for an id of no turn here, an empty one and a turn with no answer, never the newest answer instead" do
+      ["nope", "", "t3"].each do |id|
+        expect { through(id) }.to raise_error(Samagotchi::Plugin::CommandError, gone), id.inspect
+      end
+    end
+
+    it "raises for an answer the user hid from the model, not for another turn's" do
+      # As Engine#plugin_messages gives it (LLMContextView.side's mark).
+      list = session.messages.map { |m| m[:content] == "a1" ? m.merge(Samagotchi::LLMContextView::HIDDEN => true) : m }
+      ctx = Samagotchi::Plugin::Context.new(bundle: "b", label: "l", settings: {},
+                                            host: instance_double(Samagotchi::Plugin::Host, messages: -> { list }))
+
+      expect { ctx.messages(through: "t1") }.to raise_error(Samagotchi::Plugin::CommandError, "that answer is hidden from the model")
+      expect(ctx.messages(through: "t2").last[:content]).to eq("a2")
+    end
+
+    it "is a running turn as far as it got" do
+      session.messages = []
+      allow(kernel).to receive(:run) do |messages, **options|
+        options[:on_stream_event].call({ type: :generation_chunk, iteration: 1, content: "Half an ans" })
+        id = ctx.messages.last(2).first[:turn_id]
+        seen_mid_turn << ctx.messages(through: id).map { |m| m[:content] }
+        Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [*messages, { role: "model", content: "ok" }],
+                                         exhausted: false, pending_tool_calls: false, tool_activity: [])
+      end
+      bridge = Samagotchi::Bridge.new(engine: engine, **bridge_parts(engine), state_dir: Dir.mktmpdir, session_id: session.id)
+      bridge.start
+      begin
+        engine.run_turn(session, "now", on_event: ->(_e) {}, id: "t9")
+      ensure
+        bridge.stop
+      end
+      expect(seen_mid_turn).to eq([["now", "Half an ans"]])
+    end
+  end
+
   describe "Bridge::TurnAccumulator.messages_of" do
     it "turns the prompt, text and merged lines into messages, in order, without tools" do
       turn = { prompt: "do it", images: [{ file: "images/a.png" }], parts: [

@@ -15,7 +15,7 @@ module BundleReadiness
     # The files that make the plugin API: what a bundle may reach of chi, and
     # what runs, checks and tests it.
     API_DIRS = %w[lib/samagotchi/plugin/ lib/samagotchi/hooks/ lib/samagotchi/testing/].freeze
-    API_FILES = (%w[bundle_manifest.rb panels.rb block_renderers.rb].map { |file| "lib/samagotchi/#{file}" } +
+    API_FILES = (%w[bundle_manifest.rb panels.rb message_actions.rb block_renderers.rb].map { |file| "lib/samagotchi/#{file}" } +
                  Samagotchi::Testing::Boundary::ALLOWED.map { |entry| "lib/#{entry.file}.rb" }).uniq.freeze
 
     Change = Data.define(:sha, :date, :subject, :files) do

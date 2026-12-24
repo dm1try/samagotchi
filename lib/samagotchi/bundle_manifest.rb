@@ -10,6 +10,7 @@ require_relative "version"
 module Samagotchi
   autoload :BlockRenderers, File.expand_path("block_renderers", __dir__)
   autoload :Panels, File.expand_path("panels", __dir__)
+  autoload :MessageActions, File.expand_path("message_actions", __dir__)
 
   # Parses and validates a bundle manifest.yml.
   #
@@ -64,6 +65,11 @@ module Samagotchi
   #       label: participants
   #       title: Participants
   #       view: /participants  # or blocks: [{text: ...}]
+  #   message_actions:       # optional, experimental — buttons on a finished
+  #     - name: aside        #   answer, drawn by chi web's page and served
+  #       on: answer         #   with no plugin loaded (MessageActions;
+  #       label: Ask aside   #   docs/plugins.md, Message actions)
+  #       command: /btw about {turn}
   #   session_settings: [cap] # optional — the settings a session may set
   #                          #   (chi --set cost-cap.cap=3), read by the
   #                          #   plugin from ctx.settings at call time;
@@ -123,7 +129,7 @@ module Samagotchi
     # here is one this chi ignores: #unknown_keys, which `chi bundle check`
     # and the Installer say.
     KEYS = %w[name version scope description files hooks trust_level plugin requires_chi requires_chi_next needs
-              scripts context_providers context_group block_renderers pages panels includes session_settings settings].freeze
+              scripts context_providers context_group block_renderers pages panels message_actions includes session_settings settings].freeze
 
     # The first chi release that reads each manifest key or shape (from git:
     # the first tag whose manifest.rb reads it), for `chi bundle check`'s
@@ -151,12 +157,15 @@ module Samagotchi
       "context_group" => "0.196.0",
       "panels" => "0.204.0",
       "panels.view" => "0.206.0"
+      # Unreleased: "message_actions".
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →
     # the description a mapping gave, for the files that have one.
+    # message_actions_left_out: the entries of message_actions: this chi
+    # can't draw (Array<MessageActions::LeftOut>).
     attr_reader :name, :version, :scope, :description, :files, :file_descriptions, :trust_level, :plugin, :requires_chi, :needs, :includes,
-                :scripts, :context_providers, :context_group, :block_renderers, :pages, :panels, :session_settings, :session_setting_types, :settings, :setting_types, :unknown_keys
+                :scripts, :context_providers, :context_group, :block_renderers, :pages, :panels, :message_actions, :message_actions_left_out, :session_settings, :session_setting_types, :settings, :setting_types, :unknown_keys
 
     def initialize(path:)
       @path = path
@@ -190,6 +199,7 @@ module Samagotchi
       @block_renderers = parse_block_renderers(raw["block_renderers"])
       @pages = parse_pages(raw["pages"])
       @panels = parse_panels(raw["panels"])
+      @message_actions, @message_actions_left_out = parse_message_actions(raw["message_actions"])
       @includes = parse_includes(raw["includes"])
       @session_settings = self.class.parse_session_settings(raw["session_settings"])
       @session_setting_types = self.class.parse_session_setting_types(raw["session_settings"])
@@ -222,7 +232,7 @@ module Samagotchi
     #   name, version (never checked: identity is the record's), scope;
     #   files and their descriptions, scripts, plugin (hooks: is ignored,
     #   HooksRetired); needs, context_providers, context_group; block_renderers and pages
-    #   (against +fallback_scripts+ when scripts: failed); panels; includes (after
+    #   (against +fallback_scripts+ when scripts: failed); panels; message_actions; includes (after
     #   what its check reads); session_settings with its types, settings
     #   with theirs (one raw value each, so one problem); requires_chi,
     #   trust_level, description. Then unknown_keys.
@@ -329,6 +339,7 @@ module Samagotchi
       found["pages"] = SINCE["pages"] if !@pages.empty? && SINCE.key?("pages")
       found["panels"] = SINCE["panels"] if !@panels.empty? && SINCE.key?("panels")
       found["panels.view"] = SINCE["panels.view"] if @panels.any?(&:view) && SINCE.key?("panels.view")
+      found["message_actions"] = SINCE["message_actions"] if !@message_actions.empty? && SINCE.key?("message_actions")
       found["plugin.required"] = SINCE["plugin.required"] if @plugin&.dig(:required) && SINCE.key?("plugin.required")
       found["plugin.parts"] = SINCE["plugin.parts"] if @plugin&.dig(:parts) && SINCE.key?("plugin.parts")
       found["session_settings"] = SINCE["session_settings"] unless @session_settings.empty?
@@ -343,7 +354,8 @@ module Samagotchi
     # +file_descriptions+ (name → text) writes those files as mappings.
     def self.write(dir:, name:, version:, files:, scope: nil, description: "", trust_level: nil,
                    plugin: nil, requires_chi: nil, needs: nil, scripts: {}, context_providers: [], context_group: nil, block_renderers: [], file_descriptions: {},
-                   session_settings: [], session_setting_types: {}, settings: nil, setting_types: {}, pages: [], panels: [])
+                   session_settings: [], session_setting_types: {}, settings: nil, setting_types: {}, pages: [], panels: [],
+                   message_actions: [], message_actions_left_out: [])
       FileUtils.mkdir_p(dir)
       manifest = {
         "name" => name,
@@ -372,6 +384,9 @@ module Samagotchi
       manifest["block_renderers"] = block_renderers.map(&:to_h) unless block_renderers.empty?
       manifest["pages"] = pages.map(&:to_s) unless pages.empty?
       manifest["panels"] = panels.map(&:to_h) unless panels.empty?
+      # An entry this chi leaves out is written as it was.
+      actions = message_actions.map(&:to_h) + message_actions_left_out.map(&:entry)
+      manifest["message_actions"] = actions unless actions.empty?
       manifest["session_settings"] = session_settings_entry(session_settings, session_setting_types) unless Array(session_settings).empty?
       manifest["settings"] = session_settings_entry(settings, setting_types) unless settings.nil?
       File.write(File.join(dir, "manifest.yml"), YAML.dump(manifest))
@@ -500,6 +515,7 @@ module Samagotchi
       @block_renderers = tolerate(problems, "block_renderers", []) { parse_block_renderers(raw["block_renderers"], script_names) }
       @pages = tolerate(problems, "pages", []) { parse_pages(raw["pages"], script_names) }
       @panels = tolerate(problems, "panels", []) { parse_panels(raw["panels"]) }
+      @message_actions, @message_actions_left_out = tolerate(problems, "message_actions", [[], []]) { parse_message_actions(raw["message_actions"]) }
       @includes = tolerate(problems, "includes", []) { parse_includes(raw["includes"]) }
       @session_settings, @session_setting_types = tolerate(problems, "session_settings", [[], {}]) do
         [self.class.parse_session_settings(raw["session_settings"]), self.class.parse_session_setting_types(raw["session_settings"])]
@@ -727,6 +743,18 @@ module Samagotchi
 
       Panels.parse_list(raw, bundle: @name)
     rescue Panels::Invalid => e
+      raise ValidationError, e.message
+    end
+
+    # message_actions: → [Array<MessageActions::Action>, Array<LeftOut>]; two
+    # empty lists when absent. Loads as Panels does.
+    # @raise [ValidationError]
+    def parse_message_actions(raw)
+      return [[], []] if raw.nil?
+
+      parsed = MessageActions.parse_list(raw)
+      [parsed.actions, parsed.left_out]
+    rescue MessageActions::Invalid => e
       raise ValidationError, e.message
     end
 

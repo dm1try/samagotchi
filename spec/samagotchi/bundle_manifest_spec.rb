@@ -449,6 +449,7 @@ RSpec.describe Samagotchi::BundleManifest do
         "block_renderers" => [{ "lang" => "mermaid", "load" => ["draw.js"] }],
         "pages" => [],
         "panels" => [],
+        "message_actions" => [],
         "session_settings" => ["cap"],
         "settings" => ["greeting"]
       })
@@ -529,6 +530,42 @@ RSpec.describe Samagotchi::BundleManifest do
       it "names its floor once released (an Unreleased comment until then)" do
         floor = manifest({ "panels" => [share] }).floor_keys
         expect(floor).to eq(described_class::SINCE.key?("panels") ? { "panels" => described_class::SINCE["panels"] } : {})
+      end
+    end
+
+    describe "message_actions:" do
+      let(:aside) { { "name" => "aside", "on" => "answer", "label" => "Ask aside", "command" => "/btw about {turn}" } }
+      let(:newer) { aside.merge("name" => "p", "on" => "prompt") }
+
+      it "reads the buttons, and keeps what this chi leaves out apart" do
+        read = manifest({ "message_actions" => [newer, aside] })
+        expect(read.message_actions.map(&:to_h)).to eq([aside])
+        expect(read.message_actions_left_out.map(&:entry)).to eq([newer])
+        expect(manifest({})).to have_attributes(message_actions: [], message_actions_left_out: [])
+      end
+
+      it "refuses a bad one, and reads it tolerantly as none with its problem" do
+        bad = { "message_actions" => [aside.merge("label" => "")], "needs" => ["gh"] }
+        expect { manifest(bad) }.to raise_error(described_class::ValidationError, /\Amessage_actions: aside: label must be/)
+        kept, problems = described_class.tolerant(path: write_manifest(bad))
+        expect(kept).to have_attributes(message_actions: [], message_actions_left_out: [])
+        expect(problems.keys).to eq(["message_actions"])
+        expect(kept.needs.size).to eq(1)
+      end
+
+      it "writes them back, the left-out entry as it was" do
+        Dir.mktmpdir do |dir|
+          read = manifest({ "message_actions" => [aside, newer] })
+          described_class.write(dir: dir, name: "b", version: "1.0.0", files: {}, message_actions: read.message_actions,
+                                message_actions_left_out: read.message_actions_left_out)
+          expect(described_class.read(dir: dir)).to have_attributes(message_actions: read.message_actions,
+                                                                    message_actions_left_out: read.message_actions_left_out)
+        end
+      end
+
+      it "names its floor once released (an Unreleased comment until then)" do
+        since = described_class::SINCE
+        expect(manifest({ "message_actions" => [aside] }).floor_keys).to eq(since.slice("message_actions"))
       end
     end
 

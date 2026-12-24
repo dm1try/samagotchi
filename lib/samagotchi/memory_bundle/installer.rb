@@ -127,6 +127,7 @@ module Samagotchi
         @provenance = Provenance.new(name: @name)
         refuse_newer_record_format
         warn_unknown_keys(@manifest) if @manifest
+        @manifest&.message_actions_left_out&.each { |left| @warnings << left.why }
         @target_scope, @target_dir = resolve_target
         @file_descriptions = @manifest&.file_descriptions || {}
         @existing = @provenance.record
