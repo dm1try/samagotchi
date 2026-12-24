@@ -2339,7 +2339,8 @@ ctx.panels.list               # => this bundle's words by panel name
 Bundles normally use only `chi.*` and `ctx`; the constants, helpers and manifest
 keys below are the rest of the surface they may use. A change to any of them gets
 a CHANGELOG line and bumps the shipped bundles that use it. Anything else under
-`Samagotchi::` is internal.
+`Samagotchi::` is internal. The whole surface, call by call and keyword by keyword, is
+`spec/fixtures/plugin_api_surface.txt` in chi's repo: generated from the code, its first lines say what it leaves out.
 
 **How a stable name goes away:** a stable name, keyword or event key is removed only after one release in which it
 still works. That release's CHANGELOG has a line that names its replacement. A renamed event key is sent under both
