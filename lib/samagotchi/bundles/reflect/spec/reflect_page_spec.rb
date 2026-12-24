@@ -5,10 +5,6 @@ require "fileutils"
 require "time"
 require "tmpdir"
 require "samagotchi/testing/rspec"
-require "samagotchi/memory_bundle/installer"
-require "samagotchi/pages"
-require "samagotchi/pages/launch"
-require "samagotchi/page_command"
 
 # The reflect bundle as installed: a run (a real runner process, as `chi
 # page run` and chi web's Refresh start it) over fixture sessions written as
@@ -18,11 +14,12 @@ require "samagotchi/page_command"
 # the 24-hour case has its own fixtures. Dates and the project's folder are
 # masked in the golden. UPDATE_GOLDENS=1 rewrites it after an intended change.
 RSpec.describe "The reflect bundle's page", :bundle do
-  let(:shipped) { File.expand_path("..", __dir__) }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:golden) { File.join(File.expand_path("fixtures", __dir__), "page_golden.json") }
   let(:day) { 86_400 }
   let(:noon) { Time.now.utc.then { |t| Time.utc(t.year, t.month, t.day, 12) } }
-  # A git repository (realpath'd: its root is what the sessions carry).
+  # A git repository (realpath'd: its root is what the sessions carry). It is
+  # outside the sandbox's HOME, so the page shows its whole path, with no ~.
   let(:repo) do
     File.realpath(Dir.mktmpdir("acme-client")).tap do |dir|
       system("git", "init", "-q", dir, exception: true)
@@ -41,11 +38,7 @@ RSpec.describe "The reflect bundle's page", :bundle do
     @made.each { |dir| FileUtils.rm_rf(dir) }
   end
 
-  before do
-    Samagotchi::MemoryBundle::Installer.new(source: shipped, name: "reflect", scope: "system", strict: true).run
-  end
-
-  def sessions_dir = File.join(Samagotchi::Paths.state_dir, "sessions")
+  def sessions_dir = File.join(sandbox.state_dir, "sessions")
   def iso(time) = time.utc.iso8601(3)
   def sid(n) = format("33333333-aaaa-4aaa-8aaa-%012d", n)
   def days_back(n) = noon - (n * day)
@@ -92,7 +85,7 @@ RSpec.describe "The reflect bundle's page", :bundle do
   end
 
   def schedules(*entries)
-    File.write(File.join(Samagotchi::Paths.state_dir, "schedules.json"),
+    File.write(File.join(sandbox.state_dir, "schedules.json"),
                JSON.generate("version" => 1, "updated_at" => iso(noon), "last_tick_at" => nil, "schedules" => entries))
   end
 
@@ -104,9 +97,9 @@ RSpec.describe "The reflect bundle's page", :bundle do
   end
 
   def run_page(launch_dir: repo)
-    result = Samagotchi::Pages::Launch.run("reflect", launch_dir: launch_dir)
-    expect(result).to be_ok, result.page.error&.message
-    result.page
+    run = Samagotchi::Testing::Pages.run(bundle_dir, "reflect", launch_dir: launch_dir)
+    expect(run).to be_ok, run.error
+    run
   end
 
   def texts(page) = page.blocks.select { |block| block["type"] == "text" }.map { |block| block["text"] }
@@ -155,7 +148,7 @@ RSpec.describe "The reflect bundle's page", :bundle do
   # Dates and the project's folder as words, so the golden holds whatever day it runs.
   def masked(page)
     text = JSON.pretty_generate(page.blocks)
-    text = text.gsub(repo, "PROJECT").gsub(Samagotchi::Paths.tilde(repo), "PROJECT").gsub(name, "NAME")
+    text = text.gsub(repo, "PROJECT").gsub(name, "NAME")
     "#{text.gsub(/\d{4}-\d\d-\d\d( \d\d:\d\d)?/, "DATE")}\n"
   end
 
@@ -167,7 +160,7 @@ RSpec.describe "The reflect bundle's page", :bundle do
     expect(actual).to eq(File.read(golden)), "page_golden.json changed: UPDATE_GOLDENS=1 rewrites it after an intended change"
     expect(page.title).to eq("Reflect: #{name}")
     expect(texts(page).first.lines.first(3).map(&:chomp))
-      .to eq(["Project #{name} (#{Samagotchi::Paths.tilde(repo)}), picked by the folder chi page run was typed in.",
+      .to eq(["Project #{name} (#{repo}), picked by the folder chi page run was typed in.",
               texts(page).first.lines[1].chomp, "4 sessions (1 delegate, 1 chain link)."])
     expect(texts(page).first).to include("Other projects: other-client (1).")
     expect(JSON.generate(page.blocks)).not_to include("SECRET")
@@ -188,7 +181,7 @@ RSpec.describe "The reflect bundle's page", :bundle do
     page = run_page(launch_dir: nil)
     expect(page.title).to eq("Reflect: #{name}")
     expect(texts(page).first.lines.first.chomp)
-      .to eq("Project #{name} (#{Samagotchi::Paths.tilde(repo)}), picked by the newest session you started.")
+      .to eq("Project #{name} (#{repo}), picked by the newest session you started.")
   end
 
   it "leaves out a reflect schedule's anchor and its links, and counts them in the header" do
@@ -267,8 +260,8 @@ RSpec.describe "The reflect bundle's page", :bundle do
                                    "failing-call text off the page.")
     expect(texts(page).first).to start_with("Project this project, picked by")
     expect(texts(page).first).to include("1 other project in the window.")
-    stored = JSON.generate(page.to_json_hash)
-    [name, repo, Samagotchi::Paths.tilde(repo), "other-client", "github", "jira", "says no"].each do |word|
+    stored = page.json
+    [name, repo, "other-client", "github", "jira", "says no"].each do |word|
       expect(stored).not_to include(word)
     end
   end
@@ -294,10 +287,10 @@ RSpec.describe "The reflect bundle's page", :bundle do
                      tools: ids.flat_map { |id| (1..8).map { |c| tool(id, "mcp__server#{n % 40}__tool_with_a_long_name_#{c}", "error", call_index: c) } })
     end
     page = run_page
-    lines = Samagotchi::PageCommand.lines(page).join("\n")
+    lines = page.lines.join("\n")
     expect(lines.size).to be <= 40_000
     expect(lines.bytesize).to be <= 60 * 1024
-    expect(JSON.generate(page.to_json_hash).bytesize).to be < Samagotchi::Pages::MAX_OUTPUT_BYTES
+    expect(page.json.bytesize).to be < Samagotchi::Testing::Pages::MAX_OUTPUT_BYTES
     expect(page.blocks.size).to be <= 20
     expect(table(page, "Failing call: session")).not_to be_nil
     expect(table(page, "Turn text: session")).not_to be_nil

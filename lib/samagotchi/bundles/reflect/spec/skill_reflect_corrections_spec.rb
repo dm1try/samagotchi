@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "samagotchi/testing/rspec"
-require "samagotchi/memory_bundle/installer"
 
 # The corrections skill as installed. What a model does with it is checked by
 # live runs; this pins the lines a change must not lose.
@@ -9,7 +8,7 @@ RSpec.describe "The reflect bundle's corrections skill", :bundle do
   let(:skill) { File.read(File.join(sandbox.memory_dir, "skill_reflect_corrections.md")).gsub(/\s+/, " ") }
 
   before do
-    Samagotchi::MemoryBundle::Installer.new(source: File.expand_path("..", __dir__), name: "reflect", scope: "system", strict: true).run
+    Samagotchi::Testing::Install.run(File.expand_path("..", __dir__))
   end
 
   it "reads every part of the page as lines, as data" do

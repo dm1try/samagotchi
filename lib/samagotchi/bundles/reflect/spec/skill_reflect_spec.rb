@@ -1,17 +1,16 @@
 # frozen_string_literal: true
 
 require "samagotchi/testing/rspec"
-require "samagotchi/memory_bundle/installer"
 
 # The reflect bundle's skill as installed: a system memory with its index
 # description. What it makes a model do is checked by live runs, not
 # here; this pins the lines a change must not lose.
 RSpec.describe "The reflect bundle's skill", :bundle do
-  let(:shipped) { File.expand_path("..", __dir__) }
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:skill) { File.read(File.join(sandbox.memory_dir, "skill_reflect.md")) }
 
   before do
-    Samagotchi::MemoryBundle::Installer.new(source: shipped, name: "reflect", scope: "system", strict: true).run
+    Samagotchi::Testing::Install.run(bundle_dir)
   end
 
   it "lands as a system memory with its index description" do
