@@ -93,6 +93,17 @@ RSpec.describe AffectedSpecs::Picker do
       .map(&:reason)).to all(start_with("rule: "))
   end
 
+  it "always picks the bundle names spec for core's code of any kind, and for a new bundle" do
+    files["spec/core_names_no_bundle_spec.rb"] = ""
+    %w[lib/samagotchi/session.rb lib/samagotchi/web/public/card.js lib/samagotchi/web/public/index.html bin/chi
+       lib/samagotchi/bundles/new-one/manifest.yml].each do |path|
+      files[path] = ""
+      picked = pick(path).ruby.find { |entry| entry.path == "spec/core_names_no_bundle_spec.rb" }
+
+      expect(picked&.required).to be(true), path
+    end
+  end
+
   it "always picks the continue-carry store ratchet with the session-store ratchet" do
     files["lib/samagotchi/peer_outbox.rb"] = ""
     expected = %w[spec/session_stores_spec.rb spec/session_continue_carry_spec.rb]

@@ -63,6 +63,10 @@ module AffectedSpecs
                 spec/bridge/turn_state_calls_spec.rb], always: true,
       why: "reads every lib file as text (stores and continue carry, compat shims, transition locks, " \
            "lifecycle writers, Log tags, events)" },
+    { match: %w[lib/**/*.rb lib/**/*.js lib/**/*.css lib/**/*.html lib/**/*.swift lib/**/*.erb bin/chi
+                lib/samagotchi/bundles/*/manifest.yml],
+      specs: %w[spec/core_names_no_bundle_spec.rb], always: true,
+      why: "reads core's code, the page's and the desktop helper's too, for a shipped bundle's name (under 1 s)" },
     { match: %w[lib/samagotchi/**/*.rb],
       specs: %w[spec/require_cycle_spec.rb], always: true,
       why: "reads every lib file for `autoload :SessionManager` and loads each one found in a child Ruby (about 10 s)" },
