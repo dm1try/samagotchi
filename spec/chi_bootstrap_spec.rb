@@ -97,7 +97,7 @@ RSpec.describe "chi bootstrap" do
   def bundles_dir = File.join(home, "config", "samagotchi", "memories", ".bundles")
   def written = YAML.safe_load_file(config)
 
-  it "writes a native llama.cpp host with its model, n_ctx and profile, through bin/chi" do
+  it "writes a llama.cpp host as api: openai with its model and n_ctx, through bin/chi" do
     server.default("/props", json: { model_alias: "qwen-a", build_info: "b1", chat_template: "<|im_start|> <function=",
                                      default_generation_settings: { n_ctx: 32_768 } })
     server.default("/v1/models", json: models("qwen-a"))
@@ -107,17 +107,73 @@ RSpec.describe "chi bootstrap" do
 
     expect([err, status]).to eq(["", 0])
     expect(out).to include("found: llama.cpp at http://#{target} (build b1)", "model: qwen-a", "context: 32768 tokens",
-                           "profile: qwen36 (chat template: <|im_start|> + <function=)", "test: answered in",
-                           "config: #{config} (new)", "next:  chi ")
+                           "test: answered in", "config: #{config} (new)", "next:  chi ")
+    expect(out).not_to include("profile")
     expect(written).to eq("default" => { "model" => "local:qwen-a" },
-                          "hosts" => { "local" => { "host" => "127.0.0.1", "port" => server.port } })
-    expect(server.requests.map(&:path)).to include("/props", "/v1/chat/completions")
+                          "hosts" => { "local" => { "host" => "127.0.0.1", "port" => server.port, "api" => "openai" } })
+    expect(server.requests.map(&:path)).to include("/props")
+    expect(chat_bodies.last["tools"].map { |t| t.dig("function", "name") }).to eq(["read"])
     expect(out).to include("system bundle: v#{Samagotchi::VERSION} installed\n",
                            "core bundles: installed loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap\n")
     expect(out).to match(/^ +chi bundle install dev +# more bundles \(known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop\)$/)
     expect(out).not_to include("optional bundles", "Also install dev")
     expect(Dir.children(bundles_dir).reject { |e| e.end_with?(".lock") }.sort)
       .to eq(%w[agents-md check-in core cost-cap guardrails loop-guard samagotchi-system slow-commands work-cap])
+  end
+
+  # A llama.cpp with one model, answering the chat API.
+  def llama_cpp
+    server.default("/props", json: { model_alias: "qwen-a", build_info: "b1", default_generation_settings: { n_ctx: 32_768 } })
+    server.default("/v1/models", json: models("qwen-a"))
+    server.default("/v1/chat/completions", json: chat_ok)
+  end
+
+  def chat_bodies = server.requests.select { |r| r.path == "/v1/chat/completions" }.map(&:json)
+
+  it "sends the first turn of a llama.cpp it wrote to the chat API" do
+    llama_cpp
+    bootstrap(target)
+    text = 'data: {"choices":[{"index":0,"delta":{"content":"PONG"},"finish_reason":"stop"}]}'
+    server.default("/v1/chat/completions", sse: "#{text}\n\ndata: [DONE]\n\n")
+
+    out, err, status = fork_chi("-p", "ping", "--non-interactive", env: env)
+
+    expect([out, status.exitstatus]).to eq(["PONG\n", 0]), err
+    expect(server.requests.map(&:path)).not_to include("/completion")
+    expect(err).not_to include("old way")
+  end
+
+  it "says a llama.cpp that refuses tools needs --jinja" do
+    llama_cpp
+    server.default("/v1/chat/completions", status: 500, json: { error: { message: "tools param requires --jinja flag" } })
+
+    out, _err, status = bootstrap(target)
+
+    expect(status).to eq(1)
+    expect(out).to include("test: failed: HTTP 500: tools param requires --jinja flag " \
+                           "(chi can't work without tools: start llama-server with --jinja, or update llama.cpp)")
+  end
+
+  it "adds nothing for a llama.cpp the config has without api:, and leaves that entry as it is" do
+    FileUtils.mkdir_p(File.dirname(config))
+    File.write(config, "hosts:\n  box:\n    host: 127.0.0.1\n    port: #{server.port}\n")
+    before = File.read(config)
+    llama_cpp
+
+    out, _err, status = bootstrap(target)
+
+    expect(status).to eq(0)
+    expect(out).to include("already has this server as 'box'; nothing written")
+    expect(File.read(config)).to eq(before)
+  end
+
+  it "writes the /v1 url and control_tokens: escape for a llama.cpp behind https" do
+    candidate = Samagotchi::Bootstrap::Probe.candidates("https://llama.example").first
+    result = Samagotchi::Bootstrap::Probe::Result.of(:native, candidate, props: {}, models: [])
+    command = Samagotchi::BootstrapCommand.new([], stdin: StringIO.new(""), stdout: StringIO.new, stderr: StringIO.new, env: {})
+
+    expect(command.send(:host_fields, result, "K"))
+      .to eq("url" => "https://llama.example/v1", "api" => "openai", "control_tokens" => "escape", "api_key_env" => "K")
   end
 
   it "doesn't ask about Markdown without a terminal, and names --web-markdown in the next steps" do
@@ -383,7 +439,7 @@ RSpec.describe "chi bootstrap" do
             api_key_env: "FAKE_KEY"
       YAML
       expect(probe).to have_received(:test_turn)
-        .with(anything, "claude-a", key_env: "FAKE_KEY", api: :anthropic, dialect: nil, auth: nil)
+        .with(anything, "claude-a", key_env: "FAKE_KEY", api: :anthropic, dialect: nil, auth: nil, tools: false)
     end
 
     it "writes dialect: fireworks and no auth for Fireworks" do

@@ -227,8 +227,31 @@ RSpec.describe Samagotchi::Bootstrap::ConfigWriter do
       existing("hosts:\n  main:\n    host: 192.168.1.29\n    port: 8081\n  or:\n    url: https://openrouter.ai/api/v1/\n    api: openai\n")
 
       expect(writer.duplicate_of(lan)).to eq("main")
-      expect(writer.duplicate_of("url" => "https://openrouter.ai/api/v1", "api" => "openai")).to eq("or")
-      expect(writer.duplicate_of("host" => "192.168.1.29", "port" => 8082, "api" => "openai")).to be_nil
+      expect(writer.duplicate_of({ "url" => "https://openrouter.ai/api/v1", "api" => "openai" })).to eq("or")
+      expect(writer.duplicate_of({ "host" => "192.168.1.29", "port" => 8082, "api" => "openai" })).to be_nil
+    end
+
+    it "takes an entry on the native loop for a found llama.cpp's api: openai one" do
+      existing("hosts:\n  main:\n    host: 192.168.1.29\n    port: 8081\n  old:\n    host: 192.168.1.30\n    api: llama_cpp\n  " \
+               "proxied:\n    url: https://llama.example\n    api_key_env: K\n")
+      found = ->(fields) { { "api" => "openai", **fields } }
+
+      expect(writer.duplicate_of(found.call({ "host" => "192.168.1.29", "port" => 8081 }), llama_cpp: true)).to eq("main")
+      expect(writer.duplicate_of(found.call({ "host" => "192.168.1.30", "port" => 8080 }), llama_cpp: true)).to eq("old")
+      expect(writer.duplicate_of(found.call({ "url" => "https://llama.example/v1" }), llama_cpp: true)).to eq("proxied")
+      # Another server at that address: the native entry can't talk to it.
+      expect(writer.duplicate_of(found.call({ "host" => "192.168.1.29", "port" => 8081 }))).to be_nil
+      expect(writer.duplicate_of({ "host" => "192.168.1.29", "port" => 8081, "api" => "anthropic" }, llama_cpp: true)).to be_nil
+    end
+
+    it "takes the built-in localhost:8080 as a host only once the file sets a model or a server:" do
+      local = { "host" => "localhost", "port" => 8080, "api" => "openai" }
+      existing("web:\n  markdown: true\n")
+      expect(writer.write(name: "local", fields: local, model: "m", llama_cpp: true)).to have_attributes(kind: :appended, default_model: "local:m")
+
+      existing("default:\n  model: qwen\n")
+      fresh = described_class.new(path: path, env: env, now: -> { now })
+      expect(fresh.duplicate_of(local, llama_cpp: true)).to eq("default")
     end
 
     it "takes an api: anthropic entry with neither url nor host as api.anthropic.com" do
@@ -251,9 +274,9 @@ RSpec.describe Samagotchi::Bootstrap::ConfigWriter do
       fireworks = { "url" => "https://api.fireworks.ai/inference", "api" => "anthropic", "dialect" => "fireworks" }
 
       expect(writer.duplicate_of(fireworks)).to be_nil
-      expect(writer.duplicate_of("host" => "10.0.0.5", "port" => 8082, "api" => "anthropic")).to be_nil
+      expect(writer.duplicate_of({ "host" => "10.0.0.5", "port" => 8082, "api" => "anthropic" })).to be_nil
       expect(writer.duplicate_of(anthropic)).to be_nil
-      expect(writer.duplicate_of("host" => "10.0.0.5", "port" => 8082)).to eq("splash")
+      expect(writer.duplicate_of({ "host" => "10.0.0.5", "port" => 8082 })).to eq("splash")
 
       expect(writer.write(name: "fireworks", fields: fireworks, model: "m").kind).to eq(:appended)
       expect(hosts["fireworks"]).to have_attributes(api: :anthropic, dialect: "fireworks", url: "https://api.fireworks.ai/inference")

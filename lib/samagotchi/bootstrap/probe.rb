@@ -16,8 +16,8 @@ require_relative "../redacted_inspect"
 
 module Samagotchi
   module Bootstrap
-    # What `chi bootstrap TARGET` finds at a model server: llama.cpp's native
-    # API (/props), an OpenAI-compatible one (/v1/models), Anthropic's
+    # What `chi bootstrap TARGET` finds at a model server: llama.cpp (its
+    # /props), another OpenAI-compatible one (/v1/models), Anthropic's
     # Messages API (its /v1/models, asked only after the OpenAI list was
     # refused with 400/401/403: the Anthropic list reads an OpenAI-shaped
     # one too), one that wants an API key, or nothing. One attempt per
@@ -36,6 +36,11 @@ module Samagotchi
       SCAN_TIMEOUT = 1
       TEST_TIMEOUT = 60
       TEST_PROMPT = "Reply with the word ok."
+      # The test request's tool for a llama.cpp: started without its chat
+      # template engine (--jinja) it answers a chat, but refuses tools.
+      TEST_TOOL = { type: "function",
+                    function: { name: "read", description: "Read a file",
+                                parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } } }.freeze
       # The OpenAI list's statuses after which the Anthropic list is asked:
       # Anthropic answers a Bearer request 400 (no anthropic-version) or
       # 401/403. Not 404/405: a typed URL path sends the two lists to
@@ -57,7 +62,7 @@ module Samagotchi
         def label = "#{host}:#{port}"
       end
 
-      # kind: :native, :openai, :anthropic, :needs_key, :unreachable or
+      # kind: :native (a llama.cpp), :openai, :anthropic, :needs_key, :unreachable or
       # :unknown. props: the /props JSON (native); models: [LLM::ModelInfo];
       # status: the HTTP status that decided (:unknown, :needs_key);
       # reason: why it's unreachable; dialect: an :anthropic result's
@@ -238,11 +243,12 @@ module Samagotchi
       # 200 with a content array counts (stop_reason max_tokens too).
       # @param auth [Symbol, nil] the key's header on :anthropic (nil: the
       #   dialect's)
+      # @param tools [Boolean] an :openai request declares TEST_TOOL (llama.cpp)
       # @return [Float] seconds taken
       # @raise [TestFailed] with what went wrong
-      def test_turn(candidate, model, key_env: nil, api: :openai, dialect: nil, auth: nil, read_timeout: TEST_TIMEOUT)
+      def test_turn(candidate, model, key_env: nil, api: :openai, dialect: nil, auth: nil, tools: false, read_timeout: TEST_TIMEOUT)
         anthropic = api&.to_sym == :anthropic
-        uri, request, scheme = anthropic ? messages_request(candidate, model, dialect, auth) : chat_request(candidate, model)
+        uri, request, scheme = anthropic ? messages_request(candidate, model, dialect, auth) : chat_request(candidate, model, tools)
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         response = send_request(uri, request, key_env, read_timeout: read_timeout, scheme: scheme)
         elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
@@ -320,9 +326,11 @@ module Samagotchi
         Result.of(kind, candidate, status: error.status, reason: error.status ? nil : error.message)
       end
 
-      def chat_request(candidate, model)
+      def chat_request(candidate, model, tools)
         uri = URI("#{candidate.base}/chat/completions")
-        request = json_post(uri, model: model, messages: [{ role: "user", content: TEST_PROMPT }], max_tokens: 16, stream: false)
+        body = { model: model, messages: [{ role: "user", content: TEST_PROMPT }], max_tokens: 16, stream: false }
+        body[:tools] = [TEST_TOOL] if tools
+        request = json_post(uri, body)
         [uri, request, :bearer]
       end
 

@@ -81,20 +81,24 @@ module Samagotchi
       end
 
       # The hosts entries the file routes to today, name → fields: its
-      # hosts:, or with none the `default` chi makes from server.*.
+      # hosts:, or with none the `default` chi makes from server.*, once the
+      # file sets a model or a server: (#routed?).
       def current_hosts
         raw = data.is_a?(Hash) ? data["hosts"] : nil
         return raw.to_h { |name, fields| [name.to_s.downcase, fields.is_a?(Hash) ? fields : {}] } if raw.is_a?(Hash)
-        return {} if data.is_a?(Hash) && data.key?("hosts")
+        return {} if data.is_a?(Hash) && (data.key?("hosts") || !routed?)
 
         { "default" => server_entry }
       end
 
       # The name of an existing entry that points at the same server, or nil.
       # An api: anthropic entry and any other on one server are different
-      # hosts (Fireworks serves both protocols).
-      def duplicate_of(fields)
-        current_hosts.find { |_, existing| same_server?(existing, fields) }&.first
+      # hosts (Fireworks serves both protocols). An entry on the native loop
+      # (no api:, or llama_cpp) is the same server as a found llama.cpp's
+      # api: openai one.
+      # @param llama_cpp [Boolean] whether the found server is a llama.cpp
+      def duplicate_of(fields, llama_cpp: false)
+        current_hosts.find { |_, existing| same_server?(existing, fields, llama_cpp) }&.first
       end
 
       # The entry's name: +requested+ as given (it must be free), else
@@ -130,12 +134,13 @@ module Samagotchi
 
       # Write the entry. @param fields [Hash] the hosts entry (string keys,
       # in the order written) @param model [String] the model id
+      # @param llama_cpp [Boolean] whether the server is a llama.cpp (#duplicate_of)
       # @return [Outcome]
-      def write(name:, fields:, model:, dry_run: false)
+      def write(name:, fields:, model:, llama_cpp: false, dry_run: false)
         default_model = "#{name}:#{model}"
         return write_new(name, fields, default_model, dry_run) unless exists?
 
-        existing = duplicate_of(fields)
+        existing = duplicate_of(fields, llama_cpp: llama_cpp)
         return Outcome.of(:exists, path: @path, name: name, existing: existing) if existing
 
         append(name, fields, default_model, dry_run)
@@ -263,11 +268,14 @@ module Samagotchi
         { "host" => host.empty? ? "localhost" : host, "port" => port.positive? ? port : 8080 }
       end
 
-      def same_server?(existing, fields)
+      def same_server?(existing, fields, llama_cpp)
         a = location(existing)
+        a = [*a.first(2), "/v1"] if a && llama_cpp && native?(existing)
         b = location(fields)
         a && b && a == b && anthropic?(existing) == anthropic?(fields)
       end
+
+      def native?(fields) = ["", "llama_cpp"].include?(fields["api"].to_s.strip.downcase)
 
       def anthropic?(fields) = fields["api"].to_s.strip.downcase == "anthropic"
 
