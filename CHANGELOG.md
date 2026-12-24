@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- **web-search** 0.2.0: every toolkit now declares `web_search`, `lean` and `child` too, so the model can call it at once. Before, those toolkits hid it behind `find_tools`. To keep it out, `remove:` it in your kit ([docs/bundles.md](docs/bundles.md#the-web-search-bundle)).
+
 ## [0.223.0] - 2026-12-24
 
 ### Added

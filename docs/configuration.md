@@ -1780,15 +1780,15 @@ toolkit:
 
 | toolkit | declares |
 |---|---|
-| `full` | every built-in and every plugin tool (a bundle's `chi.tool`, such as `web_search`); the default |
+| `full` | every built-in and every plugin tool (a bundle's `chi.tool`, such as `claude_send`); the default |
 | `lean` | `execute`, `read`, `write`, `edit`, `memory_read`, `memory_write`, `task_create`, `task_wait`, `task_get`, `task_list`, `task_stop`, `ask_user_question`, `web_fetch`, `context_read` |
 | `child` | `lean` plus `send_note`, without `memory_write`, `delegate`, `delegate_result`, `ask_session`, `plugin_reload` |
 | `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `send_note`, the knowledge bundle's `knowledge_add`, `knowledge_list`, `knowledge_remove`, and the peer bundles' `claude_send` and `codex_send` (declared by the coordinator bundle; a tool whose bundle isn't installed is not declared) |
 | `coding` | `child`, with the prompt text `- Be concise in your responses` / `- Show file paths clearly when working with files` (declared by the coordinator bundle, for build and fix children) |
 
-- **Plugin tools** (a bundle's `chi.tool`, such as web-search's `web_search`) follow a kit's list as built-ins do:
+- **Plugin tools** (a bundle's `chi.tool`, such as claude-peer's `claude_send`) follow a kit's list as built-ins do:
   `full` (and every kit on `base: full`, the `kits:` default) declares them, another kit leaves them **reachable**
-  (below) unless its `remove:` names them, and `add:` declares one (`search: { base: lean, add: [web_search] }`).
+  (below) unless its `remove:` names them, and `add:` declares one (`peer: { base: lean, add: [claude_send] }`).
   `forget_outputs` is declared in every toolkit under the `forget` layer, unless removed. `plugin_reload` (the
   agent asks for a plugin switch, which you approve on a card: [plugins](plugins.md#loading-and-when-it-fails)) is a
   built-in `full` declares; on `lean` it is reachable in the `chi` group, and `child` removes it. A delegate session
@@ -1800,7 +1800,8 @@ toolkit:
 - **`:always` and `:kit` plugin tools.** A bundle may give a tool its own rule (`chi.tool(…, declare:)`,
   [plugins](plugins.md#declare-which-kits-declare-it)). `declare: :always` is declared by **every** kit, `lean`,
   `child` and your `kits:` ones included, unless the kit (or the session: `--no-tool`, `/toolkit remove`) removes it:
-  the knowledge bundle's `knowledge_search`. `declare: :kit` is declared only where it is added (a kit's `add:`,
+  the knowledge bundle's `knowledge_search`, web-search's `web_search`.
+  `declare: :kit` is declared only where it is added (a kit's `add:`,
   `--tool`, `/toolkit add`), never by `full` alone: the knowledge bundle's catalog tools, which the `coordinator`
   kit adds. Such a tool isn't "left out" of a kit that doesn't add it: no prompt names it (the not-loaded line,
   `find_tools`' description), so a kit's prompt and declared tools stay as they were; `find_tools` finds it and
@@ -1900,8 +1901,8 @@ toolkit:
   them with `/toolkit`. The configured default is always listed. A pick closes the list and shows a `tools: lean`
   chip on the row (a dot on 🧰 on a phone); it is for that create only, never remembered.
 - **Left out: reachable or removed.** A built-in or plugin tool missing from a kit's base list (`lean` has no
-  `delegate` and no `web_search`; a `kits:` entry on `base: lean` or `child` inherits that) is left out softly: it
-  is **reachable**. `find_tools` searches it as group `chi` (`chi/delegate`, `chi/web_search`, with its
+  `delegate` and no `claude_send`; a `kits:` entry on `base: lean` or `child` inherits that) is left out softly: it
+  is **reachable**. `find_tools` searches it as group `chi` (`chi/delegate`, `chi/claude_send`, with its
   inputSchema) beside the MCP servers' tools, and `call_tool(tool: "chi/delegate", args: {…})` runs it as `delegate`
   itself, through the usual guardrails, approvals and hooks ([plugins](plugins.md#chitool_sourcecall-acts_as-label-wait-prefix)). A
   tool in a toolkit's `remove:`, a `--no-tool` or a `/toolkit remove` is **removed**: hard, also after an add, and

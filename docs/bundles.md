@@ -391,19 +391,15 @@ bundles:
 
 - **Privacy:** the query goes to your SearXNG and on to the engines it is configured with. No guardrail rule asks
   about it by default; add one (`tool: web_search`, `verdict: ask`) if you want to approve each search.
-- **Toolkits:** the tool follows a kit's list like a built-in ([Toolkits](configuration.md#toolkits)). `full` (and
-  any kit on `base: full`) declares it (about 150 tokens per request); on `lean`, `child` and the kits built on them
-  it is reachable, not declared: the model finds it with `find_tools` (`chi/web_search`) and calls it with
-  `call_tool` (on `api: anthropic` it goes deferred and is called by name). To declare it on such a kit, `add:` it
-  (or `/toolkit add web_search` in a session); to keep it away entirely, `remove:` it (or `/toolkit remove
-  web_search`).
+- **Toolkits:** every toolkit declares `web_search` ([Toolkits](configuration.md#toolkits)), `lean` and `child`
+  included (0.2.0; it costs about 150 tokens per request). To keep it out of a kit, `remove:` it; for one session, use
+  `--no-tool web_search` or `/toolkit remove web_search`. A closed kit (`tools:`) declares it only when it lists it.
 
   ```yaml
   toolkit:
-    default: search
+    default: quiet
     kits:
-      search: { base: lean, add: [web_search] }
-      quiet: { base: full, remove: [web_search] }
+      quiet: { base: lean, remove: [web_search] }
   ```
 
 ### Running SearXNG locally
