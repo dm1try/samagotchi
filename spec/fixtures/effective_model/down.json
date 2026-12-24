@@ -89,7 +89,8 @@
     "api": "openai",
     "auth": null,
     "dialect": null,
-    "price": null
+    "price": null,
+    "control_tokens": "ask"
   },
   "backend": "Samagotchi::LLM::NativeBackend",
   "session_state_keys": [

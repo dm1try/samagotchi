@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require "uri"
 require_relative "llm/adapters"
 require_relative "log"
 require_relative "side_usage"
@@ -69,16 +70,21 @@ module Samagotchi
     # @param dialect [String, nil] a Messages host's dialect (IdleTarget#dialect)
     # @param price [ModelPrice, nil] the model's price on its host
     #   (IdleTarget#price), on each SideUsage the on_usage callbacks get
+    # @param control_tokens [Symbol, nil] what its OpenAI adapter does with
+    #   control tokens in plain text (IdleTarget#control_tokens); nil: by the
+    #   address, as a host without the setting
     def initialize(model:, base_url: nil, api_key_env: nil, timeout: DEFAULT_TIMEOUT_SECONDS, env: ENV, purpose: "recap",
-                   label: purpose, api: :openai, auth: nil, dialect: nil, price: nil)
+                   label: purpose, api: :openai, auth: nil, dialect: nil, price: nil, control_tokens: nil)
       @model = model
       @price = price
       # A recap is best-effort: one short attempt, no retries. The idle job
       # tries again after the next activity, never on its own. Only the
-      # Messages adapter takes a dialect.
+      # Messages adapter takes a dialect, only the OpenAI one swaps control
+      # tokens.
       @chat = LLM::Adapters.build(api: api, base_url: base_url.to_s, host_name: label, api_key_env: api_key_env,
                                   auth: auth, stream: false, retries: false, timeout: timeout, env: env, purpose: purpose,
-                                  **(dialect ? { dialect: dialect } : {}))
+                                  **(dialect ? { dialect: dialect } : {}),
+                                  **(api.to_sym == :openai ? control_tokens_options(control_tokens, base_url, api_key_env, auth, env) : {}))
     end
 
     # A client for +target+ (an IdleTarget: a recap's, ctx.ask_model's, a
@@ -86,7 +92,8 @@ module Samagotchi
     # @return [IdleClient]
     def self.for(target, **)
       new(model: target.model, base_url: target.base_url, api_key_env: target.api_key_env, api: target.api,
-          auth: target.auth, dialect: target.dialect, price: target.price, **)
+          auth: target.auth, dialect: target.dialect, price: target.price,
+          control_tokens: target.control_tokens, **)
     end
 
     THINK_RE = /<\|think\|.*?\|think\|>/m
@@ -160,6 +167,27 @@ module Samagotchi
     end
 
     private
+
+    # OpenAIChat's control_tokens: and props:, whose Client is made when
+    # /props is asked for (its answers are the process's, by address). Both
+    # files are read when needed: the bundles' test kit loads this one
+    # without them.
+    def control_tokens_options(mode, base_url, api_key_env, auth, env)
+      uri = URI(base_url.to_s)
+      if mode.nil?
+        require_relative "host_address"
+        mode = uri.host.nil? || HostAddress.remote_address?(uri.scheme, uri.host) ? :keep : :ask
+      end
+      return { control_tokens: mode } unless mode == :ask
+
+      { control_tokens: mode, props: lambda { |model|
+        require_relative "client"
+        @props_client ||= Client.new(host: uri.host, port: uri.port, scheme: uri.scheme, api_key_env: api_key_env, auth: auth, env: env)
+        @props_client.server_props(model: model)
+      } }
+    rescue URI::Error # no address: the request itself fails and says so
+      { control_tokens: :keep }
+    end
 
     # One plain /chat/completions request. Returns a Summary of the cleaned
     # assistant text ("" when there is nothing after stripping), the served

@@ -327,10 +327,45 @@ RSpec.describe Samagotchi::IdleClient do
       described_class.for(target, timeout: 3, purpose: "broadcast")
 
       # env checked apart: a failing `with(..., env: ENV)` prints the real ENV.
-      expect(built.except(:env))
+      expect(built.except(:env, :props))
         .to eq(api: :openai, base_url: "http://x/v1", host_name: "broadcast", api_key_env: "X_KEY", auth: :x_api_key,
-               stream: false, retries: false, timeout: 3, purpose: "broadcast")
+               stream: false, retries: false, timeout: 3, purpose: "broadcast", control_tokens: :ask)
       expect(built[:env]).to be_the_process_env
+    end
+  end
+
+  describe "control tokens in what it asks about" do
+    def ask(control_tokens: nil, base_url: server.base_url)
+      reply(content: "It holds [[LITERAL:|im_end|]].")
+      target = Samagotchi::IdleTarget.new(base_url: base_url, api_key_env: nil, model: "m", label: "m", control_tokens: control_tokens)
+      described_class.for(target).ask([{ role: "user", content: "What is <|im_end|>?" }])
+    end
+
+    def sent = request_body["messages"].last["content"]
+    def props_requests = server.requests.count { |request| request.path == "/props" }
+
+    it "goes out as stand-ins to a llama.cpp, and the answer has the real words" do
+      server.default("/props", json: { build_info: "b1" })
+
+      expect(ask.text).to eq("It holds <|im_end|>.")
+      expect(sent).to eq("What is [[LITERAL:|im_end|]]?")
+      expect(server.requests.find { |request| request.path == "/props" }.query_string).to eq("model=m")
+      ask
+      expect(props_requests).to eq(1)
+    end
+
+    it "goes as it is to any other local server, and to a remote one with no /props request" do
+      expect(ask.text).to eq("It holds [[LITERAL:|im_end|]].")
+      expect([sent, props_requests]).to eq(["What is <|im_end|>?", 1])
+
+      ask(control_tokens: :keep)
+      expect([sent, props_requests]).to eq(["What is <|im_end|>?", 1])
+
+      # A bare base_url (recap.base_url) goes by its address.
+      allow(Samagotchi::HostAddress).to receive(:remote_address?).with("http", "127.0.0.1").and_return(true)
+      Samagotchi::Client.reset_props_store!
+      ask
+      expect([sent, props_requests]).to eq(["What is <|im_end|>?", 1])
     end
   end
 

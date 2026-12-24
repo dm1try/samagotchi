@@ -471,7 +471,7 @@ module Samagotchi
       # response and the message's input_transformations.
       def chat_streamed(request, cancel_controller, on_delta, on_retry, log_fields, on_shown = nil)
         last = nil
-        response = stream_assembled(request, cancel_controller, on_retry, log_fields, assembly_class: AnthropicAssembly,
+        response = stream_assembled(request, cancel_controller, on_retry, log_fields, new_assembly: AnthropicAssembly.method(:new),
                                                                                       what: "stream event") do |assembly, event, shown|
           last = assembly
           content, reasoning = assembly.add(event)

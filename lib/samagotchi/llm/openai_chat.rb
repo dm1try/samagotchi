@@ -6,8 +6,10 @@ require_relative "../config"
 require_relative "../sampling_settings"
 require_relative "../thinking"
 require_relative "adapter_common"
+require_relative "control_tokens"
 require_relative "errors"
 require_relative "http"
+require_relative "llama_server"
 require_relative "model_listing"
 require_relative "prompt_cache"
 require_relative "usage"
@@ -100,6 +102,8 @@ module Samagotchi
       def self.for(entry, **)
         new(base_url: entry.api_base_url, host_name: entry.name, api_key_env: entry.api_key_env, auth: entry.auth,
             remote: entry.remote?, default_max_tokens: (OPENROUTER_MAX_TOKENS if openrouter?(entry.api_base_url)),
+            control_tokens: entry.control_tokens_mode,
+            props: ->(model) { entry.client.server_props(model: model) if entry.client.respond_to?(:server_props) },
             **)
       end
 
@@ -135,6 +139,20 @@ module Samagotchi
         text
       end
 
+      # A call's arguments as the tool gets them: parsed, then, with
+      # +restore+, every stand-in (ControlTokens) as the word it stands for.
+      # A half or changed one stays, and is counted in the log (as is real
+      # text that holds one, in chi's own files).
+      def self.call_arguments(raw, restore:)
+        arguments = parse_arguments(raw)
+        return arguments unless restore
+
+        arguments = ControlTokens.restore_deep(arguments)
+        left = arguments.to_s.scan(ControlTokens::OPEN).size
+        Log.info(:model, "control_tokens_left", count: left) if left.positive?
+        arguments
+      end
+
       # @param base_url [String] the API base, e.g. http://host:8081/v1
       # @param host_name [String] names the host in errors
       # @param api_key_env [String, nil] the variable holding the API key;
@@ -155,11 +173,19 @@ module Samagotchi
       #   that showed something may go without more (LLM::HTTP); nil: no limit
       # @param default_max_tokens [Integer, nil] max_tokens for a request
       #   whose options name none (OPENROUTER_MAX_TOKENS); nil sends none
+      # @param control_tokens [Symbol] what to do with control tokens in
+      #   plain text (ControlTokens): :keep sends them as they are, :escape
+      #   sends stand-ins and restores them in the answer, :ask does that
+      #   when the server is a llama.cpp (LlamaServer)
+      # @param props [#call, nil] the model's name → the server's /props
+      #   (Client::ServerProps or nil), for :ask
       def initialize(base_url:, host_name:, api_key_env: nil, auth: nil, stream: true, retries: true, timeout: nil,
                      env: ENV, sleeper: nil, retry_policy: nil, models_ttl: DEFAULT_MODELS_TTL, remote: false,
                      first_token_timeout: nil, stream_idle_timeout: nil, purpose: "chat", default_max_tokens: nil,
-                     open_timeout: nil)
+                     open_timeout: nil, control_tokens: :keep, props: nil)
         @remote = remote
+        @control_tokens = control_tokens
+        @props = props
         @default_max_tokens = default_max_tokens
         # What its requests are for, in the log (LLM::HTTP::LOGGED_PURPOSES).
         @purpose = purpose
@@ -190,13 +216,17 @@ module Samagotchi
       def chat(messages:, model:, tools: [], cancel_controller: nil, on_delta: nil, on_retry: nil, options: {},
                session_id: nil)
         body = request_body(messages, tools, model, options, session_id)
+        # Last: cache_split counts characters of the real text.
+        escaped = escape_control_tokens(body, model)
         request = post_request("#{@base_url}/chat/completions", body, session_id: session_id)
         log_fields = { model: model, purpose: @purpose, sampling: sampling_summary(body),
                        cache: cache_summary(body[:messages]), cache_by: ("session" if body.key?(:prompt_cache_key)) }
-        return chat_once(request, cancel_controller, log_fields) unless @stream
+        return chat_once(request, cancel_controller, log_fields, escaped) unless @stream
 
-        stream_assembled(request, cancel_controller, on_retry, log_fields, assembly_class: Assembly,
-                                                                           what: "stream chunk") do |assembly, payload, shown|
+        last = nil
+        new_assembly = -> { last = Assembly.new(restore: escaped) }
+        response = stream_assembled(request, cancel_controller, on_retry, log_fields, new_assembly: new_assembly,
+                                                                                      what: "stream chunk") do |assembly, payload, shown|
           content, reasoning = assembly.add(payload)
           if !content.empty? || !reasoning.empty? || Assembly.tool_call_delta?(payload)
             shown.call
@@ -205,6 +235,17 @@ module Samagotchi
           end
           on_delta&.call(content: content, reasoning: reasoning, payload: payload)
         end
+        # A stream that ended without a finish chunk may still hold a tail.
+        content, reasoning = last.flush
+        on_delta&.call(content: content, reasoning: reasoning, payload: {}) unless content.empty? && reasoning.empty?
+        response
+      end
+
+      # Asks the server (LlamaServer) only for a request that holds one.
+      def control_tokens_form(messages:, tools:, model:)
+        return nil if @control_tokens == :keep || !ControlTokens.escape_request(messages, tools)
+
+        control_tokens_decision(model).mode
       end
 
       # A provider on the network: no llama.cpp /props to ask for the window.
@@ -273,6 +314,25 @@ module Samagotchi
         body.merge(options || {}).compact
       end
 
+      # Swaps the control tokens in +body+'s messages and tools for stand-ins
+      # (ControlTokens), when it holds any and this host needs it.
+      # @return [Boolean] whether it did: the answer's stand-ins are restored
+      #   only then
+      def escape_control_tokens(body, model)
+        return false if @control_tokens == :keep
+
+        messages, tools = ControlTokens.escape_request(body[:messages], body[:tools])
+        return false unless messages && control_tokens_decision(model).escape?
+
+        body[:messages] = messages
+        body[:tools] = tools if body.key?(:tools)
+        true
+      end
+
+      def control_tokens_decision(model)
+        LlamaServer.control_tokens(server: @base_url, model: model, setting: @control_tokens) { @props&.call(model) }
+      end
+
       # Prompt-cache breakpoints (PromptCache) on the wire copies, for a
       # Claude model's chat requests to a remote host: a one-shot side ask
       # would pay for a cache write nothing reads, and a local model named
@@ -328,7 +388,7 @@ module Samagotchi
         Utf8Scrub.call(content.is_a?(Array) ? content : content.to_s)
       end
 
-      def chat_once(request, cancel_controller, log_fields)
+      def chat_once(request, cancel_controller, log_fields, restore)
         response = @http.fetch(URI(request.uri.to_s), request, cancel_controller: cancel_controller, log_fields: log_fields)
         body = parse_json(response.body, "chat response")
         message = body.is_a?(Hash) ? body.dig("choices", 0, "message") : nil
@@ -336,10 +396,13 @@ module Samagotchi
 
         calls = Array(message["tool_calls"]).map do |call|
           function = call["function"] || {}
-          ToolCall.new(id: call["id"], name: function["name"].to_s, arguments: self.class.parse_arguments(function["arguments"]))
+          ToolCall.new(id: call["id"], name: function["name"].to_s,
+                       arguments: self.class.call_arguments(function["arguments"], restore: restore))
         end
-        ChatResponse.new(text: message["content"].to_s,
-                         reasoning: (message["reasoning_content"] || message["reasoning"]).to_s,
+        text = message["content"].to_s
+        reasoning = (message["reasoning_content"] || message["reasoning"]).to_s
+        text, reasoning = [text, reasoning].map { |part| ControlTokens.restore(part) } if restore
+        ChatResponse.new(text: text, reasoning: reasoning,
                          tool_calls: calls, usage: Usage.from_payload(body) || Usage.none,
                          finish_reason: body.dig("choices", 0, "finish_reason"), model: served_model(body),
                          provider: self.class.served_provider(body), top_logprobs: TokenLogprob.first_of(body))
@@ -369,7 +432,11 @@ module Samagotchi
           payload["usage"].is_a?(Hash) || (choice.is_a?(Hash) && !choice["finish_reason"].nil?)
         end
 
-        def initialize
+        # @param restore [Boolean] the request went out with stand-ins for its
+        #   control tokens: give back the real words
+        def initialize(restore: false)
+          @restore = restore
+          @restorers = { content: ControlTokens::Restorer.new, reasoning: ControlTokens::Restorer.new } if restore
           @text = +""
           @reasoning = +""
           @calls = {}
@@ -379,7 +446,8 @@ module Samagotchi
           @provider = nil
         end
 
-        # @return [Array(String, String)] this chunk's content and reasoning
+        # @return [Array(String, String)] this chunk's content and reasoning,
+        #   as they may be shown (#released)
         def add(payload)
           @usage = Usage.from_payload(payload) || @usage if payload.key?("usage")
           @model = OpenAIChat.served_model(payload) || @model
@@ -393,19 +461,39 @@ module Samagotchi
           reasoning = (delta["reasoning_content"] || delta["reasoning"]).to_s
           @text << content
           @reasoning << reasoning
-          Array(delta["tool_calls"]).each { |call| add_call(call) }
-          [content, reasoning]
+          calls = Array(delta["tool_calls"])
+          calls.each { |call| add_call(call) }
+          return [content, reasoning] unless @restore
+
+          released(content, reasoning, over: !calls.empty? || !choice["finish_reason"].nil?)
         end
+
+        # What is held of the content and the reasoning, which end here.
+        # @return [Array(String, String)]
+        def flush = @restore ? @restorers.values.map(&:flush) : ["", ""]
 
         def response
           calls = @calls.sort_by { |index, _| index }.map do |_, call|
-            ToolCall.new(id: call[:id], name: call[:name].to_s, arguments: OpenAIChat.parse_arguments(call[:arguments]))
+            ToolCall.new(id: call[:id], name: call[:name].to_s, arguments: OpenAIChat.call_arguments(call[:arguments], restore: @restore))
           end
-          ChatResponse.new(text: @text, reasoning: @reasoning, tool_calls: calls, usage: @usage || Usage.none,
+          # The whole text, not the pieces: a stand-in the stream broke comes back too.
+          text, reasoning = [@text, @reasoning].map { |part| @restore ? ControlTokens.restore(part) : part }
+          ChatResponse.new(text: text, reasoning: reasoning, tool_calls: calls, usage: @usage || Usage.none,
                            finish_reason: @finish_reason, model: @model, provider: @provider)
         end
 
         private
+
+        # The chunk's text with its stand-ins restored; a tail that may be the
+        # start of one is held (ControlTokens::Restorer) until its channel
+        # goes on, or ends: the other one or a tool call starts, or the answer
+        # is +over+.
+        def released(content, reasoning, over:)
+          { content: [content, reasoning], reasoning: [reasoning, content] }.map do |name, (own, other)|
+            text = @restorers[name].add(own)
+            over || (own.empty? && !other.empty?) ? text + @restorers[name].flush : text
+          end
+        end
 
         def add_call(delta)
           return unless delta.is_a?(Hash)

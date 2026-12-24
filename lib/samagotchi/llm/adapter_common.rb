@@ -26,6 +26,11 @@ module Samagotchi
       def loads_tools?(_model) = false
       def tool_changes?(_model) = false
 
+      # What the adapter does with the control tokens a request holds in
+      # plain text (:escape or :keep), nil when it holds none or the adapter
+      # never swaps them (OpenAIChat does).
+      def control_tokens_form(messages:, tools:, model:) = nil
+
       private
 
       # The adapter's LLM::HTTP: the timeouts (#timeouts), one attempt when
@@ -79,17 +84,17 @@ module Samagotchi
       end
 
       # The streamed answer: each `data:` line's parsed payload goes to the
-      # block with the assembly (a fresh +assembly_class+ per attempt: a
+      # block with the assembly (a fresh one from +new_assembly+ per attempt: a
       # retry streams the answer from the start again) and the stream's
       # shown callback; the assembly's response at the end. +what+ names a
       # payload in a malformed-JSON error.
-      def stream_assembled(request, cancel_controller, on_retry, log_fields, assembly_class:, what:)
-        assembly = assembly_class.new
+      def stream_assembled(request, cancel_controller, on_retry, log_fields, new_assembly:, what:)
+        assembly = new_assembly.call
         events = 0
         other = +""
         plain = +""
         restart = lambda do |**event|
-          assembly = assembly_class.new
+          assembly = new_assembly.call
           plain = +""
           on_retry&.call(**event)
         end
