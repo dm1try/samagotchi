@@ -1069,6 +1069,23 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
         ENV.delete("SAMAGOTCHI_CONTEXT_WINDOW_TOKENS")
       end
 
+      it "advises delegating only in a turn whose tools have delegate" do
+        ENV["SAMAGOTCHI_CONTEXT_WINDOW_TOKENS"] = "1000"
+        backend.client = double("client", context_window: nil)
+
+        lines = %w[full child].map do |name|
+          tools = Samagotchi::Tools::Builtins.registry
+          tools.toolkit = Samagotchi::Toolkit.new(name: name).resolve(Samagotchi::Toolkit.kits)
+          backend.complete(messages: [{ role: "user", content: "x" * 3_600 }], model_name: "m",
+                           context: run_context(settings: settings, tools: tools)).conversation[1][:content]
+        end
+
+        expect(lines).to all(include("context critical"))
+        expect(lines.map { |line| line.include?("delegate broad work") }).to eq([true, false])
+      ensure
+        ENV.delete("SAMAGOTCHI_CONTEXT_WINDOW_TOKENS")
+      end
+
       it "adds an estimate for what the turn appended since the server's count" do
         ENV["SAMAGOTCHI_CONTEXT_WINDOW_TOKENS"] = "1000"
         backend.client = double("client", context_window: nil)

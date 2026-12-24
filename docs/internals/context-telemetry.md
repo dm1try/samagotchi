@@ -41,7 +41,8 @@ Emission behavior:
   and escalates with the bucket: healthy → proceed normally; moderate → prefer
   targeted/range reads; elevated → be concise, avoid large re-reads; critical →
   write a short handoff note (state, next step) so the work can go on from it,
-  and delegate broad work to subagents. With custom
+  and delegate broad work to subagents. Those last words are left out when the turn can't call `delegate`, neither
+  declared nor through `call_tool` (`ToolSurface#callable?`), as in a delegate child on `child`. With custom
   `context.status_thresholds` the top bucket reads critical, the one below it
   elevated, the next moderate, and the first bucket (and the rest below) healthy.
 
