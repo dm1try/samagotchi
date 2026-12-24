@@ -996,7 +996,7 @@ end
 RSpec.describe "the desktop helper's Swift sources, as text" do
   it "use no SwiftUI macros or property wrappers the Command Line Tools may lack" do
     # code only: comments explain why they're avoided
-    sources = Dir[File.join(Samagotchi::Desktop::MacOS::SOURCES_DIR, "*.swift")].map { |path| File.read(path).gsub(%r{//.*$}, "") }.join
+    sources = Dir[File.join(Samagotchi::HelperLaunch::SOURCES_DIR, "*.swift")].map { |path| File.read(path).gsub(%r{//.*$}, "") }.join
     expect(sources).to include("struct PanelView")
     expect(sources).not_to match(/@State\b|@Observable\b|#Preview|@Entry\b/)
   end

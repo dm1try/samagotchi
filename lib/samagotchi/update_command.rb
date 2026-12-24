@@ -7,6 +7,7 @@ require_relative "child_env"
 require_relative "config"
 require_relative "desktop"
 require_relative "gem_update"
+require_relative "helper_launch"
 require_relative "installed_gem"
 require_relative "live_versions"
 require_relative "installed_bundles/file_standing"
@@ -249,14 +250,7 @@ module Samagotchi
 
     def notice(options, text) = (options[:json] ? @stderr : @stdout).puts(text)
 
-    def helper_launch_path
-      return nil unless @supported
-
-      helper = @platform.call(register: false)
-      helper.respond_to?(:launch_path) ? helper.launch_path : nil
-    rescue StandardError
-      nil
-    end
+    def helper_launch_path = @supported ? HelperLaunch.new.path : nil
 
     # @return [Hash, Integer] the options, or the usage error's exit status
     #   (every error reads "unknown option", a --gem-from without its value too)

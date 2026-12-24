@@ -81,7 +81,7 @@ RSpec.describe Samagotchi::HomeDoctor do
   end
 
   context "with the desktop helper" do
-    let(:helper) { instance_double(Samagotchi::Desktop::MacOS, launch_problem: nil, home_problem: nil) }
+    let(:helper) { instance_double(Samagotchi::HelperLaunch, launch_problem: nil, home_problem: nil) }
 
     before { stub_version("1.2.3") }
 
@@ -132,7 +132,7 @@ RSpec.describe Samagotchi::HomeDoctor do
   end
 
   describe ".default_helper" do
-    let(:launch) { File.join(tmp, "Library", "Application Support", Samagotchi::Desktop::MacOS::APP_NAME, "launch.json") }
+    let(:launch) { File.join(tmp, "Library", "Application Support", Samagotchi::HelperLaunch::APP_NAME, "launch.json") }
     let(:env) { { "HOME" => tmp, "XDG_CONFIG_HOME" => File.join(tmp, "config") } }
 
     before { allow(Samagotchi::Desktop).to receive(:supported?).and_return(true) }
@@ -146,13 +146,13 @@ RSpec.describe Samagotchi::HomeDoctor do
       expect(described_class.default_helper(env: env)).to be_nil
 
       write_launch({ "XDG_CONFIG_HOME" => File.join(tmp, "config") })
-      expect(described_class.default_helper(env: env)&.launch_path).to eq(launch)
+      expect(described_class.default_helper(env: env)&.path).to eq(launch)
 
       write_launch({ "XDG_CONFIG_HOME" => File.join(tmp, "elsewhere") })
       expect(described_class.default_helper(env: env)).to be_nil
       write_launch({})
       expect(described_class.default_helper(env: env)).to be_nil
-      with_env("HOME" => tmp) { expect(described_class.default_helper(env: { "HOME" => tmp })&.launch_path).to eq(launch) }
+      with_env("HOME" => tmp) { expect(described_class.default_helper(env: { "HOME" => tmp })&.path).to eq(launch) }
     end
   end
 

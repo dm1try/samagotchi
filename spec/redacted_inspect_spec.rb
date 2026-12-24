@@ -63,6 +63,7 @@ RSpec.describe Samagotchi::RedactedInspect do
     Samagotchi::Bootstrap::ConfigWriter,
     Samagotchi::Guardrails::ShellPaths::Walk,
     Samagotchi::Desktop::MacOS,
+    Samagotchi::HelperLaunch,
     Samagotchi::Web::Token::Source,
     Samagotchi::Web::App
   ]

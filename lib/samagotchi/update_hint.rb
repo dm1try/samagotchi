@@ -2,6 +2,7 @@
 
 require "fileutils"
 require_relative "desktop"
+require_relative "helper_launch"
 require_relative "memory_bundle/source"
 require_relative "session"
 require_relative "version"
@@ -62,7 +63,7 @@ module Samagotchi
     def default_helper(env)
       return nil unless Desktop.supported?
 
-      helper = Desktop::MacOS.new(env: env, register: false)
+      helper = HelperLaunch.new(env: env)
       helper.reads_this_config? ? helper : nil
     end
   end

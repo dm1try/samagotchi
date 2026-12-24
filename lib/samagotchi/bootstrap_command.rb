@@ -8,6 +8,7 @@ require_relative "host_registry"
 require_relative "host_keys"
 require_relative "chi_home"
 require_relative "gem_update"
+require_relative "helper_launch"
 require_relative "installed_gem"
 require_relative "bootstrap/probe"
 require_relative "bootstrap/config_writer"
@@ -430,10 +431,7 @@ module Samagotchi
     end
 
     def helper_launch_path
-      return nil unless @platform.to_s.include?("darwin")
-
-      require_relative "desktop/macos"
-      Desktop::MacOS.new(env: @env, register: false).launch_path
+      HelperLaunch.new(env: @env).path if @platform.to_s.include?("darwin")
     end
 
     # true when commonmarker is there or `gem install` (the chi home's gem
