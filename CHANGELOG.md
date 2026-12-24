@@ -11,6 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Changed
 
 - For bundle authors: `bundle.fire` in the test kit now refuses a key chi never sends in that event, and names the real ones. Before, a test with a misspelled or renamed key passed while the bundle read `nil` in real use ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
+- For bundle authors: `chi bundle check` now also warns about a call or a keyword that `ctx.chips`, `ctx.panels`, `ctx.panes`, `ctx.conversation` or `ctx.grants` doesn't have.
 
 ## [0.224.0] - 2026-12-24
 

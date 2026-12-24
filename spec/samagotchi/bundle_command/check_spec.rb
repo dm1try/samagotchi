@@ -425,6 +425,16 @@ RSpec.describe Samagotchi::BundleCommand::Check do
                 "ctx.sessions.review isn't in chi #{Samagotchi::VERSION}'s plugin API"])
     end
 
+    it "flags a call or a keyword the chips, panels, panes, conversation and grants don't have" do
+      code = "class P; def register(chi); chi.command(\"/x\", \"d\") { |_a, ctx| ctx.chips.add; ctx.panels.set(\"p\", name: 1); " \
+             "ctx.panes.close; ctx.conversation.edit([], why: 1); ctx.grants.invite(name: \"A\", role: 1) }; end; end"
+      version = Samagotchi::VERSION
+      expect(Samagotchi::BundleCommand::ApiCalls.new(code).findings.map(&:message))
+        .to eq(["ctx.chips.add isn't in chi #{version}'s plugin API", "ctx.panels.set takes no name: in chi #{version}",
+                "ctx.panes.close isn't in chi #{version}'s plugin API", "ctx.conversation.edit takes no why: in chi #{version}",
+                "ctx.grants.invite takes no role: in chi #{version}"])
+    end
+
     it "keeps every shipped plugin free of findings" do
       # Every file of each shipped plugin (its parts too: BundleManifest#plugin_files).
       files = Dir[File.join(Samagotchi::Testing::Bundle::SHIPPED_DIR, "*", "manifest.yml")].flat_map do |path|
