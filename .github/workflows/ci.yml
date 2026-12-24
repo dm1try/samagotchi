@@ -8,8 +8,12 @@ on:
 permissions:
   contents: read
 
+# A pull request's new push cancels its older run. A push to main has a group
+# of its own (the run's id): it waits for no other push, and none is dropped
+# (GitHub keeps one waiting run per group and cancels the rest), so every
+# pushed commit gets its own full result; release.yml looks it up by commit.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

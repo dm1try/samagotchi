@@ -705,7 +705,8 @@ writes nothing. A second recording of the same commit, both clean and green, fil
   tmp/parallel_failures.log` (or a pasted CI log), then the fix by kind: a text reader gets a rule, a recorder gap a
   recorder fix, a stale map a recording.
 
-CI on main is the last border; it never records. The macOS suite is not part of it: `.github/workflows/macos.yml`
+CI on main is the last border; it never records. Each push to main gets its own full run at once, beside the runs of
+earlier pushes (a pull request's new push cancels its older run). The macOS suite is not part of it: `.github/workflows/macos.yml`
 (`rspec-macos`, the same steps as `rspec` on `macos-latest`) runs once a night on main (03:17 UTC) and by hand
 (`gh workflow run macos.yml`), because GitHub's macOS runners were often not handed out and a push's run went red
 with no test run. A release doesn't wait for it when `rake release:check` ran on a Mac (docs/releasing.md, runbook step 1).
