@@ -280,6 +280,15 @@ RSpec.describe Samagotchi::Grants do
       it_behaves_like "fails closed and keeps the file"
     end
 
+    it "stops honouring a grant it has already read" do
+      issued = issue
+      expect(grants.active?(issued.grant.id)).to be(true)
+      File.write(path, "nope")
+      allow(Samagotchi::Log).to receive(:warn)
+      expect(grants.active?(issued.grant.id)).to be(false)
+      expect(grants.lookup(issued.token)).to be_nil
+    end
+
     it "reads again once the file is fixed" do
       issued = issue
       good = File.read(path)

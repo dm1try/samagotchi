@@ -101,6 +101,16 @@ RSpec.describe Samagotchi::LLMContextStale do
       expect(found.first.note).to eq("lib/cart.rb: superseded by a later read")
     end
 
+    it "keeps a read when a later one from the same line ends sooner" do
+      conversation = [head,
+                      chat_model(chat_call("c1", "read", { "path" => "lib/cart.rb", "start_line" => 1, "end_line" => 30 })),
+                      chat_result("c1", "read", body, "t1"),
+                      chat_model(chat_call("c2", "read", { "path" => "lib/cart.rb", "start_line" => 1, "end_line" => 10 })),
+                      chat_result("c2", "read", body, "t2")]
+
+      expect(found(conversation)).to be_empty
+    end
+
     it "keeps a read only part of a later read covers, or a later read or edit that failed" do
       conversation = [head,
                       chat_model(chat_call("c1", "read", { "path" => "lib/cart.rb", "start_line" => 1, "end_line" => 30 })),

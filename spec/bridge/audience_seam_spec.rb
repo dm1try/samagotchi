@@ -897,6 +897,15 @@ RSpec.describe "Bridge audiences" do
       end
     end
 
+    it "refuses a snapshot and a stream without the Bridge's secret, or with another one" do
+      ["", "0" * 64].each do |secret|
+        client = ToyAudience::Client.new(@port, secret).tap { |c| @clients << c }
+        status, body = client.get(path("snapshot"))
+        expect([status, body["error"]]).to eq([403, "bridge_secret"]), "snapshot with #{secret.inspect}"
+        expect(client.stream(path("stream")).status).to eq(403), "stream with #{secret.inspect}"
+      end
+    end
+
     it "refuses a plain-number or garbled cursor, by query or by header" do
       epoch = get("snapshot").last["event_id"].split("-").last
       ["3", "x", "3-", "-#{epoch}", "3-#{epoch}-1"].each do |cursor|

@@ -295,6 +295,25 @@ RSpec.describe Samagotchi::SessionRetention do
       expect(File.exist?(path_old)).to be true
     end
 
+    it "keeps an old session whose owner check raises" do
+      s_old, path_old = save_aged(status: Samagotchi::Session::STATUS_IDLE)
+
+      result = described_class.apply(state_dir: tmpdir, days: 14, max_count: 500, alive_check: ->(_) { raise Errno::EACCES })
+      expect(result[:kept]).to include(s_old.id)
+      expect(File.exist?(path_old)).to be true
+    end
+
+    it "goes by the file's time when updated_at doesn't parse" do
+      session, path = save_aged(status: Samagotchi::Session::STATUS_IDLE)
+      File.write(path, JSON.generate(JSON.parse(File.read(path)).merge("updated_at" => "garbage")))
+
+      expect(described_class.apply(state_dir: tmpdir, days: 14, max_count: 500)[:kept]).to include(session.id)
+      expect(File.exist?(path)).to be true
+
+      File.utime(Time.now, Time.now - (20 * 86_400), path)
+      expect(described_class.apply(state_dir: tmpdir, days: 14, max_count: 500)[:deleted]).to include(session.id)
+    end
+
     it "still honors an explicit keep_status" do
       s_old, = save_aged(status: Samagotchi::Session::STATUS_RUNNING)
 
