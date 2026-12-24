@@ -4,6 +4,7 @@ require "fileutils"
 require "tmpdir"
 require_relative "script/release/release_tools"
 require_relative "script/release/clean_install"
+require_relative "script/release/release_steps"
 require_relative "script/deps/deps_check"
 
 # bundler/gem_tasks provides build/install/install:local (into pkg/). Its
@@ -151,37 +152,42 @@ namespace :release do
   desc "Everything a release needs: clean tree, versions, CHANGELOG, bundles, suites, gem build, a clean install that runs"
   task :check do
     version = ReleaseTools.gem_version(ROOT)
-    step = ->(name) { puts "\n== #{name}" }
+    # Our lines stay in place among the commands' own when the output is a file.
+    $stdout.sync = true
 
-    step.call("tree, versions, CHANGELOG (#{version})")
-    problems = ReleaseTools.consistency_problems(ROOT)
-    abort "release:check failed:\n  #{problems.join("\n  ")}" unless problems.empty?
-    puts "OK"
-
-    step.call("bundles")
-    Rake::Task["bundles:check"].invoke
-
-    step.call("lint")
-    Rake::Task["lint"].invoke
-    sh "npm run lint"
-
-    step.call("specs")
-    # Both roots: plain rspec runs spec/ only (docs/testing.md).
-    sh "bundle", "exec", "rspec", "--format", "progress", "spec", *Dir[File.join(ROOT, "lib/samagotchi/bundles/*/spec")].sort
-    Rake::Task["bundles:specs"].invoke
-    sh "npm test"
-
-    step.call("gem build")
-    FileUtils.mkdir_p(File.join(ROOT, "pkg"))
-    gem_file = File.join(ROOT, "pkg", "samagotchi-#{version}.gem")
-    sh "gem", "build", File.join(ROOT, "samagotchi.gemspec"), "--output", gem_file
-
-    step.call("install into a clean GEM_HOME and run chi")
-    begin
-      CleanInstall.check!(gem_file, version)
-    rescue CleanInstall::Error => e
-      abort "release:check failed:\n  #{e.message}"
+    ReleaseSteps.step("tree, versions, CHANGELOG (#{version})") do
+      problems = ReleaseTools.consistency_problems(ROOT)
+      abort "release:check failed:\n  #{problems.join("\n  ")}" unless problems.empty?
+      puts "OK"
     end
+
+    ReleaseSteps.step("bundles") { Rake::Task["bundles:check"].invoke }
+
+    # Alone: it uses every core (PARALLEL_TEST_PROCESSORS=N for fewer). Both
+    # roots: parallel_rspec doesn't read .rspec's --pattern (docs/testing.md).
+    ReleaseSteps.step("specs") do
+      ReleaseSteps.run!("specs", ["bundle", "exec", "parallel_rspec", "spec",
+                                  *Dir[File.join(ROOT, "lib/samagotchi/bundles/*/spec")].sort])
+    end
+
+    ReleaseSteps.step("lint, bundle specs and page tests, at the same time") do
+      ReleaseSteps.run_together!({
+        "rake lint" => %w[bundle exec rake lint],
+        "npm run lint" => %w[npm run lint],
+        "rake bundles:specs" => %w[bundle exec rake bundles:specs],
+        "npm test" => %w[npm test]
+      })
+    end
+
+    gem_file = File.join(ROOT, "pkg", "samagotchi-#{version}.gem")
+    ReleaseSteps.step("gem build") do
+      FileUtils.mkdir_p(File.join(ROOT, "pkg"))
+      sh "gem", "build", File.join(ROOT, "samagotchi.gemspec"), "--output", gem_file
+    end
+
+    ReleaseSteps.step("install into a clean GEM_HOME and run chi") { CleanInstall.check!(gem_file, version) }
     puts "\nrelease:check OK: samagotchi #{version} (#{gem_file.delete_prefix("#{ROOT}/")})"
+  rescue ReleaseSteps::Error, CleanInstall::Error => e
+    abort "release:check failed:\n  #{e.message}"
   end
 end
