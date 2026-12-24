@@ -23,14 +23,14 @@ RSpec.describe "A find_tools hit loads its tools (ChatLoop on a Messages host)" 
   let(:index) { Samagotchi::Tools::ToolIndex.new }
   let(:kernel) do
     test_kernel(tools: Samagotchi::Tools::Builtins.registry).tap do |k|
-      index.declare(k.tools)
-      k.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
+      index.declare(k.tool_host.tools)
+      k.tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
       index.refresh!
-      k.tools["list_sessions"].handler = ->(_call, _kctx) { "abc123 idle ~/w" }
+      k.tool_host.tools["list_sessions"].handler = ->(_call, _kctx) { "abc123 idle ~/w" }
     end
   end
   # The turn's settings: high thinking, all reasoning, a host that loads tools.
-  let(:settings) { kernel.turn_settings.with(thinking: :high, reasoning_history: :all, loads_tools: true) }
+  let(:settings) { kernel.tool_host.turn_settings.with(thinking: :high, reasoning_history: :all, loads_tools: true) }
   let(:adapter) do
     Samagotchi::LLM::AnthropicMessages.new(base_url: server.root_url, host_name: "msg", env: {}, retries: false)
   end
@@ -57,7 +57,7 @@ RSpec.describe "A find_tools hit loads its tools (ChatLoop on a Messages host)" 
   def run(chat_adapter = adapter, messages = [{ role: "system", content: "sys" }, { role: "user", content: "list my sessions" }])
     Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: chat_adapter, sleeper: ->(_s) {})
                              .complete(messages: messages, model_name: "m", on_stream_event: ->(_e) {},
-                                       context: run_context(settings: settings, tools: kernel.tools))
+                                       context: run_context(settings: settings, tools: kernel.tool_host.tools))
   end
 
   # A body's messages without cache marks (they move to the last block).

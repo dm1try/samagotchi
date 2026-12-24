@@ -221,7 +221,7 @@ RSpec.describe Samagotchi::Engine, "turn state" do
 
       engine.run_turn(session, "hi")
 
-      expect(kernel.llm_context_turn&.conversation).to be_an(Array)
+      expect(kernel.tool_host.llm_context_turn&.conversation).to be_an(Array)
       expect(engine.live_conversation).to be_nil
     end
 
@@ -234,7 +234,7 @@ RSpec.describe Samagotchi::Engine, "turn state" do
 
       engine.run_turn(session, "hi native")
 
-      expect(seen.first).to equal(kernel.llm_context_turn.conversation)
+      expect(seen.first).to equal(kernel.tool_host.llm_context_turn.conversation)
       expect(seen.first.map { |m| m[:content] }).to include("hi native")
     end
 

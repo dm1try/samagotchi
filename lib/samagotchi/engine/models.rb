@@ -24,7 +24,7 @@ module Samagotchi
     # the loop it runs on. Writes @client, @default_model_name,
     # @last_context_status, @chat_backend, @served_start_choice, @served_failure;
     # reads @model_binding, @host_registry,
-    # @kernel, @metrics, @prompt_builder.
+    # @kernel, @tool_host, @metrics, @prompt_builder.
     module ModelsPart
       # The backend for the next turn: the loop the effective model's host speaks.
       def backend(model = effective_model)
@@ -295,11 +295,11 @@ module Samagotchi
         name.to_s.strip.empty? ? nil : name
       end
 
-      # Point the kernel (and a chat backend) at the effective model's host
+      # Point the tool host (and a chat backend) at the effective model's host
       # (after /model, --model, resume).
       def sync_kernel_client!(model = effective_model)
         @client = model.client
-        @kernel.client = model.client if @kernel.client != model.client
+        @tool_host.client = model.client if @tool_host.client != model.client
         backend_for(model)
       end
 

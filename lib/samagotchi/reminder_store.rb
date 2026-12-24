@@ -11,7 +11,7 @@ module Samagotchi
   # turn. The `IdleReminders` detector thread polls this store to find due
   # reminders and signals the Engine to auto-create a turn when one is due.
   #
-  # The store is owned by the Engine and injected into KernelLoop so both
+  # The store is owned by the Engine and injected into its ToolHost so both
   # loops (native and chat) use the same dispatch path for tool calls.
   #
   # Reminder lifecycle:

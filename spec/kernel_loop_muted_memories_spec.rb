@@ -24,7 +24,7 @@ RSpec.describe "memory_read with muted memories" do
   end
 
   def read(content, scope: nil)
-    kernel.dispatch_tool_call(name: "memory_read", content: content, scope: scope)[:output]
+    kernel.tool_host.dispatch_tool_call(name: "memory_read", content: content, scope: scope)[:output]
   end
 
   it "reads as usual when nothing is muted" do
@@ -58,7 +58,7 @@ RSpec.describe "memory_read with muted memories" do
     engine = Samagotchi::Engine.new(client: client, profile: "gemma4", kernel: kernel,
                                     muted_memories: ["project/gh-helper.md"])
     expect(engine.muted_memory_names).to eq(["gh-helper"])
-    expect(kernel.services.muted_memory_names).to eq(["gh-helper"])
+    expect(kernel.tool_host.services.muted_memory_names).to eq(["gh-helper"])
   end
 
   it "Engine does not count a refused read as a used memory" do

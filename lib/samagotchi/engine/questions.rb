@@ -17,7 +17,7 @@ module Samagotchi
         @question_desk.pending
       end
 
-      # Ask the model's question (ask_user_question): the kernel's
+      # Ask the model's question (ask_user_question): the tool host's
       # Services#question_handler, called on the turn thread with the payload
       # Tools::AskUserQuestion.validate made (QuestionDesk#request), after
       # the :question_asked hooks (QuestionAsked) gave the step its refs; a

@@ -3,15 +3,15 @@
 require_relative "objectives"
 
 module Samagotchi
-  # The views of an Engine its peers get: the kernel's tools
-  # (KernelLoop::Services#peers, Engine#wire_kernel) and a delegate's approval relay
+  # The views of an Engine its peers get: the tool host's tools
+  # (ToolHost::Services#peers, Engine#wire_kernel) and a delegate's approval relay
   # (Engine#relay_peer).
   class Engine
     # The running turn's id as other threads see it (TurnState), nil
     # between turns: what PeerView#turn_id reads.
     def running_turn_id = @turn_state.context&.id
 
-    # The kernel's Tools::Peers, following the current session. cancelled?
+    # The tool host's Tools::Peers, following the current session. cancelled?
     # is the running turn's cancel, for a tool that waits (delegate_result):
     # the controller is set from another thread and a tool gets no other
     # way to see it. input_waiting? is whether a person's message waits for

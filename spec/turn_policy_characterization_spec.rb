@@ -167,16 +167,16 @@ RSpec.describe "Turn policy characterization" do
     steps = row[:steps].map { |step| fill(step) }
     if loop_name == :chat
       adapter = FakeChatAdapter.new(*steps.map { |step| chat_step(step, controller) })
-      kernel = Samagotchi::KernelLoop.new(client: TurnPolicyFakeClient.new([]), profile: profile_for(:qwen), services: Samagotchi::KernelLoop::Services.none(tools: registry))
+      kernel = Samagotchi::KernelLoop.new(client: TurnPolicyFakeClient.new([]), profile: profile_for(:qwen), services: Samagotchi::ToolHost::Services.none(tools: registry))
       backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
     else
       client = TurnPolicyFakeClient.new(steps.map { |step| native_step(loop_name, step, controller) })
-      kernel = Samagotchi::KernelLoop.new(client: client, profile: profile_for(loop_name), services: Samagotchi::KernelLoop::Services.none(tools: registry))
+      kernel = Samagotchi::KernelLoop.new(client: client, profile: profile_for(loop_name), services: Samagotchi::ToolHost::Services.none(tools: registry))
       backend = Samagotchi::LLM::NativeBackend.new(kernel: kernel)
     end
-    context = run_context(settings: kernel.turn_settings.with(vision: vision), tools: kernel.tools)
+    context = run_context(settings: kernel.tool_host.turn_settings.with(vision: vision), tools: kernel.tool_host.tools)
     if row[:raising_dispatch]
-      allow(kernel).to receive(:dispatch_tool_call).and_raise(RuntimeError, "dispatcher broke")
+      allow(kernel.tool_host).to receive(:dispatch_tool_call).and_raise(RuntimeError, "dispatcher broke")
     end
     sink = lambda do |event|
       events << event

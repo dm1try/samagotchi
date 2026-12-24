@@ -12,12 +12,12 @@ module Samagotchi
     # leaves out (and why), and the dispatch decision for a call. Built once
     # per turn in Engine#generate from the Registry (its only input), where
     # the turn's LLM context layers and its host's loads_tools are known,
-    # and carried as TurnContext#surface: KernelLoop#dispatch, ChatLoop's
+    # and carried as TurnContext#surface: ToolHost#dispatch, ChatLoop's
     # tool_definitions/deferred_tools and ToolRunner's left-out, unwrap
     # and refusal checks read it. A change made while the turn runs (a
     # /toolkit change, chi.replace_tools: staged anyway) shapes the next
     # turn's surface only. Outside a turn a caller builds one (.for): a bare
-    # kernel or loop at its own context (KernelLoop#own_context), the tool
+    # tool host or loop at its own context (ToolHost#own_context), the tool
     # index at load and at #refresh!, the readers off the turn thread from
     # ToolkitBinding#published.
     #
@@ -71,8 +71,8 @@ module Samagotchi
               layers: frozen_copy(Array(layers)), **)
       end
 
-      # The turn's surface (+context+'s: an Engine turn's, or a bare kernel's
-      # or loop's own, KernelLoop#own_context); a context without one raises
+      # The turn's surface (+context+'s: an Engine turn's, or a bare tool host's
+      # or loop's own, ToolHost#own_context); a context without one raises
       # MissingSurface (no reader falls back to the Registry as it is now).
       # @param context [TurnContext]
       # @return [ToolSurface]
@@ -94,10 +94,10 @@ module Samagotchi
         :user_only
       end
 
-      # A bare kernel's or loop's own +context+ (no Engine turn: a spec, a
+      # A bare tool host's or loop's own +context+ (no Engine turn: a spec, a
       # bench) with a surface: its own, else one built now from +registry+
       # under its layers and loads_tools. Only their own default context
-      # goes through here (KernelLoop#own_context, ChatLoop#turn_context);
+      # goes through here (ToolHost#own_context, ChatLoop#turn_context);
       # a context handed down is read as it is (.of).
       # @param context [TurnContext]
       # @return [TurnContext]

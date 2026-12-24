@@ -21,18 +21,18 @@ RSpec.describe "ChatLoop images" do
   let(:kernel) do
     test_kernel.tap do |k|
       allow(k).to receive(:strip_model_thought) { |text| text }
-      allow(k).to receive(:dispatch_tool_call) { |call| { output: "[#{call[:name]}] ok", activity: nil } }
+      allow(k.tool_host).to receive(:dispatch_tool_call) { |call| { output: "[#{call[:name]}] ok", activity: nil } }
     end
   end
   # wire_messages outside a run reads the loop's run context: the turn's.
   let(:loop) do
     Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("seen"))).tap do |chat|
-      allow(chat).to receive(:turn_context) { run_context(settings: settings, tools: kernel.tools) }
+      allow(chat).to receive(:turn_context) { run_context(settings: settings, tools: kernel.tool_host.tools) }
     end
   end
 
   # The turn's settings: the kernel's with the turn's vision (#use_vision).
-  def settings = @settings ||= kernel.turn_settings.with(vision: vision)
+  def settings = @settings ||= kernel.tool_host.turn_settings.with(vision: vision)
   def use_vision(context) = @settings = settings.with(vision: context)
 
   after { FileUtils.rm_rf(dir) }
@@ -130,7 +130,7 @@ RSpec.describe "ChatLoop images" do
         adapter = Samagotchi::LLM::OpenAIChat.new(base_url: server.base_url, host_name: "box", env: {})
         Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
                                  .complete(messages: [{ role: "user", content: "what's this?", images: [png] }], model_name: "m",
-                                           context: run_context(settings: settings, tools: kernel.tools))
+                                           context: run_context(settings: settings, tools: kernel.tool_host.tools))
         content = server.requests.last.json["messages"].first["content"]
         expect(content).to eq([{ "type" => "text", "text" => "what's this?" },
                                { "type" => "image_url", "image_url" => { "url" => png_uri } }])

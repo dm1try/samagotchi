@@ -11,7 +11,7 @@ module Samagotchi
     # forgot; list: answers a list of its context (LLMContextListing). Its
     # schema is ToolDeclarations.forget_outputs_schema; the work is
     # LLMContextForget's, on the running turn's conversation
-    # (KernelLoop#forget_outputs, through the handler's kctx). This reads
+    # (ToolHost#forget_outputs, through the handler's kctx). This reads
     # the call: models write lists as JSON, as a JSON string, or as words,
     # so every id form is taken.
     class ForgetOutputs

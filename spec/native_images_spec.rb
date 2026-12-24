@@ -168,7 +168,7 @@ RSpec.describe "Native images" do
     it "passes the prompt's images to the client, and none on a text-only turn" do
       calls = []
       allow(client).to receive(:complete) { |prompt, **kwargs| calls << [prompt, kwargs]; "a red square" }
-      context = run_context(settings: kernel.turn_settings.with(vision: vision))
+      context = run_context(settings: kernel.tool_host.turn_settings.with(vision: vision))
 
       kernel.run([{ role: "user", content: "look", images: [png] }], context: context)
       kernel.run([{ role: "user", content: "no picture" }])

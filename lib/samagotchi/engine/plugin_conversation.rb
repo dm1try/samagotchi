@@ -8,12 +8,12 @@ module Samagotchi
   class Engine
     # Where a plugin's ctx.conversation call lands (messages-edit P5,
     # design 5; Plugin::Conversation, LLMContextPlugin): the Host's
-    # +conversation+. Reads @session, @turn_state, @kernel; writes the
+    # +conversation+. Reads @session, @turn_state, @tool_host; writes the
     # session's messages only through #replace_messages.
     #
     # - A hook on the running turn's own thread, once the loop's turn has
     #   started (its first before_generation on): the turn's own copy
-    #   (KernelLoop#llm_context_turn, the one forget_outputs edits), so the
+    #   (ToolHost#llm_context_turn, the one forget_outputs edits), so the
     #   next request sends the edit; its ✂ row, its wipe tally shared with
     #   the agent's forgets.
     # - A command between turns, or a hook after the turn's end event
@@ -28,7 +28,7 @@ module Samagotchi
     # - Refused (fail closed): a thread beside the running turn (an anytime
     #   command, a service: the turn's end would overwrite the stored
     #   messages), a hook before the loop's turn started (before_turn: the
-    #   kernel still holds the last turn's copy), any call in a
+    #   tool host still holds the last turn's copy), any call in a
     #   participant's turn, no session.
     module PluginConversationPart
       # @param handler [Boolean] a hook of the plugin runs on this thread
@@ -53,7 +53,7 @@ module Samagotchi
         context = turn_context
         return :participant if context&.participant?
 
-        turn = @kernel.llm_context_turn
+        turn = @tool_host.llm_context_turn
         return :not_started unless handler && turn && context && turn.turn_id == context.id
 
         LLMContextPlugin::Place.new(where: :turn, conversation: turn.conversation,
@@ -64,9 +64,9 @@ module Samagotchi
 
       # After the turn's end (after_turn, session_end): the ended turn's wipe
       # tally, so its hooks' edits count with its forgets (design 6); nil
-      # when the kernel's copy is another turn's.
+      # when the tool host's copy is another turn's.
       def post_tally
-        turn = @kernel.llm_context_turn
+        turn = @tool_host.llm_context_turn
         turn.tally if turn && turn_context && turn.turn_id == turn_context.id
       end
 

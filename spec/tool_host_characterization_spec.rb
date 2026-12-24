@@ -21,7 +21,7 @@ require_relative "support/fake_provider_server"
 # probed through the client).
 #
 # The few reads of the Engine's insides go through the helpers below
-# (#kernel_of, #forget_turn_of, #dispatch_on), so the refactor's phases
+# (#kernel_of, #tool_host_of, #forget_turn_of, #dispatch_on), so the refactor's phases
 # change those, not the examples.
 # Each wire's model and the path its server answers (a module: constants in
 # a describe block would be top-level ones).
@@ -97,11 +97,13 @@ RSpec.describe "Tool host characterization" do
 
   def kernel_of(engine) = engine.instance_variable_get(:@kernel)
 
+  def tool_host_of(engine) = engine.instance_variable_get(:@tool_host)
+
   # The running turn a forget_outputs call works on (LLMContextForget::Turn).
-  def forget_turn_of(engine) = kernel_of(engine).llm_context_turn
+  def forget_turn_of(engine) = tool_host_of(engine).llm_context_turn
 
   # One call through the dispatch both loops share.
-  def dispatch_on(engine, call, context) = kernel_of(engine).dispatch_tool_call(call, context)
+  def dispatch_on(engine, call, context) = tool_host_of(engine).dispatch_tool_call(call, context)
 
   def chat_loop_of(engine)
     engine.switch_model!(ToolHostWires::CHAT)
@@ -323,7 +325,7 @@ RSpec.describe "Tool host characterization" do
     context = chat.turn_context
     expect(context.settings.model_name).to eq(Samagotchi::ModelProfile.required_model_name(nil))
     expect(Samagotchi::Tools::ToolSurface.of(context).declared.map(&:name))
-      .to eq(Samagotchi::Tools::ToolSurface.of(Samagotchi::Tools::ToolSurface.bare(Samagotchi::TurnContext.none, kernel.tools))
+      .to eq(Samagotchi::Tools::ToolSurface.of(Samagotchi::Tools::ToolSurface.bare(Samagotchi::TurnContext.none, kernel.tool_host.tools))
                                           .declared.map(&:name))
   end
 

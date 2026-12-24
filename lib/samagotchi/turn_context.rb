@@ -10,7 +10,7 @@ module Samagotchi
   # Engine#begin_turn before the turn is published (TurnState#begin!),
   # handed explicitly down the loops (ModelBackend#complete's context:,
   # KernelLoop#run, ChatLoop#complete), ToolResponse.run_batch,
-  # ToolRunner#run, Guardrails::Gate#evaluate and KernelLoop#dispatch_tool_call
+  # ToolRunner#run, Guardrails::Gate#evaluate and ToolHost#dispatch_tool_call
   # (its ToolContext). Lifetime: one turn. The source of truth for the
   # turn's id, session, origin and controller (Engine::Turn keeps only the
   # lifecycle state and reads these from it).
@@ -33,7 +33,7 @@ module Samagotchi
   #   Engine#generate with the settings (a before_turn hook may switch the model)
   # +surface+    the turn's Tools::ToolSurface (what its loops declare, defer and dispatch):
   #   nil until Engine#generate builds it; a reader given none raises Tools::MissingSurface
-  #   (ToolSurface.of), a bare kernel's or loop's own context builds one (ToolSurface.bare)
+  #   (ToolSurface.of), a bare tool host's or loop's own context builds one (ToolSurface.bare)
   #
   # Only the turn thread replaces it (TurnState#replace_context), one frozen
   # value per write; other threads read the published one (Engine#turn_context,
@@ -41,7 +41,7 @@ module Samagotchi
   TurnContext = Data.define(:id, :session, :origin, :author, :participant_mode, :participant, :controller, :cwd,
                             :session_dir, :state_dir, :git, :settings, :model_key, :fallback_model_key, :model_name,
                             :surface) do
-    # A context outside an Engine turn (a bare kernel, a spec, the bundle
+    # A context outside an Engine turn (a bare tool host, a spec, the bundle
     # test kit's Gate): no session, the owner's, no controller, a fresh
     # GitInfo, the settings given (LLM::TurnSettings.none by default).
     # @return [TurnContext]

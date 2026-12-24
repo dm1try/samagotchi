@@ -305,7 +305,7 @@ plugin's old classes live until they end.
 
 **The agent's `plugin_reload`** (plan D; the user's words: [cli.md](../cli.md#session-commands), the approval:
 [guardrails.md](../guardrails.md#the-agents-plugin-switch-plugin-switch)). The tool (`Tools::PluginReload`, thin)
-hands its arguments and the turn to `Plugin::AgentSwitch` (`KernelLoop::Services#plugin_switch`, built by
+hands its arguments and the turn to `Plugin::AgentSwitch` (`ToolHost::Services#plugin_switch`, built by
 `Engine#agent_switch`), which, on the turn thread: (1) refuses a participant's turn, a delegate session
 (`Session#delegate?`) and a one-turn run; (2) parses the person's line (`ReloadCommand::Line`); (3) asks
 `ReloadCheck` with the form the agent named and `kept:`, its refusals in `ReloadCommand#words`, the agent's words: only

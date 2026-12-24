@@ -1,22 +1,15 @@
 # frozen_string_literal: true
 
-# A stub on a kernel member ChatLoop no longer asks goes silent:
-# verify_partial_doubles raises only for a method the kernel no longer has,
-# and KernelLoop keeps client, llm_context_view, apply_llm_context!,
-# turn_settings, reprefilled_tokens, hooks and tools for its own loop. So
-# while the ToolHost refactor (~/.claude/plans/arch-toolhost.md, r2 M4)
-# moves those off the kernel for ChatLoop, a spec that builds a ChatLoop and
-# stubs one of them on a kernel is checked here: each such stub must be one
-# ALLOWED still counts (the member ChatLoop still asks the kernel for), and
-# the counts shrink to nothing as the commits land. (A module: constants in
-# a describe block would be top-level ones.)
+# A stub on a kernel member ChatLoop doesn't ask goes silent:
+# verify_partial_doubles raises only for a method the kernel doesn't have,
+# and KernelLoop has llm_context_view and turn_settings for its own loop (the
+# rest of what both loops use is on its ToolHost, where a stub works for
+# both). So a spec that builds a ChatLoop stubs none of them on a kernel. (A
+# module: constants in a describe block would be top-level ones.)
 module ChatLoopStubGate
   ROOT = File.expand_path("../..", __dir__)
 
-  MEMBERS = %w[client llm_context_view apply_llm_context! turn_settings reprefilled_tokens hooks tools].freeze
-
-  # The stubs still meant, per member: ChatLoop still asks the kernel.
-  ALLOWED = { "hooks" => 6, "tools" => 2 }.freeze
+  MEMBERS = %w[llm_context_view turn_settings].freeze
 
   STUB = /(?:allow|expect)\((\w*kernel\w*)\)\.to\s+receive\(:(#{MEMBERS.map { |m| Regexp.escape(m) }.join("|")})\)/
   STUBS = /(?:allow|expect)\((\w*kernel\w*)\)\.to\s+receive_messages\(([^)]*)\)/
@@ -41,8 +34,7 @@ RSpec.describe "ChatLoop specs' kernel stubs" do
     end
   end
 
-  it "stubs on a ChatLoop spec's kernel only the members ChatLoop still asks it for" do
-    found = stubs.group_by(&:first).transform_values(&:size)
-    expect(found).to eq(ChatLoopStubGate::ALLOWED), stubs.reject { |(member, _)| ChatLoopStubGate::ALLOWED.key?(member) }.map(&:last).join("\n")
+  it "stubs none of the native loop's own members on a ChatLoop spec's kernel" do
+    expect(stubs).to eq([])
   end
 end

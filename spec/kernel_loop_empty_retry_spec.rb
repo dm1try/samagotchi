@@ -24,12 +24,12 @@ RSpec.describe Samagotchi::KernelLoop, "empty answer retry" do
   end
 
   # The run's settings: the kernel's own, as a spec changes them (#use_settings).
-  def settings = @settings ||= kernel.turn_settings
+  def settings = @settings ||= kernel.tool_host.turn_settings
   def use_settings(**) = @settings = settings.with(**)
 
   def run(**options)
     kernel.run([{ role: "user", content: "hi" }], on_stream_event: ->(e) { events << e },
-                                                  context: run_context(settings: settings, tools: kernel.tools), **options)
+                                                  context: run_context(settings: settings, tools: kernel.tool_host.tools), **options)
   end
 
   it "drops the empty generation, nudges and answers in the same turn" do

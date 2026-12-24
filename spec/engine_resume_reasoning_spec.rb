@@ -34,7 +34,7 @@ RSpec.describe Samagotchi::Engine, "a step-limit Continue's reasoning" do
 
   def seed_wipe_tally
     tally = Samagotchi::LLMContextForget::Tally.new(started_chars: 1000, batches: ["b1234"])
-    kernel.llm_context_turn = Samagotchi::LLMContextForget::Turn.new(conversation: [], context: nil, tally: tally)
+    kernel.tool_host.llm_context_turn = Samagotchi::LLMContextForget::Turn.new(conversation: [], context: nil, tally: tally)
     tally
   end
 
@@ -81,10 +81,10 @@ RSpec.describe Samagotchi::Engine, "a step-limit Continue's reasoning" do
     tally = seed_wipe_tally
 
     engine.run_turn(session, nil, continue: true, resumed: true)
-    expect(kernel.llm_context_turn.tally).to equal(tally)
+    expect(kernel.tool_host.llm_context_turn.tally).to equal(tally)
     engine.run_turn(session, nil, continue: true, resumed: true)
 
-    expect(kernel.llm_context_turn.tally).to equal(tally)
+    expect(kernel.tool_host.llm_context_turn.tally).to equal(tally)
   end
 
   it "starts a fresh wipe tally for a user turn and a non-resumed wake Continue" do
@@ -92,12 +92,12 @@ RSpec.describe Samagotchi::Engine, "a step-limit Continue's reasoning" do
     seed = seed_wipe_tally
 
     engine.run_turn(session, "go")
-    user_turn_tally = kernel.llm_context_turn.tally
+    user_turn_tally = kernel.tool_host.llm_context_turn.tally
     engine.run_turn(session, nil, continue: true, resumed: false)
 
     expect(user_turn_tally).not_to equal(seed)
-    expect(kernel.llm_context_turn.tally).not_to equal(user_turn_tally)
-    expect(kernel.llm_context_turn.tally).to have_attributes(started_chars: nil, batches: [])
+    expect(kernel.tool_host.llm_context_turn.tally).not_to equal(user_turn_tally)
+    expect(kernel.tool_host.llm_context_turn.tally).to have_attributes(started_chars: nil, batches: [])
   end
 
   # The native loop: the saved run (its model messages raw, thought and
@@ -109,10 +109,10 @@ RSpec.describe Samagotchi::Engine, "a step-limit Continue's reasoning" do
       allow(client).to receive(:complete).and_return("done")
 
       engine.run_turn(session, "go")
-      tally = kernel.llm_context_turn.tally
+      tally = kernel.tool_host.llm_context_turn.tally
       engine.run_turn(session, nil, continue: true, resumed: true)
 
-      expect(kernel.llm_context_turn.tally).to equal(tally)
+      expect(kernel.tool_host.llm_context_turn.tally).to equal(tally)
     end
 
     def prompts_after_limit(**continue_args)

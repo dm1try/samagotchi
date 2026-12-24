@@ -21,7 +21,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
     kernel = test_kernel
     allow(kernel).to receive(:strip_model_thought) { |text| text.to_s.gsub(/<\|think\|>.*?<\|think\|>/m, "").strip }
     known_tools = Samagotchi::KernelLoop::TOOLS.map(&:name)
-    allow(kernel).to receive(:dispatch_tool_call) do |call|
+    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
       name = call[:name].to_s
       output = known_tools.include?(name) ? "[#{name}] done: #{call[:content]}" : "Error: unknown tool '#{name}'."
       { output: output, activity: { action: "ran #{name}", tool: name, params: nil, status: "ok" } }
@@ -36,12 +36,12 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
 
   # The run's settings (the kernel's own until a spec changes them), each
   # run's TurnContext (run_context).
-  def settings = @settings ||= fake_kernel.turn_settings
+  def settings = @settings ||= fake_kernel.tool_host.turn_settings
   def use_settings(**) = @settings = settings.with(**)
 
   def run(messages = [{ role: "user", content: "go" }], **options)
     backend.complete(messages: messages, model_name: "m", on_stream_event: ->(event) { events << event },
-                     context: run_context(settings: settings, tools: fake_kernel.tools), **options)
+                     context: run_context(settings: settings, tools: fake_kernel.tool_host.tools), **options)
   end
 
   def text(value, **options) = FakeChatAdapter.text(value, **options)
@@ -814,7 +814,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
         fired = []
         registry.register(:before_generation) { |event| fired << [:before, event[:iteration]] }
         registry.register(:after_generation) { |event| fired << [:after, event[:response]] }
-        allow(fake_kernel).to receive(:hooks).and_return(registry)
+        allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
         backend.adapter = FakeChatAdapter.new(dropping, text("ok"))
 
         run
@@ -970,7 +970,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       fired = []
       registry.register(:before_generation) { |event| fired << [:before, event[:iteration]] }
       registry.register(:after_generation) { |event| fired << [:after, event[:response]] }
-      allow(fake_kernel).to receive(:hooks).and_return(registry)
+      allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
 
       run
 
@@ -981,7 +981,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       registry = Samagotchi::Hooks::Registry.new
       seen = []
       registry.register(:before_generation) { |event| seen << [event[:iteration], events.map { |e| e[:type] }] }
-      allow(fake_kernel).to receive(:hooks).and_return(registry)
+      allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
 
       run
 
@@ -994,7 +994,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       controller = Samagotchi::CancellationController.new
       registry = Samagotchi::Hooks::Registry.new
       registry.register(:before_generation) { |_event| controller.cancel! }
-      allow(fake_kernel).to receive(:hooks).and_return(registry)
+      allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
 
       result = run(cancel_controller: controller)
 
@@ -1008,7 +1008,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       order = []
       registry = Samagotchi::Hooks::Registry.new
       registry.register(:before_generation) { |_event| order << :hook }
-      allow(fake_kernel).to receive(:hooks).and_return(registry)
+      allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
       attach_services(fake_kernel, generation_guard: lambda { |_context|
         order << :guard
         controller.cancel!
@@ -1025,7 +1025,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       registry = Samagotchi::Hooks::Registry.new
       seen = []
       registry.register(:after_generation) { |event| seen << event[:messages] }
-      allow(fake_kernel).to receive(:hooks).and_return(registry)
+      allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
 
       run([{ role: "user", content: "go" }])
 
@@ -1161,7 +1161,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
 
     it "turns a failing tool into an error result that goes back to the model" do
       backend.adapter = FakeChatAdapter.new(tools(["c1", "execute", { "command" => "boom" }]), text("recovered"))
-      allow(fake_kernel).to receive(:dispatch_tool_call).and_raise(RuntimeError, "disk full")
+      allow(fake_kernel.tool_host).to receive(:dispatch_tool_call).and_raise(RuntimeError, "disk full")
 
       result = run
 
@@ -1636,7 +1636,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
 
     it "catches a cancel between tool calls before the next request" do
       backend.adapter = adapter = FakeChatAdapter.new(tools(["c1", "execute", { "command" => "first" }]), text("should-not-reach"))
-      allow(fake_kernel).to receive(:dispatch_tool_call) do
+      allow(fake_kernel.tool_host).to receive(:dispatch_tool_call) do
         controller.cancel!("between-tools")
         { output: "[execute] done", activity: nil }
       end
@@ -2084,7 +2084,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
     end
 
     it "is saved on its result and never sent to the model" do
-      allow(fake_kernel).to receive(:tools).and_return(registry)
+      allow(fake_kernel.tool_host).to receive(:tools).and_return(registry)
       backend.adapter = adapter = FakeChatAdapter.new(tools(["c1", "save_note", { "path" => "w.md" }]), text("done"))
 
       result = run
@@ -2100,7 +2100,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
     end
 
     it "is not added for a built-in's result" do
-      allow(fake_kernel).to receive(:tools).and_return(registry)
+      allow(fake_kernel.tool_host).to receive(:tools).and_return(registry)
       backend.adapter = FakeChatAdapter.new(tools(["c1", "execute", { "command" => "echo hi" }]), text("done"))
       expect(run.conversation[2].keys).not_to include(:tool_params, :tool_labels, :tool_refs)
     end
@@ -2111,7 +2111,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       Dir.mktmpdir("chat-diffs") do |dir|
         path = File.join(dir, "kitty.conf")
         File.write(path, "font_size 12\n")
-        allow(fake_kernel).to receive(:dispatch_tool_call) do |call|
+        allow(fake_kernel.tool_host).to receive(:dispatch_tool_call) do |call|
           { output: "[write]\n#{Samagotchi::Tools::Write.call(call[:content], path: call[:path])}",
             activity: { tool: "write", status: "ok" } }
         end
@@ -2239,7 +2239,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       Dir.mktmpdir("chat-stamps") do |dir|
         path = File.join(dir, "kitty.conf")
         File.write(path, "font_size 12\n")
-        allow(fake_kernel).to receive(:dispatch_tool_call) do |call|
+        allow(fake_kernel.tool_host).to receive(:dispatch_tool_call) do |call|
           { output: "[#{call[:name]}]\nok", activity: { tool: call[:name], status: "ok" } }
         end
         backend.adapter = adapter = FakeChatAdapter.new(

@@ -28,6 +28,7 @@ require_relative "thinking_notices"
 require_relative "cancellation_controller"
 require_relative "context_window"
 require_relative "kernel_loop"
+require_relative "tool_host"
 require_relative "reprefill_meter"
 require_relative "tools/builtins"
 require_relative "tools/task_runtime"
@@ -308,9 +309,8 @@ module Samagotchi
       # The built-ins, the commands, and the plugins that add to them.
       build_tools_and_plugins(load: plugins, task_finish_notes: task_finish_notes)
       guardrail_rules
-      # The Engine owns the reminder store; its kernel (built here, or a
-      # spec's) gets it, so tool calls via KernelLoop and reminder injection
-      # via Engine read/write the same store.
+      # The Engine owns the reminder store; its tool host gets it, so tool
+      # calls and reminder injection read/write the same store.
       @reminder_store = ReminderStore.new
       # The due reminders on their way into a turn, and the names the idle
       # tick queued for a reminder turn.
@@ -320,8 +320,8 @@ module Samagotchi
       @reminders = build_reminders(auto_turn_callback: callback)
       # Track whether this is the first turn in the session (for session_start event)
       @first_turn = true
-      # The kernel (built here, or a spec's) and what it reads of the Engine;
-      # then the native backend over it.
+      # The tool host and what it reads of the Engine; then the kernel (built
+      # here, or a spec's) and the native backend over it.
       wire_kernel(kernel, muted_memories)
       # The turn-end warm-up's stage, over that kernel.
       @turn_warmup = build_turn_warmup
@@ -373,7 +373,7 @@ module Samagotchi
       @extension_load = ExtensionLoad.new(hook_failures: @guardrail_failures)
       @hooks = @extension_load.hooks
       # The tools this session offers (the prompts' declarations and the
-      # kernel's dispatch): the built-ins, per Engine. execute.description
+      # tool host's dispatch): the built-ins, per Engine. execute.description
       # off: execute offers no description parameter. +task_finish_notes+:
       # a worker's, whose finish wake reports a task left running (the
       # Worker's TaskWatch): execute and task_create say so.
@@ -454,13 +454,14 @@ module Samagotchi
     end
     private :subscribe_log_observers
 
-    # The kernel and what it holds of the Engine for its life, one
-    # KernelLoop::Services (stores, hooks, tools, the mutes, the question
-    # flow, peers, the gate, warm-up, the generation guard), and the native
-    # backend over it. After the plugins load. Nothing per turn: a turn's
-    # TurnContext goes down the backend's complete (#generate).
+    # The tool host both loops run their tools on, with what it holds of the
+    # Engine for its life, one ToolHost::Services (stores, hooks, tools, the
+    # mutes, the question flow, peers, the gate, warm-up, the generation
+    # guard), the kernel on it, and the native backend over that. After the
+    # plugins load. Nothing per turn: a turn's TurnContext goes down the
+    # backend's complete (#generate).
     def wire_kernel(kernel, muted_memories)
-      # The mutes never change during a session: the kernel's memory_read
+      # The mutes never change during a session: the host's memory_read
       # guard reads the same list for every turn.
       @muted_memory_names = MutedMemories.normalize_list(muted_memories)
       # Where the approvals live; also where list_sessions and send_note
@@ -472,23 +473,25 @@ module Samagotchi
       # chat loop's requests), reset by the warm-up (KernelLoop#warmed_up!),
       # and what the log says of a cache miss.
       @reprefill = ReprefillMeter.new
-      services = KernelLoop::Services.new(
+      services = ToolHost::Services.new(
         hooks: @hooks, tools: @tools, reminder_store: @reminder_store, muted_memory_names: @muted_memory_names,
         # ask_user_question blocks on the Engine's question flow (TUI/Web answer it).
         question_handler: proc { |payload| request_question(payload) },
         # list_sessions and send_note speak for whichever session runs now.
         peers: PeerView.new(self),
-        # Every tool call asks this gate first. The kernel is never rebuilt,
+        # Every tool call asks this gate first. The host is never rebuilt,
         # so it holds across model switches.
         gate: @guardrail_wiring.gate(hooks: @hooks, tools: @tools),
         warmup: @prompt_warmup,
         # A pair turn stops once its participant passed their cap.
         generation_guard: ->(context) { guard_participant_spend(context) }, plugin_switch: agent_switch, edit_guard: edit_guard
       )
-      # A given kernel (specs) gets the same services as the one built here.
-      @kernel = kernel || KernelLoop.new(client: @client, profile: @model_binding.given_profile,
-                                         model_name: effective_model_name, services: services, reprefill: @reprefill)
-      @kernel.attach(services, reprefill: @reprefill) if kernel
+      # A given kernel (specs) comes with its own host, which gets the same
+      # services as the one built here.
+      @tool_host = kernel&.tool_host || ToolHost.new(client: @client, model_name: effective_model_name)
+      @tool_host.attach(services)
+      @kernel = kernel || KernelLoop.new(tool_host: @tool_host, profile: @model_binding.given_profile)
+      @kernel.reprefill = @reprefill
       sync_kernel_client!
       sync_model_key!
       # What a hook can do beyond reading its event (event[:notify],
@@ -1222,7 +1225,7 @@ module Samagotchi
       explained = model.llm_context_explained(@model_settings.llm_context_session_args)
       model_backend = backend(model)
       # A host that loads tools runs a direct call of one the session
-      # reaches but doesn't declare (ToolRunner, KernelLoop#dispatch).
+      # reaches but doesn't declare (ToolRunner, ToolHost#dispatch).
       loads_tools = model_backend.loads_tools?(bare_for_backend)
       settings = turn.prepared_settings.with(model_name: bare_for_backend, window_setting: model.window_setting,
                                              llm_context: explained&.resolved, price: model.price,
@@ -1248,7 +1251,7 @@ module Samagotchi
       reasoning_since = resumed_run_start(turn, run_start)
       # A step-limit Continue shares its previous turn's wipe count. This is
       # in-memory only, so a worker restart naturally starts a fresh count.
-      wipe_tally = @kernel.llm_context_turn&.tally if turn.resumed?
+      wipe_tally = @tool_host.llm_context_turn&.tally if turn.resumed?
       result = model_backend.complete(
         messages: turn.messages,
         max_iterations: turn.limit,

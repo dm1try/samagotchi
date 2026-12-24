@@ -38,7 +38,7 @@ module Samagotchi
       # +since+ where the Run's reasoning starts; a steer it merged doesn't
       # move that), under all every one.
       #
-      # The conversation goes through the kernel's LLMContextView first,
+      # The conversation goes through the LLMContextView first,
       # as the native prompt does (it keeps every entry in place).
       #
       # On the Messages wire (#replays_content?), a find result's

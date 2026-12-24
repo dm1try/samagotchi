@@ -3,29 +3,24 @@
 require "prism"
 
 # What ChatLoop (lib/samagotchi/llm/chat_loop.rb) reaches of KernelLoop, read
-# from its source with Prism: each call on @kernel (`@kernel.x`, `@kernel&.x`),
-# each call that takes @kernel itself as an argument (`ToolRunner.new(@kernel)`),
-# each constant that names KernelLoop (`KernelLoop`, `KernelLoop::X`,
-# `Samagotchi::KernelLoop`) and the require of kernel_loop.rb. The ToolHost
-# refactor (~/.claude/plans/arch-toolhost.md) shrinks the list per commit; a
-# new reach into the kernel fails here first. (A module: constants in a
-# describe block would be top-level ones.)
+# from its source with Prism: each call on the kernel (`@kernel.x`,
+# `@kernel&.x`, the constructor's `kernel.x`), each call that takes @kernel
+# itself as an argument (`ToolRunner.new(@kernel)`), each constant that names
+# KernelLoop (`KernelLoop`, `KernelLoop::X`, `Samagotchi::KernelLoop`) and the
+# require of kernel_loop.rb. What both loops share is the ToolHost
+# (tool_host.rb), which ChatLoop takes from the kernel it is built with; the
+# thought strip stays the kernel's, per model family. A new reach into the
+# kernel fails here first. (A module: constants in a describe block would be
+# top-level ones.)
 module ChatLoopKernelReach
   SOURCE = File.expand_path("../../lib/samagotchi/llm/chat_loop.rb", __dir__)
 
-  # The list as it stands: "@kernel.name" for a call on the kernel,
-  # "Callee(@kernel)" for the kernel as an argument, "KernelLoop.name" /
+  # The list as it stands: "@kernel.name" for a call on the kernel
+  # ("kernel.name" in the constructor), "Callee(@kernel)" for the kernel as an argument, "KernelLoop.name" /
   # "KernelLoop::Name" for a constant, "require kernel_loop".
   REACH = [
-    "@kernel.guard_generation",
-    "@kernel.hooks",
-    "@kernel.llm_context_overflow",
-    "@kernel.llm_context_turn=",
     "@kernel.strip_model_thought",
-    "@kernel.tools",
-    "@kernel.turn_settings",
-    "ToolRunner.new(@kernel)",
-    "require kernel_loop"
+    "kernel.tool_host"
   ].freeze
 
   # Collects the reach from a Prism tree.
@@ -39,6 +34,7 @@ module ChatLoopKernelReach
 
     def visit_call_node(node)
       @found << "@kernel.#{node.name}" if kernel?(node.receiver)
+      @found << "kernel.#{node.name}" if kernel_argument?(node.receiver)
       args = node.arguments&.arguments || []
       @found << "#{callee(node)}(@kernel)" if args.any? { |arg| kernel?(arg) }
       if %i[require require_relative].include?(node.name) && args.first.is_a?(Prism::StringNode) &&
@@ -68,6 +64,8 @@ module ChatLoopKernelReach
     private
 
     def kernel?(node) = node.is_a?(Prism::InstanceVariableReadNode) && node.name == :@kernel
+
+    def kernel_argument?(node) = node.is_a?(Prism::LocalVariableReadNode) && node.name == :kernel
 
     def kernel_loop_constant?(node)
       (node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)) && node.name == :KernelLoop
@@ -103,10 +101,11 @@ RSpec.describe "ChatLoop's reach into KernelLoop" do
         def e = Samagotchi::KernelLoop::Services
         def f = KernelLoop
         def g = @other.tools
+        def h(kernel:) = kernel.context
       end
     RUBY
 
     expect(reach(source)).to eq(["@kernel.hooks", "@kernel.tools", "KernelLoop", "KernelLoop.resolve_output_char_cap",
-                                 "KernelLoop::Services", "ToolRunner.new(@kernel)", "require kernel_loop"])
+                                 "KernelLoop::Services", "ToolRunner.new(@kernel)", "kernel.context", "require kernel_loop"])
   end
 end

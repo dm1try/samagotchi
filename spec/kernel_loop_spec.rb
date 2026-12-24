@@ -56,12 +56,12 @@ RSpec.describe Samagotchi::KernelLoop do
       allow(registry).to receive(:fire).and_raise(IOError, "registry gone")
       allow(client).to receive(:complete).and_return("Hello!")
 
-      loop = described_class.new(client: client, services: described_class::Services.none(hooks: registry))
+      loop = described_class.new(client: client, services: Samagotchi::ToolHost::Services.none(hooks: registry))
       result = loop.run([{ role: "user", content: "hi" }], on_stream_event: ->(_e) { raise IOError, "client gone" })
 
       expect(result.output).to eq("Hello!")
       allow(Samagotchi::ContextWindow).to receive(:resolve).and_raise(IOError, "window gone")
-      expect(loop.tool_output_window).to be_nil
+      expect(loop.tool_host.tool_output_window).to be_nil
       expect(Samagotchi::Log).to have_received(:warn).with(:turn, "stream_event_callback_failed", hash_including(msg: "client gone"))
       expect(Samagotchi::Log).to have_received(:warn).with(:hooks, "hook_fire_failed", hash_including(msg: "registry gone"))
       expect(Samagotchi::Log).to have_received(:warn).with(:model, "context_window_unresolved", hash_including(msg: "window gone"))
@@ -73,7 +73,7 @@ RSpec.describe Samagotchi::KernelLoop do
       registry.register(:after_generation) { |event| seen << event[:messages] }
       allow(client).to receive(:complete).and_return("Hello!")
 
-      described_class.new(client: client, services: described_class::Services.none(hooks: registry)).run([{ role: "user", content: "hi" }])
+      described_class.new(client: client, services: Samagotchi::ToolHost::Services.none(hooks: registry)).run([{ role: "user", content: "hi" }])
 
       expect(seen).to eq([[{ role: "user", content: "hi" }]])
       expect(seen.first).to be_frozen
@@ -86,8 +86,8 @@ RSpec.describe Samagotchi::KernelLoop do
       registry.register(:before_generation) { |event| seen << [event[:iteration], events.map { |e| e[:type] }] }
       allow(client).to receive(:complete).and_return("Hello!")
 
-      described_class.new(client: client, services: described_class::Services.none(hooks: registry)).run([{ role: "user", content: "hi" }],
-                                                                                                         on_stream_event: ->(e) { events << e })
+      described_class.new(client: client, services: Samagotchi::ToolHost::Services.none(hooks: registry)).run([{ role: "user", content: "hi" }],
+                                                                                                              on_stream_event: ->(e) { events << e })
 
       expect(seen.first.first).to eq(1)
       expect(seen.first.last).not_to include(:generation_started)
@@ -101,7 +101,7 @@ RSpec.describe Samagotchi::KernelLoop do
       allow(client).to receive(:complete).and_return("never")
       events = []
 
-      result = described_class.new(client: client, services: described_class::Services.none(hooks: registry))
+      result = described_class.new(client: client, services: Samagotchi::ToolHost::Services.none(hooks: registry))
                               .run([{ role: "user", content: "hi" }], on_stream_event: ->(e) { events << e },
                                                                       cancel_controller: controller)
 
@@ -110,15 +110,15 @@ RSpec.describe Samagotchi::KernelLoop do
     end
 
     it "holds the built-in tools and nothing else until it is given services; #attach swaps them all at once" do
-      expect(kernel.services).to eq(described_class::Services.none)
-      expect(kernel.tools).to be(Samagotchi::Tools::Builtins.default)
-      expect(kernel.hooks).to be_nil
+      expect(kernel.tool_host.services).to eq(Samagotchi::ToolHost::Services.none)
+      expect(kernel.tool_host.tools).to be(Samagotchi::Tools::Builtins.default)
+      expect(kernel.tool_host.hooks).to be_nil
 
       registry = Samagotchi::Hooks::Registry.new
       store = Samagotchi::ReminderStore.new
-      kernel.attach(described_class::Services.none(hooks: registry, reminder_store: store))
+      kernel.tool_host.attach(Samagotchi::ToolHost::Services.none(hooks: registry, reminder_store: store))
 
-      expect([kernel.hooks, kernel.reminder_store, kernel.guardrail_gate]).to eq([registry, store, nil])
+      expect([kernel.tool_host.hooks, kernel.tool_host.reminder_store, kernel.tool_host.guardrail_gate]).to eq([registry, store, nil])
     end
 
     it "asks the generation guard before before_generation; a guard that cancels starts no generation" do
@@ -131,7 +131,7 @@ RSpec.describe Samagotchi::KernelLoop do
         order << :guard
         controller.cancel!
       }
-      kernel = described_class.new(client: client, services: described_class::Services.none(hooks: registry, generation_guard: guard))
+      kernel = described_class.new(client: client, services: Samagotchi::ToolHost::Services.none(hooks: registry, generation_guard: guard))
 
       result = kernel.run([{ role: "user", content: "hi" }], cancel_controller: controller)
 
@@ -292,7 +292,7 @@ RSpec.describe Samagotchi::KernelLoop do
 
         %(<|tool_call>call:execute{command: "echo hi"}<tool_call|><|tool_call>call:save_note{path:<|"|>w.md<|"|>}<tool_call|>)
       end
-      result = described_class.new(client: client, services: described_class::Services.none(tools: registry)).run([{ role: "user", content: "check" }])
+      result = described_class.new(client: client, services: Samagotchi::ToolHost::Services.none(tools: registry)).run([{ role: "user", content: "check" }])
       tool_response = result.conversation.find { |message| message[:role] == "tool_response" }
       expect(tool_response[:tool_params]).to eq([nil, "PREVIEW:w.md"])
       expect(tool_response[:tool_labels]).to eq([nil, "notes: save"])
@@ -315,7 +315,7 @@ RSpec.describe Samagotchi::KernelLoop do
         prompts << prompt
         prompts.length > 1 ? "done" : %(<|tool_call>call:save_note{}<tool_call|><|tool_call>call:save_note{}<tool_call|>)
       end
-      result = described_class.new(client: client, services: described_class::Services.none(tools: registry)).run([{ role: "user", content: "check" }])
+      result = described_class.new(client: client, services: Samagotchi::ToolHost::Services.none(tools: registry)).run([{ role: "user", content: "check" }])
       tool_response = result.conversation.find { |message| message[:role] == "tool_response" }
       ids = tool_response[:tool_ids]
       expect(ids.uniq.length).to eq(2)
@@ -793,8 +793,8 @@ RSpec.describe Samagotchi::KernelLoop do
           "ok"
         end
         events = []
-        result = drop_kernel(services: described_class::Services.none(hooks: registry)).run([{ role: "user", content: "go" }],
-                                                                                            on_stream_event: ->(e) { events << e })
+        result = drop_kernel(services: Samagotchi::ToolHost::Services.none(hooks: registry)).run([{ role: "user", content: "go" }],
+                                                                                                 on_stream_event: ->(e) { events << e })
 
         expect(result.output).to eq("ok")
         expect(fired).to eq([[:before, 1], [:after, "ok"]])
@@ -1220,7 +1220,7 @@ RSpec.describe Samagotchi::KernelLoop do
         lines = %w[full child].map do |name|
           tools = Samagotchi::Tools::Builtins.registry
           tools.toolkit = Samagotchi::Toolkit.new(name: name).resolve(Samagotchi::Toolkit.kits)
-          bare = described_class.new(client: client, services: described_class::Services.none(tools: tools))
+          bare = described_class.new(client: client, services: Samagotchi::ToolHost::Services.none(tools: tools))
           bare.run([{ role: "user", content: "x" * 8_500 }]).conversation.find { |m| m[:kind] == "context" }[:content]
         end
 
@@ -1655,7 +1655,7 @@ Need to inspect the filesystem first.
       run = -> { kernel.run([{ role: "user", content: "hi" }], on_stream_event: ->(event) { events << event }) }
 
       2.times { run.call }
-      kernel.client = other
+      kernel.tool_host.client = other
       2.times { run.call }
 
       expect(events.select { |event| event[:type] == :generation_completed }.map { |event| event[:reprefill_tokens] })
@@ -2907,7 +2907,7 @@ Need to inspect the filesystem first.
         "done"
       end
 
-      own = qwen_kernel.turn_settings
+      own = qwen_kernel.tool_host.turn_settings
       qwen_kernel.run([{ role: "user", content: "hi" }])
       qwen_kernel.run([{ role: "user", content: "hi" }], context: run_context(settings: own.with(sampling: { temperature: 0.6 })))
       qwen_kernel.run([{ role: "user", content: "hi" }], context: run_context(settings: own.with(sampling: {})))
@@ -3115,12 +3115,12 @@ Need to inspect the filesystem first.
   describe "model_key" do
     it "accepts model_key on initialization" do
       kernel = described_class.new(client: client, model_key: "gemma4o")
-      expect(kernel.model_key).to eq("gemma4o")
+      expect(kernel.tool_host.model_key).to eq("gemma4o")
     end
 
     it "defaults to nil" do
       kernel = described_class.new(client: client)
-      expect(kernel.model_key).to be_nil
+      expect(kernel.tool_host.model_key).to be_nil
     end
   end
 

@@ -117,7 +117,7 @@ RSpec.describe "closed toolkits" do
     it "gives the no-such-tool answer to a direct call of an undeclared tool" do
       outputs = []
       allow(kernel).to receive(:run) do |_messages, context:, **|
-        turn_outputs = ["write"].map { |name| kernel.dispatch_tool_call({ name: name, args: {} }, context)[:output] }
+        turn_outputs = ["write"].map { |name| kernel.tool_host.dispatch_tool_call({ name: name, args: {} }, context)[:output] }
         outputs << turn_outputs
         result
       end
@@ -196,12 +196,12 @@ RSpec.describe "closed toolkits" do
     it "runs the tool the call names (chi/read) via the unwrap" do
       sess = session(Samagotchi::Toolkit.new(name: "nano-lazy"))
       turn(sess)
-      context = run_context(tools: kernel.tools)
+      context = run_context(tools: kernel.tool_host.tools)
 
       Dir.mktmpdir do |tmp|
         file = File.join(tmp, "a.txt")
         File.write(file, "hello nano-lazy\n")
-        runner = Samagotchi::ToolRunner.new(kernel)
+        runner = Samagotchi::ToolRunner.new(kernel.tool_host)
         call = { name: "call_tool", args: { "tool" => "chi/read", "args" => { "path" => file } } }
         result = runner.run(call, context: context, iteration: 1, call_index: 1, call_count: 1, on_stream_event: nil,
                             max_tool_output_chars: nil)
@@ -268,7 +268,7 @@ RSpec.describe "closed toolkits" do
       ))
       hooks = Samagotchi::Hooks::Registry.new
       kernel = test_kernel(client: client, hooks: hooks, tools: registry)
-      runner = Samagotchi::ToolRunner.new(kernel)
+      runner = Samagotchi::ToolRunner.new(kernel.tool_host)
       context = run_context(tools: registry)
 
       asked = false

@@ -132,7 +132,7 @@ RSpec.describe Samagotchi::Tools::ContextRead do
     kernel = Samagotchi::KernelLoop.new(client: nil)
     attach_services(kernel, peers: peers)
 
-    result = kernel.dispatch_tool_call(name: "context_read", content: "notes")
+    result = kernel.tool_host.dispatch_tool_call(name: "context_read", content: "notes")
 
     expect(result[:output]).to start_with("[context_read]\nnotes\n")
     expect(result[:output]).to end_with("---\nhello")

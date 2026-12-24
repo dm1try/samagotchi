@@ -269,7 +269,7 @@ module CompatWire
     session.save(state_dir: state_dir)
     session_dir = Samagotchi::Session.session_dir(SESSION_ID, state_dir: state_dir)
     client = FakeClient.new
-    kernel = ScriptedKernel.new(client: client, services: Samagotchi::KernelLoop::Services.none(reminder_store: Samagotchi::ReminderStore.new))
+    kernel = ScriptedKernel.new(client: client, services: Samagotchi::ToolHost::Services.none(reminder_store: Samagotchi::ReminderStore.new))
     engine = Samagotchi::Engine.new(client: client, kernel: kernel, plugins: false, model_name: "compat:model")
     engine.session_state_dir = state_dir
     engine.session = session
@@ -360,12 +360,12 @@ module CompatWire
       # A turn as a model would run it: a step that reads README.md (a
       # hook's notice beside it), then the answer, each as KernelLoop
       # streams them. Held (#hold!) after the read until #release!.
-      def run(messages, on_stream_event: nil, context: own_context, **)
+      def run(messages, on_stream_event: nil, context: tool_host.own_context, **)
         emit = on_stream_event || ->(_event) {}
         call = { id: "c1", name: "read", arguments: '{"path":"README.md"}' }
         conversation = messages + [{ role: "model", content: "Reading.", tool_calls: [call] },
                                    { role: "tool_response", content: "[read]\ncompat", tool_call_id: "c1", tool_ids: ["compat-t1"] }]
-        self.llm_context_turn = Samagotchi::LLMContextForget::Turn.new(conversation: messages, context: nil, turn_id: context.id)
+        tool_host.llm_context_turn = Samagotchi::LLMContextForget::Turn.new(conversation: messages, context: nil, turn_id: context.id)
         emit.call(type: :generation_started, iteration: 1)
         emit.call(type: :generation_chunk, iteration: 1, content: "Reading.", text: "Reading.", thinking: "")
         emit.call(type: :generation_completed, iteration: 1)
@@ -376,7 +376,7 @@ module CompatWire
                   output: "[read]\ncompat", output_truncated: false, duration_ms: 12,
                   activity: { tool: "read", status: "ok", params: params, action: "reading file", title: "README.md" })
         emit.call(type: :hook_notice, hook: "compat", text: "compatibility corpus")
-        self.llm_context_turn = Samagotchi::LLMContextForget::Turn.new(conversation: conversation, context: nil, turn_id: context.id)
+        tool_host.llm_context_turn = Samagotchi::LLMContextForget::Turn.new(conversation: conversation, context: nil, turn_id: context.id)
         emit.call(type: :generation_started, iteration: 2)
         if (gate = @gate)
           @reached.push(true)

@@ -24,7 +24,7 @@ RSpec.describe "Engine guardrail wiring" do
     engine.interface = :worker
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd)
     engine.session = session
-    gate = engine.instance_variable_get(:@kernel).guardrail_gate
+    gate = engine.instance_variable_get(:@tool_host).guardrail_gate
     expect(gate).to be_a(Samagotchi::Guardrails::Gate)
     ctx = guardrail_context(engine)
     expect([ctx.session_id, ctx.interface, ctx.cwd]).to eq([session.id, :worker, Dir.pwd])
@@ -32,7 +32,7 @@ RSpec.describe "Engine guardrail wiring" do
 
   it "runs the Engine's hooks through the kernel's gate" do
     engine.register_hook(:before_tool_call) { |e| e[:guardrail].deny!("no") }
-    gate = engine.instance_variable_get(:@kernel).guardrail_gate
+    gate = engine.instance_variable_get(:@tool_host).guardrail_gate
     expect(gate.evaluate({ name: "execute", content: "ls" }, context: engine_turn_context(engine), iteration: 1, params: "")).to be_deny
   end
 
@@ -207,7 +207,7 @@ RSpec.describe "Engine guardrail wiring" do
           e[:call] = e[:call].merge(content: "replaced\n")
           e[:guardrail].ask!("check", rule: "r", source: "config", scopes: %w[once])
         end
-        gate = engine.instance_variable_get(:@kernel).guardrail_gate
+        gate = engine.instance_variable_get(:@tool_host).guardrail_gate
         verdict = gate.evaluate({ name: "write", path: path, content: "original\n" }, context: engine_turn_context(engine), iteration: 1, params: "")
         pending = pending_for(engine, verdict)
         expect(pending.approval[:preview]).to include(text: "@@ -0,0 +1 @@\n+replaced", new_file: true)
@@ -252,7 +252,7 @@ RSpec.describe "Engine guardrail rules reload" do
   def deny_rule(command) = "guardrails:\n  rules:\n    - {id: no-#{command}, tool: shell, command: 'echo #{command}', verdict: deny, reason: no}\n"
 
   def verdict(engine, command)
-    engine.instance_variable_get(:@kernel).guardrail_gate.evaluate({ name: "execute", content: "echo #{command}" }, context: engine_turn_context(engine), iteration: 1, params: "")
+    engine.instance_variable_get(:@tool_host).guardrail_gate.evaluate({ name: "execute", content: "echo #{command}" }, context: engine_turn_context(engine), iteration: 1, params: "")
   end
 
   it "applies config.yml rules edited after the engine started, and drops a load failure once fixed" do

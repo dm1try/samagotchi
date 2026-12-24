@@ -99,7 +99,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
 
     it "asks only once when more trims were staged while the retry ran" do
       staging = lambda { |_controller, _stream|
-        entry = kernel.llm_context_turn.conversation.find { |saved| Array(saved[:tool_ids]).include?("t2") }
+        entry = kernel.tool_host.llm_context_turn.conversation.find { |saved| Array(saved[:tool_ids]).include?("t2") }
         Samagotchi::LLMContextEdit.store(entry, Samagotchi::LLMContextEdit.new(id: "t2", kind: :stale, note: "old by now", by: "chi",
                                                                                staged_at: "2026-12-22T10:00:00Z", applied_at: nil))
         overflow("main: HTTP 400: still too long")
@@ -107,7 +107,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
       turn = attempt(start, [:read, :read, overflow, staging, "never"], strategy)
 
       expect([turn.error&.message, turn.sent.size, retries(turn).size]).to eq(["main: HTTP 400: still too long", 4, 1])
-      waiting = kernel.llm_context_turn.conversation.flat_map { |entry| (entry[:edits] || {}).values }.select { |edit| edit["applied_at"].nil? }
+      waiting = kernel.tool_host.llm_context_turn.conversation.flat_map { |entry| (entry[:edits] || {}).values }.select { |edit| edit["applied_at"].nil? }
       expect(waiting.map { |edit| edit["note"] }).to eq(["old by now"])
     end
 
@@ -264,7 +264,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
         text
       end
       Samagotchi::KernelLoop.new(client: client, profile: Samagotchi::ModelProfile.qwen36, sleeper: ->(_seconds) {},
-                                 services: Samagotchi::KernelLoop::Services.none(hooks: kernel_hooks))
+                                 services: Samagotchi::ToolHost::Services.none(hooks: kernel_hooks))
     end
 
     def attempt(messages, queue, llm_context)
@@ -308,7 +308,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
         end
       end
     end
-    let(:kernel) { Samagotchi::KernelLoop.new(client: test_client, services: Samagotchi::KernelLoop::Services.none(hooks: kernel_hooks)) }
+    let(:kernel) { Samagotchi::KernelLoop.new(client: test_client, services: Samagotchi::ToolHost::Services.none(hooks: kernel_hooks)) }
     let(:chat_loop) do
       Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_seconds) {}).tap do |loop_|
         loop_.client = double("client", context_window: 100_000)

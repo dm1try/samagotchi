@@ -50,7 +50,7 @@ RSpec.describe "TerminalUI ↔ Engine public API" do
       ui = Samagotchi::TerminalUI.new(host_registry: registry, model_name: "beta:Qwen3-14B")
 
       expect(engine_of(ui).effective_model_name).to eq("beta:Qwen3-14B")
-      expect(kernel_of(ui).client).to be(beta_client)
+      expect(kernel_of(ui).tool_host.client).to be(beta_client)
     end
 
     it "refuses to start on it without --model" do
@@ -69,7 +69,7 @@ RSpec.describe "TerminalUI ↔ Engine public API" do
     it "starts on the --model host without changing the default" do
       ui = Samagotchi::TerminalUI.new(host_registry: registry, model_name: "beta:Qwen3-14B")
 
-      expect(kernel_of(ui).client).to be(beta_client)
+      expect(kernel_of(ui).tool_host.client).to be(beta_client)
       expect(engine_of(ui).effective_model_name).to eq("beta:Qwen3-14B")
       expect(engine_of(ui).default_model_name).to eq("alpha:gemma-small")
     end

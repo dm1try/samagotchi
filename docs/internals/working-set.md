@@ -30,7 +30,7 @@ path against the session's folder, `File.expand_path`, no realpath). A stat that
 directory), gives no stamp; nor does any other tool.
 
 An ok `memory_read` is stamped differently: `Tools::MemoryRead.call` returns a `Tools::MemoryRead::Result`, a String
-with `reads` besides it - per name read, the file that answered and the model overlay appended to it, if any (KernelLoop
+with `reads` besides it - per name read, the file that answered and the model overlay appended to it, if any (ToolHost
 hands those to the runner as `result[:memory_reads]`). Its stamp is
 `{memories: {name => {path:, mtime_ns:, size:, overlay: {…}, requested_scope:, model_key:, fallback_model_key:,
 project_dir:}}}`, one entry per name, with no `mtime_ns` at its top. The request fields let the working set resolve
@@ -253,7 +253,7 @@ the session's, not an edit: `Session#working_set_pins` (a `WorkingSetPin` per it
 names it), a `SessionSetup` field, so a respawn (the file), a continue (`SessionSetup.of`) and a plugin's fork
 (`host.setup`) keep it; a delegate child starts without. It changes nothing sent, so no cache break.
 
-- **What it guards**: the model's `forget_outputs` (`LLMContextForget`, the `pinned:` callable `KernelLoop` hands it:
+- **What it guards**: the model's `forget_outputs` (`LLMContextForget`, the `pinned:` callable `ToolHost` hands it:
   `WorkingSet.pinned_ids` of the pins, the projection's pairing, so later reads of the item are covered). See
   [llm-context-forget.md](llm-context-forget.md). Not stale's stubs: a superseded read's newer read is sent.
 - **`WorkingSetSteer.pin`** refuses an item not in the set and one already pinned (an edit-only item may be pinned:

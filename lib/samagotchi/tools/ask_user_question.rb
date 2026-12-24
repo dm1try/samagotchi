@@ -27,7 +27,7 @@ module Samagotchi
         "Error: ask_user_question requires 2-8 options (got #{count}). Provide e.g. options=[\"Cats\",\"Dogs\"]"
       end
 
-      # The one check of a model's ask_user_question call (the kernel runs it
+      # The one check of a model's ask_user_question call (the tool host runs it
       # before the question opens). Dumb-model tolerant: options may be a JSON
       # string or bracket noise, a single option is salvaged, missing options
       # are read from the call's content, booleans may be strings; wire control
@@ -148,7 +148,7 @@ module Samagotchi
         s
       end
 
-      # Public tolerant wrapper used by Engine/KernelLoop/Normalizer (no size check, always returns array)
+      # Public tolerant wrapper used by Engine/ToolHost/Normalizer (no size check, always returns array)
       def self.normalize_options_lenient(raw)
         arr = extract_options_array(raw)
         return [] unless arr

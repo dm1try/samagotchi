@@ -111,15 +111,15 @@ RSpec.describe Samagotchi::Tools::Registry do
       chat = Samagotchi::LLM::ChatLoop.new(kernel: kernel)
       names = -> { chat.tool_definitions.map { |tool| tool[:function][:name] } }
 
-      expect(kernel.dispatch_tool_call(name: "tidy", content: "")[:output]).to start_with("Error: no such tool. Available:")
-      expect(kernel.dispatch_tool_call(name: "tidy", content: "")[:output]).not_to include("tidy")
+      expect(kernel.tool_host.dispatch_tool_call(name: "tidy", content: "")[:output]).to start_with("Error: no such tool. Available:")
+      expect(kernel.tool_host.dispatch_tool_call(name: "tidy", content: "")[:output]).not_to include("tidy")
       expect(names.call).not_to include("tidy")
 
       resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[stale forget], strategy: %i[stale forget],
                                                               source: :config)
-      context = run_context(settings: kernel.turn_settings.with(llm_context: resolved), tools: kernel.tools)
+      context = run_context(settings: kernel.tool_host.turn_settings.with(llm_context: resolved), tools: kernel.tool_host.tools)
       allow(chat).to receive(:turn_context).and_return(context)
-      expect(kernel.dispatch_tool_call({ name: "tidy", content: "" }, context)[:output]).to eq("[tidy]\ntidied")
+      expect(kernel.tool_host.dispatch_tool_call({ name: "tidy", content: "" }, context)[:output]).to eq("[tidy]\ntidied")
       expect(names.call).to include("tidy")
     end
   end
@@ -159,27 +159,27 @@ RSpec.describe Samagotchi::Tools::Registry do
     let(:kernel) { Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), profile: :gemma4) }
 
     it "uses the built-ins with no registry given, and lists them for an unknown tool" do
-      expect(kernel.tools).to be(Samagotchi::Tools::Builtins.default)
-      result = kernel.dispatch_tool_call(name: "echo", content: "hi")
+      expect(kernel.tool_host.tools).to be(Samagotchi::Tools::Builtins.default)
+      result = kernel.tool_host.dispatch_tool_call(name: "echo", content: "hi")
       expect(result[:output]).to eq("Error: no such tool. Available: #{Samagotchi::ToolDeclarations::TOOL_SCHEMAS.map { |s| s[:name] }.join(", ")}")
       expect(result[:output]).not_to include("echo")
     end
 
     it "points a shell-like name at execute (case-insensitively), and lists the tools when execute is not offered" do
       %w[run Run].each do |name|
-        expect(kernel.dispatch_tool_call(name: name, content: "ls")[:output])
+        expect(kernel.tool_host.dispatch_tool_call(name: name, content: "ls")[:output])
           .to eq("Error: no such tool. Shell commands run with `execute` (same arguments).")
       end
 
-      no_execute = kernel.tools.entries.reject { |entry| entry.name == "execute" }
+      no_execute = kernel.tool_host.tools.entries.reject { |entry| entry.name == "execute" }
       registry = described_class.new
       no_execute.each do |entry|
         registry.register(entry.name, schema: entry.schema, handler: entry.handler, label: entry.label,
                                     preview: entry.preview, targets: entry.targets, source: entry.source, layer: entry.layer)
       end
       attach_services(kernel, tools: registry)
-      expect(kernel.dispatch_tool_call(name: "run", content: "ls")[:output]).to start_with("Error: no such tool. Available:")
-      expect(kernel.dispatch_tool_call(name: "run", content: "ls")[:output]).not_to include("run")
+      expect(kernel.tool_host.dispatch_tool_call(name: "run", content: "ls")[:output]).to start_with("Error: no such tool. Available:")
+      expect(kernel.tool_host.dispatch_tool_call(name: "run", content: "ls")[:output]).not_to include("run")
     end
 
     it "runs a set registry's handler with the call and the kernel's context" do
@@ -190,17 +190,17 @@ RSpec.describe Samagotchi::Tools::Registry do
       end
       attach_services(kernel, tools: tools, peers: :peers)
 
-      result = kernel.dispatch_tool_call({ name: "echo", content: "hi" }, run_context(model_key: "gemma4", tools: kernel.tools))
+      result = kernel.tool_host.dispatch_tool_call({ name: "echo", content: "hi" }, run_context(model_key: "gemma4", tools: kernel.tool_host.tools))
 
       expect(result[:output]).to eq("[echo]\ndone")
       expect(result[:activity]).to include(tool: "echo", status: "ok")
-      expect(seen).to eq(["hi", kernel.reminder_store, :peers, "gemma4"])
-      expect(kernel.dispatch_tool_call(name: "echo", content: "")[:output]).to eq("[echo]\ndone")
+      expect(seen).to eq(["hi", kernel.tool_host.reminder_store, :peers, "gemma4"])
+      expect(kernel.tool_host.dispatch_tool_call(name: "echo", content: "")[:output]).to eq("[echo]\ndone")
     end
 
     it "turns a raising handler into the tool's Error line" do
       attach_services(kernel, tools: extended_registry { |_call, _kctx| raise "boom" })
-      expect(kernel.dispatch_tool_call(name: "echo", content: "")[:output]).to eq("[echo] Error: boom")
+      expect(kernel.tool_host.dispatch_tool_call(name: "echo", content: "")[:output]).to eq("[echo] Error: boom")
     end
   end
 
@@ -210,8 +210,8 @@ RSpec.describe Samagotchi::Tools::Registry do
     names = ->(loop) { loop.tool_definitions.map { |tool| tool[:function][:name] } }
 
     expect(names.call(Samagotchi::LLM::ChatLoop.new(kernel: kernel)).last).to eq("echo")
-    kernel.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
-    expect(names.call(Samagotchi::LLM::ChatLoop.new(kernel: kernel))).to eq(kernel.tools.names)
+    kernel.tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
+    expect(names.call(Samagotchi::LLM::ChatLoop.new(kernel: kernel))).to eq(kernel.tool_host.tools.names)
     expect(names.call(Samagotchi::LLM::ChatLoop.new(kernel: kernel))).not_to include("delegate")
   end
 
@@ -219,8 +219,8 @@ RSpec.describe Samagotchi::Tools::Registry do
     kernel = Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), profile: :gemma4)
     engine = Samagotchi::Engine.new(client: instance_double(Samagotchi::Client), kernel: kernel,
                                     profile: :gemma4)
-    expect(kernel.tools).not_to be(Samagotchi::Tools::Builtins.default)
-    expect(Samagotchi::Tools::ToolSurface.for(kernel.tools).schemas).to eq(Samagotchi::ToolDeclarations::TOOL_SCHEMAS)
+    expect(kernel.tool_host.tools).not_to be(Samagotchi::Tools::Builtins.default)
+    expect(Samagotchi::Tools::ToolSurface.for(kernel.tool_host.tools).schemas).to eq(Samagotchi::ToolDeclarations::TOOL_SCHEMAS)
     expect(engine.assist_system_prompt).to include("declaration:execute{")
   end
 

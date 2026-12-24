@@ -5,7 +5,7 @@ require_relative "../reasoning_history"
 
 module Samagotchi
   module LLM
-    # A turn's settings on the kernel, read by both loops (KernelLoop,
+    # A turn's settings, read by both loops (KernelLoop,
     # ChatLoop) and ToolRunner: the turn's VisionContext (nil sends no
     # images, placeholders instead), its request parameters
     # (SamplingSettings.for; empty sends none), its thinking level

@@ -23,7 +23,7 @@ module Samagotchi
   # An Engine's tool guardrails: who can approve (the interface), the YAML
   # rules (config.yml's and installed bundles', reloaded on a file change),
   # the load failures, the protected paths, the approvals store, the context
-  # a tool call is judged in, the approval question, and the Gate the kernel
+  # a tool call is judged in, the approval question, and the Gate the tool host
   # asks before every tool call.
   #
   # What it needs from the Engine comes through lookups, read at call time;

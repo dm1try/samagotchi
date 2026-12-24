@@ -453,7 +453,7 @@ and `ctx.turn_author` names it ([hooks](../hooks.md#participants-turns)).
   participant's next turn is 429 `cap_reached`, and the owner gets one notice per participant and cap: "Alex reached
   their $2.00 cap: their turns stop and are refused until you raise it (chi share cap ID p_… AMOUNT)." A turn stops
   mid-turn: before each
-  generation (`KernelLoop::Services#generation_guard`, both loops) `Engine#guard_participant_spend` asks the worker's check
+  generation (`ToolHost::Services#generation_guard`, both loops) `Engine#guard_participant_spend` asks the worker's check
   (`WorkerParticipantGate#turn_stop`: `metrics.spend(author)` counts the running turn's finished generations) and, past
   the cap, stops the turn on the plugins' stop path (`HookRoutes#stop_turn`: "stopped the turn: Alex reached their
   $2.00 cap"), with the owner's notice once per cap. A generation's cost is known only when it ends, so a pair turn

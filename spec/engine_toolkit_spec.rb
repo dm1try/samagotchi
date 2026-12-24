@@ -45,10 +45,10 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
     seen = []
     sess = session(Samagotchi::Toolkit.new(name: "lean"))
     allow(kernel).to receive(:run) do
-      seen << kernel.tools.names
+      seen << kernel.tool_host.tools.names
       # A /toolkit change while the turn runs: this turn keeps its tools.
       sess.toolkit = sess.toolkit.adding("delegate") if seen.size == 1
-      seen << kernel.tools.names
+      seen << kernel.tool_host.tools.names
       result
     end
 
@@ -64,8 +64,8 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
   it "declares every tool for a session without one (full), and the prompt has no not-loaded line" do
     allow(kernel).to receive(:run).and_return(result)
     turn(session)
-    expect(kernel.tools.toolkit).to be_nil
-    expect(kernel.tools.names).to eq(Samagotchi::Tools::Builtins.default.names)
+    expect(kernel.tool_host.tools.toolkit).to be_nil
+    expect(kernel.tool_host.tools.names).to eq(Samagotchi::Tools::Builtins.default.names)
     expect(engine.system_prompt).not_to include("Not loaded")
   end
 
@@ -78,7 +78,7 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
     warnings = events.select { |e| e[:type] == :guardrail_warning && e[:label] == "toolkit" }
     expect(warnings.map { |e| e[:message] }).to eq(["coordinator: no toolkit named coordinator; this session declares " \
                                                      "every tool (full) until it resolves"])
-    expect(kernel.tools.names).to include("delegate")
+    expect(kernel.tool_host.tools.names).to include("delegate")
     expect(sess.toolkit.name).to eq("coordinator")
   end
 
@@ -134,18 +134,18 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
     allow(kernel).to receive(:run).and_return(result)
     sess = session(Samagotchi::Toolkit.new(name: "mine"))
     turn(sess)
-    expect(kernel.tools.names).not_to include("delegate")
-    expect(kernel.tools.toolkit.groups).to eq(["chrome"])
+    expect(kernel.tool_host.tools.names).not_to include("delegate")
+    expect(kernel.tool_host.tools.toolkit.groups).to eq(["chrome"])
     kits = { "mine" => { "base" => "lean", "groups" => ["postgres"] } }
     turn(sess)
-    expect(kernel.tools.names).not_to include("delegate")
+    expect(kernel.tool_host.tools.names).not_to include("delegate")
 
     next_kernel = test_kernel(client: client)
     allow(next_kernel).to receive(:run).and_return(result)
     next_engine = described_class.new(client: client, kernel: next_kernel, profile: "gemma4")
     next_engine.run_turn(sess, "hi")
 
-    expect(next_kernel.tools.toolkit.groups).to eq(["postgres"])
+    expect(next_kernel.tool_host.tools.toolkit.groups).to eq(["postgres"])
     expect(sess.toolkit).to eq(Samagotchi::Toolkit.new(name: "mine"))
   end
 
@@ -272,14 +272,14 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
       end
 
       turn(sess)
-      tools = kernel.tools.names
+      tools = kernel.tool_host.tools.names
       turn(sess)
 
       expect(seen[0]).to include("- Be concise in your responses")
       expect(seen[1]).to eq(seen[0])
       expect(seen[2]).to include("- Be brief")
       expect(seen[2]).not_to include("- Be concise")
-      expect(kernel.tools.names).to eq(tools)
+      expect(kernel.tool_host.tools.names).to eq(tools)
     end
 
     it "puts the next turn's kit prompt in /stats' snapshot (kit_prompt), none on a kit without one or on full" do
@@ -293,8 +293,8 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
 
     it "keeps a kit on full's tools with a prompt declaring what full does, with no not-loaded line" do
       turn(session(Samagotchi::Toolkit.new(name: "loud")))
-      expect(kernel.tools.toolkit&.name).to eq("loud")
-      expect(kernel.tools.names).to eq(Samagotchi::Tools::Builtins.default.names)
+      expect(kernel.tool_host.tools.toolkit&.name).to eq("loud")
+      expect(kernel.tool_host.tools.names).to eq(Samagotchi::Tools::Builtins.default.names)
       expect(engine.system_prompt).to include("\n- Say more\nProject memories:")
       expect(engine.system_prompt).not_to include("Not loaded", "Not declared")
     end
@@ -308,8 +308,8 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
   it "declares find_tools and call_tool on lean, with the plugins loaded and no MCP" do
     allow(kernel).to receive(:run).and_return(result)
     turn(session(Samagotchi::Toolkit.new(name: "lean")))
-    expect(kernel.tools.names).to include("find_tools", "call_tool")
-    expect(kernel.tools["find_tools"].schema[:description]).to include("- chi: chi's and its bundles' tools not declared")
+    expect(kernel.tool_host.tools.names).to include("find_tools", "call_tool")
+    expect(kernel.tool_host.tools["find_tools"].schema[:description]).to include("- chi: chi's and its bundles' tools not declared")
   end
 
   it "names a plugin tool (chi.tool) lean leaves out in the not-declared line, and declares it on full" do
@@ -319,13 +319,13 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
                                         handler: ->(*) { "found" }, source: "web-search")
     sess = session(Samagotchi::Toolkit.new(name: "lean"))
     turn(sess)
-    expect(kernel.tools.names).not_to include("web_search")
+    expect(kernel.tool_host.tools.names).not_to include("web_search")
     expect(engine.system_prompt).to match(/Not declared in this session \(toolkit lean\): [^\n]*objectives, plugin_reload, web_search\. /)
     expect(engine.toolkit_explained.reachable).to include("web_search")
 
     sess.toolkit = Samagotchi::Toolkit.new(name: "full")
     turn(sess)
-    expect(kernel.tools.names).to include("web_search")
+    expect(kernel.tool_host.tools.names).to include("web_search")
     expect(engine.system_prompt).not_to include("Not declared")
   end
 
@@ -341,10 +341,10 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
       turn(sess)
       arrive("late_tool")
       turn(sess)
-      expect(kernel.tools.names).to include("find_tools", "call_tool")
-      expect(kernel.tools.names).not_to include("late_tool")
-      expect(kernel.tools.reachable_names).to include("late_tool")
-      expect(kernel.tools["find_tools"].schema[:description]).to include("tools not declared in this session (14 tools)")
+      expect(kernel.tool_host.tools.names).to include("find_tools", "call_tool")
+      expect(kernel.tool_host.tools.names).not_to include("late_tool")
+      expect(kernel.tool_host.tools.reachable_names).to include("late_tool")
+      expect(kernel.tool_host.tools["find_tools"].schema[:description]).to include("tools not declared in this session (14 tools)")
       expect(events.select { |e| e[:type] == :hook_notice && e[:level] == :warn }).to eq([])
     end
 
@@ -354,14 +354,14 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
                     objectives plugin_reload]
       sess = session(Samagotchi::Toolkit.new(name: "lean", add: left_out))
       turn(sess)
-      before = kernel.tools.names
+      before = kernel.tool_host.tools.names
       expect(before).not_to include("find_tools", "call_tool")
       arrive("late_tool")
       turn(sess)
       turn(sess)
 
-      expect(kernel.tools.names).to eq(before)
-      expect(Samagotchi::Tools::ToolSurface.for(kernel.tools).indexed_entry("late_tool")).to be_nil
+      expect(kernel.tool_host.tools.names).to eq(before)
+      expect(Samagotchi::Tools::ToolSurface.for(kernel.tool_host.tools).indexed_entry("late_tool")).to be_nil
       expect(engine.system_prompt).to include("Not loaded in this session (toolkit lean): late_tool. Only the user can load one")
       notices = events.select { |e| e[:type] == :hook_notice && e[:level] == :warn }
       expect(notices.map { |e| [e[:hook], e[:text]] }).to eq(
@@ -371,7 +371,7 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
 
       sess.toolkit = sess.toolkit.adding("late_tool")
       turn(sess)
-      expect(kernel.tools.names).to include("late_tool")
+      expect(kernel.tool_host.tools.names).to include("late_tool")
     end
 
     it "leaves the search tool's description as it was when the reachable tools didn't change" do
@@ -379,14 +379,14 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
       sess = session(Samagotchi::Toolkit.new(name: "lean"))
       arrive("late_tool")
       turn(sess)
-      before = kernel.tools["find_tools"].schema[:description]
+      before = kernel.tool_host.tools["find_tools"].schema[:description]
 
       expect(engine.apply_staged_tools!).to be(false)
       arrive("late_tool")
       turn(sess)
 
-      expect(kernel.tools.reachable_names).to include("late_tool")
-      expect(kernel.tools["find_tools"].schema[:description]).to eq(before)
+      expect(kernel.tool_host.tools.reachable_names).to include("late_tool")
+      expect(kernel.tool_host.tools["find_tools"].schema[:description]).to eq(before)
     end
   end
 
@@ -406,16 +406,16 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
                     objectives plugin_reload]
       sess = session(Samagotchi::Toolkit.new(name: "lean", add: left_out))
       turn(sess)
-      expect(kernel.tools.names).to include("find_tools", "call_tool")
-      expect(kernel.tools.reachable_names).to eq(["early_tool"])
-      expect(kernel.tools["find_tools"].schema[:description]).to include("- chi: ", "(1 tool)")
+      expect(kernel.tool_host.tools.names).to include("find_tools", "call_tool")
+      expect(kernel.tool_host.tools.reachable_names).to eq(["early_tool"])
+      expect(kernel.tool_host.tools["find_tools"].schema[:description]).to include("- chi: ", "(1 tool)")
 
       engine.send(:stage_tools, "early-bundle", [], nil)
       turn(sess)
 
-      expect(kernel.tools.names).to include("find_tools", "call_tool")
-      expect(kernel.tools.reachable_names).to eq([])
-      expect(kernel.tools["find_tools"].schema[:description]).not_to include("- chi")
+      expect(kernel.tool_host.tools.names).to include("find_tools", "call_tool")
+      expect(kernel.tool_host.tools.reachable_names).to eq([])
+      expect(kernel.tool_host.tools["find_tools"].schema[:description]).not_to include("- chi")
     end
   end
 

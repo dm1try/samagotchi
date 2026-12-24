@@ -11,7 +11,6 @@ require_relative "prompt_literal_guard"
 require_relative "token_usage"
 require_relative "client"
 require_relative "llm/errors"
-require_relative "llm_context_overflow"
 require_relative "degrade"
 require_relative "log"
 require_relative "empty_answer_retry"
@@ -24,9 +23,6 @@ require_relative "stream_event"
 require_relative "reasoning_history"
 require_relative "thought_stream_splitter"
 require_relative "tools/builtins"
-require_relative "tools/builtin_calls"
-require_relative "tools/tool_surface"
-require_relative "tool_activity"
 require_relative "reprefill_meter"
 require_relative "tool_output_cut"
 require_relative "tool_runner"
@@ -34,19 +30,16 @@ require_relative "tool_response"
 require_relative "tool_ids"
 require_relative "llm_context_view"
 require_relative "llm_context_side"
-require_relative "llm_context_apply"
 require_relative "llm_context_pass"
 require_relative "llm_context_forget"
-require_relative "working_set"
 require_relative "llm_context_notice"
 require_relative "answer_display"
 require_relative "block_fix/stamp"
 require_relative "message_time"
 require_relative "llm/model_result"
 require_relative "llm/turn_settings"
-require_relative "turn_context"
 require_relative "llm/stream_drops"
-require_relative "kernel_loop/tool_context"
+require_relative "tool_host"
 
 module Samagotchi
   # The KernelLoop drives the model ↔ tool interaction cycle.
@@ -72,146 +65,36 @@ module Samagotchi
     MALFORMED_TAIL_CHARS = 400
     QWEN_INCOMPLETE_TOOL_CALL_RECOVERY_PROMPT = "Continue the previous assistant message by finishing the open <tool_call> XML block. Output only the remaining XML needed to complete the tool call."
 
-    # What a kernel holds of its Engine for the Engine's life, one value
-    # (Engine#wire_kernel builds it; a spec's kernel takes one through
-    # #attach): nothing per turn (a turn's TurnContext goes down #run).
-    #
-    # - hooks: the Hooks::Registry the loop fires (nil: none); the Engine's
-    # - tools: the Tools::Registry #dispatch runs (the built-ins by default)
-    # - reminder_store: the ReminderStore the reminder tools write (nil: none)
-    # - muted_memory_names: the session's muted memories (normalized names,
-    #   MutedMemories), refused by memory_read; nil: none
-    # - question_handler: answers ask_user_question (payload → answer
-    #   string; the Engine's blocking request_question); nil: headless
-    # - peers: Tools::Peers (or the Engine's PeerView): the session
-    #   list_sessions and send_note speak for; nil outside a session
-    # - gate: the Guardrails::Gate ToolRunner asks before each call; nil:
-    #   ToolRunner's own, hooks only
-    # - warmup: the Engine's PromptWarmup, asked for a slot pin per request
-    #   (#take_pin) while the turn-end warm-up runs; nil: never pinned
-    # - generation_guard: called before each generation with the turn's
-    #   TurnContext, before the before_generation hook; the Engine's check
-    #   that may stop the turn (a pair turn past its participant's cap,
-    #   Engine#guard_participant_spend); nil: none
-    # - plugin_switch: the agent's plugin_reload seat (Plugin::AgentSwitch:
-    #   asks the user, parks the switch for the turn's end); nil without
-    #   plugins
-    # - edit_guard: the big-wipe card's seat for forget_outputs
-    #   (LLMContextBatch::Guard: asks the user); nil: not checked (a bare
-    #   kernel: the Engine always gives one)
-    #
-    # The client is not one of them: a model switch swaps it
-    # (#client=, Engine#sync_kernel_client!).
-    Services = Data.define(:hooks, :tools, :reminder_store, :muted_memory_names, :question_handler, :peers, :gate,
-                           :warmup, :generation_guard, :plugin_switch, :edit_guard) do
-      # A bare kernel's (specs, a kernel built without its Engine): the
-      # built-in tools and nothing else, or the +fields+ given.
-      # @return [Services]
-      def self.none(**fields)
-        new(hooks: nil, tools: Tools::Builtins.default, reminder_store: nil, muted_memory_names: nil,
-            question_handler: nil, peers: nil, gate: nil, warmup: nil, generation_guard: nil, plugin_switch: nil,
-            edit_guard: nil).with(**fields)
-      end
-    end
-
-    # @param services [Services, nil] what the kernel holds of its Engine
-    #   (Services.none by default: the built-in tools alone)
+    # @param tool_host [ToolHost, nil] what runs its tools and holds its
+    #   turn (the Engine's, shared with its ChatLoop); its own by default,
+    #   built with +client+, +model_name+, +model_key+ and +services+
+    #   (ToolHost.new's)
     # @param reprefill [ReprefillMeter, nil] the re-prefill baseline its
     #   requests count against (the Engine's, shared with its ChatLoop; its
     #   own by default)
     # @param sleeper [#call, nil] waits the given seconds before a dropped
     #   stream's step is asked again (specs pass one that doesn't sleep)
-    def initialize(client: nil, profile: nil, model_name: nil, model_key: nil, services: nil, reprefill: nil, sleeper: nil)
-      @client = client || Client.new
+    def initialize(tool_host: nil, client: nil, profile: nil, model_name: nil, model_key: nil, services: nil, reprefill: nil, sleeper: nil)
+      @tool_host = tool_host || ToolHost.new(client: client, model_name: model_name, model_key: model_key, services: services)
       @sleeper = sleeper || ->(seconds) { sleep(seconds) }
-      @services = services || Services.none
       @reprefill = reprefill || ReprefillMeter.new
-      resolved_model_name = ModelProfile.required_model_name(model_name)
-      # The context of the run in progress, else of the last run (#context):
-      # a kernel that ran none has its own (no turn, no settings but its
-      # model name, its model key). #run takes the one it is given.
-      @context = TurnContext.none(settings: LLM::TurnSettings.none.with(model_name: resolved_model_name),
-                                  model_key: model_key)
-      @profile = profile ? ModelProfile.normalize(profile) : ModelProfile.from_model_name(resolved_model_name)
+      @profile = profile ? ModelProfile.normalize(profile) : ModelProfile.from_model_name(turn_settings.model_name)
       # Where @profile came from, as /stats shows it (a Resolution's label
       # once the Engine resolves one, see #use_profile!).
       @profile_source = profile ? "given" : "name"
-      @llm_context_overflow = LLMContextOverflow.new
     end
 
-    # @return [Services] what the kernel holds of its Engine (#attach)
-    attr_reader :services
+    # @return [ToolHost] what runs this loop's tools (ChatLoop's too, in an Engine)
+    attr_reader :tool_host
+    # The re-prefill meter: the Engine hands its own to a kernel it is given.
+    attr_writer :reprefill
 
-    # Hand the kernel its Engine's services, all at once, and its
-    # re-prefill meter (nil keeps the one it has): the Engine does for a
-    # kernel it is given (specs) what KernelLoop.new does for its own.
-    # @param services [Services]
-    # @param reprefill [ReprefillMeter, nil]
-    # @return [Services]
-    def attach(services, reprefill: nil)
-      @reprefill = reprefill if reprefill
-      @services = services
-    end
-
-    # @return [Hooks::Registry, nil] the hooks the loop fires (Services#hooks)
-    def hooks = @services.hooks
-    # @return [Tools::Registry] the tools #dispatch runs (Services#tools)
-    def tools = @services.tools
-    # @return [ReminderStore, nil] the store the reminder tools write
-    #   (Services#reminder_store)
-    def reminder_store = @services.reminder_store
-    # @return [Guardrails::Gate, nil] the gate ToolRunner asks before each
-    #   call (Services#gate)
-    def guardrail_gate = @services.gate
-
-    # @return [LLMContextOverflow] the pending overflow flag, ChatLoop's too
-    attr_reader :llm_context_overflow
     # @return [Hash, nil] ContextStatus#last_count, for the next turn's first estimate
     attr_accessor :last_count
 
     # @return [ModelProfile] the active prompt profile
     attr_reader :profile
 
-    # The model client; a model switch swaps it (Engine#sync_kernel_client!).
-    attr_accessor :client
-
-    # @return [String, nil] the model key a kernel was built with (its own
-    #   #context's, for a run given none)
-    def model_key = @context.model_key
-
-    # The model's context window as this loop knows it (ContextWindow.resolve
-    # on the client and +settings+, a turn's LLM::TurnSettings): ToolRunner
-    # halves it for memory_read's overflow guard. nil when it can't be read.
-    # @return [ContextWindow::Resolved, nil]
-    def tool_output_window(settings = turn_settings)
-      Degrade.call(:model, "context_window_unresolved") do
-        ContextWindow.resolve(client: @client, model: settings&.model_name, setting: settings&.window_setting)
-      end
-    end
-
-    # The generation guard for +context+'s turn, if any; one that raises
-    # never breaks the turn.
-    def guard_generation(context = @context)
-      @services.generation_guard&.call(context)
-    rescue StandardError => e
-      Log.warn(:turn, "generation_guard_failed", error: "#{e.class}: #{e.message}")
-      nil
-    end
-
-    # @return [TurnContext] the context of the run in progress, else of the
-    #   last run (the kernel's own before any): its turn's settings,
-    #   session folders and participant mode. Read on the turn's thread
-    #   only; another thread reads the Engine's (Engine#turn_context).
-    attr_reader :context
-
-    # @return [LLM::TurnSettings] the vision, sampling, thinking and model
-    #   name of the run in progress, else of the last one (#context's; #run
-    #   sets the model name); the thinking level is its own field, since the
-    #   native path sends the sampling as is.
-    def turn_settings = @context.settings
-    # The turn a forget_outputs call works on (LLMContextForget::Turn: its
-    # conversation and ContextStatus); both loops set it as a turn starts.
-    attr_accessor :llm_context_turn
     # @return [Integer, nil] the llama.cpp slot (`id_slot`) the last
     #   request of the last run streamed from; nil when the server named
     #   none or no request was made
@@ -242,13 +125,13 @@ module Samagotchi
     # @param wipe_tally [LLMContextForget::Tally, nil] a step-limit Continue's
     #   previous turn count; nil starts a fresh count.
     # @param context [TurnContext] the run's turn (Engine#generate's); a
-    #   bare kernel's own (#own_context) by default. Its settings take the
-    #   run's model name: this run's own copy, never published.
+    #   bare kernel's own (ToolHost#own_context) by default. Its settings
+    #   take the run's model name: this run's own copy, never published.
     # @return [LLM::ModelResult] final visible response with continuation metadata
     def run(messages, max_iterations: IterationLimit::DEFAULT, on_stream_event: nil, cancel_controller: nil, model_name: nil, max_tool_output_chars: nil, pending_input: nil,
-            reasoning_since: nil, wipe_tally: nil, context: own_context)
+            reasoning_since: nil, wipe_tally: nil, context: @tool_host.own_context)
       settings = context.settings || LLM::TurnSettings.none
-      @context = context.with(settings: settings.with(model_name: completion_model_name(model_name)))
+      @tool_host.context = context.with(settings: settings.with(model_name: completion_model_name(model_name)))
       @last_slot = nil
       turn = start_turn(messages, on_stream_event: on_stream_event, cancel_controller: cancel_controller,
                                   pending_input: pending_input, cap: ToolOutputCut.max_chars(max_tool_output_chars),
@@ -274,7 +157,7 @@ module Samagotchi
       # A failure, or a Ctrl-C, carries the conversation so far: the
       # Engine keeps the turn's finished iterations.
       LLM::FailedTurn.attach(e, turn && duplicate_conversation(turn.conversation))
-      @llm_context_overflow.note!(e)
+      @tool_host.llm_context_overflow.note!(e)
       raise
     end
 
@@ -286,6 +169,9 @@ module Samagotchi
     end
 
     private
+
+    # The run's LLM::TurnSettings (ToolHost#turn_settings).
+    def turn_settings = @tool_host.turn_settings
 
     # ── One turn (#run) ────────────────────────────────────────────────────────
 
@@ -315,10 +201,10 @@ module Samagotchi
     def start_turn(messages, on_stream_event:, cancel_controller:, pending_input:, cap:, reasoning_since: nil, wipe_tally: nil)
       conversation = prepare_conversation(messages, keep_thought_from: ReasoningHistory.run_start(messages, reasoning_since))
       context = ContextStatus.new(conversation: conversation, llm_context: turn_settings.llm_context,
-                                  last_count: @last_count, surface: @context.surface)
+                                  last_count: @last_count, surface: @tool_host.context.surface)
       emit = ->(event) { emit_stream_event(on_stream_event, event) }
-      @llm_context_turn = LLMContextForget::Turn.new(conversation: conversation, context: context, emit: emit,
-                                                     turn_id: @context.id, tally: wipe_tally)
+      @tool_host.llm_context_turn = LLMContextForget::Turn.new(conversation: conversation, context: context, emit: emit,
+                                                               turn_id: @tool_host.context.id, tally: wipe_tally)
       Turn.new(
         conversation: conversation, context: context,
         empty_retry: EmptyAnswerRetry.new, empty_steps: [], tool_activity: [], buffer: +"", streamed_thinking: +"",
@@ -331,8 +217,8 @@ module Samagotchi
         pending_tool_calls: false, model_name: turn_settings.model_name, pending_input: pending_input,
         on_stream_event: on_stream_event, cancel_controller: cancel_controller, cap: cap,
         emit: emit,
-        pass: LLMContextPass.new(conversation, context, overflow: @llm_context_overflow, emit: dumping_status(emit),
-                                                        apply: method(:apply_llm_context!))
+        pass: LLMContextPass.new(conversation, context, overflow: @tool_host.llm_context_overflow, emit: dumping_status(emit),
+                                                        apply: @tool_host.method(:apply_llm_context!))
       )
     end
 
@@ -356,7 +242,7 @@ module Samagotchi
 
     def model_props
       Degrade.call(:model, "server_props_unreadable") do
-        @client.respond_to?(:server_props) ? @client.server_props(model: turn_settings.model_name) : nil
+        @tool_host.client.respond_to?(:server_props) ? @tool_host.client.server_props(model: turn_settings.model_name) : nil
       end
     end
 
@@ -404,7 +290,7 @@ module Samagotchi
     # The prompt for this iteration, after the context check (LLMContextPass).
     # +line+: false for a request asked again (LLMContextPass#prepare).
     def prepare_request(turn, line: true)
-      window = ContextWindow.resolve(client: @client, model: turn.model_name, setting: turn_settings.window_setting)
+      window = ContextWindow.resolve(client: @tool_host.client, model: turn.model_name, setting: turn_settings.window_setting)
       measured = turn.pass.prepare(iteration: turn.iteration, window: window, line: line) { measure_prompt(turn) }
       # The prefill the prompt ended with (none where Gemma's turn goes on
       # after a tool response), worked out on what the view sends (a
@@ -433,14 +319,14 @@ module Samagotchi
     def generate(turn, request)
       # Before the generation starts: a hook that waits (a question) isn't
       # the generation's time, and a Stop there leaves none started.
-      guard_generation(@context)
-      edits = @llm_context_turn&.tally&.batches&.size
-      fire_hook(:before_generation, Hooks::Payloads.before_generation(iteration: turn.iteration)) if hooks
+      @tool_host.guard_generation(@tool_host.context)
+      edits = wipe_batches
+      fire_hook(:before_generation, Hooks::Payloads.before_generation(iteration: turn.iteration)) if @tool_host.hooks
       raise Client::RequestCancelled, turn.cancel_controller.reason if turn.cancel_controller&.cancelled?
 
       # The hook edited the turn's copy (a plugin's batch): the block
       # formats the prompt again.
-      request = yield if block_given? && @llm_context_turn&.tally&.batches&.size != edits
+      request = yield if block_given? && wipe_batches != edits
 
       # Each ask splits its own stream (run_generation rebuilds the
       # splitter), so one that ended inside a thought or a tool call doesn't
@@ -537,7 +423,7 @@ module Samagotchi
       streamed_any = false
       unless uncached
         head = turn.conversation.first&.dig(:content)
-        @reprefill.sending(turn.model_name, client: @client, iteration: turn.iteration) { RequestPrefix.native(prompt: request.prompt, head: head) }
+        @reprefill.sending(turn.model_name, client: @tool_host.client, iteration: turn.iteration) { RequestPrefix.native(prompt: request.prompt, head: head) }
       end
       request_generation(
         request.prompt,
@@ -649,7 +535,7 @@ module Samagotchi
     def cache_fields(cache) = cache ? TokenUsage.cache_fields(**cache) : {}
 
     def reprefill_field(model, cache)
-      tokens = cache && @reprefill.tokens(model, client: @client, prompt: cache[:prompt], cached: cache[:cached])
+      tokens = cache && @reprefill.tokens(model, client: @tool_host.client, prompt: cache[:prompt], cached: cache[:cached])
       tokens ? { reprefill_tokens: tokens } : {}
     end
 
@@ -664,7 +550,7 @@ module Samagotchi
     end
 
     def completed_generation(turn, request, generation)
-      @llm_context_overflow.succeeded!(generation.finish_reason, generation.usage, request.window)
+      @tool_host.llm_context_overflow.succeeded!(generation.finish_reason, generation.usage, request.window)
       response = generation.response.to_s
       turn.context.generation_done(generation.usage, prompt_chars: request.prompt.length, image_tokens: request.image_tokens,
                                                      window: request.window)
@@ -677,7 +563,7 @@ module Samagotchi
       dump_log("response", generation.response, iteration: turn.iteration)
       # The after_generation hook (after the model returns, before the tool
       # parse), with a read-only copy of the conversation as sent.
-      return unless hooks
+      return unless @tool_host.hooks
 
       sent = AnswerDisplay.strip_all(LLMContextView.side(turn.conversation)).map(&:dup).freeze
       fire_hook(:after_generation, Hooks::Payloads.after_generation(iteration: turn.iteration, response: generation.response, messages: sent))
@@ -716,7 +602,7 @@ module Samagotchi
                                                payload: response[-MALFORMED_TAIL_CHARS..] || response)
       turn.buffer.slice!(generation.buffer_mark..)
       if turn.malformed_retried
-        label = @client.respond_to?(:host_name) && @client.host_name ? @client.host_name : "llama.cpp"
+        label = @tool_host.client.respond_to?(:host_name) && @tool_host.client.host_name ? @tool_host.client.host_name : "llama.cpp"
         raise LLM::MalformedGeneration.new("#{label}: #{reason}, again without the prompt cache; nothing was saved",
                                            host: label)
       end
@@ -795,7 +681,7 @@ module Samagotchi
       # ids the entry would get after it (spec/tool_ids_pin_spec.rb).
       ids = ToolIds.next_ids(turn.conversation, calls.size)
       begin
-        ToolResponse.run_batch(tool_runner, calls, context: @context, iteration: turn.iteration, emit: turn.emit,
+        ToolResponse.run_batch(tool_runner, calls, context: @tool_host.context, iteration: turn.iteration, emit: turn.emit,
                                                    on_stream_event: turn.on_stream_event, cap: turn.cap, ids: ids) { |run, _| runs << run }
       rescue Interrupt
         # A Ctrl-C mid-batch: the entry still answers every call (the
@@ -820,7 +706,7 @@ module Samagotchi
       # The model answered: the staged edits reach the session now (a turn
       # that ran out of steps, on tool results or on a retry's nudge, is
       # mid-task; they wait).
-      apply_llm_context!(turn.conversation, moment: :turn_end, emit: turn.emit) if turn.answered
+      @tool_host.apply_llm_context!(turn.conversation, moment: :turn_end, emit: turn.emit) if turn.answered
       # An empty answer left the conversation: an earlier model message
       # isn't this turn's answer.
       output = turn.ended_empty ? "" : strip_thought_blocks(last_model_content(turn.conversation))
@@ -859,11 +745,11 @@ module Samagotchi
     # Hooks are dispatched synchronously; the event hash is passed by reference
     # so hooks can mutate fields (e.g. :before_tool_call can modify :call).
     def tool_runner
-      @tool_runner ||= ToolRunner.new(self)
+      @tool_runner ||= ToolRunner.new(@tool_host)
     end
 
     def fire_hook(name, event)
-      return unless hooks
+      hooks = @tool_host.hooks or return
 
       # A failing hook must not break the turn.
       Degrade.call(:hooks, "hook_fire_failed", hook: name) { hooks.fire(name, event) }
@@ -872,14 +758,17 @@ module Samagotchi
     # Coerce a value to boolean — handles true/false, nil, and string "true"/"false".
     def truthy?(val) = Tools::Builtins.truthy?(val)
 
+    # The wipe batches of the running turn so far (a hook's edit adds one).
+    def wipe_batches = @tool_host.llm_context_turn&.tally&.batches&.size
+
     # One request, cancelled by +generation_controller+ (the turn's child)
     # when there is one.
     def request_generation(prompt, generation_controller:, cancel_controller:, **)
       kwargs = complete_kwargs(cancel_controller: generation_controller || cancel_controller, **)
       # Behind a turn-end warm-up still running on its slot (PromptWarmup).
-      slot = @services.warmup&.take_pin(@client)
+      slot = @tool_host.services.warmup&.take_pin(@tool_host.client)
       kwargs[:slot] = slot if slot
-      @client.complete(prompt, **kwargs)
+      @tool_host.client.complete(prompt, **kwargs)
     end
 
     # Yields the turn controller's child for one generation (nil without a
@@ -945,12 +834,12 @@ module Samagotchi
       )
     end
 
-    # A payload dump (model response, tool call/result, context status): the
-    # debug level only, tagged with the model it came from.
-    def dump_log(event, payload, model: turn_settings.model_name, **fields)
+    # A payload dump (model response, context status): the debug level only,
+    # tagged with the model it came from.
+    def dump_log(event, payload, **fields)
       return unless Log.level?(:debug)
 
-      Log.debug(:model, event, payload: payload, model: model, **fields)
+      Log.debug(:model, event, payload: payload, model: turn_settings.model_name, **fields)
     end
 
     public
@@ -968,7 +857,7 @@ module Samagotchi
     # else the last run's.
     def warmup_prompt(messages, llm_context: turn_settings&.llm_context, vision: turn_settings.vision)
       conversation = prepare_conversation(messages)
-      apply_llm_context!(conversation, llm_context, warmup: true)
+      @tool_host.apply_llm_context!(conversation, llm_context, warmup: true)
       conversation << { role: "user", content: WARMUP_CUT }
       prompt, images = Prompt.format_with_images(llm_context_view(llm_context).messages(conversation),
                                                  profile: @profile, vision: vision)
@@ -984,43 +873,6 @@ module Samagotchi
     # (LLMContextView.for), under the turn's strategy or the one given (the
     # warm-up's, the next turn's).
     def llm_context_view(llm_context = turn_settings&.llm_context) = LLMContextView.for(llm_context)
-
-    # The model's forget_outputs call (LLMContextForget) on the running
-    # turn (the loop's llm_context_turn), under +context+'s strategy (the
-    # call's TurnContext); the apply rule runs on the turn's conversation at
-    # once, as at a request, so the result says whether the stubs go with
-    # the next request or wait for the turn's end.
-    # @return [String] the tool result
-    def forget_outputs(call, context)
-      llm_context = context.settings&.llm_context
-      turn = @llm_context_turn
-      unless turn && llm_context&.active_layers&.include?(:forget)
-        return "Error: forget_outputs is off (the llm_context strategy has no forget layer)"
-      end
-
-      apply = lambda {
-        apply_llm_context!(turn.conversation, llm_context, context: turn.context, emit: turn.emit,
-                                                           model: context.settings.model_name)
-      }
-      LLMContextForget.call(turn, call, llm_context: llm_context, apply: apply,
-                                        pinned: ->(conversation) { pinned_ids(conversation, context) },
-                                        guard: services.edit_guard, turn_context: context)
-    end
-
-    # The ids of +conversation+'s outputs the session's pins hold (the
-    # working-set pins of +context+'s session, read now).
-    def pinned_ids(conversation, context)
-      WorkingSet.pinned_ids(conversation, pins: context.working_set_pins, cwd: context.cwd)
-    end
-    private :pinned_ids
-
-    # The strategy's edits on +conversation+ (LLMContextApply.apply!), under
-    # the turn's strategy and model name by default: the native run's
-    # requests and turn end, the warm-up's copy, a forget_outputs call.
-    # @return [LLMContextApply::Outcome]
-    def apply_llm_context!(conversation, llm_context = turn_settings&.llm_context, model: turn_settings&.model_name, **)
-      LLMContextApply.apply!(conversation, llm_context, model: model, overflow: @llm_context_overflow.for_apply(**), **)
-    end
 
     # The Engine started a turn-end warm-up: it prefills the next prompt
     # off the clock, so the next request's cache counts are against it, not
@@ -1109,102 +961,6 @@ module Samagotchi
 
     def tool_response_turn?(message)
       message && message[:role] == "tool_response"
-    end
-
-    public
-
-    # Public entry point for executing an ALREADY-NORMALIZED internal tool call
-    # (the {name:, content:, path:, scope:, …} shape).
-    #
-    # Other agentic loops — notably the chat loop's native tool calls
-    # — need to execute tool calls through this single path so tool execution,
-    # unknown-tool handling, and activity events are shared, not duplicated. Callers
-    # are responsible for normalizing the provider's native call into this shape
-    # first (see Samagotchi::LLM::NativeToolNormalizer); dispatch itself never
-    # parses provider text. +context+: the call's turn (TurnContext: its
-    # ToolSurface, the handler's ToolContext); a bare kernel's own
-    # (#own_context) by default.
-    def dispatch_tool_call(call, context = own_context)
-      dispatch(call, context)
-    end
-
-    # The context a bare kernel (no Engine: a spec, a bench) runs in when
-    # given none: #context, with a Tools::ToolSurface built now from the
-    # kernel's tools when it has none (Tools::ToolSurface.bare). An
-    # Engine's turn always hands its own down (Engine#generate's surface).
-    # @return [TurnContext]
-    def own_context = Tools::ToolSurface.bare(@context, tools)
-
-    private
-
-    # The call runs on the entry the turn's surface gives it
-    # (Tools::ToolSurface#entry_for: a call_tool-reached one only while the
-    # toolkit reaches it that way, a reachable one by its name on a host
-    # that loads tools); without one it gets ToolSurface#unknown_tool_error.
-    # A context without a surface raises Tools::MissingSurface.
-    def dispatch(call, context)
-      model = context.settings&.model_name
-      surface = Tools::ToolSurface.of(context)
-      entry = surface.entry_for(call)
-      unless entry
-        result = surface.unknown_tool_error(call[:name], via: call[:via])
-        return {
-          output: result,
-          activity: ToolActivity.tool_activity_event(call[:name], call, result, registry: tools, surface: surface)
-        }
-      end
-
-      dump_log("tool_call", call[:content], model: model, tool: call[:name], path: call[:path], scope: call[:scope])
-
-      if call[:called_as] == Tools::BuiltinCalls::VIA
-        # A call_tool of a declared tool, run as its direct call
-        # (Tools::ToolIndex#unwrap): its own record, so the alias rate
-        # below counts aliases only.
-        Log.info(:turn, "tool_forwarded", name: call[:name], as: call[:called_as])
-      elsif call[:called_as]
-        # The model's spelling for a tool an alias ran (bash → execute); its
-        # rate is what the alias exists for, so it goes in the log. Tag :turn
-        # like the other per-call tool logs (there is no :tool tag).
-        Log.info(:turn, "tool_alias", name: call[:called_as], as: call[:name])
-      end
-
-      result = entry.handler.call(call, ToolContext.new(self, context))
-
-      dump_log("tool_result", result, model: model, tool: call[:name])
-      dispatched = {
-        output: "[#{call[:name]}]\n#{result}",
-        activity: ToolActivity.tool_activity_event(call[:name], call, result, registry: tools, surface: surface)
-      }
-      # Images the tool returned (read's ImageResult, a plugin's ToolResult):
-      # ToolRunner attaches them (or says why not).
-      # A text that shows part of a file (Tools::RefText): the cut of a
-      # long one names that file (ToolRunner).
-      if result.respond_to?(:ref_path) && result.ref_path
-        dispatched[:ref_path] = result.ref_path
-        dispatched[:ref_stderr_path] = result.stderr_path if result.stderr_path
-      end
-      # For the runner's cut: a Read::TextResult's file lines, a WebFetch::CutText.
-      dispatched[:file_lines] = result.lines_held if result.respond_to?(:lines_held)
-      dispatched[:cut_text] = result if result.respond_to?(:whole_text)
-      # The tools a find_tools hit loads (Tools::ToolIndex::FoundText),
-      # saved with a chat result (ToolResponse.single).
-      dispatched[:loaded] = result.loaded if result.respond_to?(:loaded) && !Array(result.loaded).empty?
-      # Which files answered a memory_read (Tools::MemoryRead::Result), so the
-      # run can be stamped with them (ToolRunner#memory_stamp): nothing else
-      # says which scope's file, or which overlay, read each name.
-      dispatched[:memory_reads] = result.reads if result.respond_to?(:reads)
-      if result.respond_to?(:images) && !Array(result.images).empty?
-        dispatched[:images] = Array(result.images)
-        dispatched[:image_only] = true if result.respond_to?(:image_only?) && result.image_only?
-      end
-      dispatched
-    rescue StandardError => e
-      dump_log("tool_error", e.message, model: context.settings&.model_name, tool: call[:name], error: e.class.name)
-      result = "Error: #{e.message}"
-      # No surface (Tools::MissingSurface from ToolSurface.of): no row either,
-      # it would read the surface again.
-      activity = surface && ToolActivity.tool_activity_event(call[:name], call, result, registry: tools, surface: surface)
-      { output: "[#{call[:name]}] #{result}", activity: activity }
     end
   end
 end

@@ -13,7 +13,7 @@ require_relative "chat_thinking"
 require_relative "chat_wire"
 require_relative "stream_drops"
 require_relative "stray_tool_call"
-require_relative "../kernel_loop"
+require_relative "../tool_host"
 require_relative "../hooks/payloads"
 require_relative "../answer_display"
 require_relative "../answer_refs"
@@ -90,7 +90,7 @@ module Samagotchi
       # chars leave out, so the ctx value doesn't dip at each turn's start.
       attr_accessor :last_count
 
-      # @param kernel [KernelLoop] tool dispatch, thought stripping, hooks
+      # @param kernel [KernelLoop] its ToolHost runs the tools; it strips thoughts
       # @param reprefill [ReprefillMeter, nil] the re-prefill baseline its
       #   requests count against (the Engine's, shared with its KernelLoop;
       #   its own by default)
@@ -104,6 +104,7 @@ module Samagotchi
       #   #complete (a bench building wire messages); a run's replaces it
       def initialize(kernel:, reprefill: nil, adapter: nil, stable_length: nil, sleeper: nil, context: nil)
         @kernel = kernel
+        @tool_host = kernel.tool_host
         @reprefill = reprefill || ReprefillMeter.new
         @turn_context = context
         @adapter = adapter
@@ -137,7 +138,7 @@ module Samagotchi
         # A failure, or a Ctrl-C (its calls answered: ToolResponse.run_batch),
         # carries the conversation so far for the Engine to keep.
         FailedTurn.attach(e, conversation && plain(conversation))
-        @kernel.llm_context_overflow.note!(e)
+        @tool_host.llm_context_overflow.note!(e)
         raise
       end
 
@@ -180,16 +181,15 @@ module Samagotchi
         @adapter&.tool_changes?(model.to_s)
       end
 
-      # The kernel's tools.
-      def tools = @kernel.tools
+      def tools = @tool_host.tools
 
       # The TurnContext of the run in progress, else of the last run
       # (#complete's context:); before any, the one it was built with, else a
-      # context of the kernel's own settings and a surface of its tools
+      # context of the tool host's own settings and a surface of its tools
       # built now (a bare loop, Tools::ToolSurface.bare). Read on the turn's thread only.
       # @return [TurnContext]
       def turn_context
-        @turn_context || Tools::ToolSurface.bare(TurnContext.none(settings: @kernel.turn_settings), tools)
+        @turn_context || Tools::ToolSurface.bare(TurnContext.none(settings: @tool_host.turn_settings), tools)
       end
 
       # The turn's LLM::TurnSettings (#turn_context's).
@@ -215,20 +215,20 @@ module Samagotchi
       # The strategy's own edits before a request and at turn end
       # (LLMContextApply.apply!), under the turn's strategy and model name.
       def apply_llm_context!(conversation, **)
-        LLMContextApply.apply!(conversation, llm_context, model: settings&.model_name, overflow: @kernel.llm_context_overflow.for_apply(**), **)
+        LLMContextApply.apply!(conversation, llm_context, model: settings&.model_name, overflow: @tool_host.llm_context_overflow.for_apply(**), **)
       end
 
       # The pending overflow flag after a +response+ (LLMContextOverflow#succeeded!).
       def request_succeeded!(response, window)
-        @kernel.llm_context_overflow.succeeded!(response.finish_reason, { total_tokens: response.usage&.total_tokens }, window, exceeded: response.window_exceeded)
+        @tool_host.llm_context_overflow.succeeded!(response.finish_reason, { total_tokens: response.usage&.total_tokens }, window, exceeded: response.window_exceeded)
       end
 
-      # The session's pending overflow flag, the kernel's (LLMContextOverflow).
-      def llm_context_overflow = @kernel.llm_context_overflow
+      # The session's pending overflow flag, the tool host's (LLMContextOverflow).
+      def llm_context_overflow = @tool_host.llm_context_overflow
 
-      # The running turn, for forget_outputs (KernelLoop#llm_context_turn).
+      # The running turn, for forget_outputs (ToolHost#llm_context_turn).
       def llm_context_turn=(turn)
-        @kernel.llm_context_turn = turn
+        @tool_host.llm_context_turn = turn
       end
 
       # The turn's ReasoningHistory level (the turn's settings); drop
@@ -293,7 +293,7 @@ module Samagotchi
       def strip_model_thought(text) = @kernel.strip_model_thought(text)
 
       def tool_runner
-        @tool_runner ||= ToolRunner.new(@kernel, window: ->(run_settings) { context_window(run_settings&.model_name, run_settings) })
+        @tool_runner ||= ToolRunner.new(@tool_host, window: ->(run_settings) { context_window(run_settings&.model_name, run_settings) })
       end
 
       # The window for +model+: the loop's client (#client) probes the server
@@ -308,12 +308,12 @@ module Samagotchi
         nil
       end
 
-      # The kernel's generation guard for the turn (KernelLoop#guard_generation).
-      def guard_generation = @kernel.guard_generation(turn_context)
+      # The tool host's generation guard for the turn (ToolHost#guard_generation).
+      def guard_generation = @tool_host.guard_generation(turn_context)
 
       # A hook failing must not break the turn (as in ToolRunner).
       def fire_hook(name, event)
-        @kernel.hooks&.fire(name, event)
+        @tool_host.hooks&.fire(name, event)
       rescue StandardError
         nil
       end
@@ -936,8 +936,8 @@ module Samagotchi
         end
 
         # The conversation's text as the request carries it, through the
-        # kernel's LLMContextView (a stub counts, not the output it stands
-        # for): contents (a parts list's text parts), the tool calls'
+        # LLMContextView (a stub counts, not the output it stands for):
+        # contents (a parts list's text parts), the tool calls'
         # names and arguments, and the reasoning sent back; and its images.
         # @return [LLMContextPass::Measure]
         def measure_request
@@ -962,8 +962,8 @@ module Samagotchi
         end
 
         # The model's answer at debug level, as the native loop dumps its
-        # raw response (the tool calls and results come through the kernel's
-        # dispatch dumps).
+        # raw response (the tool calls and results come through the tool
+        # host's dispatch dumps).
         def dump_response(response, iteration)
           return unless Log.level?(:debug)
 

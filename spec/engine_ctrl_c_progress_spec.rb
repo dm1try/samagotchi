@@ -29,7 +29,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn on Ctrl-C" do
 
   # The tool calls answer +outputs+ in turn; a :interrupt one raises Interrupt.
   def tool_outputs(*outputs)
-    allow(kernel).to receive(:dispatch_tool_call) do |call|
+    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
       output = outputs.shift
       raise Interrupt if output == :interrupt
 

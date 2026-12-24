@@ -50,7 +50,7 @@ RSpec.describe "Guardrails with a config.yml that doesn't parse" do
   end
 
   def verdict(engine, command)
-    gate = engine.instance_variable_get(:@kernel).guardrail_gate
+    gate = engine.instance_variable_get(:@tool_host).guardrail_gate
     v = gate.evaluate({ name: "execute", content: command }, context: engine_turn_context(engine), iteration: 1, params: "")
     [v.decision, v.rule]
   end

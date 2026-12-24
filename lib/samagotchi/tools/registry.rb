@@ -24,7 +24,7 @@ module Samagotchi
       # @!attribute schema [Hash] {name:, description:, parameters:}, as in
       #   ToolDeclarations::TOOL_SCHEMAS
       # @!attribute handler [#call] (call, kctx) → the result (a String;
-      #   "Error: …" marks a failure); kctx is the KernelLoop's ToolContext
+      #   "Error: …" marks a failure); kctx is the ToolHost's ToolContext
       # @!attribute label [String, nil] the activity line's action ("calling
       #   tool" when nil); ToolActivity knows the built-ins' own
       # @!attribute preview [#call, nil] (call, surface) → the activity line's
