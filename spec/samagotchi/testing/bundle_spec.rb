@@ -356,6 +356,17 @@ RSpec.describe Samagotchi::Testing::Bundle do
       .to raise_error(ArgumentError, 'guardrails did not dispatch a before_tool_call event for "execute"')
   end
 
+  it "refuses a key chi never sends in that event, and names the real ones" do
+    write_bundle
+    bundle = load
+
+    expect { bundle.fire(:after_tool_call, tool: "read", out: "x") }
+      .to raise_error(ArgumentError, "after_tool_call has no :out; chi sends iteration, tool, output, status, call, elapsed_ms, result, tool_id")
+    # Missing keys, the runtime's and any key of an event chi doesn't know are fine.
+    expect(bundle.fire(:before_turn, prompt: "x", author: "p:p_1")).to include(type: :before_turn, prompt: "x", author: "p:p_1")
+    expect(bundle.fire(:made_up, out: "x")).to include(type: :made_up, out: "x")
+  end
+
   it "records stop_turn and stop_generation in one list, in order, and apart" do
     write_bundle(plugin: plugin)
     bundle = load

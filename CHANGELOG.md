@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- For bundle authors: `bundle.fire` in the test kit now refuses a key chi never sends in that event, and names the real ones. Before, a test with a misspelled or renamed key passed while the bundle read `nil` in real use ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
+
 ## [0.224.0] - 2026-12-24
 
 ### Changed

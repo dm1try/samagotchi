@@ -2444,7 +2444,7 @@ require "samagotchi/testing"
 
 bundle = Samagotchi::Testing::Bundle.load("path/to/my-bundle", settings: { "every" => 3 },
                                           host: { session_id: "s1", cwd: Dir.pwd })
-bundle.fire(:after_turn, status: "completed")            # → the event, after the hooks
+bundle.fire(:after_turn, status: "completed")            # → the event, after the hooks; a key chi never sends in it raises
 bundle.question_asked("Fix JIRA-1?", question: { question: "Go?" })   # → the refs, as chi's seams fire it
 event = bundle.before_tool_call_event({ name: "read", path: "a.txt" }, params: "read a.txt")
 bundle.command("/mine stop")                             # → what the command returned
