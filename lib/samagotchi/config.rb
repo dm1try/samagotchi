@@ -310,10 +310,10 @@ module Samagotchi
       Entry.new(key: "reasoning_history",        yaml_path: %w[reasoning_history],        type: :string, default: nil,              expose: %i[env]),
 
       # The toolkit a new session is stored on (Toolkit.configured): the tools
-      # its prompts declare. full (every built-in) when unset; child: a
-      # delegate child's. toolkit.kits (the user's own) is read by Toolkit.kits.
-      Entry.new(key: "toolkit.default",          yaml_path: %w[toolkit default],          type: :string, default: nil,              expose: %i[env config], lifecycle: :session_creation),
-      Entry.new(key: "toolkit.child",            yaml_path: %w[toolkit child],            type: :string, default: nil,              expose: %i[env config], lifecycle: :session_creation),
+      # its prompts declare; child: a delegate child's. A blank value is the
+      # default here too. toolkit.kits (the user's own) is read by Toolkit.kits.
+      Entry.new(key: "toolkit.default",          yaml_path: %w[toolkit default],          type: :string, default: "lean",           expose: %i[env config], lifecycle: :session_creation),
+      Entry.new(key: "toolkit.child",            yaml_path: %w[toolkit child],            type: :string, default: "child",          expose: %i[env config], lifecycle: :session_creation),
       # Toolkit suggestion (ToolkitSuggest): off; audit (logs, never blocks or changes a session); on (the first eligible
       # turn waits up to system_one.timeout_ms and may start on the suggested kit).
       Entry.new(key: "toolkit.suggest.mode",     yaml_path: %w[toolkit suggest mode],     type: :enum,   default: "off", expose: %i[config], enum_values: %w[off audit on], lifecycle: :worker_start),

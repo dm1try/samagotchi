@@ -151,7 +151,9 @@ never takes orders from. The web and the attached terminal show it as a dim
 a note reaches (`id<TAB>description`). Agents can do the same: `list_sessions`
 finds another session, `send_note` tells it something, and `delegate` hands a
 task to a child session that runs in parallel and reports back only its final
-reply (a normal session: `chi --attach <id>` steers it). With the `coordinator`
+reply (a normal session: `chi --attach <id>` steers it). A new session doesn't
+declare these three tools up front, to keep each request small: the model finds
+them when it needs them ([toolkits](docs/configuration.md#toolkits)). With the `coordinator`
 bundle (in `dev`), `/coordinate <goal>` has chi split the work into tasks, each
 in a child session in its own git worktree, check each report and merge under
 an approval you give chi (once, or per repo), or ask you first; `/children` shows the children and their state. With the

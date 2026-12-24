@@ -483,6 +483,48 @@ RSpec.describe Samagotchi::Toolkit do
     end
   end
 
+  describe ".configured" do
+    around do |example|
+      keys = %w[SAMAGOTCHI_TOOLKIT_DEFAULT SAMAGOTCHI_TOOLKIT_CHILD]
+      saved = keys.to_h { |key| [key, ENV.delete(key)] }
+      example.run
+    ensure
+      saved.each { |key, value| ENV[key] = value }
+    end
+
+    def configured = [described_class.configured.name, described_class.configured(delegate: true).name]
+
+    def stub_toolkit_keys(value)
+      allow(Samagotchi::Config).to receive(:get).and_call_original
+      %w[toolkit.default toolkit.child].each { |key| allow(Samagotchi::Config).to receive(:get).with(key).and_return(value) }
+    end
+
+    it "is lean, and child for a delegate child, with the keys unset" do
+      expect(configured).to eq(%w[lean child])
+    end
+
+    it "is the same with a blank value as with none" do
+      ["", "  ", nil].each do |blank|
+        stub_toolkit_keys(blank)
+        expect(configured).to eq(%w[lean child]), blank.inspect
+      end
+    end
+
+    it "is the key's own value once set, each key apart" do
+      ENV["SAMAGOTCHI_TOOLKIT_DEFAULT"] = "full"
+      expect(configured).to eq(%w[full child])
+      ENV["SAMAGOTCHI_TOOLKIT_CHILD"] = "full"
+      expect(configured).to eq(%w[full full])
+    end
+
+    it "leaves the readings that mean every tool on full: no saved kit, an unknown one, a kit without a base" do
+      expect(described_class.of(nil)).to be_full
+      expect(described_class.new(name: "gone").resolve(kits)).to have_attributes(name: "full", all_core: true)
+      own = described_class.kits(config: { "mine" => { "remove" => ["delegate"] } })
+      expect(described_class.new(name: "mine").resolve(own)).to have_attributes(all_core: true, removed: ["delegate"])
+    end
+  end
+
   it "builds a new session's toolkit from the flags, on config's default without --toolkit" do
     expect(described_class.from_flags).to be_nil
     expect(described_class.from_flags(name: "lean", add: ["delegate,send_note"], remove: ["send_note"]))

@@ -10,7 +10,13 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- New sessions start on the `lean` toolkit and delegate children on `child`, so each request carries about half the tool text. The other tools are still there: the model finds them with `find_tools` and calls them with `call_tool`. A child can no longer write memories or start children of its own. Existing sessions, their forks and continues keep their toolkit. To keep every tool declared, set `toolkit: {default: full, child: full}` ([docs/configuration.md](docs/configuration.md#toolkits)).
+- `chi bundle try` runs on the `full` toolkit unless `--toolkit` names another, so the bundle's own tools are declared ([docs/cli.md](docs/cli.md#trying-a-bundle)).
 - **web-search** 0.2.0: every toolkit now declares `web_search`, `lean` and `child` too, so the model can call it at once. Before, those toolkits hid it behind `find_tools`. To keep it out, `remove:` it in your kit ([docs/bundles.md](docs/bundles.md#the-web-search-bundle)).
+
+### Fixed
+
+- When its context is nearly full, a delegate child that can't start children is no longer told to delegate work to subagents.
 
 ## [0.223.0] - 2026-12-24
 

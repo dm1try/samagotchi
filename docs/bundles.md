@@ -1257,7 +1257,7 @@ replies wouldn't come back by themselves there.
   with the prompt text `- Be concise in your responses` / `- Show file paths
   clearly when working with files`. The skill starts build and fix children
   on it (`delegate` with `toolkit: "coding"`); reviews, research and plans
-  stay on `toolkit.child`, as they need the length.
+  stay on `toolkit.child` (`child` unless you set it), as they need the length.
 - **`/children [all]`** shows the session's children as a card, newest first,
   one line each: `` `ab12cd34` · running · fix/flaky · "fix the flaky spec" ``,
   `` `9a8b7c6d` · done · feat/x · reported · "All 12 specs pass" `` (`not

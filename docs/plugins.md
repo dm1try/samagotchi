@@ -407,7 +407,9 @@ is declared, as for a built-in ([Toolkits](configuration.md#toolkits)): `full`
 chat path's `tools:`, after chi's own tools; a kit that doesn't list it (`lean`,
 `child`) leaves it **reachable**, found with `find_tools` as `chi/<name>` and
 run by `call_tool` as the tool itself ([the chi group](#chitool_sourcecall-acts_as-label-wait-prefix));
-`add:` declares it there, `remove:` takes it away.
+`add:` declares it there, `remove:` takes it away. New sessions start on `lean`,
+so by default your tool is reachable, not declared. If every session should see
+it at once, use [`declare: :always`](#declare-which-kits-declare-it).
 
 - `name`: a–z first, then a–z, 0–9 and `_`, up to 48 characters.
 - `params`: `{ name => property }`, where a property is a JSON Schema

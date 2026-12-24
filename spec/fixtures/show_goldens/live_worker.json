@@ -75,7 +75,7 @@
     },
     "reasoning_history": null,
     "toolkit": null,
-    "toolkit_default": "full"
+    "toolkit_default": "lean"
   },
   "history": [],
   "messages": [

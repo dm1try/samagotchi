@@ -5,5 +5,5 @@ scope: system
 description: "E2E plugin finding marker"
 plugin:
   file: plugin.rb
-  sha256: sha256:648866fa3feb9505a991623eb7458af7f248feafd4dfa05500dc0326f103ba54
+  sha256: sha256:e245e02a9a81f6d5d3ef93a3ef1aae0dae3ccbdbf02a157a2b82e94eff2a5a55
 requires_chi: ">= 0.212.0"
