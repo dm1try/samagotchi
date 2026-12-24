@@ -49,6 +49,12 @@ RSpec.describe Samagotchi::Plugin::SignIn do
     end
   end
 
+  def close_listener(listener)
+    listener&.close
+    thread = listener&.instance_variable_get(:@thread)
+    join!(thread, "the sign-in listener") if thread
+  end
+
   describe "a flow and its listener" do
     let(:settled) { [] }
     let(:now) { [100.0] }
@@ -63,7 +69,7 @@ RSpec.describe Samagotchi::Plugin::SignIn do
       flow.listen
     end
 
-    after { listener.close }
+    after { close_listener(listener) }
 
     it "binds 127.0.0.1 only, and redirects to its own port and path" do
       expect(listener.instance_variable_get(:@server).local_address.ip_address).to eq("127.0.0.1")
@@ -133,7 +139,7 @@ RSpec.describe Samagotchi::Plugin::SignIn do
       expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1.5
     ensure
       silent&.close
-      slow_listener&.close
+      close_listener(slow_listener)
     end
 
     it "times out at its deadline: :timed_out, wait gives nil, the port closes" do
@@ -167,7 +173,7 @@ RSpec.describe Samagotchi::Plugin::SignIn do
       expect(cancellable.outcome).to eq(:cancelled)
       expect(refused?(own.port)).to be(true)
     ensure
-      own&.close
+      close_listener(own)
     end
 
     it "ends once: a cancel after a callback changes nothing" do
@@ -192,7 +198,7 @@ RSpec.describe Samagotchi::Plugin::SignIn do
     taken = described_class::Listener.new
     expect { described_class::Listener.new(port: taken.port) }.to raise_error(ArgumentError, /port #{taken.port} is taken/)
   ensure
-    taken&.close
+    close_listener(taken)
   end
 
   describe "in a session (Engine#start_sign_in, ctx.sign_in, /callback)" do
