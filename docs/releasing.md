@@ -85,11 +85,13 @@ as the GitHub release body.
 The agent does each step and stops where the user has to say yes.
 
 1. **Start from main, up to date and green.** `git checkout main && git pull`;
-   CI on main is green, and so is the last nightly macOS run on main
-   (`gh run list --workflow macos.yml --branch main --limit 1`; none since the
-   last commits that matter, or a red one: start it with
-   `gh workflow run macos.yml` and wait). The release workflow checks only
-   ci.yml's run on the tag, not the macOS one.
+   CI on main is green. The nightly macOS run is optional: look at the last one
+   (`gh run list --workflow macos.yml --branch main --limit 1`). A test that
+   failed there is fixed first. A run GitHub gave no machine (the job has no
+   steps) says nothing and holds nothing up: `rake release:check` on a Mac
+   (step 5) covers macOS. Releasing from another system, start one
+   (`gh workflow run macos.yml`) and wait for it. The release workflow checks
+   only ci.yml's run on the tag.
 2. **Draft the notes.** `bundle exec rake release:draft_changelog`, then edit
    `## [Unreleased]` in CHANGELOG.md into short user-facing lines. End with
    "Update with `chi update`", naming the bundles whose version moved since
