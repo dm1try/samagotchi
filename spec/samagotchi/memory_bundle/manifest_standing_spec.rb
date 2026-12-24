@@ -9,18 +9,26 @@ require "samagotchi/memory_bundle/manifest_standing"
 
 RSpec.describe Samagotchi::MemoryBundle::ManifestStanding do
   let(:tmp) { Dir.mktmpdir("manifest-standing") }
-  let(:shipped) { Samagotchi::MemoryBundle::SourceNormalizer::SHIPPED_DIR }
-  let(:provenance) { Samagotchi::MemoryBundle::Provenance.new(name: "known-names") }
+  # This chi's shipped dir, holding the fixture bundle answer-note.
+  let(:shipped) { File.join(tmp, "chi", "lib", "samagotchi", "bundles") }
+  let(:provenance) { Samagotchi::MemoryBundle::Provenance.new(name: "answer-note") }
 
   around { |example| with_config_home(File.join(tmp, "config")) { example.run } }
+
+  before do
+    FileUtils.mkdir_p(shipped)
+    FileUtils.cp_r(File.expand_path("../../fixtures/bundles/answer-note", __dir__), shipped)
+    stub_const("Samagotchi::MemoryBundle::SourceNormalizer::SHIPPED_DIR", shipped)
+  end
+
   after { FileUtils.remove_entry(tmp) }
 
-  # known-names as another gem shipped it at this version (its own shipped dir),
+  # answer-note as another gem shipped it at this version (its own shipped dir),
   # installed from there by a chi that didn't keep the manifest.
   def install_legacy_from_another_gem(memory_text: nil)
-    dest = File.join(tmp, "gems", "samagotchi-x", "lib", "samagotchi", "bundles", "known-names")
+    dest = File.join(tmp, "gems", "samagotchi-x", "lib", "samagotchi", "bundles", "answer-note")
     FileUtils.mkdir_p(File.dirname(dest))
-    FileUtils.cp_r(File.join(shipped, "known-names"), dest)
+    FileUtils.cp_r(File.join(shipped, "answer-note"), dest)
     if memory_text
       data = YAML.load_file(File.join(dest, "manifest.yml"))
       key = data["files"].keys.first
@@ -28,7 +36,7 @@ RSpec.describe Samagotchi::MemoryBundle::ManifestStanding do
       data["files"][key] = "sha256:#{Digest::SHA256.hexdigest(memory_text)}"
       File.write(File.join(dest, "manifest.yml"), YAML.dump(data))
     end
-    Samagotchi::MemoryBundle::Installer.new(source: dest, name: "known-names", scope: "system", strict: true,
+    Samagotchi::MemoryBundle::Installer.new(source: dest, name: "answer-note", scope: "system", strict: true,
                                             shipped_dir: File.dirname(dest)).run
     path = File.join(provenance.bundle_dir, "manifest.json")
     File.write(path, JSON.generate(JSON.parse(File.read(path)).except("manifest_sha", "installed_by")))
@@ -44,7 +52,7 @@ RSpec.describe Samagotchi::MemoryBundle::ManifestStanding do
 
     it "checks this chi's shipped copy, which chi update reads, not the recorded one" do
       line = described_class.status_line(install_legacy_from_another_gem(memory_text: "another gem's text\n"))
-      expect(line).to start_with("installed by an older chi, which didn't keep its manifest: chi bundle upgrade known-names (")
+      expect(line).to start_with("installed by an older chi, which didn't keep its manifest: chi bundle upgrade answer-note (")
         .and end_with("isn't the installed one)")
     end
   end

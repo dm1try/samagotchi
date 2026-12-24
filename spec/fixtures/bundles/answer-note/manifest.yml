@@ -1,0 +1,13 @@
+---
+# A bundle with one memory and a plugin, for core's specs of installing and
+# updating one. Copied under a temp lib/samagotchi/bundles/ to read as shipped.
+name: answer-note
+version: 1.0.0
+scope: system
+description: A fixture bundle with one memory and a plugin that notes the answer after a turn
+trust_level: reviewed
+files:
+  answer_note.md: sha256:8b8c771ecf7d25d14de4d433e9ddb5acb0a367a2787919785719e94f4cbfa659
+plugin:
+  file: plugin.rb
+  sha256: sha256:658bc828df46fafd8c4b5d765d8e17ba455d3b5cf5fcd6866926403a39cc85b7

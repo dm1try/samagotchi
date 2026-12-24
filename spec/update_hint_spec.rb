@@ -4,17 +4,23 @@ require "spec_helper"
 require "stringio"
 require "json"
 require "tmpdir"
+require "fileutils"
 require "yaml"
 require "samagotchi/memory_bundle/installer"
 require "samagotchi/memory_bundle/shipped_update"
-require "samagotchi/memory_bundle/source"
 require "samagotchi/update_hint"
 
 RSpec.describe Samagotchi::UpdateHint do
   let(:tmp) { Dir.mktmpdir("update-hint") }
   let(:env) { { "XDG_STATE_HOME" => File.join(tmp, "state") } }
   let(:io) { StringIO.new }
-  let(:shipped) { Samagotchi::MemoryBundle::SourceNormalizer::SHIPPED_DIR }
+  # A shipped dir with two fixture bundles.
+  let(:shipped) do
+    File.join(tmp, "chi", "lib", "samagotchi", "bundles").tap do |root|
+      FileUtils.mkdir_p(root)
+      FileUtils.cp_r(%w[answer-note hooked].map { |dir| File.expand_path("fixtures/bundles/#{dir}", __dir__) }, root)
+    end
+  end
   let(:helper) { double("helper", stale?: false) }
 
   around { |example| with_config_home(File.join(tmp, "config")) { example.run } }
@@ -34,8 +40,8 @@ RSpec.describe Samagotchi::UpdateHint do
   def show(version: "9.0.0") = described_class.show(io: io, env: env, version: version, helper: helper, shipped_dir: shipped)
 
   it "says what is behind once per version" do
-    install_old("btw")
-    install_old("known-names")
+    install_old("hooked")
+    install_old("answer-note")
     allow(helper).to receive(:stale?).and_return(true)
 
     expect(show).to eq("chi 9.0.0: 2 bundles and the desktop helper can be updated: chi update")
@@ -47,7 +53,7 @@ RSpec.describe Samagotchi::UpdateHint do
   it "says nothing when nothing is behind, and still notes the version" do
     expect(show).to be_nil
     expect(io.string).to eq("")
-    install_old("btw")
+    install_old("hooked")
     expect(show).to be_nil
     expect(show(version: "9.0.1")).to eq("chi 9.0.1: 1 bundle can be updated: chi update")
   end
@@ -95,7 +101,7 @@ RSpec.describe Samagotchi::UpdateHint do
     it "compares the app with the installed desktop bundle's sources, and with none when it isn't installed" do
       write_launch({ "XDG_CONFIG_HOME" => File.join(tmp, "config") })
       expect(described_class.default_helper(helper_env).sources_sha).to be_nil
-      allow(Samagotchi::HelperLaunch).to receive(:bundle_sources).and_return(File.join(shipped, "desktop", "scripts"))
+      allow(Samagotchi::HelperLaunch).to receive(:bundle_sources).and_return(File.expand_path("../lib/samagotchi/bundles/desktop/scripts", __dir__))
       expect(described_class.default_helper(helper_env).sources_sha).to match(/\A\h{64}\z/)
     end
   end

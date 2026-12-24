@@ -954,7 +954,8 @@ the numbers. It reads git, `Testing::Boundary::EXCEPTIONS` and the source as tex
 4. it is not in the `core` profile, and no chi command needs it (`chi bundle try`: guardrails and cost-cap; `chi share`:
    participants);
 5. a person has read the changes it shares with core (the script lists them, `API` marks those with a file of the plugin
-   API) and found no core change that forced a bundle change without a release that warned first.
+   API: `API_FILES` in `script/affected_specs/picker.rb`) and found no core change that forced a bundle change without a
+   release that warned first.
 
 The script checks 1 to 4, and its "may leave, once its changes are read" leaves 5 to you. "May" is not "should": a
 bundle marked `(quiet)` had no change in 6 weeks, so it passes easily and gains nothing by leaving. The scan misses a

@@ -30,8 +30,9 @@ module BundleReadiness
     DATA_SPECS = %w[spec/gem_contents_spec.rb spec/release/release_tools_spec.rb spec/samagotchi/memory_bundle/installer_spec.rb
                     spec/samagotchi/memory_bundle/source_spec.rb].freeze
     # How a spec names a shipped bundle it loads ($1): lib/samagotchi/bundles/NAME,
-    # whole or as File.join's parts; shipped_bundle("NAME"); File.join(shipped, "NAME").
-    LOADED = %r{(?:samagotchi(?:/|["'],\s*["'])bundles(?:/|["'],\s*["'])|shipped_bundle\(?\s*["']|(?:shipped|SHIPPED)\w*,\s*["'])([a-z][a-z0-9-]*)}
+    # whole or as File.join's parts; shipped_bundle("NAME"), Bundle.shipped("NAME");
+    # File.join(shipped, "NAME").
+    LOADED = %r{(?:samagotchi(?:/|["'],\s*["'])bundles(?:/|["'],\s*["'])|shipped(?:_bundle)?\(?\s*["']|(?:shipped|SHIPPED)\w*,\s*["'])([a-z][a-z0-9-]*)}
 
     WORD_LIST = /%w\[([^\]]*)\]/
     QUOTED = /(["'`])([a-z][a-z0-9-]*)\1/

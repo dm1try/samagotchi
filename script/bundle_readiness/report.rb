@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "yaml"
+require_relative "../../lib/samagotchi/testing/boundary"
 require_relative "changes"
 require_relative "names"
 
