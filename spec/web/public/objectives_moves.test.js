@@ -66,6 +66,17 @@ test("a decision card's Concerns gets a chip, once", () => {
   assert.equal(chips[0].parentElement.textContent, "O2 Stops before checkout");
 });
 
+test("any bundle's card gets the Concerns chip, in the history as it comes; other words stay as they are", async () => {
+  const historyEl = document.createElement("div");
+  document.body.appendChild(historyEl);
+  const card = (source, body) => `<div class="bubble plugin-card"><div class="card-head"><span class="card-source">${source}</span></div><div class="card-body">${body}</div></div>`;
+  historyEl.innerHTML = card("decision-card", "<p>Concerns O1 The first</p>");
+  createObjectivesMoves({ historyEl });
+  historyEl.insertAdjacentHTML("beforeend", card("acme", "<p>Concerns O2 The second</p><p>It concerns O3 too. Concerns O4.</p><p>Concerns Ollama</p>"));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual([...historyEl.querySelectorAll(".plugin-card .obj-pill")].map((el) => el.textContent), ["O1", "O2"]);
+});
+
 function history(answerText, { canShorten = true, shorten = () => {} } = {}) {
   const historyEl = document.createElement("div");
   document.body.appendChild(historyEl);

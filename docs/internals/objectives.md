@@ -197,8 +197,8 @@ command), which absorbs the file. It no longer waits for the fallback tick.
   It is a `.bubble.note`, so it folds into the history's notes row (`quiet_notes.js`, named `objectives` there).
 - **Moves** (`objectives_moves.js`): a tool row's id is a chip (`moveRowText`), and a row that recorded a move carries
   `data-move-id`. One observer on `#history` reads those back into a line after each finished `.turn-work`, so a reload,
-  a live end and a hand-off all draw it. The newest line's Not yet is `objectivesStrip.notYet`. A decision card's
-  `Concerns O2` gets the chip there too. A blocked or done move's row also carries `data-move-state`, drawn as
+  a live end and a hand-off all draw it. The newest line's Not yet is `objectivesStrip.notYet`. A paragraph
+  of any bundle's card that starts `Concerns O2` (decision-card's do) gets the chip there too. A blocked or done move's row also carries `data-move-state`, drawn as
   "blocked" / "claims done" beside the id, a word with a class, never colour alone; the words are
   `objectives_state.js`'s, a module of its own so that no existing module imports a new export of another. The list's
   `last move:` says the same words. A flagged backing is a muted `not backed: …` under the list's move and on that
