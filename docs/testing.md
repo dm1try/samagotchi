@@ -37,6 +37,9 @@ node's assert formats the happy-dom node, whose graph (its document, its window)
 which names the expression and fails at once. The rule sees a DOM lookup by its shape (`querySelector`, `closest`,
 `parentElement`…); a helper that returns a node (`h.input()`) isn't seen, so the same form goes there by hand.
 
+Locally `npm run e2e` runs one worker per two cores, 12 at most (`LOCAL_WORKERS` in `spec/e2e/playwright.config.js`;
+36 cores: 4 workers 237 s, 8 139 s, 12 108 s); `npm run e2e -- --workers=N` wins. CI keeps 2.
+
 CI's e2e job keeps the tests, chi and the fake model on the runner but runs Chromium in Playwright's image
 (`mcr.microsoft.com/playwright:v<version>-noble`, `playwright run-server` on the host network); the tests connect
 to it with `PW_TEST_CONNECT_WS_ENDPOINT`, and traces and the report stay on the runner. Nothing is installed with
@@ -683,7 +686,9 @@ threads running, the biggest groups; rule 3); `--run` deletes the old logs first
 ## When the full suite runs
 
 `script/spec-map record [-n N]` is the full suite (`spec` and the bundles' own specs, through `bundle exec
-parallel_rspec`) that also writes the map; on the Studio it takes as long as a plain run. A red run still writes the
+parallel_rspec`) that also writes the map; on the Studio it takes as long as a plain run. It runs one process per
+core, 16 at most (`script/spec_processes.rb`, also for `rake release:check`; measured on 36 cores, 12 of them fast: 12
+processes 141 s, 16 85 s, 24 87 s, 36 116 s); `-n N` wins, then `PARALLEL_TEST_PROCESSORS`. A red run still writes the
 map, stamped with its failures; an interrupted run, or one that lost a runner, writes nothing. A second recording of
 the same commit, both clean and green, fills `volatile`. Builders run `script/affected-specs --run`; the full run is
 the coordinator's call:

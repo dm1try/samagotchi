@@ -4,6 +4,7 @@ require "fileutils"
 require "open3"
 require "time"
 require_relative "map"
+require_relative "../spec_processes"
 
 class SpecMap
   # script/spec-map record [-n N] | show SPEC | show FILE#name | show FILE
@@ -17,7 +18,8 @@ class SpecMap
              script/spec-map show SPEC | FILE#name | FILE [--map FILE]
 
       record   runs the full suite (spec and the bundles' own specs) with
-               bundle exec parallel_rspec [-n N], recording which lib, bin and
+               bundle exec parallel_rspec (-n N; default one process per
+               core, #{SpecProcesses::MOST} at most, or PARALLEL_TEST_PROCESSORS), recording which lib, bin and
                script methods each spec file runs; writes the main checkout's
                tmp/spec_map.json and exits with the suite's status. A red run
                still writes the map, stamped with its failures; an interrupted
@@ -123,7 +125,7 @@ class SpecMap
       return @command if @command
 
       bundles = Dir.glob("lib/samagotchi/bundles/*/spec", base: root).sort
-      ["bundle", "exec", "parallel_rspec", *(n ? ["-n", n] : []), "spec", *bundles]
+      ["bundle", "exec", "parallel_rspec", *(n ? ["-n", n] : SpecProcesses.full_suite(env: @env)), "spec", *bundles]
     end
 
     def stamp(data, sha:, dirty:, exit:)

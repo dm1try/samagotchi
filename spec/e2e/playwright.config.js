@@ -6,10 +6,16 @@
 // defaults apply: a 5 s expect timeout, which the stage hand-offs outlast).
 // Its paths are absolute for that: Playwright reads a relative one against
 // the config file it loaded.
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { privateIPv4 } from "./support/env.js";
+
+// Local workers: one per two cores (a worker is a browser, a chi web and its
+// workers), 12 at most; --workers=N wins. Measured on a 36-core Mac (12 fast
+// cores, 2026-12-24): 4 -> 237 s, 8 -> 139 s, 12 -> 108 s, no failure.
+const LOCAL_WORKERS = Math.min(12, Math.ceil(availableParallelism() / 2));
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -17,7 +23,7 @@ export default defineConfig({
   testDir: HERE,
   testMatch: "*.spec.js",
   outputDir: path.join(HERE, "../../tmp/e2e/results"),
-  workers: process.env.CI ? 2 : 4,
+  workers: process.env.CI ? 2 : LOCAL_WORKERS,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   // CI only: one retry, so a flake doesn't cost a full rerun. A test that
