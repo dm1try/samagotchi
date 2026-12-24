@@ -408,11 +408,13 @@ module Samagotchi
     end
 
     # The toolkit a new session is stored on: config's toolkit.default, or
-    # toolkit.child for a delegate child; FULL when unset. As named: the
-    # worker resolves it (plugins' kits load there).
+    # toolkit.child for a delegate child; unset or blank, the key's default
+    # (Config::ENTRIES: lean, child). As named: the worker resolves it
+    # (plugins' kits load there).
     def self.configured(delegate: false)
-      name = Config.get(delegate ? "toolkit.child" : "toolkit.default").to_s.strip
-      new(name: name.empty? ? FULL : name)
+      key = delegate ? "toolkit.child" : "toolkit.default"
+      name = Config.get(key).to_s.strip
+      new(name: name.empty? ? Config.find_by_key(key).default : name)
     end
 
     # config.yml's toolkit.kits (a map of name => {base:, add:, remove:, groups:}),

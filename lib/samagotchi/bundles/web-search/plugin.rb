@@ -43,7 +43,9 @@ class Plugin
   def initialize(_settings); end
 
   def register(chi)
-    chi.tool "web_search", DESCRIPTION,
+    # :always: the user installed the bundle to search, so every kit
+    # declares it (lean, child) unless it removes it.
+    chi.tool "web_search", DESCRIPTION, declare: :always,
              params: {
                query: { type: "string", description: "The search terms", required: true },
                time_range: { type: "string", enum: TIME_RANGES, description: "Only results from the last day, week, month or year" },

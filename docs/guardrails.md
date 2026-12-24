@@ -935,7 +935,7 @@ trade-off, when such a clash exists:
 
 A `call_tool` of one of chi's own tools (`chi/delegate`: a built-in the
 session's toolkit leaves out, [toolkits](configuration.md#toolkits)), or of
-a bundle's `chi.tool` it leaves out (`chi/web_search`), is gated **as that
+a bundle's `chi.tool` it leaves out (`chi/claude_send`), is gated **as that
 tool**: it is turned into the `delegate` call before the guardrails run, so
 every rule on `delegate` (or `execute`'s `command:`, the `rm` check, a
 delegate child's boundary, a plugin tool's `targets:`) gives the same

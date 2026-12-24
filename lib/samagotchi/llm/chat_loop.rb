@@ -465,7 +465,7 @@ module Samagotchi
           # The names the last request declared deferred.
           @deferred = []
           @context = ContextStatus.new(conversation: conversation, llm_context: loop.llm_context,
-                                       last_count: loop.last_count)
+                                       last_count: loop.last_count, surface: loop.turn_context.surface)
           # The run's turn: its tool calls run in it.
           @turn_context = loop.turn_context
           loop.llm_context_turn = LLMContextForget::Turn.new(conversation: conversation, context: @context,

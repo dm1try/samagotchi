@@ -5,7 +5,7 @@ scope: system
 description: Default system memories — identity, self map, config modification protocol, memory guide and the delegated-session rules
 files:
   identity.md: sha256:29c2f7df9f6c5acbc5ec17000a4490741e55e426af15ca0d81c8706edd9bd027
-  self_map.md: sha256:f0974c1fe6f915bc03118656290af484deefb04f86166c7b86b902037038b54c
+  self_map.md: sha256:f4ddc128b8af683931dee3d2517b85441f3e03b4cfbcf36a945a2cbeb60b0903
   config_modification_protocol.md: sha256:79bab8e95bae3a3e0424c73f9ae2d405f0b903e64f3e71957d5fcb4221b9e899
   memory_guide.md: sha256:272443ff8292631b28239cb8431d6e8dd19aa23fc53d05e1a10c11696a0a5d8d
   delegated.md: sha256:a0d6ddcd4a8be06526d964898611775fd251cfd9d145a9d16afaccaa503597bd

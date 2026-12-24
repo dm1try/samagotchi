@@ -1213,6 +1213,21 @@ RSpec.describe Samagotchi::KernelLoop do
         expect(line[:content]).to include("bucket=50plus", "context critical")
       end
 
+      it "advises delegating only in a turn whose tools have delegate" do
+        ENV["SAMAGOTCHI_CONTEXT_CHARS_PER_TOKEN"] = "1"
+        allow(client).to receive(:complete).and_return("ok")
+
+        lines = %w[full child].map do |name|
+          tools = Samagotchi::Tools::Builtins.registry
+          tools.toolkit = Samagotchi::Toolkit.new(name: name).resolve(Samagotchi::Toolkit.kits)
+          bare = described_class.new(client: client, services: described_class::Services.none(tools: tools))
+          bare.run([{ role: "user", content: "x" * 8_500 }]).conversation.find { |m| m[:kind] == "context" }[:content]
+        end
+
+        expect(lines).to all(include("context critical"))
+        expect(lines.map { |line| line.include?("delegate broad work") }).to eq([true, false])
+      end
+
       it "streams an event on every request, but the model's own line only on a rise" do
         ENV["SAMAGOTCHI_CONTEXT_CHARS_PER_TOKEN"] = "1"
         responses = Array.new(3) { %(<|tool_call>call:execute{command: "echo hi"}<tool_call|>) } + ["done"]

@@ -605,9 +605,12 @@ RSpec.describe Samagotchi::SessionManager do
 
       def stored(session) = Samagotchi::Session.load(session.id, state_dir: tmpdir).toolkit
 
-      it "is full with nothing configured" do
+      it "is lean with nothing configured, child for a delegate child" do
         session = spawn_session_for_spec(described_class, prompt: nil, model_name: "gemma4", state_dir: tmpdir)
-        expect(stored(session)).to eq(Samagotchi::Toolkit.new(name: "full"))
+        child = spawn_session_for_spec(described_class, prompt: "look", model_name: "gemma4", state_dir: tmpdir, delegate: true,
+                                              parent_id: session.id)
+        expect(stored(session)).to eq(Samagotchi::Toolkit.new(name: "lean"))
+        expect(stored(child)).to eq(Samagotchi::Toolkit.new(name: "child"))
       end
 
       it "is toolkit.default, or toolkit.child for a delegate child without a setup toolkit" do

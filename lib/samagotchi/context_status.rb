@@ -3,6 +3,7 @@
 require_relative "config"
 require_relative "context_usage"
 require_relative "context_window"
+require_relative "tool_names"
 
 module Samagotchi
   # One turn's context tracking for either loop: how full the window is
@@ -61,23 +62,28 @@ module Samagotchi
       "context healthy — proceed normally",
       "context moderate — prefer targeted and range reads over full-file dumps",
       "context elevated — be concise, prefer range reads, avoid re-reading large files",
-      "context critical — write a short handoff note (state, next step), avoid large outputs, delegate broad work to subagents"
+      "context critical — write a short handoff note (state, next step), avoid large outputs"
     ].freeze
     # The top level's words when the buckets count against a budget
     # (llm_context.budget_tokens) and no forget layer: nothing in the
     # model's hands shrinks the context, so no "summarize".
-    BUDGET_CRITICAL = "context budget critical — avoid large outputs and re-reads, delegate broad work to subagents"
+    BUDGET_CRITICAL = "context budget critical — avoid large outputs and re-reads"
+    # The top level's last words, in a turn that can call `delegate`
+    # (declared, or reached through call_tool); a delegate child on `child`
+    # can't, so it isn't told to.
+    DELEGATE_ADVICE = ", delegate broad work to subagents"
 
     # @param bucket [String] "under<N>" or "<N>plus"
     # @param thresholds [Array<Integer>] the configured ones, sorted
     # @param budget [Boolean] the buckets count against a budget
-    def self.guidance(bucket, thresholds = DEFAULT_THRESHOLDS, budget: false)
+    # @param delegate [Boolean] the turn can call `delegate`
+    def self.guidance(bucket, thresholds = DEFAULT_THRESHOLDS, budget: false, delegate: true)
       rank = bucket_rank(bucket, thresholds)
       level = rank < GUIDANCE_FROM_RANK ? 0 : GUIDANCE.size - 1 - (thresholds.size - rank)
       level = level.clamp(0, GUIDANCE.size - 1)
-      return BUDGET_CRITICAL if budget && level == GUIDANCE.size - 1
+      return GUIDANCE[level] if level < GUIDANCE.size - 1
 
-      GUIDANCE[level]
+      "#{budget ? BUDGET_CRITICAL : GUIDANCE.last}#{DELEGATE_ADVICE if delegate}"
     end
 
     # 0 for the bucket under the first threshold, then one per threshold.
@@ -119,11 +125,14 @@ module Samagotchi
     #   estimate before its first count starts from it (#uncounted_tokens),
     #   so the value doesn't dip at a turn's start (the chat loop's chars
     #   leave out the tool schemas the server counts)
-    def initialize(conversation: [], llm_context: nil, last_count: nil)
+    # @param surface [Tools::ToolSurface, nil] the turn's tools, for
+    #   DELEGATE_ADVICE; nil (no turn's): as if it could delegate
+    def initialize(conversation: [], llm_context: nil, last_count: nil, surface: nil)
       @budget = llm_context&.budget_tokens
       @forget = llm_context&.forget? || false
       @offered = self.class.last_line(conversation).to_s.include?(OFFER_TOOL)
       @enabled = self.class.enabled?
+      @delegate = surface.nil? || surface.callable?(ToolNames::Delegate::NAME)
       chars_per_token = Config.get("context.chars_per_token").to_f
       @chars_per_token = chars_per_token.positive? ? chars_per_token : DEFAULT_CHARS_PER_TOKEN
       @carried_count = last_count
@@ -432,7 +441,7 @@ module Samagotchi
       of = budget ? "the context budget (#{k(@budget)} tokens)" : "the context window"
       { role: "system", kind: LINE_KIND,
         content: "#{LINE_PREFIX}about #{usage[:estimated_pct].to_f.round}% of #{of} is in use " \
-                 "(#{how}; bucket=#{bucket}). #{self.class.guidance(bucket, @thresholds, budget: budget)}]" }
+                 "(#{how}; bucket=#{bucket}). #{self.class.guidance(bucket, @thresholds, budget: budget, delegate: @delegate)}]" }
     end
 
     def status_message(usage:, bucket:)
@@ -447,7 +456,7 @@ module Samagotchi
         bucket: bucket,
         thresholds: @thresholds.join(","),
         src: usage[:source],
-        guidance: self.class.guidance(bucket, @thresholds, budget: budget_counted?(usage))
+        guidance: self.class.guidance(bucket, @thresholds, budget: budget_counted?(usage), delegate: @delegate)
       )
     end
   end

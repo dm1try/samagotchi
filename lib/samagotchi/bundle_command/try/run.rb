@@ -4,6 +4,7 @@ require "open3"
 require "rbconfig"
 require_relative "../../cli/exit"
 require_relative "../../process_group"
+require_relative "../../toolkit"
 require_relative "sandbox"
 
 module Samagotchi
@@ -74,7 +75,11 @@ module Samagotchi
 
         private
 
+        # Without --toolkit the turn runs on full, whatever toolkit.default
+        # says: a try is there to see the plugin, and a smaller kit hides
+        # the plugin's own tools behind call_tool.
         def child_options(options)
+          options = options.merge(toolkit: options[:toolkit] || Toolkit::FULL)
           args = []
           %i[model toolkit thinking].each do |key|
             args.concat(["--#{key}", options[key]]) if options[key]

@@ -147,7 +147,7 @@ RSpec.describe Samagotchi::ToolkitReportCommand do
 
     expect(command(["report"], empty_log: true).run).to eq(Samagotchi::CLI::Exit::OK)
     expect(stdout.string).to eq("No toolkit suggestions in the last 14 days.\n" \
-                                "toolkit.suggest asks only when at least 2 kits besides the default (full) " \
+                                "toolkit.suggest asks only when at least 2 kits besides the default (lean) " \
                                 "have a description: (1 in config.yml toolkit.kits; bundle and memory kits can add more)\n")
   end
 

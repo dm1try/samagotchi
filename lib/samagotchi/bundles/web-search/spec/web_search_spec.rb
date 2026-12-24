@@ -52,6 +52,7 @@ RSpec.describe "The web-search bundle", :bundle do
   it "declares one tool with a preview of the query" do
     bundle = plugin
     expect(bundle.bundle_tools.map(&:name)).to eq(["web_search"])
+    expect(bundle.tools["web_search"].declare).to eq(:always)
     expect(bundle.tools["web_search"].preview.call({ name: "web_search", args: { "query" => "ruby prism" } })).to eq("ruby prism")
   end
 

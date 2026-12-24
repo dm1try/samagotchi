@@ -1,13 +1,13 @@
 ---
 name: web-search
-version: 0.1.1
+version: 0.2.0
 scope: system
 description: "web_search: the model searches the web through your SearXNG (its JSON API) and gets titles, URLs and snippets to read with web_fetch"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:b0cb7848beec5eee18d261b130d27fd85041659f0d272925ec4bb6f6cc1fda05
-# settings: is new in chi 0.143.0 (ctx.http in 0.80.0)
-requires_chi: ">= 0.143.0"
+  sha256: sha256:9316d7d36c2e993676d87dbd3fcce050745d1560b3b46eb0aad08cb6342d7047
+# chi.tool(declare:) is new in chi 0.195.0 (settings: in 0.143.0)
+requires_chi: ">= 0.195.0"
 # config.yml bundles: web-search: (another key warns; an older chi ignores this)
 settings: {url: string, max_results: number, timeout: number, language: string, safesearch: number, categories: string, engines: string}

@@ -45,6 +45,13 @@ RSpec.describe Samagotchi::SessionSetup do
     # continue and fork too, never config's default.
     expect(described_class.of(session)).to eq(described_class.new(toolkit: Samagotchi::Toolkit.new(name: "full"),
                                                                   toolkit_origin: "inherited"))
+    # One started on full when that was the default stays on it.
+    session.toolkit = Samagotchi::Toolkit.new(name: "full")
+    session.toolkit_origin = "default"
+    [false, true].each do |forked|
+      expect(described_class.of(session, forked: forked))
+        .to have_attributes(toolkit: Samagotchi::Toolkit.new(name: "full"), toolkit_origin: "inherited")
+    end
     session.toolkit = Samagotchi::Toolkit.new(name: "lean", remove: ["web_fetch"])
     expect(described_class.of(session).toolkit).to eq(session.toolkit)
     expect(described_class.of(session).toolkit_origin).to eq("inherited")

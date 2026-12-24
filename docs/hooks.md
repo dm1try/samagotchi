@@ -661,7 +661,7 @@ arguments whole on `args:` (string keys) instead, and its `content:` is those
 arguments as JSON. `call[:called_as]`, when there, is the name the model called the tool by: an alias's (`bash`
 for an `execute`), or `"call_tool"` for a forwarded call of a declared tool (below). An MCP tool's call is chi's `call_tool` (its tool index's, which the mcp
 bundle runs): `tool: "call_tool"`, with `args: {"tool" => "<server>/<tool>", "args" => {…}}`.
-A built-in or plugin tool reached through `call_tool` (`chi/delegate`, `chi/web_search`: a tool the
+A built-in or plugin tool reached through `call_tool` (`chi/delegate`, `chi/claude_send`: a tool the
 session's toolkit doesn't declare) fires as that tool, its call built as a direct call's, with
 `call[:via] == "call_tool"`.
 A tool the session declares reached through `call_tool` (`call_tool(tool: "read")`, `chi/read`, a

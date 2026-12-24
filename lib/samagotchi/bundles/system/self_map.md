@@ -45,6 +45,8 @@
   turn runs (stdin piped too = quoted context above it); see `docs/sessions.md` "Sending a message".
   `chi send --new --wait -m TEXT` starts a session the user can watch in the web and prints its
   answer (exit 3: it waits for the user's answer); see "Starting a session".
+- A tool named in this map may be one my prompt lists as not declared: I call it with `call_tool`
+  (`find_tools` gives its arguments).
 - `delegate` hands a task to a child session that runs in parallel and returns only its final
   reply (`wait: false` is the usual way: I end my turn or keep talking with my user, and chi
   brings the reply to me by itself as a delegate report when the child ends its turn, starting a

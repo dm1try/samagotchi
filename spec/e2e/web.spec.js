@@ -21,6 +21,10 @@ const H = ":is(#history, #turnStage)";
 const LIVE_LINE = (n) => new RegExp(`^turn ${n} · `);
 const HC = ":is(#history, #turnStage .ts-extras, #turnStage .ts-tail, #turnStage .ts-queued)";
 
+// For a script whose model calls by name a tool the default toolkit (lean)
+// doesn't declare (delegate, objectives, plugin_reload): configExtra's YAML.
+const FULL_TOOLKIT = "toolkit:\n  default: full\n";
+
 // Types into the composer and sends (Start on the start page, Send in a session).
 async function send(page, prompt) {
   await page.locator("#prompt").fill(prompt);
@@ -813,7 +817,8 @@ test("an approval card: allowing it runs the tool", async ({ page, script }) => 
 // The approval relay: a delegate's approval opens on the parent's page as
 // the parent's own card; allowing it there runs the child's command, and the
 // parent's model gets the outcome line with the reply.
-test("a delegate's approval is answered on the parent's page", async ({ page, script }) => {
+test("a delegate's approval is answered on the parent's page", async ({ page, script, configExtra }) => {
+  configExtra(FULL_TOOLKIT);
   // A phone: the card is taller than the stage's view, and reads from its top
   // on arrival and when the page opens on it.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -2131,18 +2136,18 @@ test("the start page's ⚙ panel and 🧰 list start the new session under the t
   const kits = page.locator("#toolkitBtn");
   const kitList = page.locator("#startToolkitPopover");
   await kits.click();
-  await expect(kitList.locator(".st-row[aria-pressed=true]")).toContainText("full");
+  await expect(kitList.locator(".st-row[aria-pressed=true]")).toContainText("lean");
   await expect(kitList.locator(".st-row[aria-pressed=true]")).toBeFocused();
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
   await expect(kitList).toBeHidden();
   await expect(kits).toBeFocused();
-  await expect(page.locator("#toolkitNew")).toHaveText("tools: lean");
+  await expect(page.locator("#toolkitNew")).toHaveText("tools: full");
   const created = page.waitForRequest((r) => r.url().endsWith("/api/sessions") && r.method() === "POST");
 
   await send(page, "Say pong");
   expect((await created).postDataJSON()).toMatchObject({ thinking: "low", llm_context: { strategy: "stale" },
-                                                         toolkit: "lean" });
+                                                         toolkit: "full" });
   await turnEnded(page, 1);
   await expect(chip).toBeHidden();
   await expect(gear).toBeHidden();
@@ -2150,7 +2155,7 @@ test("the start page's ⚙ panel and 🧰 list start the new session under the t
   await expect(page.locator("#infoBar .settings-chip")).toHaveText("⚙ think low · ctx stale");
   await expect(page.locator("#infoBar .settings-chip")).toHaveClass(/\bown\b/);
   // 🧰 after ⚙: the session's kit, not the default one (GET /api/sessions/:id's toolkit_default).
-  await expect(page.locator("#infoBar .settings-chip + .model-name + .tools-chip")).toHaveText("🧰 lean");
+  await expect(page.locator("#infoBar .settings-chip + .model-name + .tools-chip")).toHaveText("🧰 full");
 
   await page.locator("#newBtn").click();
   await expect(gear).toBeVisible();
@@ -2241,9 +2246,9 @@ test("the info bar's ⚙ panel sets the session's own settings through its worke
     const chip = page.locator("#infoBar .settings-chip");
     await expect(chip).toHaveText("⚙");
     await expect(chip).not.toHaveClass(/\bown\b/);
-    // On the default kit (full here), 🧰 alone; its tooltip names the kit.
+    // On the default kit (lean here), 🧰 alone; its tooltip names the kit.
     await expect(page.locator("#infoBar .tools-chip")).toHaveText("🧰");
-    await expect(page.locator("#infoBar .tools-chip")).toHaveAttribute("title", /^Toolkit: full \(the default\)/);
+    await expect(page.locator("#infoBar .tools-chip")).toHaveAttribute("title", /^Toolkit: lean \(the default\)/);
 
     await chip.click();
     const pop = page.locator("#settingsPopover");
@@ -2570,7 +2575,8 @@ test("an agent's message (chi send) and a schedule's prompt are closed rows like
   await expect(page.locator("#history > .answer-fold.prompt")).toHaveCount(0);
 });
 
-test("objectives: Check this shows a verdict and leaves the conversation alone", async ({ page, script, chi }) => {
+test("objectives: Check this shows a verdict and leaves the conversation alone", async ({ page, script, chi, configExtra }) => {
+  configExtra(FULL_TOOLKIT);
   script("objectives_check");
   fs.rmSync(path.join(chi.dirs.fake, "objectives_check_go"), { force: true });
   await send(page, "Hello");
@@ -2975,7 +2981,7 @@ test("a peer's message through the mailbox: paired from a card's row, its closed
                 CLAUDE_PID: String(process.pid) },
   });
   try {
-    configExtra("peer:\n  turns: 1\n");
+    configExtra(`peer:\n  turns: 1\n${FULL_TOOLKIT}`);
     script("peer_send");
     await send(page, "Say pong");
     await turnEnded(page, 1);
@@ -3783,7 +3789,8 @@ test("/reload runs a bundle's new version: its answer shows, and its new command
 // The agent's plugin_reload (plan D): its ask opens an approval card for the user (rule plugin-switch, Allow once or
 // Deny); after Allow the switch runs when the turn ends, as /reload NAME --to HASH --yes from switch:NAME, and its
 // answer starts a wake turn opened by a note from plugins. The --dev copy's file is rewritten first, as in /reload's.
-test("the agent's plugin_reload: the user allows it on a card, it loads at the turn's end, and the result wakes the agent", async ({ page, script, chi }) => {
+test("the agent's plugin_reload: the user allows it on a card, it loads at the turn's end, and the result wakes the agent", async ({ page, script, chi, configExtra }) => {
+  configExtra(FULL_TOOLKIT);
   // The worker starts on the version on disk.
   script("plain");
   await send(page, "Say pong");

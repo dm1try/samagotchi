@@ -33,7 +33,7 @@
   "reasoning_history": null,
   "appended_prompt_files": [],
   "toolkit": {
-    "name": "full",
+    "name": "child",
     "add": [],
     "remove": []
   },

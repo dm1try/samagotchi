@@ -2,6 +2,10 @@
 
 require "samagotchi/context_status"
 require "samagotchi/llm_context_strategy"
+require "samagotchi/toolkit"
+require "samagotchi/tools/builtins"
+require "samagotchi/tools/tool_index"
+require "samagotchi/tools/tool_surface"
 
 RSpec.describe Samagotchi::ContextStatus do
   let(:window) { Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :config) }
@@ -251,6 +255,41 @@ RSpec.describe Samagotchi::ContextStatus do
       window_counted.observe(409_600, iteration_index: 0, window: big)
       expect(window_counted.take_guidance[:content]).to start_with("[CONTEXT: about 80% of the context window is in use")
         .and end_with("context critical — write a short handoff note (state, next step), avoid large outputs, delegate broad work to subagents]")
+    end
+  end
+
+  describe "the advice to delegate" do
+    # The turn's tools on +toolkit+, with the tool index as a session has it.
+    def surface(toolkit, **changes)
+      registry = Samagotchi::Tools::Builtins.registry
+      index = Samagotchi::Tools::ToolIndex.new
+      index.declare(registry)
+      registry.toolkit = Samagotchi::Toolkit.new(name: toolkit, **changes).resolve(Samagotchi::Toolkit.kits)
+      index.refresh!
+      Samagotchi::Tools::ToolSurface.for(registry)
+    end
+
+    # The end of the top bucket's line and of its status.
+    def advice(surface, budget: nil)
+      budgeted = budget && Samagotchi::LLMContextStrategy::Resolved.new(layers: [], strategy: :none, source: :config, budget_tokens: budget)
+      tracker = described_class.new(surface: surface, llm_context: budgeted)
+      event = tracker.observe(3_600, iteration_index: 0, window: window)
+      [tracker.take_guidance[:content], event[:status]].map { |text| text[/context (budget )?critical.*?(?=\]?\z)/] }.uniq
+    end
+
+    it "is given where delegate is declared (full) or reached through call_tool (lean)" do
+      expect(surface("lean").declared_names).not_to include("delegate")
+      [surface("full"), surface("lean"), nil].each do |tools|
+        expect(advice(tools)).to eq(["context critical — write a short handoff note (state, next step), avoid large outputs, " \
+                                     "delegate broad work to subagents"])
+      end
+    end
+
+    it "is left out where delegate can't be called: on child, or removed" do
+      [surface("child"), surface("lean", remove: ["delegate"]), surface("lean", remove: ["call_tool"])].each do |tools|
+        expect(advice(tools)).to eq(["context critical — write a short handoff note (state, next step), avoid large outputs"])
+        expect(advice(tools, budget: 500)).to eq(["context budget critical — avoid large outputs and re-reads"])
+      end
     end
   end
 

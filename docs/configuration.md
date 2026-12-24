@@ -1734,8 +1734,8 @@ sessions on the same toolkit share that prefix in a prompt cache.
 
 ```yaml
 toolkit:
-  default: lean        # the sessions you start (unset: full)
-  child: child         # delegate children (unset: full)
+  default: lean        # the sessions you start (unset: lean)
+  child: child         # delegate children (unset: child)
   kits:                # your own, on a base
     audit: { base: lean, add: [web_fetch, delegate], remove: [memory_write], description: "Code review and inspection" }
     terse: { base: lean, prompt: "- Be concise in your responses" }
@@ -1780,15 +1780,20 @@ toolkit:
 
 | toolkit | declares |
 |---|---|
-| `full` | every built-in and every plugin tool (a bundle's `chi.tool`, such as `web_search`); the default |
-| `lean` | `execute`, `read`, `write`, `edit`, `memory_read`, `memory_write`, `task_create`, `task_wait`, `task_get`, `task_list`, `task_stop`, `ask_user_question`, `web_fetch`, `context_read` |
-| `child` | `lean` plus `send_note`, without `memory_write`, `delegate`, `delegate_result`, `ask_session`, `plugin_reload` |
+| `full` | every built-in and every plugin tool (a bundle's `chi.tool`, such as `claude_send`) |
+| `lean` (the default for new sessions) | `execute`, `read`, `write`, `edit`, `memory_read`, `memory_write`, `task_create`, `task_wait`, `task_get`, `task_list`, `task_stop`, `ask_user_question`, `web_fetch`, `context_read` |
+| `child` (the default for delegate children) | `lean` plus `send_note`, without `memory_write`, `delegate`, `delegate_result`, `ask_session`, `plugin_reload` |
 | `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `send_note`, the knowledge bundle's `knowledge_add`, `knowledge_list`, `knowledge_remove`, and the peer bundles' `claude_send` and `codex_send` (declared by the coordinator bundle; a tool whose bundle isn't installed is not declared) |
 | `coding` | `child`, with the prompt text `- Be concise in your responses` / `- Show file paths clearly when working with files` (declared by the coordinator bundle, for build and fix children) |
 
-- **Plugin tools** (a bundle's `chi.tool`, such as web-search's `web_search`) follow a kit's list as built-ins do:
+- **The defaults.** With nothing set, a new session is on `lean` and a delegate child on `child`. Each request then
+  carries about half the tool text of `full`, and the model reaches the other tools with `find_tools` and `call_tool`
+  (*Left out*, below). A child can't write memories, start children, ask other sessions or switch a plugin. A blank
+  value counts as unset. To declare every tool, set `toolkit: {default: full, child: full}` (the two keys are
+  separate), or start one session with `chi --toolkit full`. A kit with no `base:` still builds on `full`.
+- **Plugin tools** (a bundle's `chi.tool`, such as claude-peer's `claude_send`) follow a kit's list as built-ins do:
   `full` (and every kit on `base: full`, the `kits:` default) declares them, another kit leaves them **reachable**
-  (below) unless its `remove:` names them, and `add:` declares one (`search: { base: lean, add: [web_search] }`).
+  (below) unless its `remove:` names them, and `add:` declares one (`peer: { base: lean, add: [claude_send] }`).
   `forget_outputs` is declared in every toolkit under the `forget` layer, unless removed. `plugin_reload` (the
   agent asks for a plugin switch, which you approve on a card: [plugins](plugins.md#loading-and-when-it-fails)) is a
   built-in `full` declares; on `lean` it is reachable in the `chi` group, and `child` removes it. A delegate session
@@ -1800,7 +1805,8 @@ toolkit:
 - **`:always` and `:kit` plugin tools.** A bundle may give a tool its own rule (`chi.tool(…, declare:)`,
   [plugins](plugins.md#declare-which-kits-declare-it)). `declare: :always` is declared by **every** kit, `lean`,
   `child` and your `kits:` ones included, unless the kit (or the session: `--no-tool`, `/toolkit remove`) removes it:
-  the knowledge bundle's `knowledge_search`. `declare: :kit` is declared only where it is added (a kit's `add:`,
+  the knowledge bundle's `knowledge_search`, web-search's `web_search`.
+  `declare: :kit` is declared only where it is added (a kit's `add:`,
   `--tool`, `/toolkit add`), never by `full` alone: the knowledge bundle's catalog tools, which the `coordinator`
   kit adds. Such a tool isn't "left out" of a kit that doesn't add it: no prompt names it (the not-loaded line,
   `find_tools`' description), so a kit's prompt and declared tools stay as they were; `find_tools` finds it and
@@ -1841,7 +1847,7 @@ toolkit:
   suggested`, and the turn's first request declares it; the notice reads
   `toolkit: web (suggested, p=0.71) · /toolkit to change`. Anything else (the default, a low-confidence or unknown
   pick, `undecided`, no answer, a failing System 1, which warns once as `[samagotchi:toolkit]`) keeps the default
-  kit. No answer in time or none at all says so in a warn notice, `toolkit: full (no suggestion: System 1 took over
+  kit. No answer in time or none at all says so in a warn notice, `toolkit: lean (no suggestion: System 1 took over
   5000 ms) · /toolkit to change` (or `System 1 gave no answer`), and a timeout logs a `toolkit_suggest_timeout`
   warning: a slow System 1 host wants a larger `system_one.timeout_ms`. A Stop during the wait (or before it, even with the answer in) ends the turn before its first request, and
   nothing switches. After an `undecided`, a later prompt within the defer limits may switch the session; that notice
@@ -1884,7 +1890,7 @@ toolkit:
   doesn't move existing sessions, not even when their worker is woken again; a session from before toolkits is on
   `full`. A continue and a fork keep the toolkit name. `/toolkit` shows and changes it. The web's session bar
   shows it as the 🧰 chip after ⚙: `🧰` alone while the session is on `toolkit.default` (its tooltip names the kit,
-  "full (the default)"), `🧰 lean` on another kit (`GET /api/sessions/:id`'s `session.toolkit` against
+  "lean (the default)"), `🧰 full` on another kit (`GET /api/sessions/:id`'s `session.toolkit` against
   `session.toolkit_default`, the default as chi web reads it now); it has no picker, `/toolkit` changes it. The kit's tools, prompt
   text and group selectors are part of its definition, not the session file: edits reach a saved name at its next
   worker start.
@@ -1900,8 +1906,8 @@ toolkit:
   them with `/toolkit`. The configured default is always listed. A pick closes the list and shows a `tools: lean`
   chip on the row (a dot on 🧰 on a phone); it is for that create only, never remembered.
 - **Left out: reachable or removed.** A built-in or plugin tool missing from a kit's base list (`lean` has no
-  `delegate` and no `web_search`; a `kits:` entry on `base: lean` or `child` inherits that) is left out softly: it
-  is **reachable**. `find_tools` searches it as group `chi` (`chi/delegate`, `chi/web_search`, with its
+  `delegate` and no `claude_send`; a `kits:` entry on `base: lean` or `child` inherits that) is left out softly: it
+  is **reachable**. `find_tools` searches it as group `chi` (`chi/delegate`, `chi/claude_send`, with its
   inputSchema) beside the MCP servers' tools, and `call_tool(tool: "chi/delegate", args: {…})` runs it as `delegate`
   itself, through the usual guardrails, approvals and hooks ([plugins](plugins.md#chitool_sourcecall-acts_as-label-wait-prefix)). A
   tool in a toolkit's `remove:`, a `--no-tool` or a `/toolkit remove` is **removed**: hard, also after an add, and
@@ -2683,8 +2689,8 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `objectives.check_model` | none | | The model [Check this](sessions.md#objectives) asks, its one side request (a host:id, an alias, a host's model id); none: the session's own. **Each Check this sends that model's host up to 24,000 characters of the session's tool output, messages and the agent's visible answers, off the machine with a hosted model even from a local session;** known key shapes and `token=`-style values are redacted first, by pattern only. config.yml only. |
 | `objectives.tracker` | `off` | | `on`: [the tracker](sessions.md#objectives) also runs by itself after a turn of the owner's (a prompt or a wake; not a participant's, not a `--non-interactive` run) that had a successful edit, write or execute and recorded no move, while an objective is active, on `objectives.check_model`; the owner's next turn cancels a read still out. **Each such run sends that model's host up to 24,000 characters of the session's tool output, messages and the agent's visible answers, off the machine with a hosted model even from a local session, without a tap;** known key shapes and `token=`-style values are redacted first, by pattern only. `off` (the default): only `/objectives track` and the web's Where are we? run it. config.yml only. |
 | `objectives.system_one` | `off` | | `audit`: System 1 answers a yes/no per active objective on what comes in and goes out, saved as runs and acted on by nothing; see [System 1's saved runs](system-one.md#objectives-in-audit). `off` (the default): no conversation text goes to a System 1 host for this. Its host and model are `system_one.host` / `.model`. config.yml only. |
-| `toolkit.default` | `full` | | The toolkit a new session is stored on: the tools its prompts declare (`full`, `lean`, `child`, one of `toolkit.kits` or a bundle's). `chi --toolkit` picks one per session. See "Toolkits". |
-| `toolkit.child` | `full` | | A delegate child's toolkit, unless its `delegate` call names one (`toolkit:`). See "Toolkits". |
+| `toolkit.default` | `lean` | | The toolkit a new session is stored on: the tools its prompts declare (`full`, `lean`, `child`, one of `toolkit.kits` or a bundle's). `chi --toolkit` picks one per session. See "Toolkits". |
+| `toolkit.child` | `child` | | A delegate child's toolkit, unless its `delegate` call names one (`toolkit:`). See "Toolkits". |
 | `toolkit.suggest.mode` | `off` | | `audit` asks System 1 for a toolkit suggestion without changing the session; `on` waits for it (up to `system_one.timeout_ms`) on an eligible turn and starts the session on a confidently suggested kit (Toolkits, On mode). The System 1 host, model and timeout come from `system_one.*`. config.yml only. |
 | `toolkit.suggest.threshold` | `0.5` | | Minimum confidence for a non-default toolkit suggestion. config.yml only. |
 | `toolkit.suggest.defer_turns` | `3` | | Maximum owner-prompt number for another ask after `undecided` (the owner's own prompts: not steers, notes, reminders or `!` command output). config.yml only. |

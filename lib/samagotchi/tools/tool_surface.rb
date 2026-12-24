@@ -135,6 +135,9 @@ module Samagotchi
       # @return [Registry::Entry, nil]
       def indexed_entry(name) = index_only.find { |entry| entry.name == name.to_s }
 
+      # Whether the turn can call +name+: declared, or through call_tool.
+      def callable?(name) = !(declared_entry(name) || indexed_entry(name)).nil?
+
       # Whether the toolkit leaves +name+'s real tool out (#left_out).
       def left_out?(name) = left_out.key?(name.to_s)
 

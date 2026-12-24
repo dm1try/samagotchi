@@ -46,18 +46,27 @@ RSpec.describe "chi --toolkit" do
                               "(/toolkit add <name>).")
   end
 
-  it "saves full without the flag, and the prompt has no not-loaded line" do
+  it "saves lean without the flag, and its prompt names the tools it doesn't declare" do
     prompt, saved = chi_turn
+
+    expect(saved["toolkit"]).to eq("name" => "lean", "add" => [], "remove" => [])
+    expect(saved["toolkit_origin"]).to eq("default")
+    expect(prompt).not_to include('"name": "list_sessions"')
+    expect(prompt).to include("Not declared in this session (toolkit lean): ")
+  end
+
+  it "declares every tool with --toolkit full, and the prompt has no not-loaded line" do
+    prompt, saved = chi_turn("--toolkit", "full")
 
     expect(saved["toolkit"]).to eq("name" => "full", "add" => [], "remove" => [])
     expect(prompt).to include('"name": "list_sessions"')
-    expect(prompt).not_to include("Not loaded")
+    expect(prompt).not_to include("Not loaded", "Not declared in this session")
   end
 
   describe "--no-tool beside other flags" do
     it "leaves a value-taking flag's value alone, a --no-tool-looking prompt too" do
       prompt, saved = chi_turn("--model", "spec-model", "--no-tool", "web_fetch", prompt: "--no-tool=x is broken")
-      expect(saved["toolkit"]).to eq("name" => "full", "add" => [], "remove" => ["web_fetch"])
+      expect(saved["toolkit"]).to eq("name" => "lean", "add" => [], "remove" => ["web_fetch"])
       expect(prompt).to include("--no-tool=x is broken")
     end
 

@@ -205,17 +205,17 @@ RSpec.describe "The coordinator plugin", :bundle do
       expect(bundle.toolkit_uses).to eq(["coordinator"])
     end
 
-    it "says to run /toolkit coordinator when chi refused and the session has no delegate, and still asks" do
+    it "says to run /toolkit coordinator when chi refused and the session doesn't declare delegate, and still asks" do
       bundle.set(toolkit_staged: false)
       # A kit on full declares delegate whatever its name.
       bundle.set(toolkit: "mine")
       expect(run("/coordinate", "do x")).to eq("asked chi to coordinate it; a running turn gets it at its next step")
       # full -delegate doesn't.
       bundle.set(toolkit: "full", declared_tools: %w[execute])
-      expect(run("/coordinate", "do y")).to start_with("This session's toolkit (full) has no delegate")
+      expect(run("/coordinate", "do y")).to start_with("This session's toolkit (full) doesn't declare delegate")
       bundle.set(toolkit: "lean")
       expect(run("/coordinate", "do y")).to eq(
-        "This session's toolkit (lean) has no delegate: run /toolkit coordinator to give it the coordinator's tools.\n" \
+        "This session's toolkit (lean) doesn't declare delegate: run /toolkit coordinator to give it the coordinator's tools.\n" \
         "asked chi to coordinate it; a running turn gets it at its next step"
       )
       expect(sent.size).to eq(3)

@@ -391,19 +391,15 @@ bundles:
 
 - **Privacy:** the query goes to your SearXNG and on to the engines it is configured with. No guardrail rule asks
   about it by default; add one (`tool: web_search`, `verdict: ask`) if you want to approve each search.
-- **Toolkits:** the tool follows a kit's list like a built-in ([Toolkits](configuration.md#toolkits)). `full` (and
-  any kit on `base: full`) declares it (about 150 tokens per request); on `lean`, `child` and the kits built on them
-  it is reachable, not declared: the model finds it with `find_tools` (`chi/web_search`) and calls it with
-  `call_tool` (on `api: anthropic` it goes deferred and is called by name). To declare it on such a kit, `add:` it
-  (or `/toolkit add web_search` in a session); to keep it away entirely, `remove:` it (or `/toolkit remove
-  web_search`).
+- **Toolkits:** every toolkit declares `web_search` ([Toolkits](configuration.md#toolkits)), `lean` and `child`
+  included (0.2.0; it costs about 150 tokens per request). To keep it out of a kit, `remove:` it; for one session, use
+  `--no-tool web_search` or `/toolkit remove web_search`. A closed kit (`tools:`) declares it only when it lists it.
 
   ```yaml
   toolkit:
-    default: search
+    default: quiet
     kits:
-      search: { base: lean, add: [web_search] }
-      quiet: { base: full, remove: [web_search] }
+      quiet: { base: lean, remove: [web_search] }
   ```
 
 ### Running SearXNG locally
@@ -1254,14 +1250,14 @@ replies wouldn't come back by themselves there.
   sessions reached them through `find_tools` and `call_tool`); a tool whose bundle isn't installed is not declared
   ([Toolkits](configuration.md#toolkits)). `/coordinate` puts a fresh session
   on it before it asks the model (`ctx.use_toolkit`). When chi refuses (a reply
-  or a turn already there) and the session's toolkit has no `delegate`, the
-  reply says to run `/toolkit coordinator`. A continue of a coordinator link
+  or a turn already there) and the session's toolkit doesn't declare `delegate`,
+  the reply says to run `/toolkit coordinator`. A continue of a coordinator link
   keeps the toolkit.
 - **The coding toolkit.** The bundle (0.5.0) also declares `coding`: `child`
   with the prompt text `- Be concise in your responses` / `- Show file paths
   clearly when working with files`. The skill starts build and fix children
   on it (`delegate` with `toolkit: "coding"`); reviews, research and plans
-  stay on `toolkit.child`, as they need the length.
+  stay on `toolkit.child` (`child` unless you set it), as they need the length.
 - **`/children [all]`** shows the session's children as a card, newest first,
   one line each: `` `ab12cd34` · running · fix/flaky · "fix the flaky spec" ``,
   `` `9a8b7c6d` · done · feat/x · reported · "All 12 specs pass" `` (`not
