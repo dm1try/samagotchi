@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.224.0] - 2026-12-24
+
 ### Changed
 
 - New sessions start on the `lean` toolkit and delegate children on `child`, so each request carries about half the tool text. The other tools are still there: the model finds them with `find_tools` and calls them with `call_tool`. A child can no longer write memories or start children of its own. Existing sessions, their forks and continues keep their toolkit. To keep every tool declared, set `toolkit: {default: full, child: full}` ([docs/configuration.md](docs/configuration.md#toolkits)).
@@ -21,6 +23,8 @@ and commands may change between minor versions. How releases are made:
 - An error in the terminal's input line no longer leaves you without a prompt and without a word. chi says what failed and shows the prompt again; if it fails again within 2 seconds, chi detaches and prints how to come back. The session keeps running ([docs/cli.md](docs/cli.md)).
 - A computer clock that jumps ahead no longer empties the session list. When the last automatic clean-up seems to be more than 7 days ago, chi waits one more day before it deletes old sessions ([docs/sessions.md](docs/sessions.md)).
 - In `chi web`, a session whose worker is frozen now opens after 30 seconds instead of 60.
+
+Update with `chi update` (coordinator 0.14.1, web-search 0.2.0).
 
 ## [0.223.0] - 2026-12-24
 
@@ -8162,7 +8166,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.223.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.224.0...HEAD
+[0.224.0]: https://github.com/dm1try/samagotchi/compare/v0.223.0...v0.224.0
 [0.223.0]: https://github.com/dm1try/samagotchi/compare/v0.222.0...v0.223.0
 [0.222.0]: https://github.com/dm1try/samagotchi/compare/v0.221.0...v0.222.0
 [0.221.0]: https://github.com/dm1try/samagotchi/compare/v0.220.0...v0.221.0
