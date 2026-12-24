@@ -591,7 +591,8 @@ name; about 40 s recorded
 It says how far the map's commit is from the code (`behind`, `ahead`, or `at a commit this clone lacks`), a map
 recorded red or on a dirty tree, a changed method whose executing specs differed between two recordings of one
 commit (`volatile`: its users can be missed, the full run is the check), and picks above half of the suite's
-recorded time. Without a map the output is the name matches alone; `--why` and `--run` add `no spec map
+recorded time. Without a map the output is the name matches alone: the first `--cap` of them, then the `always`
+picks beyond it; `--why` and `--run` add `no spec map
 (script/spec-map record makes one): name matches only`. `--map FILE` reads another map, `--no-map` none (a spec that
 runs the script passes one of them). `--run` runs the list with `bundle exec rspec`, or above 15 recorded seconds
 with `bundle exec parallel_rspec -n 4` (`--jobs N`) and `--format progress`, which leaves
