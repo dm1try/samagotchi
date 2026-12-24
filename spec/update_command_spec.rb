@@ -228,9 +228,13 @@ RSpec.describe Samagotchi::UpdateCommand do
   end
 
   it "keeps the edited files on the row as well as in its status" do
-    source = File.join(tmp, "gems", "samagotchi-0.0.1", "lib", "samagotchi", "bundles", "known-names")
-    FileUtils.mkdir_p(File.dirname(source))
-    FileUtils.cp_r(File.join(shipped, "known-names"), source)
+    fixture = File.expand_path("fixtures/bundles/answer-note", __dir__)
+    noted = File.join(tmp, "noted-gem", "lib", "samagotchi", "bundles")
+    source = File.join(tmp, "gems", "samagotchi-0.0.1", "lib", "samagotchi", "bundles", "answer-note")
+    [noted, File.dirname(source)].each do |dir|
+      FileUtils.mkdir_p(dir)
+      FileUtils.cp_r(fixture, dir)
+    end
     manifest_path = File.join(source, "manifest.yml")
     manifest = YAML.load_file(manifest_path)
     manifest["version"] = "0.0.1"
@@ -240,22 +244,22 @@ RSpec.describe Samagotchi::UpdateCommand do
       manifest["files"][file] = "sha256:#{Digest::SHA256.hexdigest(content)}"
     end
     File.write(manifest_path, YAML.dump(manifest))
-    Samagotchi::MemoryBundle::Installer.new(source: source, name: "known-names", scope: "system", strict: true,
+    Samagotchi::MemoryBundle::Installer.new(source: source, name: "answer-note", scope: "system", strict: true,
                                             shipped_dir: File.dirname(source)).run
-    edited = File.join(system_dir, "known_names.md")
+    edited = File.join(system_dir, "answer_note.md")
     File.write(edited, "old words\nmy note\n")
 
     command = described_class.new(["--no-gem"], stdout: out, stderr: err, gem_spec: gem_spec,
                                   platform: ->(register:) { helper }, supported: supported, state_dir: state_dir,
-                                  web: web, gem_update: gem_update, exec: ->(argv) { execs << argv }, bundler: bundler)
+                                  web: web, gem_update: gem_update, shipped_dir: noted, exec: ->(argv) { execs << argv }, bundler: bundler)
     rows = nil
     printer = command.method(:print_table)
     allow(command).to receive(:print_table) { |printed| rows = printed; printer.call(printed) }
 
     expect(command.run).to eq(0)
-    row = rows.find { |candidate| candidate.component == "known-names" }
-    expect(row.kept).to eq(["known_names.md"])
-    expect(row.status).to include("known_names.md stays behind").and include("chi bundle diff known-names known_names.md")
+    row = rows.find { |candidate| candidate.component == "answer-note" }
+    expect(row.kept).to eq(["answer_note.md"])
+    expect(row.status).to include("answer_note.md stays behind").and include("chi bundle diff answer-note answer_note.md")
   end
 
   it "names merged files in the system bundle's row" do

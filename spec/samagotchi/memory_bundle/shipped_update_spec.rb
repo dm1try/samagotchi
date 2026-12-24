@@ -15,6 +15,14 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   let(:tmp) { Dir.mktmpdir("shipped-update") }
   let(:system_dir) { Samagotchi::MemoryPaths.system_dir }
   let(:shipped) { Samagotchi::MemoryBundle::SourceNormalizer::SHIPPED_DIR }
+  # A temp shipped dir with the fixture bundle answer-note (a memory and a
+  # plugin) and chi's own btw.
+  let(:noted) do
+    File.join(tmp, "noted-gem", "lib", "samagotchi", "bundles").tap do |root|
+      FileUtils.mkdir_p(root)
+      FileUtils.cp_r([File.expand_path("../../fixtures/bundles/answer-note", __dir__), File.join(shipped, "btw")], root)
+    end
+  end
 
   around { |example| with_config_home(File.join(tmp, "config")) { example.run } }
 
@@ -104,11 +112,11 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   end
 
   it "notes the Checksum mismatch of a memory the update writes, on its row" do
-    install(old_copy("known-names", md: "old words\n"), "known-names")
-    rows = described_class.plan
-    bad = rows.first.dup.tap { |row| row.source_dir = File.join(tmp, "bad", "known-names") }
+    install(old_copy("answer-note", from: noted, md: "old words\n"), "answer-note")
+    rows = described_class.plan(shipped_dir: noted)
+    bad = rows.first.dup.tap { |row| row.source_dir = File.join(tmp, "bad", "answer-note") }
     FileUtils.mkdir_p(File.dirname(bad.source_dir))
-    FileUtils.cp_r(File.join(shipped, "known-names"), bad.source_dir)
+    FileUtils.cp_r(File.join(noted, "answer-note"), bad.source_dir)
     data = YAML.load_file(File.join(bad.source_dir, "manifest.yml"))
     key = data["files"].keys.first
     data["files"][key] = "sha256:#{"0" * 64}"
@@ -121,16 +129,16 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   end
 
   it "shows a memory checksum mismatch in a plan for a shipped bundle" do
-    root = ship_hooked(also: ["known-names"])
-    install(old_copy("known-names", md: "old words\n", from: root), "known-names")
-    source = File.join(root, "known-names")
+    root = noted
+    install(old_copy("answer-note", md: "old words\n", from: root), "answer-note")
+    source = File.join(root, "answer-note")
     manifest_path = File.join(source, "manifest.yml")
     data = YAML.load_file(manifest_path)
     key = data["files"].keys.first
     data["files"][key] = "sha256:#{"0" * 64}"
     File.write(manifest_path, YAML.dump(data))
 
-    row = described_class.plan(shipped_dir: root).find { |item| item.name == "known-names" }
+    row = described_class.plan(shipped_dir: root).find { |item| item.name == "answer-note" }
 
     expect(row).to have_attributes(status: :would_update)
     expect(row.note).to start_with("Checksum mismatch for #{key}: expected 00000000...")
@@ -154,48 +162,48 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
     expect(described_class.plan(shipped_dir: root).first.status).to eq(:up_to_date)
   end
 
-  # known-names as 0.1.9 installed it: a hooks/known_names.rb hook, no plugin.
-  def install_hooked_known_names
-    source = old_copy("known-names")
+  # answer-note as an older chi installed it: a hooks/answer_note.rb hook, no plugin.
+  def install_hooked_answer_note
+    source = old_copy("answer-note", from: noted)
     data = YAML.load_file(File.join(source, "manifest.yml"))
     data.delete("plugin")
     File.write(File.join(source, "manifest.yml"), YAML.dump(data))
     FileUtils.rm_f(File.join(source, "plugin.rb"))
-    install(source, "known-names")
-    LegacyHooksRecord.legacy_hooks_record("known-names", hooks: { "known_names.rb" => {
-      text: "class KnownNames\n  def call(_event) = nil\nend\n",
+    install(source, "answer-note")
+    LegacyHooksRecord.legacy_hooks_record("answer-note", hooks: { "answer_note.rb" => {
+      text: "class AnswerNote\n  def call(_event) = nil\nend\n",
       meta: { "event" => "before_tool_call", "on_error" => "log", "priority" => 50 }
     } })
-    Samagotchi::MemoryBundle::Provenance.new(name: "known-names")
+    Samagotchi::MemoryBundle::Provenance.new(name: "answer-note")
   end
 
   def expect_on_the_plugin(names)
     record = names.read
-    expect(record[:version]).to eq(shipped_version("known-names"))
+    expect(record[:version]).to eq(YAML.load_file(File.join(noted, "answer-note", "manifest.yml"))["version"])
     expect(record[:hooks].to_h).to eq({})
-    expect(File.exist?(File.join(names.hooks_dir, "known_names.rb"))).to be(false)
-    expect(File.exist?(File.join(names.bundle_dir, "bases", "known_names.rb"))).to be(false)
-    expect(plugin_loads?("known-names")).to be(true)
+    expect(File.exist?(File.join(names.hooks_dir, "answer_note.rb"))).to be(false)
+    expect(File.exist?(File.join(names.bundle_dir, "bases", "answer_note.rb"))).to be(false)
+    expect(plugin_loads?("answer-note")).to be(true)
   end
 
-  it "moves a known-names that hooked through hooks/ (0.1.9) to its plugin: the hook and its base go" do
-    names = install_hooked_known_names
-    expect(File.file?(File.join(names.hooks_dir, "known_names.rb"))).to be(true)
+  it "moves a bundle that hooked through hooks/ to its plugin: the hook and its base go" do
+    names = install_hooked_answer_note
+    expect(File.file?(File.join(names.hooks_dir, "answer_note.rb"))).to be(true)
 
-    row = described_class.apply(described_class.plan).first
+    row = described_class.apply(described_class.plan(shipped_dir: noted)).first
     expect(row).to have_attributes(status: :updated, replaced: [])
     expect_on_the_plugin(names)
   end
 
-  it "moves a 0.1.9 known-names whose hook you edited to its plugin, the hook copied to the trash first" do
-    names = install_hooked_known_names
-    File.write(File.join(names.hooks_dir, "known_names.rb"), "# mine\n")
+  it "moves such a bundle whose hook you edited to its plugin, the hook copied to the trash first" do
+    names = install_hooked_answer_note
+    File.write(File.join(names.hooks_dir, "answer_note.rb"), "# mine\n")
 
-    rows = described_class.plan
-    expect(rows.first.replaced).to eq(["hooks/known_names.rb"])
+    rows = described_class.plan(shipped_dir: noted)
+    expect(rows.first.replaced).to eq(["hooks/answer_note.rb"])
     row = described_class.apply(rows).first
-    expect(row).to have_attributes(status: :updated, replaced: ["hooks/known_names.rb"])
-    expect(File.read(File.join(row.trash_copy[/\((.*)\)/, 1], "hooks", "known_names.rb"))).to eq("# mine\n")
+    expect(row).to have_attributes(status: :updated, replaced: ["hooks/answer_note.rb"])
+    expect(File.read(File.join(row.trash_copy[/\((.*)\)/, 1], "hooks", "answer_note.rb"))).to eq("# mine\n")
     expect_on_the_plugin(names)
   end
 
@@ -367,18 +375,18 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
 
   it "fails only that row, in the plan and through apply, on an edited file it can't read at a newer version" do
     skip "root reads anything" if Process.uid.zero?
-    install(old_copy("known-names", md: "old words\n"), "known-names")
-    install(old_copy("btw", md: "old words\n"), "btw")
-    live = File.join(system_dir, "known_names.md")
+    install(old_copy("answer-note", from: noted, md: "old words\n"), "answer-note")
+    install(old_copy("btw", from: noted, md: "old words\n"), "btw")
+    live = File.join(system_dir, "answer_note.md")
     File.write(live, "mine\n")
     File.chmod(0o000, live)
     begin
-      rows = described_class.plan
-      row = rows.find { |candidate| candidate.name == "known-names" }
+      rows = described_class.plan(shipped_dir: noted)
+      row = rows.find { |candidate| candidate.name == "answer-note" }
       expect(row.status).to eq(:failed)
       expect(row.note).to include("Permission denied", "nothing was lost")
       applied = described_class.apply(rows)
-      expect(applied.find { |candidate| candidate.name == "known-names" }.status).to eq(:failed)
+      expect(applied.find { |candidate| candidate.name == "answer-note" }.status).to eq(:failed)
       expect(applied.find { |candidate| candidate.name == "btw" }.status).to eq(:updated)
     ensure
       File.chmod(0o644, live)
@@ -386,33 +394,33 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   end
 
   it "says on a failed row what that run did, not what the plan expected, and notes a merge it made" do
-    install(old_copy("known-names", md: "# T\n\nold words\n\nmore\n"), "known-names")
-    File.write(File.join(system_dir, "known_names.md"), "# T\n\nmy words\n\nmore\n")
-    rows = described_class.plan
+    install(old_copy("answer-note", from: noted, md: "# T\n\nold words\n\nmore\n"), "answer-note")
+    File.write(File.join(system_dir, "answer_note.md"), "# T\n\nmy words\n\nmore\n")
+    rows = described_class.plan(shipped_dir: noted)
     allow_any_instance_of(Samagotchi::MemoryBundle::Provenance).to receive(:write).and_raise("the disk is full")
-    allow_any_instance_of(Samagotchi::MemoryBundle::Installer).to receive(:merged_files).and_return(["known_names.md"])
+    allow_any_instance_of(Samagotchi::MemoryBundle::Installer).to receive(:merged_files).and_return(["answer_note.md"])
     allow_any_instance_of(Samagotchi::MemoryBundle::Installer).to receive(:trash_copy_line).and_return("the trash line")
     allow_any_instance_of(Samagotchi::MemoryBundle::Provenance).to receive(:note_merged)
     rows.first.behind = [Samagotchi::InstalledBundles::FileStanding::Behind.new(file: "planned.md")]
 
     row = described_class.apply(rows).first
-    expect(row).to have_attributes(status: :failed, note: "the disk is full", merged: ["known_names.md"], kept: ["known_names.md"], trash_copy: "the trash line")
+    expect(row).to have_attributes(status: :failed, note: "the disk is full", merged: ["answer_note.md"], kept: ["answer_note.md"], trash_copy: "the trash line")
   end
 
   it "keeps a skipped row's files that stay behind in the plan, and any merge note" do
-    source = old_copy("known-names", md: "old words\n")
-    install(source, "known-names")
-    File.write(File.join(system_dir, "known_names.md"), "mine\n")
-    provenance = Samagotchi::MemoryBundle::Provenance.new(name: "known-names")
+    source = old_copy("answer-note", from: noted, md: "old words\n")
+    install(source, "answer-note")
+    File.write(File.join(system_dir, "answer_note.md"), "mine\n")
+    provenance = Samagotchi::MemoryBundle::Provenance.new(name: "answer-note")
     manifest = File.join(provenance.bundle_dir, "manifest.json")
     raw = JSON.parse(File.read(manifest))
-    raw["source"] = "/not/chi/known-names"
-    raw["files"]["known_names.md"].merge!("conflict" => true, "incoming_sha" => "other", "merged_version" => "1", "merged_at" => "2026-11-05T10:00:00Z")
+    raw["source"] = "/not/chi/answer-note"
+    raw["files"]["answer_note.md"].merge!("conflict" => true, "incoming_sha" => "other", "merged_version" => "1", "merged_at" => "2026-11-05T10:00:00Z")
     File.write(manifest, JSON.generate(raw))
 
-    row = described_class.plan.first
-    expect(row).to have_attributes(status: :skipped, kept: ["known_names.md"])
-    expect(row.earlier.map(&:file)).to eq(["known_names.md"])
+    row = described_class.plan(shipped_dir: noted).first
+    expect(row).to have_attributes(status: :skipped, kept: ["answer_note.md"])
+    expect(row.earlier.map(&:file)).to eq(["answer_note.md"])
   end
 
   # The plan asks about every shipped *.md, the Installer about
@@ -490,13 +498,13 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
 
   it "doesn't plan a user's own same-name memory as kept: the bundle never installed it" do
     FileUtils.mkdir_p(system_dir)
-    File.write(File.join(system_dir, "known_names.md"), "my own\n")
-    install(old_copy("known-names", md: "old words\n"), "known-names")
+    File.write(File.join(system_dir, "answer_note.md"), "my own\n")
+    install(old_copy("answer-note", from: noted, md: "old words\n"), "answer-note")
 
-    rows = described_class.plan
+    rows = described_class.plan(shipped_dir: noted)
     expect(rows.first).to have_attributes(status: :would_update, kept: [])
     described_class.apply(rows)
-    expect(File.read(File.join(system_dir, "known_names.md"))).to eq("my own\n")
+    expect(File.read(File.join(system_dir, "answer_note.md"))).to eq("my own\n")
   end
 
   it "reports an edited hook it removes" do
@@ -668,9 +676,9 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   end
 
   it "fails one row without stopping the rest" do
-    install(old_copy("btw"), "btw")
-    install(old_copy("known-names"), "known-names")
-    rows = described_class.plan
+    install(old_copy("btw", from: noted), "btw")
+    install(old_copy("answer-note", from: noted), "answer-note")
+    rows = described_class.plan(shipped_dir: noted)
     rows.first.source_dir = File.join(tmp, "gone")
 
     applied = described_class.apply(rows)
