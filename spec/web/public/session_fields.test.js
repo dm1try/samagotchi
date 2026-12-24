@@ -86,9 +86,9 @@ test("a partial read applies thinking only when its session carries the field", 
   assert.deepEqual(sessionFieldsFrom({ session: {} }, ["thinking"]), {});
 });
 
-test("the payload sources are session_payload.js's 13", () => {
+test("the payload sources are session_payload.js's 14", () => {
   assert.deepEqual(Object.keys(FIELDS).filter((key) => FIELDS[key].source).sort(), [
-    "commands", "dir", "model", "modelAlias", "mutedMemories", "preloadedMemories", "promptNotes", "promptParts", "status", "thinking", "timing", "usedMemories",
+    "commands", "commandsLive", "dir", "model", "modelAlias", "mutedMemories", "preloadedMemories", "promptNotes", "promptParts", "status", "thinking", "timing", "usedMemories",
     "verdicts", "verifyFresh",
   ]);
 });

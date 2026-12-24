@@ -278,6 +278,7 @@ ctx.log.warn
 ctx.log.warn(**)
 ctx.log.warn(arg 1) required
 ctx.messages
+ctx.messages(through:) experimental
 ctx.messages_partial?
 ctx.model
 ctx.model_key
@@ -510,6 +511,7 @@ manifest.description
 manifest.files
 manifest.hooks
 manifest.includes
+manifest.message_actions experimental
 manifest.name
 manifest.needs
 manifest.pages

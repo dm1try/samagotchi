@@ -1198,7 +1198,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.session_dir` | this session's own folder there, created on use, read now; nil with no session yet. `ctx.session_dir(create: false)` is the same path with no folder made, for a read, so a session that saved nothing leaves none (a `File.read` of what isn't there raises `Errno::ENOENT`); needs chi newer than 0.143.0. chi removes it when the session is deleted, discarded or pruned, so don't build the path yourself. A `sessions/<id>.json` an older version of your bundle kept moves in as `state.json` (chi still removes one left there). Needs chi newer than 0.142.0 |
 | `ctx.session_state_dir` | the folder chi keeps this session's files in, with every other session's. For a path the bundle hands on (vibe-peer names its mail flags beside it); keep the bundle's own files in `ctx.session_dir` |
 | `ctx.log` | `ctx.log.info(:event, key: value)`: debug-log records tagged `plugins`, with `bundle=<bundle>` |
-| `ctx.messages` | the conversation, as a frozen copy, without the system prompt. While a turn runs, a session worker's (attached, web) adds that turn so far: its prompt, the model's text and the lines merged into it (no tool calls or thinking); a `--non-interactive` one-shot's is the conversation before that turn. An entry may carry `at`, when it happened (docs/sessions.md, Message times). An entry you or a plugin hid or masked comes as the model reads it, marked `hidden: true` (a dropped step's entries empty, `left_out: true`); an edit made in the running turn shows after it ends |
+| `ctx.messages` | the conversation, as a frozen copy, without the system prompt. While a turn runs, a session worker's (attached, web) adds that turn so far: its prompt, the model's text and the lines merged into it (no tool calls or thinking); a `--non-interactive` one-shot's is the conversation before that turn. An entry may carry `at`, when it happened (docs/sessions.md, Message times). An entry you or a plugin hid or masked comes as the model reads it, marked `hidden: true` (a dropped step's entries empty, `left_out: true`); an edit made in the running turn shows after it ends. `ctx.messages(through: turn_id)` (experimental) stops at the end of that turn: see [Message actions](#message-actions) |
 | `ctx.speaker(message)` | who wrote a message of `ctx.messages` or `ctx.sessions.read`: `:owner`, `:participant`, `:chi` (a note, a reminder, a `!cmd` line), `:sender` (an agent, a parent, `chi send`), `:plugin`, `:model` or `:tool`; nil for a non-Hash. Read it rather than the message's keys, which stay chi's own. Needs the next chi (guard it with `ctx.respond_to?(:speaker)`) |
 | `ctx.last_answer` | the newest answer's text as the user saw it: the newest answer bubble of `ctx.messages`, its thoughts (one cut off before it closed too) and tool-call markup taken out, the rule chi's continue note uses. nil when there is none or it was a thought alone; mid-turn, a worker's can be the running turn's interim text. Needs chi newer than 0.153.0 |
 | `ctx.found(entries)` | report files (`{kind: "file", path: PATH}`), memories (`{kind: "memory", name: NAME}`) or URLs (`{kind: "url", url: URL}`) listed by the tool's result, so a later working-set touch can say it was found by this tool. Call it during the tool handler; guard optional use with `ctx.respond_to?(:found)`. |
@@ -1488,7 +1488,8 @@ ctx.grants.revoke("p_ab12cd34")       # => the ones it revoked (no id: every par
   session and sent to the model, and the model's answer, which every participant reads, can repeat the link (so can
   one made in the owner's own turn); a tool that sets a cap would let a participant ask the model for a bigger one.
   `list` gives each one's bound email (`identity`): keep it out of a tool's result too.
-- In the test kit `ctx.grants` works on a double in memory, with the same checks: `bundle.recorder.grants.add(name:
+- In the test kit `ctx.grants` works on a double in memory, with the same checks: `bundle.message_actions                                   # the manifest's buttons on an answer (Message actions, above)
+bundle.recorder.grants.add(name:
   "Alex", last_used_at: Time.now - 30)` seeds a participant, `.terms =` and `.usage =` set what those answer, `.calls`
   records invite, cap and revoke, and an invite's link is `Samagotchi::Testing::GrantsDouble::LINK`.
 
@@ -2370,6 +2371,47 @@ ctx.panels.list               # => this bundle's words by panel name
   drawn nowhere). Where the manifest isn't at hand (a bundle run from a source folder, not installed) only the name's
   shape is checked; the test kit checks against the bundle's manifest.
 
+## Message actions
+
+**Experimental**: later chi may add to it. A bundle can put a button on an answer in chi web, under
+`message_actions:` in its manifest. The page draws it in the row under each finished answer, left of Revise. A tap
+puts a chip over the message box that names the answer; the user types and presses Send, and chi runs the bundle's
+command with the answer's turn id and the text. The bundle ships no page code, and chi web reads the buttons from the
+installed manifest with no plugin loaded. Only the owner sees them.
+
+```yaml
+# the btw bundle's manifest.yml
+message_actions:
+  - name: aside                  # lowercase letters, digits and -; once per bundle
+    on: answer                   # required; the only place now
+    label: Ask aside             # one line, at most 20 characters
+    title: Ask a side question about this answer    # the tooltip; optional, at most 200
+    command: /btw about {turn}   # one line; {turn} is its last word
+```
+
+- The command gets one text: the words of `command:` with `{turn}` replaced by the turn's id, a newline, then what
+  the user typed (it may have more lines, and is never empty): `about <turn id>\n<text>`.
+- The command is this bundle's own, public, `anytime: true` (a button works while a turn runs) and has no `params:`.
+  It shows its answer itself, as a card for example. When it isn't registered, the page says so and the user's text
+  stays in the message box. Once the worker took it the box is emptied: a `CommandError` it raises later is shown as
+  any command's error is.
+- `ctx.messages(through: turn_id)` is the conversation up to the end of that turn, so the answer is the last one in
+  it. It raises `Samagotchi::Plugin::CommandError` when the turn isn't in the conversation, has no answer, or the user
+  hid its answer from the model; let it raise, its words are the command's error.
+- At most 3 buttons per bundle. A wrong value of a key above is a manifest error, as `panels:`' is.
+- An entry with an `on:` or a key this chi doesn't know is left out, with a warning at install; the bundle's other
+  buttons stay. `chi bundle check` reports it as an error, and checks the command. Its row for a good one:
+  `message-action … button aside (on: answer): Ask aside`.
+- Which answers: the last one of a turn that ended, in the version on screen when it was revised. Not the running
+  turn's, a stopped turn's or a turn chi started by itself.
+- A session that runs since before this chi, or before the bundle was installed, shows the button off, with "restart
+  this session to use Ask aside" as its tooltip.
+- The user hides buttons with [`web.hidden_message_actions`](configuration.md): a bundle, one button or `all`. The
+  command typed by hand still works.
+- In the test kit `bundle.message_actions` gives the buttons (`name`, `on`, `label`, `title`, `command`), and
+  `bundle.command("/btw about t1\nwhy?")` runs one's line on the messages of `bundle.set(messages: [...])`.
+- An older chi ignores the key (`unknown-key`); the release that reads it is its `requires_chi` floor.
+
 ## Stable for bundles
 
 Bundles normally use only `chi.*` and `ctx`; the constants, helpers and manifest
@@ -2402,7 +2444,8 @@ that calls it, or for a real external bundle that does. No method on the chance 
    calls return by their members (`entries`' rows: `ref`, `kind`, `turn`, `tokens`, `tail_tokens`, `state`, `text`,
    `tool`; `edit`'s and `restore`'s: `batch`, `stored`, `restored`, `refused`, `freed_tokens`, `tail_tokens`,
    `dry_run?`, `changed?`, `cost`).
-   `ctx.panels` is experimental with [Panels](#panels). `ctx.reply` returns a `Samagotchi::Plugin::Reply`: a bundle
+   `ctx.panels` is experimental with [Panels](#panels), and `ctx.messages(through:)` with
+   [Message actions](#message-actions). `ctx.reply` returns a `Samagotchi::Plugin::Reply`: a bundle
    returns it from its command and never names the class (only a test reads its `rows`, `actions`, `secret`).
 2. `Samagotchi::Plugin::Peer` as a base class. A subclass defines `post`,
    `check_hint!`, `paired_lines`, `transport_line`, `peer_dir` and
@@ -2436,7 +2479,7 @@ that calls it, or for a real external bundle that does. No method on the chance 
    and [bundles.md](bundles.md) document them — `name`, `version`, `scope`, `description`, `files`, `hooks`,
    `trust_level`, `plugin`, `requires_chi`, `requires_chi_next` (shipped bundles only: the release tooling
    reads it, chi doesn't), `needs`, `scripts`, `context_providers`, `context_group`, `block_renderers`, `pages`, `panels`
-   (**experimental**: [Panels](#panels)), `includes`, `session_settings`, `settings`,
+   (**experimental**: [Panels](#panels)), `message_actions` (**experimental**: [Message actions](#message-actions)), `includes`, `session_settings`, `settings`,
    `command` (**experimental**, with its `runtime` and `args`: [A terminal command](#a-terminal-command)). Those are `BundleManifest::KEYS`; `BundleManifest::SINCE` is the chi release each
    key or shape first worked in, and the docs don't copy it — the code is its truth.
    - A key keeps its meaning. A new key gets a `SINCE` entry and a CHANGELOG line, and an older chi says

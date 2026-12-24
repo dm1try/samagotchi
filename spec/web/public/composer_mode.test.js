@@ -55,7 +55,7 @@ test("an idle session: Message chi…, Send enabled, the delivery row idle", () 
   }
 });
 
-function harness({ narrow = false } = {}) {
+function harness({ narrow = false, blocked } = {}) {
   const log = [];
   const listeners = [];
   const media = { matches: narrow, addEventListener: (_type, fn) => listeners.push(fn) };
@@ -75,7 +75,7 @@ function harness({ narrow = false } = {}) {
     deliveryControl: { show: (m) => log.push(`delivery ${m}`) },
     fitPrompt: () => log.push("fitPrompt"),
     placeToast: () => log.push("placeToast"),
-    win: { matchMedia: () => media },
+    win: { matchMedia: () => media }, ...(blocked ? { blocked } : {}),
   });
   return { mode, els, store, liveTurn, log, media, listeners };
 }
@@ -135,4 +135,16 @@ test("a window crossing the phone's width redraws the composer, and nothing else
   h.listeners.forEach((fn) => fn());
   assert.equal(h.els.prompt.placeholder, "Steer the turn…");
   assert.deepEqual(h.log, ["syncModelPick", "dropChoices", "delivery running"]);
+});
+
+test("the apply: blocked turns Send off, and on again after, during a turn too", () => {
+  let off = true;
+  const h = harness({ blocked: () => off });
+  h.store.update({ selected: "s1", current: { owner: "worker" } });
+  h.liveTurn.running = true;
+  h.mode.update();
+  assert.equal(h.els.button.disabled, true);
+  off = false;
+  h.mode.update();
+  assert.equal(h.els.button.disabled, false);
 });

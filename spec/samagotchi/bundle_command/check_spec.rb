@@ -149,6 +149,52 @@ RSpec.describe Samagotchi::BundleCommand::Check do
     )
   end
 
+  def with_button(command, extra = "")
+    edit("manifest.yml") do |text|
+      text + <<~YAML
+        message_actions:
+          - name: ask
+            on: answer
+            label: Ask
+            command: #{command} {turn}
+            #{extra}
+      YAML
+    end
+    File.readlines(manifest).index { |l| l.start_with?("message_actions:") } + 1
+  end
+
+  it "message-action: a button's command is this bundle's own, public, anytime and without params:" do
+    line = with_button("/greet about")
+    greet = lambda do |options|
+      edit("plugin.rb") { |text| text.sub(%r{chi\.command\("/greet", "greets".*?\)}, "chi.command(\"/greet\", \"greets\"#{options})") }
+      refresh!
+      out.truncate(0)
+      out.rewind
+      check.grep(/message-action/)
+    end
+    refused = lambda do |why|
+      ["error message-action manifest.yml:#{line}: button ask: command names /greet, #{why} " \
+       "(fix: chi.command \"/greet\", …, anytime: true, with no params:)"]
+    end
+
+    expect(greet[""]).to eq(refused["which isn't anytime: true (a button works while a turn runs)"])
+    expect(@status).to eq(1)
+    expect(greet[", private: true"]).to eq(refused["which is private (a button's command is public)"])
+    expect(greet[", anytime: true, params: {}"]).to eq(refused["which has params: (a button's command takes the text)"])
+    expect(greet[", anytime: true"]).to eq(["info message-action manifest.yml:#{line}: button ask (on: answer): Ask"])
+  end
+
+  it "message-action: one of chi's own commands isn't this bundle's" do
+    with_button("/model")
+    expect(check.grep(/message-action/)).to contain_exactly(include("names /model, which this bundle doesn't register"))
+  end
+
+  it "message-action: an entry this chi leaves out is one error, not a warning" do
+    with_button("/greet", "style: icon")
+    expect(check.grep(/leaves that button out/)).to contain_exactly(start_with("error message-action manifest.yml:"))
+    expect(@status).to eq(1)
+  end
+
   it "manifest: a parse error, verbatim, and the run stops (exit 1)" do
     File.write(manifest, "name: [\n")
     lines = check

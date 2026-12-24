@@ -10,6 +10,9 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
+- `chi web`: an **Ask aside** button under each finished answer, from the **btw** bundle (0.2.0). Tap it, type a question in the message box and press Send: a side answer about exactly that answer comes as a card at the end. The conversation doesn't change, and it works for an old answer and while chi is busy ([docs/bundles.md](docs/bundles.md#the-btw-bundle)).
+- `web.hidden_message_actions` hides such buttons: a bundle's (`btw`), one (`btw/aside`) or `all` ([docs/configuration.md](docs/configuration.md)).
+- For bundle authors: a bundle can add its own button to an answer with `message_actions:` in its manifest, no page code needed, and its command reads the conversation up to that answer with `ctx.messages(through:)` (experimental, [docs/plugins.md](docs/plugins.md#message-actions)).
 - `chi update` says when a bundle that isn't from chi has a newer version, with the command to install it: `skipped (not from chi; 0.2.2 is out: chi bundle upgrade chi-nah)`. For this it asks the `https://`, `http://` or `file://` git address you installed the bundle from for its version tags. It never asks for a password, and takes at most about 10 seconds. `--no-bundles` turns it off ([docs/cli.md](docs/cli.md#updating)).
 - For bundle authors: the test kit can run a bundle's page. `Samagotchi::Testing::Pages.run(dir, "report")` installs the bundle into the sandbox, runs the page as `chi page run` does and answers its blocks, its lines or its error (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
 - `chi desktop refresh [--dry-run]` brings the macOS desktop helper up to date and nothing else: after an edit of `kitty:` or `tmux:` it only rewrites the helper's launch file, and it rebuilds the app only when its sources changed, as `chi update` does ([docs/desktop.md](docs/desktop.md#commands)).

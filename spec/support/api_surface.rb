@@ -47,7 +47,8 @@ module ApiSurface
   PRINTING = %i[inspect pretty_print to_s].freeze
 
   # What starts so may change in any release (docs/plugins.md says so).
-  EXPERIMENTAL = ["chi.audience", "command.", "ctx.http", "ctx.panels", "ctx.secrets", "manifest.command", "manifest.panels", "name Samagotchi::Plugin::Http",
+  EXPERIMENTAL = ["chi.audience", "command.", "ctx.http", "ctx.messages(through:)", "ctx.panels", "ctx.secrets", "manifest.command", "manifest.message_actions",
+                  "manifest.panels", "name Samagotchi::Plugin::Http",
                   "name Samagotchi::Plugin::Secrets", "name Samagotchi::Testing"].freeze
 
   # The private methods a Plugin::Peer subclass defines (docs/plugins.md, Stable for bundles).

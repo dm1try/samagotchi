@@ -26,7 +26,11 @@ only against this API (`lib/samagotchi/bundles/btw/plugin.rb`).
   conversation, the question and the answer into an idle child session, and
   shows a card `kept as <id>`.
 - The last 10 answers can be kept, while the session's worker runs. After that, or after a restart, `keep` says expired.
-- A question asked during a turn includes the turn so far.
+- A typed question asked during a turn includes the turn so far.
+- **Ask aside** in `chi web`: the button under each finished answer asks about that answer, an old one too. Tap it,
+  type the question in the message box and press Send. The model reads the conversation up to that answer and nothing
+  after it; the card starts with `About: “…”`, the answer's first words. To hide the button:
+  `web: {hidden_message_actions: [btw]}` ([configuration.md](configuration.md)).
 - Settings: `bundles: btw: {max_tokens: 1024, timeout: 120}`.
 - It ships no memory, so it adds no line to the prompt's memory index. Its
   0.1.0 shipped `btw.md` as one, and `chi bundle upgrade btw` leaves that file

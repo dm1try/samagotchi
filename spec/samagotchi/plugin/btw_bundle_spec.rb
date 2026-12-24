@@ -138,6 +138,66 @@ RSpec.describe "The btw bundle" do
     expect(btw(keep).output).to eq("btw keep #{keep.split.last}: already kept as session #{child.id}")
   end
 
+  describe "about one answer (chi web's Ask aside: /btw about <turn id>, a newline, the question)" do
+    let(:older) { "11111111-2222-4333-8444-555555555555" }
+    let(:newer) { "21111111-2222-4333-8444-555555555555" }
+
+    before do
+      session.messages = [
+        { role: "user", content: "rename foo", turn_id: older },
+        { role: "model", content: "<think>hm</think>\n\n## **Renamed** to `bar`.\nTwo files." },
+        { role: "user", content: "and baz?", turn_id: newer }, { role: "model", content: "renamed to qux" }
+      ]
+    end
+
+    it "asks with the conversation up to that answer, and names it in the card" do
+      expect(btw("/btw about #{older}\nwhy bar?").output).to be_nil
+
+      prompt = asked.first.first.last[:content]
+      expect(prompt).to include("Two files.")
+      expect(prompt).not_to include("qux")
+      expect(prompt).to end_with("The question is about the last answer above.\n\nwhy bar?")
+      expect(cards.map { |c| [c[:title], c[:body]] }).to eq([
+        ["btw: why bar?", "About: “Renamed to bar.”\n\nthinking…"],
+        ["btw: why bar?", "About: “Renamed to bar.”\n\nIt was renamed to bar."]
+      ])
+    end
+
+    it "keeps the whole question in the card when the title cuts it, with no answer too" do
+      question = "why #{"very " * 20}long?\nAnd a second line."
+      btw("/btw about #{older}\n#{question}")
+      expect(cards.map { |c| c[:body] }).to all(start_with("#{question}\n\nAbout: “Renamed to bar.”\n\n"))
+
+      allow(engine).to receive(:ask_side_model).and_raise(Samagotchi::IdleClient::SummarizeError.new("refused"))
+      btw("/btw about #{older}\n#{question}")
+      expect(cards.last[:body]).to eq("#{question}\n\nAbout: “Renamed to bar.”\n\nNo answer: refused")
+    end
+
+    it "keeps as a session up to that answer, read again then" do
+      btw("/btw about #{older}\nwhy bar?")
+      session.messages[1][:content] = "Renamed (edited since)."
+      btw(cards.last[:actions].first[:command])
+
+      child = Samagotchi::SessionManager.children_of(session.id, state_dir: state_dir).first
+      expect(Samagotchi::Session.load(child.id, state_dir: state_dir).messages.map { |m| m[:content] })
+        .to eq(["rename foo", "Renamed (edited since).", "why bar?", "It was renamed to bar."])
+      expect(cards[-2]).to include(actions: [], body: "About: “Renamed to bar.”\n\nIt was renamed to bar.")
+    end
+
+    it "says so when the answer is gone, asking nothing" do
+      gone = btw("/btw about 31111111-2222-4333-8444-555555555555\nwhy?")
+      expect(gone.output).to eq("/btw: that answer is no longer in this conversation")
+      expect([cards, asked]).to eq([[], []])
+    end
+
+    it "leaves a typed question that starts with about as it is" do
+      ["about caching, why?", "about #{older} why?", "about #{older[0, 8]}\nwhy?"].each do |typed|
+        btw("/btw #{typed}")
+        expect(asked.last.first.last[:content]).to include("qux").and end_with("\n\n#{typed}")
+      end
+    end
+  end
+
   it "says expired for an answer it no longer holds, and keeps only the last 10" do
     expect(btw("/btw keep abcd1234").output).to start_with("btw keep abcd1234: expired")
 

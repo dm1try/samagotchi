@@ -745,6 +745,19 @@ RSpec.describe Samagotchi::MemoryBundle::Installer do
     end
   end
 
+  it "installs a bundle with a button of a newer chi, and says once that it leaves the button out" do
+    dir = write_bundle(File.join(tmpdir, "buttons"), { "identity.md" => "# Identity\n" }, name: "buttons-bundle")
+    File.write(File.join(dir, "manifest.yml"), YAML.dump(YAML.load_file(File.join(dir, "manifest.yml")).merge(
+      "message_actions" => [{ "name" => "a", "on" => "prompt", "label" => "A", "command" => "/a {turn}" },
+                            { "name" => "b", "on" => "answer", "label" => "B", "command" => "/a {turn}" }]
+    )))
+    installer = installer_for(source: dir, name: "buttons-bundle", scope: "system").tap(&:run)
+    expect(installer.warnings.grep(/message_actions/)).to eq(
+      ["this chi (#{Samagotchi::VERSION}) doesn't know on: prompt in the message_actions: entry \"a\", so it leaves that button out"]
+    )
+    expect(Samagotchi::InstalledBundles.standing("buttons-bundle").record.manifest.message_actions.map(&:name)).to eq(["b"])
+  end
+
   describe "guardrail rule files" do
     it "an unchanged rules file is skipped as already up to date; a changed one is installed" do
       bundle_dir = write_bundle(tmpdir, { "identity.md" => "# Identity\n" })

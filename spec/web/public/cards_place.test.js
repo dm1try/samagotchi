@@ -15,12 +15,12 @@ function history(markup = "") {
 
 // The page's wiring over a bare history (no stage; a running turn's card
 // goes into +turnCard+'s step when it returns true).
-function harness(historyEl, { turnCard = () => false, questionCards = null, api = {}, selected = () => "s1" } = {}) {
+function harness(historyEl, { turnCard = () => false, questionCards = null, api = {}, selected = () => "s1", nearBottom = true } = {}) {
   const findInTurnRoots = (selector) => [...historyEl.querySelectorAll(selector)];
   const common = {
     historyEl,
     appendToHistory: (el) => historyEl.appendChild(el),
-    isNearBottom: () => true,
+    isNearBottom: () => nearBottom,
     findInTurnRoots,
     selected,
     clientId: "me",
@@ -408,4 +408,16 @@ test("a between-turn line walks over a notes row (quiet_notes.js) over the notes
     + '<div class="bubble user">two</div>');
   harness(h).cards.placeSnapshotCards([{ type: "hook_notice", hook: "h", text: "after", turns_since: 1 }]);
   assert.deepEqual(order(h), ["one", "a1", "t1", "h: after", "gap", "row", "note", "two"]);
+});
+
+test("upsertCard: a shown card that grew is followed by a reader at the end, and only by one", () => {
+  for (const nearBottom of [true, false]) {
+    const el = history('<div class="bubble output">a</div>');
+    const { cards } = harness(el, { nearBottom });
+    Object.defineProperty(el, "scrollHeight", { value: 900, configurable: true });
+    cards.upsertCard({ id: "c1", title: "btw", body: "asking…" });
+    el.scrollTop = 10;
+    cards.upsertCard({ id: "c1", title: "btw", body: "a long answer" });
+    assert.equal(el.scrollTop, nearBottom ? 900 : 10);
+  }
 });

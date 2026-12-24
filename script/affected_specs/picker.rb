@@ -31,7 +31,7 @@ module AffectedSpecs
                  lib/samagotchi/testing.rb lib/samagotchi/testing/**/*
                  lib/samagotchi/guardrails/gate.rb lib/samagotchi/guardrails/context.rb lib/samagotchi/guardrails/targets.rb
                  lib/samagotchi/bundle_manifest.rb lib/samagotchi/bundle_command/api_calls.rb
-                 lib/samagotchi/panels.rb lib/samagotchi/block_renderers.rb
+                 lib/samagotchi/panels.rb lib/samagotchi/message_actions.rb lib/samagotchi/block_renderers.rb
                  lib/samagotchi/bundle_command/runtime.rb lib/samagotchi/this_chi.rb lib/samagotchi/helper_launch.rb
                  lib/samagotchi/session_metrics/cost.rb lib/samagotchi/session_metrics/usage.rb
                  lib/samagotchi/commands/params.rb lib/samagotchi/tools/tool_index.rb lib/samagotchi/tools/execute.rb

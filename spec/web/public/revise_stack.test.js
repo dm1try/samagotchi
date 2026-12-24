@@ -449,3 +449,51 @@ test("the page: a superseded turn's notes row (quiet_notes.js) is no piece of th
   assert.deepEqual(historyTurns(history).find((t) => t.id === "v1").els.filter((el) => el === row), []);
   history.remove();
 });
+
+// The bundles' buttons (message_actions.js) as the row asks for them.
+function bundleButtons(n = 1) {
+  const armed = [];
+  return {
+    armed, count: () => n, drawn: () => {}, arm: (...args) => armed.push(args),
+    buttons: (turnId, label) => Array.from({ length: n }, (_, k) => {
+      const el = document.createElement("button");
+      el.className = "message-action-btn";
+      el.dataset.messageAction = `action:b/${k}`;
+      el.dataset.turn = turnId;
+      el.textContent = label;
+      return el;
+    }),
+  };
+}
+
+test("the bundles' buttons: before Revise, a tap names the answer; a Verify turn's answer has them and no Revise", () => {
+  const actions = bundleButtons();
+  const { history } = page([["t1", "one\nmore"], ["t2", "two", { verify: true }]], { actions, running: () => null });
+  const rows = [...history.querySelectorAll(".revise-row")];
+  assert.deepEqual(rows.map((row) => [...row.querySelectorAll("button")].map((b) => b.className)),
+    [["message-action-btn", "revise-btn"], ["message-action-btn"]]);
+  rows[0].querySelector(".message-action-btn").click();
+  assert.deepEqual(actions.armed, [["action:b/0", "t1", "one"]]);
+  assert.ok(!rows[0].classList.contains("many"));
+});
+
+test("the bundles' buttons: none on the running turn's or a stopped answer; three in a row are many; none hides no row of Revise's", () => {
+  const running = page([["t1", "one"], ["t2", "two"]], { actions: bundleButtons(2), running: () => ({ turnId: "t2" }) });
+  const rows = [...running.history.querySelectorAll(".revise-row")];
+  assert.deepEqual(rows.map((row) => row.dataset.reviseFor), ["t1"]);
+  assert.ok(rows[0].classList.contains("many"));
+  const none = page([["t1", "one"], ["t2", "two", { verify: true }]], { actions: bundleButtons(0) });
+  assert.equal(none.history.querySelectorAll(".revise-row").length, 1);
+});
+
+test("the bundles' buttons are on a stack's newest version, and hide while the switcher shows an earlier one", () => {
+  const { history } = page([["t1", "one"], ["t2", "two", { revises: "t1" }]], { actions: bundleButtons() });
+  const has = () => !!history.querySelector('[data-revise-for="t2"] .message-action-btn');
+  assert.equal(history.querySelectorAll(".message-action-btn").length, 1);
+  assert.ok(has());
+  history.querySelector('[data-stack-step="-1"]').click();
+  assert.ok(!has());
+  assert.ok(history.querySelector('[data-revise-for="t2"] .revise-btn'), "Revise stays");
+  history.querySelector('[data-stack-step="1"]').click();
+  assert.ok(has());
+});

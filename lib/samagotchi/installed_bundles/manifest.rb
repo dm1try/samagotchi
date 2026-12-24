@@ -55,6 +55,11 @@ module Samagotchi
     #                               only, [] from the record, as pages
     #   command                     the script `chi bundle run` runs (command:): the
     #                               kept manifest's only, nil from the record, as pages
+    #   message_actions             Array<MessageActions::Action> (message_actions:,
+    #                               the bundle's buttons on an answer): the kept
+    #                               manifest's only, [] from the record, as pages;
+    #                               message_actions_left_out the entries this chi
+    #                               can't draw (MessageActions::LeftOut)
     #   session_settings, session_setting_types, settings, setting_types
     #                               as Manifest reads them (settings nil when
     #                               the manifest said nothing of them)
@@ -74,7 +79,7 @@ module Samagotchi
     #                               the first chi that read it), {} from the record
     #   origin                      :kept or :record
     class Manifest < Data.define(:name, :version, :requires_chi, :trust_level, :description, :needs,
-                                 :script_names, :context_providers, :context_group, :block_renderers, :pages, :panels, :session_settings,
+                                 :script_names, :context_providers, :context_group, :block_renderers, :pages, :panels, :message_actions, :message_actions_left_out, :session_settings,
                                  :session_setting_types, :settings, :setting_types, :file_descriptions,
                                  :plugin_required, :plugin_parts, :includes, :unknown_keys, :floor_keys, :problems,
                                  :origin, :command)
@@ -151,6 +156,8 @@ module Samagotchi
             pages: pick.call("pages", kept.pages, mirrored.pages),
             panels: pick.call("panels", kept.panels, mirrored.panels),
             command: pick.call("command", kept.command, mirrored.command),
+            message_actions: pick.call("message_actions", kept.message_actions, mirrored.message_actions),
+            message_actions_left_out: pick.call("message_actions", kept.message_actions_left_out, mirrored.message_actions_left_out),
             session_settings: session.session_settings, session_setting_types: session.session_setting_types,
             settings: settings.settings, setting_types: settings.setting_types,
             file_descriptions: pick.call("files", kept.file_descriptions, mirrored.file_descriptions),
@@ -180,6 +187,7 @@ module Samagotchi
             pages: [],
             panels: [],
             command: nil,
+            message_actions: [], message_actions_left_out: [],
             session_settings: list(raw["session_settings"]) || [],
             session_setting_types: types(raw["session_setting_types"]),
             settings: list(raw["settings"]),
@@ -242,6 +250,8 @@ module Samagotchi
       def pages? = !pages.empty?
 
       def panels? = !panels.empty?
+
+      def message_actions? = !message_actions.empty?
     end
   end
 end

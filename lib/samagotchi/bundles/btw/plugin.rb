@@ -7,6 +7,10 @@
 # session" (/btw keep <id>) turns it into a child session that starts from
 # the conversation, the question and the answer.
 #
+# chi web's "Ask aside" button on an answer (the manifest's
+# message_actions:) sends /btw about <turn id>, a newline, the question: the
+# conversation is then read only up to that answer.
+#
 # Settings (config.yml, bundles: btw:): max_tokens (the answer's limit,
 # default 1024) and timeout (seconds, default 120).
 require "securerandom"
@@ -19,6 +23,12 @@ class Plugin
   KEPT = 10
   TITLE_CHARS = 72
   EARLIER = "(About the conversation before the running turn.)"
+  # The button's form: a full id and a newline, so a typed "/btw about
+  # caching, why?" stays the question it is.
+  ABOUT = /\Aabout (\h{8}-\h{4}-\h{4}-\h{4}-\h{12})\n(.+)\z/m
+  ABOUT_PROMPT = "The question is about the last answer above."
+  # A saved answer's thoughts, inline in a raw one, end with one of these.
+  THOUGHTS = %r{\A.*(?:</think>|<channel\|>)}m
 
   def initialize(settings = {})
     @max_tokens = positive(settings["max_tokens"])
@@ -34,6 +44,8 @@ class Plugin
         keep(keep, ctx)
       elsif args.empty?
         "usage: /btw <question> — a side answer about this conversation, as a card; nothing is saved"
+      elsif (about = args.match(ABOUT))
+        ask(about[2].strip, ctx, turn: about[1])
       else
         ask(args, ctx)
       end
@@ -42,39 +54,45 @@ class Plugin
 
   private
 
-  # A card at once, then the same card with the answer.
-  def ask(question, ctx)
+  # A card at once, then the same card with the answer. With +turn+ (the
+  # button) the question is about that turn's answer: the card names it, and
+  # has the whole question when its title cuts it, since no message shows it.
+  def ask(question, ctx, turn: nil)
     id = SecureRandom.hex(4)
     card_id = "btw-#{id}"
     title = "btw: #{cut(question)}"
-    messages = ctx.messages
-    about = ctx.messages_partial? ? "\n\n#{EARLIER}" : ""
-    ctx.card(id: card_id, title: title, body: "thinking…#{about}")
+    messages = turn ? ctx.messages(through: turn) : ctx.messages
+    head = turn ? "#{whole(question)}About: “#{first_line(messages)}”\n\n" : ""
+    about = ctx.messages_partial? && !turn ? "\n\n#{EARLIER}" : ""
+    ctx.card(id: card_id, title: title, body: "#{head}thinking…#{about}")
     answer = begin
-      ctx.ask_model(messages: messages, prompt: question, system: SYSTEM, timeout: @timeout, max_tokens: @max_tokens)
+      ctx.ask_model(messages: messages, prompt: turn ? "#{ABOUT_PROMPT}\n\n#{question}" : question, system: SYSTEM, timeout: @timeout, max_tokens: @max_tokens)
     rescue Samagotchi::Plugin::ModelError => e
-      ctx.card(id: card_id, title: title, body: "No answer: #{e.message}", level: :warn)
+      ctx.card(id: card_id, title: title, body: "#{head}No answer: #{e.message}", level: :warn)
       return nil
     end
     answer = "(the model gave no answer)" if answer.strip.empty?
-    remember(id, messages: messages, question: question, answer: answer, card_id: card_id, title: title, about: about)
-    ctx.card(id: card_id, title: title, body: "#{answer}#{about}",
+    body = "#{head}#{answer}#{about}"
+    remember(id, messages: turn ? nil : messages, turn: turn, question: question, answer: answer, card_id: card_id, title: title, body: body)
+    ctx.card(id: card_id, title: title, body: body,
              actions: [{ label: "Keep as session", command: "/btw keep #{id}" }])
     nil
   end
 
   # A child session from the conversation the answer was about, plus the
-  # question and the answer.
+  # question and the answer. A button's reads the conversation again, so
+  # what the user hid since stays out.
   def keep(id, ctx)
     entry = @mutex.synchronize { @answers[id] }
     return "btw keep #{id}: expired (answers are kept for the last #{KEPT} questions, while this session's worker runs)" unless entry
     return "btw keep #{id}: already kept as session #{entry[:child]}" if entry[:child]
 
-    seed = entry[:messages] + [{ role: "user", content: entry[:question] }, { role: "model", content: entry[:answer] }]
+    messages = entry[:turn] ? ctx.messages(through: entry[:turn]) : entry[:messages]
+    seed = messages + [{ role: "user", content: entry[:question] }, { role: "model", content: entry[:answer] }]
     child = ctx.sessions.fork(messages: seed, title: "btw: #{entry[:question]}")
     @mutex.synchronize { entry[:child] = child }
     # The answer's card loses its action: it is kept.
-    ctx.card(id: entry[:card_id], title: entry[:title], body: "#{entry[:answer]}#{entry[:about]}")
+    ctx.card(id: entry[:card_id], title: entry[:title], body: entry[:body])
     ctx.card(title: "kept as #{child[0, 8]}",
              body: "A session with this conversation, the question and the answer: `chi --attach #{child}`, " \
                    "or pick it in the web (↳ under this session).")
@@ -88,6 +106,16 @@ class Plugin
       @answers[id] = entry
       @answers.delete(@answers.keys.first) while @answers.size > KEPT
     end
+  end
+
+  # The question in full, when the title shows only its start.
+  def whole(question) = cut(question) == question ? "" : "#{question}\n\n"
+
+  # The start of the last answer in +messages+, its Markdown marks out.
+  def first_line(messages)
+    answer = messages.reverse.find { |m| %w[model assistant].include?(m[:role].to_s) && !m[:content].to_s.sub(THOUGHTS, "").strip.empty? }
+    text = answer ? answer[:content].to_s.sub(THOUGHTS, "") : ""
+    cut(text.strip.lines.first.to_s.sub(/\A[#>*\-\s]+/, "").gsub(/\*\*|`/, ""))
   end
 
   def cut(text)
