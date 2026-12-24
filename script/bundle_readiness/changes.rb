@@ -2,7 +2,7 @@
 
 require "open3"
 require_relative "../../lib/samagotchi/git_env"
-require_relative "../../lib/samagotchi/testing/boundary"
+require_relative "../affected_specs/picker"
 
 module BundleReadiness
   # What main's history says of the bundles. A change is a merge or a direct
@@ -12,16 +12,12 @@ module BundleReadiness
 
     BUNDLE = %r{\Alib/samagotchi/bundles/([^/]+)/}
     RELEASE = /\ARelease \d/
-    # The files that make the plugin API: what a bundle may reach of chi, and
-    # what runs, checks and tests it.
-    API_DIRS = %w[lib/samagotchi/plugin/ lib/samagotchi/hooks/ lib/samagotchi/testing/].freeze
-    API_FILES = (%w[bundle_manifest.rb panels.rb block_renderers.rb].map { |file| "lib/samagotchi/#{file}" } +
-                 Samagotchi::Testing::Boundary::ALLOWED.map { |entry| "lib/#{entry.file}.rb" }).uniq.freeze
 
     Change = Data.define(:sha, :date, :subject, :files) do
       def bundles = files.filter_map { |file| file[BUNDLE, 1] }.uniq
       def core = files.select { |file| file.start_with?("lib/", "bin/") && !file.match?(BUNDLE) }
-      def api = core.select { |file| file.start_with?(*API_DIRS) || API_FILES.include?(file) }
+      # The files behind the plugin API, what a bundle may rely on: AffectedSpecs::API_FILES, the one list.
+      def api = core.select { |file| AffectedSpecs::API_FILES.any? { |glob| File.fnmatch?(glob, file, File::FNM_PATHNAME) } }
     end
 
     # A change that needed a new chi: it added requires_chi_next to a manifest.

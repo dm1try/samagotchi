@@ -70,7 +70,7 @@ RSpec.describe BundleReadiness do
       )
     end
 
-    it "takes the plugin API's files from the boundary list too" do
+    it "takes the plugin API's files from script/affected-specs' list" do
       commit("Config", { bundle("nah", "plugin.rb") => "1", "lib/samagotchi/config.rb" => "1" }, day: "2026-11-20")
       expect(changes.of("nah").first.api).to eq(["lib/samagotchi/config.rb"])
     end
