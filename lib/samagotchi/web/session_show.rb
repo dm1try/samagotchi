@@ -57,6 +57,11 @@ module Samagotchi
       # page's badge says it runs when the session starts again (turn_html.js
       # QUEUED_BADGES). The page's alone: no sender names it (Delivery).
       NEXT_START = "next_start"
+      # A failed snapshot read that took this many seconds is the last ask: a
+      # worker that just took that long (a frozen one: the whole 30 s
+      # timeout) won't answer the next one either. A quicker failure (a 500,
+      # a refused connect) may be over, so event_seq is still asked for.
+      SLOW_FAILURE_SECONDS = 5
 
       private
 
@@ -90,12 +95,14 @@ module Samagotchi
       # behind it, all at one event_seq the client streams on from.
       # @return [ShowReads]
       def show_reads(id, session)
-        live, live_read = live_snapshot(id)
+        live, live_read, slow = live_snapshot(id)
         turn_snapshot = live && live["snapshot"]
         state = live && live["session_state_snapshot"]
         ShowReads.new(
           id: id, session: session, turn_snapshot: turn_snapshot, state: state,
-          event_seq: live_or_saved(state, "event_seq") { bridge_event_seq(id) },
+          # nil after a slow failure (SLOW_FAILURE_SECONDS): the page then
+          # streams from its next read (the session's next hub event) or a send.
+          event_seq: slow ? nil : live_or_saved(state, "event_seq") { bridge_event_seq(id) },
           # The stream cursor `<seq>-<epoch>`: a later worker resets it
           # instead of taking the seq as its own. Only the snapshot has it.
           event_id: turn_snapshot && turn_snapshot["event_id"],
@@ -105,7 +112,7 @@ module Samagotchi
       end
 
       # The live worker's turn snapshot and what its read did: [snapshot,
-      # live_read] — "ok" when a snapshot came, "none" when no worker owns the
+      # live_read, slow] — "ok" when a snapshot came, "none" when no worker owns the
       # session, "failed" when a live worker's Bridge answered with none. One
       # GET of the Bridge, never two: a worker that is busy is hit once, not
       # twice. The page's stage_missing.js reads live_read, so a running session
@@ -113,17 +120,19 @@ module Samagotchi
       # replay and no stream cursor) is not mistaken for one whose stream
       # replayed the turn's end. A failed read logs, at debug level, the why from
       # that same request (no reply: a refused connect, a timeout, a cut reply;
-      # 200 with no JSON body; another status) and the elapsed ms.
-      # @return [Array(Hash, String)]
+      # 200 with no JSON body; another status) and the elapsed ms. +slow+: it
+      # failed after SLOW_FAILURE_SECONDS or more, so nothing else is asked.
+      # @return [Array(Hash, String, Boolean)]
       def live_snapshot(id)
-        return [nil, "none"] unless bridge_client(id)
+        return [nil, "none", false] unless bridge_client(id)
 
-        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        started = snapshot_clock
         status, body = bridge_get(id, "snapshot")
         live = status == 200 && body.is_a?(Hash) ? body : nil
-        return [live, "ok"] if live
+        return [live, "ok", false] if live
 
-        ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
+        elapsed = snapshot_clock - started
+        ms = (elapsed * 1000).round
         why = if status.nil?
                 "no reply"
               elsif status == 200
@@ -132,8 +141,11 @@ module Samagotchi
                 "status #{status}"
               end
         Log.debug(:web, "live_snapshot_failed", sid: id, why: why, ms: ms)
-        [nil, "failed"]
+        [nil, "failed", elapsed >= SLOW_FAILURE_SECONDS]
       end
+
+      # Seconds on the clock a snapshot read is timed by (specs drive it).
+      def snapshot_clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
       # Every finished turn of +reads+ drawn from a line (a real one, else
       # one made from its messages, #drawn_lines): its items are stamped,

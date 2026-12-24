@@ -186,7 +186,10 @@ no line for (an older worker's, one from before drawings, a dropped one) gets on
   its message model). The read also says how the snapshot read went, as `live_read`: `ok` (a live worker's snapshot
   came), `none` (no worker owns the session) or `failed` (a live worker's Bridge answered with no snapshot). The
   snapshot is asked for once — `SessionShow#live_snapshot` uses `bridge_get`, the status it needs for the why is
-  the same reply's, never a second GET. A
+  the same reply's, never a second GET. After one that failed slowly
+  (`SLOW_FAILURE_SECONDS`, 5 s or more: a frozen worker) the Bridge isn't asked for its `event_seq` either, which would
+  cost a second 30 s timeout: `last_event_seq` is nil, and the page opens its stream at its next read, on the session's
+  next hub event or a reconnect of the events stream, or when the user sends. After a quick failure it is asked. A
   failed one logs `web live_snapshot_failed` with the why — the Bridge's status, or no reply at all (a refused
   connect, a timeout, a cut reply; the record's ms tells them apart) — and the elapsed ms, so a page showing a running session with nothing on its
   stage can be told from a stream that replayed the turn's end; the page's `stage_missing.js` reads the key

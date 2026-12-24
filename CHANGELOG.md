@@ -18,6 +18,7 @@ and commands may change between minor versions. How releases are made:
 
 - When its context is nearly full, a delegate child that can't start children is no longer told to delegate work to subagents.
 - A computer clock that jumps ahead no longer empties the session list. When the last automatic clean-up seems to be more than 7 days ago, chi waits one more day before it deletes old sessions ([docs/sessions.md](docs/sessions.md)).
+- In `chi web`, a session whose worker is frozen now opens after 30 seconds instead of 60.
 
 ## [0.223.0] - 2026-12-24
 

@@ -137,6 +137,46 @@ RSpec.describe Samagotchi::Web::App, "the show's live_read" do
     expect(data["session"]["status"]).to eq("idle")
   end
 
+  # The app whose snapshot GET fails after +seconds+ on the show's own clock.
+  def app_failing_after(seconds, status: nil)
+    app = app(status: status)
+    now = 100.0
+    allow(app).to receive(:snapshot_clock) { now }
+    allow(app).to receive(:bridge_get).with("s1", "snapshot") do
+      now += seconds
+      [status, nil]
+    end
+    allow(app).to receive(:bridge_event_seq).and_return(9)
+    app
+  end
+
+  it "asks a worker that failed slowly nothing more: no event_seq, a frozen worker is waited for once" do
+    [5, 30].each do |seconds|
+      app = app_failing_after(seconds)
+
+      expect(show(app).values_at("live_read", "last_event_seq")).to eq(["failed", nil])
+      expect(app).to have_received(:bridge_get).with("s1", "snapshot").once
+      expect(app).not_to have_received(:bridge_event_seq)
+    end
+  end
+
+  it "still asks for the event_seq after a quick failure, and streams on from it" do
+    [nil, 500, 200].each do |status|
+      app = app_failing_after(4.9, status: status)
+
+      expect(show(app).values_at("live_read", "last_event_seq")).to eq(["failed", 9])
+      expect(app).to have_received(:bridge_event_seq).once
+    end
+  end
+
+  it "still asks for the event_seq when the snapshot came without the state" do
+    app = app(body: { "snapshot" => { "current_turn" => nil } })
+    allow(app).to receive(:bridge_event_seq).and_return(9)
+
+    expect(show(app).values_at("live_read", "last_event_seq")).to eq(["ok", 9])
+    expect(app).to have_received(:bridge_event_seq).once
+  end
+
   # The messages that wait in the session's input/ (SessionInbox.waiting_inputs).
   describe "the messages that wait on disk" do
     let(:session_dir) { File.join(state_dir, "s1") }
