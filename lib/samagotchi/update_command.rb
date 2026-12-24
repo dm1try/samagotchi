@@ -475,32 +475,12 @@ module Samagotchi
         return skipped(row, why)
       end
 
-      helper = @platform.call(register: !options[:no_register])
-      return row.tap { |r| r.status = "not installed" } unless helper.installed?
-
-      row.from = helper.app_version
-      if (problem = helper.launch_problem)
-        return failed(row, problem)
-      end
-
-      if helper.launch_newer?
-        return up_to_date(row).tap { |r| r.status += " (kept: chi #{helper.launch_version} set it up; this chi is older)" }
-      end
-
-      if helper.stale?
-        row.to = VERSION
-        done(row, :update, @dry_run ? "rebuilds and restarts it" : "restarted") { helper.upgrade(keep_launch: true) { nil } }
-      elsif helper.launch_outdated?
-        helper.refresh_launch_file unless @dry_run
-        up_to_date(row).tap { |r| r.status += @dry_run ? " (would refresh the launch file)" : " (launch file refreshed)" }
-      else
-        up_to_date(row)
-      end
-      # The terminals' warnings only: the host key ones read the Keychain.
-      helper.terminal_warnings.each { |warning| row.status += "; #{warning}" }
+      result = Desktop::Refresh.new(@platform.call(register: !options[:no_register]), dry_run: @dry_run).run
+      row.from = result.from
+      row.to = result.to
+      row.status = result.status
+      row.failed = result.failed?
       row
-    rescue Desktop::MacOS::Error, SystemCallError => e
-      failed(row, e.message.lines.first.to_s.strip)
     end
 
     def live_rows

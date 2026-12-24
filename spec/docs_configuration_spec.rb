@@ -81,7 +81,7 @@ RSpec.describe "docs/configuration.md YAML examples and settings table" do
     next_turn_start: "Next turn start",
     next_request_or_turn_end: "Next request or turn-end warm-up",
     next_update: "Next `chi update`",
-    desktop_update: "`chi desktop upgrade` or desktop update",
+    desktop_update: "`chi desktop refresh` or `chi update`",
     web_start: "`chi web` start",
     next_empty_answer_retry: "Next empty-answer retry",
     next_history_access: "Next history access",

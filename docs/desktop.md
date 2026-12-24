@@ -172,8 +172,8 @@ Through kitty's remote control:
    `kitty.agents` picks the programs listed (default `claude|codex|gemini|aider|opencode|cursor-agent|amp|goose`, a
    YAML list works too; `"*"` lists every window, shells too), `kitty.binary` the kitty to run (default
    `/Applications/kitty.app/Contents/MacOS/kitty`). See [Configuration](configuration.md#desktop-helper-agents-in-kitty-and-tmux).
-3. Run `chi update` (or `chi desktop upgrade`): the helper reads these from its launch file, so **after every edit of
-   `kitty:`** run it again. `chi update` only rewrites the launch file when only the settings changed (no rebuild);
+3. Run `chi desktop refresh` (or `chi update`): the helper reads these from its launch file, so **after every edit of
+   `kitty:`** run it again. Both only rewrite the launch file when only the settings changed (no rebuild);
    `chi desktop upgrade` always rebuilds.
 
 The helper finds the sockets itself: kitty adds `-<pid>` to a `listen_on` path from kitty.conf (and fills in
@@ -199,7 +199,7 @@ grant:
    to run (default: the `tmux` on your shell's PATH when the launch file is written, e.g. `/opt/homebrew/bin/tmux`;
    the helper itself keeps macOS's default PATH, and tmux is resolved when the file is written). See
    [Configuration](configuration.md#desktop-helper-agents-in-kitty-and-tmux).
-2. Run `chi update` (or `chi desktop upgrade`), and again after every edit of `tmux:`. With no tmux found they say
+2. Run `chi desktop refresh` (or `chi update`), and again after every edit of `tmux:`. With no tmux found they say
    "tmux.enabled but no tmux found on PATH: set tmux.binary", and the panel "tmux not found…".
 
 Every tmux server whose socket is in `$TMUX_TMPDIR/tmux-<uid>` (`/tmp/tmux-<uid>` by default) counts: the default
@@ -279,6 +279,7 @@ keeps its older version number and that's fine. An older chi than the one that w
 |---|---|
 | `chi desktop install [--force] [--login]` | builds, installs and starts it; `--force` replaces an existing copy |
 | `chi desktop upgrade` | rebuilds it for this chi and restarts it, keeping the login setting (always; `chi update` does it only when needed) |
+| `chi desktop refresh [--dry-run]` | only what is needed, as `chi update` does: rebuilds and restarts it when its Swift sources changed, rewrites its launch file when chi's version, `kitty:`, `tmux:` or `broadcast.triage_deadline` changed (or it has no PATH), else changes nothing. Keeps the Ruby, chi and PATH it runs, and leaves alone what a newer chi set up. The last line says what it did; it fails (exit 1) when that Ruby or chi is gone, or the build fails |
 | `chi desktop uninstall` | quits it and removes the app, its login item, launch file and settings |
 | `chi desktop status` | version against chi's, how it runs chi, state dirs, PATH, Service, hotkey, process, login item, host keys |
 
