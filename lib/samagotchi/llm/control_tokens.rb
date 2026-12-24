@@ -16,15 +16,15 @@ module Samagotchi
     # `[[LITERAL:` itself becomes `[[LITERAL:literal]]`, so any text comes back
     # exact: .restore(.escape(text)) == text. The words are told by their
     # shape, whatever the model: one that is no token here costs a few tokens.
+    # One exception: a call's own markup in an assistant message (CALL_MARKUP).
     #
     # The same text always gives the same bytes (prompt caching), and every
     # method returns the very object it got when it holds nothing to swap.
     module ControlTokens
-      OPEN = "[[LITERAL:"
-
       # What a barred token may be named. No space, quote, comma or bracket:
       # `a <| b |> c` in code is no token.
-      NAME = /[^\s"',<>|｜\[\]]{1,64}/
+      NAME_LIMIT = 64
+      NAME = /[^\s"',<>|｜\[\]]{1,#{NAME_LIMIT}}/
       # `<|name|>`, `<|name>`, `<name|>` (Gemma 4), `<|"|>` (its quote),
       # `<｜name｜>` (DeepSeek), and the ones without a bar: Qwen's thought,
       # its calls and results (a result stands inside a user turn, so a forged
@@ -33,8 +33,27 @@ module Samagotchi
       # Mistral's.
       SQUARE = %r{/?(?:INST|SYSTEM_PROMPT|AVAILABLE_TOOLS|TOOL_CALLS|TOOL_RESULTS|ARGS)}
 
-      TOKEN = /<(?<angle>#{ANGLE})>|\[(?<square>#{SQUARE})\]|\[\[LITERAL:/
-      STAND_IN = /\[\[LITERAL:(?:(?<angle>#{ANGLE})|\((?<square>#{SQUARE})\)|literal)\]\]/
+      # The form of a stand-in: these constants, and nothing else, say it.
+      # OPEN and CLOSE around a body: the ANGLE word, the SQUARE one in
+      # parentheses, or OPENER for a real OPEN.
+      OPEN = "[[LITERAL:"
+      CLOSE = "]]"
+      SQUARE_BODY = "(%s)"
+      OPENER = "literal"
+      STAND_IN = /#{Regexp.escape(OPEN)}(?:(?<angle>#{ANGLE})|#{Regexp.escape(SQUARE_BODY).sub("%s") { "(?<square>#{SQUARE})" }}|#{OPENER})#{Regexp.escape(CLOSE)}/
+      # The longest body (a name with both bars), and what none holds: what a
+      # Restorer holds of a stream goes by them.
+      BODY_LIMIT = NAME_LIMIT + 2
+      NOT_IN_BODY = '\s,<>\[\]'
+
+      TOKEN = /<(?<angle>#{ANGLE})>|\[(?<square>#{SQUARE})\]|#{Regexp.escape(OPEN)}/
+
+      # The call markup of the native loop's families (Qwen, Gemma 4), which
+      # goes out as it is in an assistant message: a session begun on the
+      # native loop holds its calls as such text, and a model that reads them
+      # as stand-ins writes its next call so too, instead of calling. The
+      # turn, thought and result tokens there are still swapped.
+      CALL_MARKUP = ["<tool_call>", "</tool_call>", "<|tool_call>", "<tool_call|>", '<|"|>'].freeze
 
       # The JSON Schema keys of a tool whose text the model reads: text, and
       # values at any depth. Not `pattern`: a server may build its grammar
@@ -47,18 +66,19 @@ module Samagotchi
       module_function
 
       # @param text [String]
-      # @return [String] +text+ itself when it holds no token
-      def escape(text)
+      # @param keep [Array<String>] tokens that stay as they are
+      # @return [String] +text+ itself when it holds no token to swap
+      def escape(text, keep: [])
         source = readable(text)
         return text unless source&.match?(TOKEN)
 
-        source.gsub(TOKEN) do
+        swapped = source.gsub(TOKEN) do |token|
           found = Regexp.last_match
-          if found[:angle] then "[[LITERAL:#{found[:angle]}]]"
-          elsif found[:square] then "[[LITERAL:(#{found[:square]})]]"
-          else "[[LITERAL:literal]]"
-          end
+          next token if keep.include?(token)
+
+          "#{OPEN}#{found[:angle] || (found[:square] && format(SQUARE_BODY, found[:square])) || OPENER}#{CLOSE}"
         end
+        swapped == source ? text : swapped
       end
 
       # Every whole stand-in in +text+ as the word it stands for; a half or a
@@ -88,12 +108,15 @@ module Samagotchi
       end
 
       # The wire messages' text: contents (a parts list's text parts, never an
-      # image's data), reasoning sent back, tool calls' arguments.
+      # image's data), reasoning sent back, tool calls' arguments. An
+      # assistant's content keeps its CALL_MARKUP.
       def escape_messages(messages)
         each_item(messages) do |message|
+          # both-keys: chi's messages have symbols, a plugin's own (ctx.ask_model) may have strings
+          keep = (message[:role] || message["role"]).to_s == "assistant" ? CALL_MARKUP : []
           each_value(message) do |key, value|
             case key.to_s
-            when "content" then escape_content(value)
+            when "content" then escape_content(value, keep)
             when "reasoning_content" then value.is_a?(String) ? escape(value) : value
             when "tool_calls" then escape_calls(value)
             else value
@@ -136,12 +159,12 @@ module Samagotchi
         end
       end
 
-      def escape_content(content)
-        return escape(content) if content.is_a?(String)
+      def escape_content(content, keep)
+        return escape(content, keep: keep) if content.is_a?(String)
         return content unless content.is_a?(Array)
 
         each_item(content) do |part|
-          each_value(part) { |key, value| key.to_s == "text" && value.is_a?(String) ? escape(value) : value }
+          each_value(part) { |key, value| key.to_s == "text" && value.is_a?(String) ? escape(value, keep: keep) : value }
         end
       end
       private_class_method :escape_content
@@ -203,10 +226,13 @@ module Samagotchi
       # until the next piece, or #flush. The pieces joined are .restore of the
       # whole.
       class Restorer
-        # A start of a stand-in at the end of the text: some of OPEN, or OPEN
-        # and what a name may hold.
-        HELD = OPEN.chars.reverse.reduce("[^\\s,<>\\[\\]]{0,67}\\]?") { |rest, char| "#{Regexp.escape(char)}(?:#{rest})?" }
-                   .then { |pattern| /#{pattern}\z/ }
+        # The pattern of any start of +text+, one that is whole going on with +rest+.
+        def self.start_of(text, rest) = text.chars.reverse.reduce(rest) { |after, char| "(?:#{Regexp.escape(char)}#{after})?" }
+        private_class_method :start_of
+
+        # A start of a stand-in at the end of the text: some of OPEN, or OPEN,
+        # what a body may hold and CLOSE but for its last character.
+        HELD = /#{Regexp.escape(OPEN[0])}#{start_of(OPEN[1..], "[^#{NOT_IN_BODY}]{0,#{BODY_LIMIT}}#{start_of(CLOSE[0...-1], "")}")}\z/
 
         def initialize
           @tail = ""

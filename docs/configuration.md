@@ -425,7 +425,8 @@ hosts:
   text.
 - **Set `keep`** when you write such a word on purpose, for example `<|think|>` in AGENTS.md to switch a model's thinking.
 - The words are known by their shape (`<|name|>`, `<|name>`, `<name|>`, `<think>`, `<tool_call>`, `[INST]`…), whatever the
-  model. One that is no token for your model costs a few tokens more and comes back the same.
+  model. One that is no token for your model costs a few tokens more and comes back the same. In the model's own earlier
+  answers, the markup of a tool call (`<tool_call>`, `<|tool_call>`) goes as it is: an older session holds its calls so.
 - It covers recaps and other side requests on the host as well, a native host's too. It has no effect on
   `api: anthropic` (chi warns), and a native host's own turns have their own guard.
 - It doesn't stop instructions written in plain words: a file can still *ask* the model to do something.

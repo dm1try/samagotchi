@@ -248,7 +248,9 @@ loop:
 - **Control tokens in plain text.** llama.cpp's chat API tokenizes the rendered prompt with its special tokens on, so
   `<|im_start|>` in a tool result opens a turn. `OpenAIChat#chat` swaps such words for stand-ins as the last step on the
   body (`LLM::ControlTokens.escape_request`: contents of every role, `reasoning_content`, tool calls' arguments, the
-  tools' texts and enum values; never names, ids, `pattern` or image data), and restores them in the answer:
+  tools' texts and enum values; never names, ids, `pattern` or image data, nor the native families' call markup in an
+  assistant message, `ControlTokens::CALL_MARKUP`: a session begun on the native loop holds its calls as such text, and
+  a model that reads them as stand-ins copies those instead of calling), and restores them in the answer:
   `Assembly` for a stream (a tail that may be the start of a stand-in is held, under 80 characters, until its lane goes
   on or ends), `#chat_once` for one body. Only a request that had something swapped gets its answer restored. So nothing
   past the adapter sees a stand-in, but for a chunk event's raw `payload:`, which is read for its counts only. The gate

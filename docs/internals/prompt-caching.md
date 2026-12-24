@@ -389,7 +389,7 @@ is prefilled once. The native and the chat loop use the same plan.
    `Prompt.format_with_images` give the same bytes with and without it (`spec/message_time_history_spec.rb`). A
    time the model should read is baked into the message's content when the message is made (a context note's
    frame, the reminders' header), so a replay sends the same bytes whatever the time zone or DST.
-8. **Control tokens' stand-ins are a function of the text alone** (`LLM::ControlTokens`, engine.md): the same history
+8. **Control tokens' stand-ins are a function of the text and its role alone** (`LLM::ControlTokens`, engine.md): the same history
    gives the same bytes, an answer saved as real text goes back as the stand-in the server has cached, and a request
    without such words, to a remote host or under `control_tokens: keep` is byte for byte what it would be without them.
    A llama.cpp session that already held such words before chi did this is read again once, from the first one, when its
