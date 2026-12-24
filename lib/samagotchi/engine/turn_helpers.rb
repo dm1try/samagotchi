@@ -16,7 +16,7 @@ module Samagotchi
     # with, the used memories it publishes, and the turn-end warm-up of the
     # next one (TurnStages::Warmup, built here). Writes @next_turn_waiting;
     # reads @model_settings, @kernel, @prompt_warmup, @thinking_notices,
-    # @turn_state, @reminder_queue, @turn_warmup.
+    # @native_loop_notice, @turn_state, @reminder_queue, @turn_warmup.
     module TurnHelpersPart
       # The turn's settings for the kernel (LLM::TurnSettings): vision,
       # sampling and thinking, the thinking resolved before the hooks run.
@@ -31,6 +31,7 @@ module Samagotchi
         vision = turn_vision(session, model, key: key)
         sampling = model.sampling
         level = @model_settings.thinking_level(model)
+        @native_loop_notice.turn_started(model.target)
         @thinking_notices.turn_started(level, model.target)
         LLM::TurnSettings.new(vision: vision, sampling: sampling, thinking: level,
                               reasoning_history: @model_settings.reasoning_history_level(model), model_name: nil,
