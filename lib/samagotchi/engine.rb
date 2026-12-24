@@ -816,7 +816,8 @@ module Samagotchi
         announce: ->(event) { announce(event) },
         announce_anytime: ->(event) { announce_anytime(event) },
         announce_or_hold: ->(event) { announce_or_hold(event) },
-        emit: ->(sink, event) { emit_event(sink, event) }
+        emit: ->(sink, event) { emit_event(sink, event) },
+        peer_bundle: ->(name) { @peer_registry.bundle_names(name).any? }
       )
     end
     private :build_event_routes

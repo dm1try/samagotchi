@@ -845,6 +845,19 @@ test("a peer bundle's card or line reads the peers again (/claude pair's list, a
   assert.equal(reads, 4);
 });
 
+test("a card or line the worker marked as a peer's (peers: true) reads the peers again, whatever its bundle's name", () => {
+  let reads = 0;
+  const page = fakePage();
+  const handlers = createStreamHandlers({ ...page.deps, peers: { refresh: () => { reads += 1; } } });
+  handlers.card({ id: "c1", source: "acme-link", title: "Acme sessions here", actions: [], peers: true });
+  assert.equal(reads, 1);
+  handlers.hook_notice({ hook: "plugin.rb (bundle acme-link)", text: "No Acme session came in 10 min.", peers: true });
+  assert.equal(reads, 2);
+  handlers.card({ id: "c2", source: "acme-link", title: "x", actions: [] });
+  handlers.hook_notice({ hook: "plugin.rb (bundle acme-link)", text: "x" });
+  assert.equal(reads, 2);
+});
+
 test("a ! command is the session's running one from its start to its own end", async () => {
   const { handlers, page } = fakePage();
   handlers.command_started({ command_id: "c1", line: "!make", client_id: ME });

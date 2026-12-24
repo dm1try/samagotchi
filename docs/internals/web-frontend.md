@@ -1230,8 +1230,9 @@ mailbox message, and `inline` when the note's content holds the peer's text). Th
   Read again on: the session drawn (`session_view.js renderSessionView`, through `peerLinks.drawn()`), a
   `context_added` with `peer`, a `chips_updated` with `peers` (a receipt changed: a batch's, after its notes' `context_added`, a
   turn's start or end, a worker's start; [peers.md](peers.md), The receipts' calls; an older worker sends none), a `tool_call_completed` with a peer ref, `command_ran` (a `/claude validate`), window
-  focus, a peer bundle's `card` (`source` claude-peer or codex-peer) or `hook_notice` (its hook `… (bundle
-  claude-peer)`: a wait that ran out), and a 60 s tick while an exchange waits or the session waits for a peer
+  focus, a peer bundle's `card` (`/claude pair`'s list) or `hook_notice` (a wait that ran out), which the worker marks
+  `peers: true` (`EventRoutes#route`, from `PeerRegistry`: the bundle declared a peer, whatever its name; a worker of chi
+  0.224 or older marks none, so `stream_handlers.js` still knows the three shipped names for one release), and a 60 s tick while an exchange waits or the session waits for a peer
   (`waiting` on its row: the chip turns paired, or goes, on a phone with no focus event); a `turn_completed` redraws without a fetch (`touch()`) (one interval, cleared with the session: `forgetSession` →
   `peerLinks.reset()`). The peer chips read the same model: its `onChange` also calls `contextChips.peersChanged()`, and
   the chips' own load (a session opened) calls `peers.refresh({ reuse: true })`. A pairing made from the peer's side

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "hook_label"
+
 module Samagotchi
   # Where a card or a notice goes, by what this thread is doing (Engine#show_card,
   # HookRoutes#notify, HookRoutes#guardrail_notify):
@@ -14,8 +16,10 @@ module Samagotchi
   #
   # #route takes all five; #route_by_turn only 4 and 5 (a guardrails line).
   # Each caller says what the event is marked with on each route (CARD_MARKS,
-  # NOTICE_MARKS). What it needs from the Engine comes through lookups, called
-  # at use.
+  # NOTICE_MARKS). A card or notice of a bundle that declared a peer (chi.peer)
+  # is marked peers: true on every route of #route, so an open page reads the
+  # peers list again (as :chips_updated's peers: true). What it needs from the
+  # Engine comes through lookups, called at use.
   class EventRoutes
     # A card says whether it came in a turn (in_turn:); a held one, true.
     CARD_MARKS = { held: { in_turn: true }.freeze, in_turn: { in_turn: true }.freeze,
@@ -31,8 +35,9 @@ module Samagotchi
     # @param announce_anytime [#call] (event) → announces an anytime command's event
     # @param announce_or_hold [#call] (event) → announces it, or holds it for the caller
     # @param emit             [#call] (sink, event) → emits to a turn's sink + observers
+    # @param peer_bundle      [#call] (name) → whether that bundle declared a peer (PeerRegistry)
     def initialize(extension_load:, in_turn_sink:, anytime_thread:, init_task:, announce:, announce_anytime:,
-                   announce_or_hold:, emit:)
+                   announce_or_hold:, emit:, peer_bundle: ->(_name) { false })
       @extension_load = extension_load
       @in_turn_sink = in_turn_sink
       @anytime_thread = anytime_thread
@@ -41,6 +46,7 @@ module Samagotchi
       @announce_anytime = announce_anytime
       @announce_or_hold = announce_or_hold
       @emit = emit
+      @peer_bundle = peer_bundle
     end
 
     # Route +event+ by the five routes, first match wins.
@@ -49,6 +55,7 @@ module Samagotchi
     # @param between [Hash] merged into an event announced outside a turn (routes 2, 3, 5)
     # @return [Symbol] the route taken: :held, :anytime, :init, :in_turn or :between
     def route(event, held:, in_turn:, between:)
+      event = event.merge(peers: true) if @peer_bundle.call(HookLabel.source(event[:source] || event[:hook]))
       extension_load = @extension_load.call
       if extension_load.loading?
         extension_load.hold(event.merge(held))
