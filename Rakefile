@@ -168,8 +168,10 @@ namespace :release do
     # says another number). Both roots: parallel_rspec doesn't read .rspec's
     # --pattern (docs/testing.md).
     ReleaseSteps.step("specs") do
-      ReleaseSteps.run!("specs", ["bundle", "exec", "parallel_rspec", *SpecProcesses.full_suite, "spec",
-                                  *Dir[File.join(ROOT, "lib/samagotchi/bundles/*/spec")].sort])
+      SpecProcesses.balanced(SpecMap.load(ROOT)) do |balance|
+        ReleaseSteps.run!("specs", ["bundle", "exec", "parallel_rspec", *SpecProcesses.full_suite, *balance, "spec",
+                                    *Dir.glob("lib/samagotchi/bundles/*/spec", base: ROOT).sort])
+      end
     end
 
     ReleaseSteps.step("lint, bundle specs and page tests, at the same time") do

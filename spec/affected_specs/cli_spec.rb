@@ -343,10 +343,10 @@ RSpec.describe AffectedSpecs::CLI do
       SpecMap.read(map_file).tap { |map| map.data["specs"]["spec/uses_widget_spec.rb"] = { "t" => 20.0, "m" => [] } }.write(map_file)
       big.run
 
-      expect(runs).to eq([%w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb],
-                          %w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb],
-                          ["bundle", "exec", "parallel_rspec", "-n", "4", "-o", "--format progress", "spec/uses_widget_spec.rb",
-                           "spec/widget_spec.rb", "spec/spinner_spec.rb"]])
+      expect(runs).to match([%w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb],
+                             %w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb],
+                             ["bundle", "exec", "parallel_rspec", "-n", "4", "--runtime-log", a_kind_of(String), "-o", "--format progress", "spec/uses_widget_spec.rb",
+                              "spec/widget_spec.rb", "spec/spinner_spec.rb"]])
     end
 
     it "audits a failures log: picked, beyond the cap, or missed with what the map knows" do

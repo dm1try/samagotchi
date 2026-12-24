@@ -687,11 +687,13 @@ threads running, the biggest groups; rule 3); `--run` deletes the old logs first
 
 `script/spec-map record [-n N]` is the full suite (`spec` and the bundles' own specs, through `bundle exec
 parallel_rspec`) that also writes the map; on the Studio it takes as long as a plain run. It runs one process per
-core, 16 at most (`script/spec_processes.rb`, also for `rake release:check`; measured on 36 cores, 12 of them fast: 12
-processes 141 s, 16 85 s, 24 87 s, 36 116 s); `-n N` wins, then `PARALLEL_TEST_PROCESSORS`. A red run still writes the
-map, stamped with its failures; an interrupted run, or one that lost a runner, writes nothing. A second recording of
-the same commit, both clean and green, fills `volatile`. Builders run `script/affected-specs --run`; the full run is
-the coordinator's call:
+core, 16 at most (`script/spec_processes.rb`, also for `rake release:check`; measured on 36 cores, 12 of them fast: 16
+processes 85 s, 24 87 s, 36 116 s); `-n N` wins, then `PARALLEL_TEST_PROCESSORS`. The spec files are spread by the
+seconds the clone's spec map recorded, in every worktree (`affected-specs --run` too); a plain `parallel_rspec` in a
+new worktree has no times and spreads by file size, which is slower (145 s against 85 s at 16). A red run still writes
+the map, stamped with its failures; an interrupted run, or one that lost a runner, writes nothing. A second recording
+of the same commit, both clean and green, fills `volatile`. Builders run `script/affected-specs --run`; the full run
+is the coordinator's call:
 - an ff merge of a branch whose `--run` was green on that tree: nothing more;
 - after a rebase onto a moved main, or several merges: `script/affected-specs OLD_MAIN..HEAD --run` on the result
   (the specs that execute either side's changes);

@@ -79,7 +79,7 @@ class SpecMap
       dirty = !git("status", "--porcelain").to_s.empty?
       parts = File.join(root, "tmp", "spec_map_parts-#{Process.pid}-#{Time.now.strftime("%Y%m%d%H%M%S")}")
       FileUtils.mkdir_p(parts)
-      status, interrupted = run_suite(parts, n)
+      status, interrupted = SpecProcesses.balanced(SpecMap.read(file)) { |balance| run_suite(parts, n, balance) }
       return refuse("interrupted: no map written") if interrupted
 
       data = SpecMap.merge(parts)
@@ -96,10 +96,10 @@ class SpecMap
 
     # [Process::Status, interrupted?]. Ctrl-C reaches the suite through the
     # terminal; a TERM sent to this process is passed on.
-    def run_suite(parts, n)
+    def run_suite(parts, n, balance)
       interrupted = false
       env = suite_env(parts)
-      pid = Process.spawn(env, *suite_command(n), chdir: root)
+      pid = Process.spawn(env, *suite_command(n, balance), chdir: root)
       previous = %w[INT TERM].to_h do |signal|
         [signal, trap(signal) do
           interrupted = true
@@ -121,11 +121,11 @@ class SpecMap
         "RUBYOPT" => [*rubyopt, "-r#{child}"].join(" ") }
     end
 
-    def suite_command(n)
+    def suite_command(n, balance = [])
       return @command if @command
 
       bundles = Dir.glob("lib/samagotchi/bundles/*/spec", base: root).sort
-      ["bundle", "exec", "parallel_rspec", *(n ? ["-n", n] : SpecProcesses.full_suite(env: @env)), "spec", *bundles]
+      ["bundle", "exec", "parallel_rspec", *(n ? ["-n", n] : SpecProcesses.full_suite(env: @env)), *balance, "spec", *bundles]
     end
 
     def stamp(data, sha:, dirty:, exit:)

@@ -6,6 +6,7 @@ require_relative "git_tree"
 require_relative "map_picks"
 require_relative "picker"
 require_relative "thread_leftovers"
+require_relative "../spec_processes"
 
 module AffectedSpecs
   # script/affected-specs [RANGE] [--why] [--all] [--cap N] [--run] [--map FILE | --no-map] [--audit FILE]
@@ -211,10 +212,12 @@ module AffectedSpecs
     # two loggers included, so tmp/parallel_runtime_rspec.log and
     # tmp/parallel_failures.log stay as the last full run left them
     # (parallel_tests 5.9.0; a plain `parallel_rspec FILES` rewrites the
-    # runtime log with only these files).
+    # runtime log with only these files). The map's seconds balance the groups.
     def run_specs(files, map_picks, jobs)
       if map_picks && files.sum { |file| map_picks.seconds(file) } > MapPicks::PARALLEL_SECONDS
-        return system("bundle", "exec", "parallel_rspec", "-n", jobs.to_s, "-o", "--format progress", *files, chdir: @root) ? 0 : 1
+        return SpecProcesses.balanced(map_picks.map) do |balance|
+          system("bundle", "exec", "parallel_rspec", "-n", jobs.to_s, *balance, "-o", "--format progress", *files, chdir: @root) ? 0 : 1
+        end
       end
 
       system("bundle", "exec", "rspec", *files, chdir: @root) ? 0 : 1
