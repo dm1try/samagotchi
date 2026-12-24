@@ -64,6 +64,46 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "input" do
     expect(attached.send(:assist_path_completion_candidates, "/mo")).to eq(%w[/model /models])
   end
 
+  describe "@path on Tab" do
+    let(:attached) { described_class.new(client: client, screen: screen, client_id: "tui:1") }
+
+    around do |example|
+      Dir.mktmpdir("at-path") do |dir|
+        project = File.join(dir, "project")
+        FileUtils.mkdir_p(File.join(project, "lib/samagotchi"))
+        %w[lib/.hidden lib/setup.rb lib/version.rb lib/samagotchi/engine.rb README.md ../outside.rb].each do |path|
+          File.write(File.join(project, path), "")
+        end
+        Dir.chdir(project) { example.run }
+      end
+    end
+
+    def offered(word) = attached.send(:assist_path_completion_candidates, word)
+
+    it "lists a folder after its slash, hidden files only after a typed dot" do
+      expect(offered("@lib/")).to eq(["@lib/samagotchi/", "@lib/setup.rb", "@lib/version.rb"])
+      expect(offered("@lib/samagotchi/")).to eq(["@lib/samagotchi/engine.rb"])
+      expect(offered("@lib/.")).to eq(["@lib/.hidden"])
+    end
+
+    it "narrows by what follows the last slash" do
+      expect(offered("@li")).to eq(["@lib/"])
+      expect(offered("@lib/s")).to eq(["@lib/samagotchi/", "@lib/setup.rb"])
+    end
+
+    it "lists at most the candidate limit" do
+      stub_const("Samagotchi::TerminalUI::InputSupport::AT_PATH_COMPLETION_MAX_CANDIDATES", 2)
+
+      expect(offered("@lib/")).to eq(["@lib/samagotchi/", "@lib/setup.rb"])
+    end
+
+    it "offers nothing outside the working directory" do
+      expect(offered("@../")).to eq([])
+      expect(offered("@lib/../../")).to eq([])
+      expect(offered("@/")).to eq([])
+    end
+  end
+
   it "offers no @path when the folder can't be listed, and logs it" do
     attached = described_class.new(client: client, screen: screen, client_id: "tui:1")
     allow(Samagotchi::Log).to receive(:warn)

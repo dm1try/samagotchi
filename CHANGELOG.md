@@ -17,6 +17,7 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - When its context is nearly full, a delegate child that can't start children is no longer told to delegate work to subagents.
+- In the terminal, Tab after `@lib/` lists what is in that folder. Before, it offered nothing until you typed the next letter.
 
 ## [0.223.0] - 2026-12-24
 
