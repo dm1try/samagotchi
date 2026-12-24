@@ -127,7 +127,7 @@ test("the view: the where text, then the links; a disabled cut keeps its reason 
   assert.equal(div.querySelectorAll(".delivery-link").length, 0);
 });
 
-function control({ empty = true, inputs = {} } = {}) {
+function control({ empty = true, inputs = {}, note } = {}) {
   const el = document.createElement("div");
   el.hidden = true;
   const sent = [];
@@ -135,7 +135,7 @@ function control({ empty = true, inputs = {} } = {}) {
   const state = { phase: "thinking", gen: thinkingGen(60), cutAfter: 25, canQueue: true, ...inputs };
   const ctl = createDeliveryControl({
     el, read: () => state, composerEmpty: () => empty, send: (d) => sent.push(d), now: () => NOW,
-    setTimer: (fn) => { tick = fn; return 1; }, clearTimer: () => { tick = null; },
+    ...(note ? { note } : {}), setTimer: (fn) => { tick = fn; return 1; }, clearTimer: () => { tick = null; },
   });
   return { ctl, el, sent, state, tick: () => tick?.() , ticking: () => !!tick };
 }
@@ -267,4 +267,23 @@ test("the control: a participant's turn draws queue pressed with nothing armed: 
   ctl.show("running");
   assert.equal(el.querySelector(".delivery-link.queue").getAttribute("aria-pressed"), "true");
   assert.equal(el.dataset.armed, "");
+});
+
+test("the control: a note (a bundle's armed button) takes the row, running or idle: no links, an idle row's look", () => {
+  let words = null;
+  const { ctl, el } = control({ note: () => words });
+  ctl.show("running");
+  ctl.click("queue");
+  words = "Enter: Ask aside";
+  ctl.refresh();
+  assert.equal(el.querySelector(".delivery-where.idle .long").textContent, "Enter: Ask aside");
+  assert.equal(el.querySelectorAll(".delivery-link").length, 0);
+  assert.ok(!el.classList.contains("running"));
+  assert.deepEqual([el.dataset.armed, ctl.armed()], ["", null]);
+  ctl.show("idle");
+  assert.match(el.textContent, /Ask aside/);
+  words = null;
+  ctl.show("running");
+  assert.ok(el.classList.contains("running"));
+  assert.ok(el.querySelector(".delivery-link.queue"));
 });

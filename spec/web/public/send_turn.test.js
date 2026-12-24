@@ -21,7 +21,7 @@ function failure(code, message = "boom", body = null) {
 // The composer as app.js passes it (drafts.js' calls, by the draft's key;
 // each logged in +drafts+).
 function harness({ open = "s1", text = "hello", chips = [], state = {}, running = false, pendingPick = null,
-                   verify = null, revise = null, toolkitPicked = false, sendTurn = async () => ({ enqueued_id: "e1" }),
+                   verify = null, revise = null, messageActions = null, toolkitPicked = false, sendTurn = async () => ({ enqueued_id: "e1" }),
                    createIdleSession = async () => ({ id: "new1" }), commands = true,
                    readStats = async () => ({ text: "turns:            2" }) } = {}) {
   // world.state reads the page's session store; setting it is a session
@@ -101,6 +101,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     revise: () => revise,
     clearRevise: () => { revise = null; },
     restoreRevise: (anchor) => { revise = anchor; },
+    messageActions,
     dir: "/proj",
     startPage: {
       pendingPick: () => pendingPick,
@@ -139,6 +140,24 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   return { send: sendTurnApi.send, world, log, calls, toasts, bubbles, promptEl, button, sentIds, earlyRestores,
            cleared: () => cleared, verify: () => verify, revise: () => revise, drafts, writes, realDrafts, seq, taken };
 }
+
+test("a bundle's armed button takes the send before any route: a typed command is its text, the start page has none", async () => {
+  const asked = [];
+  const messageActions = { armed: () => ({ key: "action:btw/aside" }), send: async () => { asked.push("send"); } };
+  for (const text of ["/model x", "/queue later", "plain"]) {
+    const h = harness({ text, messageActions, running: true });
+    await h.send({ delivery: "queue" });
+    assert.deepEqual([h.calls, h.log, h.bubbles], [[], [], []], text);
+    assert.equal(h.promptEl.value, text, "the box is the module's to empty");
+  }
+  assert.equal(asked.length, 3);
+  const start = harness({ open: null, messageActions });
+  await start.send();
+  assert.equal(asked.length, 3);
+  const none = harness({ messageActions: { armed: () => null, send: () => asked.push("no") } });
+  await none.send();
+  assert.deepEqual([none.calls.length, asked.length], [1, 3], "nothing armed: a message");
+});
 
 test("a line in a session: the echo, POST /turn with the tab's id, the composer emptied at the ack, the stream followed", async () => {
   const h = harness();

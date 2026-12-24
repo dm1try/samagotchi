@@ -123,7 +123,7 @@ export default [
     name: "samagotchi/app-size",
     files: ["lib/samagotchi/web/public/app.js"],
     rules: {
-      "max-lines": ["error", { max: 1533, skipBlankLines: false, skipComments: false }],
+      "max-lines": ["error", { max: 1527, skipBlankLines: false, skipComments: false }],
     },
   },
   {
