@@ -157,9 +157,9 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding:max(16px,var(--s
 .bubble.note.peer-answer.under-row>.note-text,.bubble.note.peer-answer.under-row>.peer-head>:not(.peer-up-slot){display:none}
 .bubble.note.peer-answer.under-row>.peer-head:not(:has(.peer-up)){display:none}
 .answer-fold.peer:not(.folded)+.bubble.note.peer-answer{border-color:var(--border);border-top:0;border-top-left-radius:0;border-top-right-radius:0;padding-top:8px}
-/* Revise stacks (revise_stack.js): a superseded version folds to its stub; the Revise row under a final answer
-   (zero height: its button sits on the bubble's bottom edge, clear of the copy button, shown on hover) and a stack
-   top's version chip. */
+/* Revise stacks (revise_stack.js): a superseded version folds to its stub; the row under a final answer (one flex
+   group of zero height: its buttons sit on the bubble's bottom edge, clear of the copy button, shown on hover or when
+   one of them has the keyboard's focus) and a stack top's version chip. */
 .stack-hidden,.time-gap.stack-gap{display:none!important}
 .stack-stub{display:flex;align-items:baseline;gap:8px;align-self:stretch;max-width:100%;min-width:0;margin:0;padding:4px 10px;font:inherit;font-size:12px;line-height:1.4;color:var(--text-muted);text-align:left;cursor:pointer;user-select:none;background:transparent;border:1px dashed var(--border-strong);border-radius:8px;transition:background .12s ease}
 @media(hover:hover){.stack-stub:hover{background:var(--bg-panel)}}
@@ -171,14 +171,14 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding:max(16px,var(--s
 .stack-stub-said{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stack-stub-by{flex:none;white-space:pre}
 .stack-stub-gap{flex:none;margin-left:auto;color:var(--time-gap);white-space:nowrap;font-variant-numeric:tabular-nums}
-.revise-row{position:relative;height:0;margin-top:-12px;display:flex;justify-content:flex-end;align-items:center;gap:8px}
-.revise-row.stacked{height:auto;margin-top:-6px;justify-content:flex-start}
+.revise-row{position:relative;z-index:1;height:0;margin-top:-12px;padding-right:14px;display:flex;justify-content:flex-end;align-items:center;gap:8px}
+.revise-row.stacked{z-index:auto;height:auto;margin-top:-6px;padding-right:0;justify-content:flex-start}
 .revise-btn{min-height:0;height:22px;padding:0 8px;border-radius:6px;font-size:11px;line-height:20px;background:var(--bg-raised);border:1px solid var(--border-strong);color:var(--text-muted);cursor:pointer;opacity:0;transition:opacity .12s ease,color .12s ease}
-.revise-row:not(.stacked) .revise-btn{position:absolute;right:14px;top:-10px;z-index:1;height:20px;line-height:18px}
+.revise-row:not(.stacked) .revise-btn{height:20px;line-height:18px}
 .revise-btn:hover:not(:disabled){filter:none}@media(hover:hover){.revise-btn:hover:not(:disabled){color:var(--text-bright)}}
 .revise-btn:disabled{cursor:default}
 .revise-btn.armed,.revise-btn.armed:hover:not(:disabled){opacity:1;color:var(--on-solid);background:var(--accent-strong);border-color:var(--accent-strong)}
-.bubble.output:hover+.revise-row .revise-btn,.revise-row:hover .revise-btn,.revise-row.stacked .revise-btn,.revise-btn:focus-visible{opacity:1}
+.bubble.output:hover+.revise-row .revise-btn,.revise-row:hover .revise-btn,.revise-row.stacked .revise-btn,.revise-row:has(:focus-visible) .revise-btn{opacity:1}
 @media (hover:none){.revise-btn{opacity:.8}}
 .stack-versions{position:relative;font-size:12px;color:var(--text-muted)}
 .stack-versions>summary{list-style:none;cursor:pointer;padding:1px 8px;border-radius:999px;border:1px solid var(--accent-border);background:var(--accent-bg);color:var(--text-2);white-space:nowrap;font-variant-numeric:tabular-nums}
