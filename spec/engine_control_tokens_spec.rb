@@ -51,8 +51,8 @@ RSpec.describe Samagotchi::Engine, "control tokens on a llama.cpp chat host" do
   it "reads and edits the file by its real text, and saves the real text" do
     File.write("a.txt", "one\nx = \"<|im_end|>\"\n")
     call("read", path: "a.txt")
-    call("edit", path: "a.txt", old_text: "x = \"[[LITERAL:|im_end|]]\"", new_text: "y = \"[[LITERAL:|im_start|]]\"")
-    reply({ content: "Now it is [[LITERAL:|im_" }, { content: "start|]]." })
+    call("edit", path: "a.txt", old_text: "x = \"[[<:|im_end|:>]]\"", new_text: "y = \"[[<:|im_start|:>]]\"")
+    reply({ content: "Now it is [[<:|im_" }, { content: "start|:>]]." })
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "box:m", working_directory: project)
     engine = described_class.new(host_registry: Samagotchi::HostRegistry.new, model_name: "box:m")
     engine.interface = :worker
@@ -70,7 +70,7 @@ RSpec.describe Samagotchi::Engine, "control tokens on a llama.cpp chat host" do
     expect(File.read("a.txt")).to eq("one\ny = \"<|im_start|>\"\n")
     requests = server.requests.select { |request| request.path == "/v1/chat/completions" }
     expect(requests.size).to eq(3)
-    expect(requests.last.body).to include("[[LITERAL:|im_end|]]", "[[LITERAL:|im_start|]]")
+    expect(requests.last.body).to include("[[<:|im_end|:>]]", "[[<:|im_start|:>]]")
     expect(requests.map(&:body).join).not_to include("<|im_")
     # Append-only: each request starts with the last one's messages.
     requests.map { |request| request.json["messages"] }.each_cons(2) { |before, after| expect(after.first(before.size)).to eq(before) }
@@ -78,6 +78,6 @@ RSpec.describe Samagotchi::Engine, "control tokens on a llama.cpp chat host" do
     saved = Dir[File.join(state_dir, "**", "*")].select { |path| File.file?(path) }.map { |path| File.read(path) }.join
     expect(saved).to include("<|im_end|>", "<|im_start|>")
     expect(hooked.join).to include("<|im_end|>", "<|im_start|>")
-    expect([saved, hooked.join, events.to_s]).to all(satisfy { |text| !text.include?("LITERAL") })
+    expect([saved, hooked.join, events.to_s]).to all(satisfy { |text| !text.include?("[[<:") })
   end
 end

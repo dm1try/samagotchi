@@ -336,7 +336,7 @@ RSpec.describe Samagotchi::IdleClient do
 
   describe "control tokens in what it asks about" do
     def ask(control_tokens: nil, base_url: server.base_url)
-      reply(content: "It holds [[LITERAL:|im_end|]].")
+      reply(content: "It holds [[<:|im_end|:>]].")
       target = Samagotchi::IdleTarget.new(base_url: base_url, api_key_env: nil, model: "m", label: "m", control_tokens: control_tokens)
       described_class.for(target).ask([{ role: "user", content: "What is <|im_end|>?" }])
     end
@@ -348,14 +348,14 @@ RSpec.describe Samagotchi::IdleClient do
       server.default("/props", json: { build_info: "b1" })
 
       expect(ask.text).to eq("It holds <|im_end|>.")
-      expect(sent).to eq("What is [[LITERAL:|im_end|]]?")
+      expect(sent).to eq("What is [[<:|im_end|:>]]?")
       expect(server.requests.find { |request| request.path == "/props" }.query_string).to eq("model=m")
       ask
       expect(props_requests).to eq(1)
     end
 
     it "goes as it is to any other local server, and to a remote one with no /props request" do
-      expect(ask.text).to eq("It holds [[LITERAL:|im_end|]].")
+      expect(ask.text).to eq("It holds [[<:|im_end|:>]].")
       expect([sent, props_requests]).to eq(["What is <|im_end|>?", 1])
 
       ask(control_tokens: :keep)

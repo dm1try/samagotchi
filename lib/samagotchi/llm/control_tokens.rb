@@ -12,10 +12,10 @@ module Samagotchi
     # nothing outside the adapter sees one (docs/internals/engine.md, "Control
     # tokens in plain text").
     #
-    # `<X>` becomes `[[LITERAL:X]]`, `[X]` becomes `[[LITERAL:(X)]]`, and
-    # `[[LITERAL:` itself becomes `[[LITERAL:literal]]`, so any text comes back
-    # exact: .restore(.escape(text)) == text. The words are told by their
-    # shape, whatever the model: one that is no token here costs a few tokens.
+    # `<X>` becomes `[[<:X:>]]`, `[X]` becomes `[[<:(X):>]]`, and `[[<:` itself
+    # becomes `[[<:literal:>]]`, so any text comes back exact:
+    # .restore(.escape(text)) == text. The words are told by their shape,
+    # whatever the model: one that is no token here costs a few tokens.
     # One exception: a call's own markup in an assistant message (CALL_MARKUP).
     #
     # The same text always gives the same bytes (prompt caching), and every
@@ -36,13 +36,15 @@ module Samagotchi
       # The form of a stand-in: these constants, and nothing else, say it.
       # OPEN and CLOSE around a body: the ANGLE word, the SQUARE one in
       # parentheses, or OPENER for a real OPEN.
-      OPEN = "[[LITERAL:"
-      CLOSE = "]]"
+      # The word keeps its angle brackets: in a form without them (LITERAL:) a model sometimes copied it without.
+      OPEN = "[[<:"
+      CLOSE = ":>]]"
       SQUARE_BODY = "(%s)"
       OPENER = "literal"
       STAND_IN = /#{Regexp.escape(OPEN)}(?:(?<angle>#{ANGLE})|#{Regexp.escape(SQUARE_BODY).sub("%s") { "(?<square>#{SQUARE})" }}|#{OPENER})#{Regexp.escape(CLOSE)}/
       # The longest body (a name with both bars), and what none holds: what a
-      # Restorer holds of a stream goes by them.
+      # Restorer holds of a stream goes by them. A body may end in `:`: as none
+      # holds `>`, the first `:>` after OPEN is still CLOSE's.
       BODY_LIMIT = NAME_LIMIT + 2
       NOT_IN_BODY = '\s,<>\[\]'
 

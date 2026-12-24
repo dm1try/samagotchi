@@ -402,7 +402,7 @@ a chat `api:` keep using llama.cpp's native `/completion`.
 A model marks "here the user speaks" with special words such as `<|im_start|>` or `<|turn>`. llama.cpp's chat API reads
 them as the real thing wherever they stand, so a file or a web page that holds them can pose as a message from you, and
 a copy of such a file loses them. chi therefore sends these words to a llama.cpp chat host in another form,
-`[[LITERAL:|im_start|]]`, and turns them back in the model's answer, its thinking and its tool calls. Files, tools,
+`[[<:|im_start|:>]]`, and turns them back in the model's answer, its thinking and its tool calls. Files, tools,
 hooks, saved sessions and the page always have the real text.
 
 ```yaml

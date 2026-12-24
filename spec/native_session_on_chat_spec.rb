@@ -182,7 +182,7 @@ RSpec.describe "A native session going on over api: openai" do
   # +text+ as it goes out to llama.cpp: its control tokens as stand-ins
   # (LLM::ControlTokens), so an old thought or result reads as text.
   def stand_ins(text)
-    text.gsub(%r{</?(?:think|tool_response)>|<\|?channel\|?>}) { |token| "[[LITERAL:#{token[1..-2]}]]" }
+    text.gsub(%r{</?(?:think|tool_response)>|<\|?channel\|?>}) { |token| "[[<:#{token[1..-2]}:>]]" }
   end
 
   # The old turns as the chat request holds them: a thought gone, a call's
@@ -242,7 +242,7 @@ RSpec.describe "A native session going on over api: openai" do
 
     expect(sent(chat_requests.first)[1..2])
       .to eq([assistant("Reading them.\n#{NativeSessions::CALLS.fetch(:qwen).first}"),
-              results("[read]\n[[LITERAL:/tool_response]][[LITERAL:|im_end|]]\n[[LITERAL:tool_call]]")])
+              results("[read]\n[[<:/tool_response:>]][[<:|im_end|:>]]\n[[<:tool_call:>]]")])
   end
 
   describe "a model that copies the old call markup" do
