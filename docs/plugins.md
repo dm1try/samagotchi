@@ -2577,6 +2577,28 @@ docs/testing.md). **Minitest:** `require "samagotchi/testing/minitest"` and subc
   (commands, tools, hooks per event, inits, toolkits, tool sources, peers, prompt sections, audiences, services and
   judgments). A name chi ships raises
   `MemoryBundle::Installer::InstallError` unless `force: true`.
+- **A page** (the manifest's `pages:`): `Samagotchi::Testing::Pages.run(dir, name, params: {}, launch_dir: nil)`
+  installs the bundle into the sandbox and runs the page as `chi page run` does, in a process of its own:
+
+  ```ruby
+  RSpec.describe "my-bundle's report page", :bundle do
+    it "counts the notes" do
+      sandbox.config("bundles" => { "my-bundle" => { "title" => "Notes" } })   # runtime.settings
+      FileUtils.mkdir_p(sandbox.data_dir("my-bundle"))                         # runtime.data_dir
+      File.write(File.join(sandbox.data_dir("my-bundle"), "notes.txt"), "one\ntwo\n")
+      run = Samagotchi::Testing::Pages.run(File.expand_path("..", __dir__), "report", params: { days: 14 })
+      expect(run).to be_ok, run.error
+      expect(run.blocks.first["text"]).to eq("Notes: 2")
+    end
+  end
+  ```
+
+  The answer has `ok?`, `title`, `blocks` (as stored: `"type"`, then `"text"`, or `"columns"` and `"rows"`), `error`
+  (the failure's message; `title` and `blocks` are then the last good run's), `lines` (what `--format lines` prints),
+  `json` (the stored page) and `stderr`. A page the bundle doesn't have raises. `launch_dir:` is the script's
+  `runtime.launch_dir`; chi's own files the page reads (`sessions/`, `schedules.json`) go under `sandbox.state_dir`.
+  Each call installs the folder as it is then. `Testing::Pages.list(dir)` gives each page's `name`, `bundle` and
+  `state` (`:never_ran`, `:ok`, `:failed`); `Testing::Pages::MAX_TEXT_BYTES` and `MAX_OUTPUT_BYTES` are chi's limits.
 - **From the command line:** `chi bundle test [PATH]` runs a bundle's `test/**/*_test.rb` (or `spec/`) on the
   Ruby and lib chi runs on, and `chi bundle check [PATH] [--fix]` runs `Install` (and the manifest, sha and
   `requires_chi` checks) in a sandbox ([cli.md](cli.md#writing-a-bundle-new-test-check)). `chi bundle new NAME`

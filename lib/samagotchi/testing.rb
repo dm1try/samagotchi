@@ -26,3 +26,11 @@ require_relative "testing/bundle"
 require_relative "testing/install"
 require_relative "testing/helpers"
 require_relative "testing/boundary"
+
+module Samagotchi
+  module Testing
+    # On first use: the page code stays out of the kit's file budget
+    # (spec/samagotchi/testing/sandbox_spec.rb).
+    autoload :Pages, File.expand_path("testing/pages", __dir__)
+  end
+end

@@ -268,6 +268,8 @@ and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-k
 - A bundle's script runs only as installed: one edited since (or missing) runs nothing, and the run fails with
   `bundle schedules's scripts/schedules.rb differs from the installed one (reinstall the bundle)`.
 - When a chi upgrade changes a bundle's script, the page says "The script changed" until a Refresh.
+- Testing one: `Samagotchi::Testing::Pages.run`, in the bundle test kit
+  ([plugins.md](plugins.md#testing-a-bundle-experimental)).
 
 ## Running
 

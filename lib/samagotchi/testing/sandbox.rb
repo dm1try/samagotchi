@@ -99,6 +99,10 @@ module Samagotchi
       # @return [String] $XDG_STATE_HOME/samagotchi (ctx.data_dir's parent)
       def state_dir = Paths.state_dir
 
+      # @return [String] bundle +name+'s ctx.data_dir (a page's
+      #   runtime.data_dir); only the path, nothing is made
+      def data_dir(name) = Paths.plugin_data_dir(name)
+
       # A memory scope's folder ("system", or "project" for the checkout
       # at +cwd+), as chi's memory tools and bundles find it; created.
       # @return [String]

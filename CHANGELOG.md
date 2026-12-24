@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- For bundle authors: the test kit can run a bundle's page. `Samagotchi::Testing::Pages.run(dir, "report")` installs the bundle into the sandbox, runs the page as `chi page run` does and answers its blocks, its lines or its error (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
+
 ### Changed
 
 - For bundle authors: `bundle.fire` in the test kit now refuses a key chi never sends in that event, and names the real ones. Before, a test with a misspelled or renamed key passed while the bundle read `nil` in real use ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
