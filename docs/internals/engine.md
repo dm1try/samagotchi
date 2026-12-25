@@ -546,7 +546,7 @@ KernelLoop has its own `Turn` struct, a run's.
   question handler, peers, the gate, warm-up, the generation guard, the plugin switch), one frozen value given at
   `ToolHost.new(services:)` or `#attach`. **No turn field goes in Services, no Engine-lifetime one in
   TurnContext.**
-- Specs: `run_context(settings: …)` and `attach_services(kernel, tools: …)` (spec/support/test_kernel.rb).
+- Specs: `run_context(settings: …)` and `attach_services(tool_host, tools: …)` (spec/support/test_backend.rb).
 - `controller` is an in-process signal; another process stops a worker's turn through the Bridge (`POST cancel` →
   `TurnState#cancel!`, on the Engine's TurnState the Worker handed the Bridge).
 

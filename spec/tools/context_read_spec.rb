@@ -5,8 +5,7 @@ require "spec_helper"
 require "samagotchi/tools/context_read"
 require "samagotchi/tools/peers"
 require "samagotchi/tools/builtins"
-require "samagotchi/kernel_loop"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::Tools::ContextRead do
   let(:tmpdir) { Dir.mktmpdir("context-read") }
@@ -129,10 +128,10 @@ RSpec.describe Samagotchi::Tools::ContextRead do
   it "runs through the kernel with the session's peers" do
     add(own, "notes")
     push(own, "notes", "hello")
-    kernel = Samagotchi::KernelLoop.new(client: nil)
-    attach_services(kernel, peers: peers)
+    tool_host = Samagotchi::ToolHost.new(client: nil)
+    attach_services(tool_host, peers: peers)
 
-    result = kernel.tool_host.dispatch_tool_call(name: "context_read", content: "notes")
+    result = tool_host.dispatch_tool_call(name: "context_read", content: "notes")
 
     expect(result[:output]).to start_with("[context_read]\nnotes\n")
     expect(result[:output]).to end_with("---\nhello")

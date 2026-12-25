@@ -4,14 +4,13 @@ require "tmpdir"
 require "samagotchi/tool_runner"
 require "samagotchi/llm/openai_chat"
 require "samagotchi/hooks"
-require "samagotchi/kernel_loop"
 require "samagotchi/guardrails"
 require "samagotchi/tools/builtins"
 require "samagotchi/tools/builtin_calls"
 require "samagotchi/tools/tool_index"
 require "samagotchi/toolkit"
 require "samagotchi/plugin/tool_spec"
-require "support/test_kernel"
+require "support/test_backend"
 
 # A call_tool of one of chi's own tools runs as that tool (lean tools P2b):
 # ToolIndex#unwrap is ToolRunner#run's first step, so the gate, the hooks,
@@ -28,18 +27,18 @@ RSpec.describe "call_tool on a built-in" do
   # A kit whose list leaves execute and write out (none chi ships does):
   # the same-verdict cases.
   let(:kits) { Samagotchi::Toolkit.kits.merge("tiny" => Samagotchi::Toolkit::Kit.new(name: "tiny", tools: %w[read])) }
-  let(:kernel) do
+  let(:tool_host) do
     approver = lambda do |verdict, _turn|
       asked << [verdict.call[:name], Samagotchi::Guardrails::Approvals.key_for(verdict), verdict.rule]
       verdict.settle!(:allow)
     end
     gate = Samagotchi::Guardrails::Gate.new(hooks: hooks, tools: registry, approver: approver,
                                             checks_for: ->(_turn) { checks })
-    test_kernel(hooks: hooks, tools: registry, gate: gate)
+    test_tool_host(hooks: hooks, tools: registry, gate: gate)
   end
 
   # The calls' turn, its surface the Registry's when the call runs.
-  def context = run_context(tools: kernel.tool_host.tools, settings: kernel.tool_host.turn_settings)
+  def context = run_context(tools: tool_host.tools, settings: tool_host.turn_settings)
 
   before do
     %w[delegate execute write send_note].each do |name|
@@ -57,7 +56,7 @@ RSpec.describe "call_tool on a built-in" do
   end
 
   def run(call)
-    Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
+    Samagotchi::ToolRunner.new(tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                  on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
   end
 
@@ -201,7 +200,7 @@ RSpec.describe "call_tool on a built-in" do
 
     hooks2 = Samagotchi::Hooks::Registry.new
     hooks2.register(:before_tool_call) { |e| e[:call] = e[:call].except(:via) }
-    attach_services(kernel, hooks: hooks2, gate: Samagotchi::Guardrails::Gate.new(hooks: hooks2))
+    attach_services(tool_host, hooks: hooks2, gate: Samagotchi::Guardrails::Gate.new(hooks: hooks2))
     toolkit!
     expect(run(via("chi/delegate", { "task" => "x" })).output).to include("\nError: delegate isn't declared")
     expect(ran).to eq([])
@@ -282,11 +281,11 @@ RSpec.describe "call_tool on a built-in" do
     end
 
     def forget_context
-      run_context(tools: kernel.tool_host.tools, settings: kernel.tool_host.turn_settings.with(llm_context: forget_layers))
+      run_context(tools: tool_host.tools, settings: tool_host.turn_settings.with(llm_context: forget_layers))
     end
 
     def run_in(call, context)
-      Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
+      Samagotchi::ToolRunner.new(tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                    on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
     end
 
@@ -375,8 +374,8 @@ RSpec.describe "call_tool on a built-in" do
     end
 
     def run_lean(args)
-      context = run_context(tools: kernel.tool_host.tools, settings: kernel.tool_host.turn_settings.with(llm_context: forget_layers))
-      Samagotchi::ToolRunner.new(kernel.tool_host).run({ name: "call_tool", args: args }, context: context, iteration: 1, call_index: 1,
+      context = run_context(tools: tool_host.tools, settings: tool_host.turn_settings.with(llm_context: forget_layers))
+      Samagotchi::ToolRunner.new(tool_host).run({ name: "call_tool", args: args }, context: context, iteration: 1, call_index: 1,
                                                                                 call_count: 1, on_stream_event: ->(e) { events << e },
                                                                                 max_tool_output_chars: nil).output
     end

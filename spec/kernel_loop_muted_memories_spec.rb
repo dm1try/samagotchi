@@ -33,7 +33,7 @@ RSpec.describe "memory_read with muted memories" do
   end
 
   it "refuses a muted name and reads the rest of a comma list" do
-    attach_services(kernel, muted_memory_names: ["gh-helper"])
+    attach_services(kernel.tool_host, muted_memory_names: ["gh-helper"])
     expect(read("gh-helper,cli_usage")).to eq(
       "[memory_read]\nBODY-cli_usage#{Samagotchi::Tools::MemoryRead::SEPARATOR}Error: memory 'gh-helper' is muted for this session"
     )
@@ -41,13 +41,13 @@ RSpec.describe "memory_read with muted memories" do
   end
 
   it "answers a lone muted name with the error only, without reading" do
-    attach_services(kernel, muted_memory_names: ["gh-helper"])
+    attach_services(kernel.tool_host, muted_memory_names: ["gh-helper"])
     expect(read("gh-helper", scope: "system")).to eq("[memory_read]\nError: memory 'gh-helper' is muted for this session")
     expect(Samagotchi::Tools::MemoryRead).not_to have_received(:call)
   end
 
   it "filters the muted line out of the blank-name index" do
-    attach_services(kernel, muted_memory_names: ["gh-helper"])
+    attach_services(kernel.tool_host, muted_memory_names: ["gh-helper"])
     out = read("")
     expect(out).not_to include("gh-helper")
     expect(out).to include("- **cli_usage** · system · 2026-09-01 · 80 — CLI")

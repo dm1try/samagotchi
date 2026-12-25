@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "support/test_kernel"
+require "support/test_backend"
 require "spec_helper"
 require "tmpdir"
 require "fileutils"
@@ -8,7 +8,6 @@ require "json"
 require "samagotchi/task_transcript"
 require "samagotchi/tool_activity"
 require "samagotchi/tools/builtins"
-require "samagotchi/kernel_loop"
 require "samagotchi/tool_runner"
 require "samagotchi/turn_tally"
 
@@ -117,10 +116,10 @@ RSpec.describe Samagotchi::ToolActivity do
   end
 
   it "reaches the tool_call_started params (the spinner) and the completed activity through ToolRunner" do
-    kernel = Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), profile: :gemma4)
-    attach_services(kernel, tools: registry)
+    tool_host = Samagotchi::ToolHost.new(client: instance_double(Samagotchi::Client))
+    attach_services(tool_host, tools: registry)
     events = []
-    Samagotchi::ToolRunner.new(kernel.tool_host).run({ name: "jira_search", query: "bug" }, context: run_context(tools: registry), iteration: 1,
+    Samagotchi::ToolRunner.new(tool_host).run({ name: "jira_search", query: "bug" }, context: run_context(tools: registry), iteration: 1,
                                            call_index: 1, call_count: 1, on_stream_event: ->(event) { events << event }, max_tool_output_chars: nil)
     expect(events.find { |e| e[:type] == :tool_call_started }[:params]).to eq('query="bug"')
     expect(events.find { |e| e[:type] == :tool_call_completed }[:activity]).to include(params: 'query="bug"', status: "ok")

@@ -271,7 +271,7 @@ Each level owns its own share; a detail is asserted once, at the lowest level th
 | Level | Ruby | Web | Owns |
 |---|---|---|---|
 | Unit | a class, its collaborators stubbed or passed in | `npm test` (node; happy-dom for lit) | the details and the variants: a message's text, each refusal, the edge cases |
-| Functional | a component through its real seams in one process (an Engine on `test_kernel`, a real Bridge, `Web::App` on Rack) | chi web's routes (`spec/web/`, Rack) | the component's happy path and its main negative paths, and the payload it hands the next layer |
+| Functional | a component through its real seams in one process (an Engine on `test_backend`, a real Bridge, `Web::App` on Rack) | chi web's routes (`spec/web/`, Rack) | the component's happy path and its main negative paths, and the payload it hands the next layer |
 | Process / e2e | a real `bin/chi`, worker or script (`run_chi`, a spawned process) | Playwright (`npm run e2e`) | one run per mechanism (the wiring a lower level can't see: a require, a spawn, a real browser), and a few whole journeys |
 
 - **The variants are the units'.** A higher-level spec says which mechanism it is the one test of and where its
@@ -493,7 +493,8 @@ any other file requires it, so a spec file run alone still finds its requires. E
 | `session_hubs.rb` | `stop_session_hubs`: stops every `Web::SessionHub` the example built (joining its sweep thread) before a teardown removes the state dir; a config-level after stops any left over |
 | `stamps.rb` | *helper*: `next_stamp`, distinct ordered times for the lib's `now:` seams; the pinned history clock |
 | `task_dirs.rb` | `with_task_dir`: a tasks' folder of its own, every task stopped and its recorders joined after |
-| `test_kernel.rb` | `TestKernel`: `test_kernel` (a real `KernelLoop` to stub `#run` on; its options are its `tool_host`'s `ToolHost::Services` fields; stub or read those on `kernel.tool_host`), `attach_services` (swap some of a kernel's services), `run_context` and `test_client` for Engine specs |
+| `test_backend.rb` | `TestBackend`, for an Engine or a loop that asks no model: `test_backend` (an `LLM::ModelBackend`; stub its `#complete`), `test_engine(backend, client: …)` (an Engine whose turns run on it) and `run_on(engine, backend)` (one already built), `engine_tool_host(engine)`, `test_tool_host` (a `ToolHost`; its options are its `ToolHost::Services` fields), `attach_services` (swap some of a tool host's services), `test_chat_loop(tool_host, adapter: …)`, `run_context`, `tool_kctx`, `test_client` |
+| `test_kernel.rb` | `TestKernel`: `test_kernel`, a real `KernelLoop` over a `test_tool_host`, for the native loop's own specs; loads `test_backend.rb` |
 | `thinking_off.rb` | shared context "thinking off": `SAMAGOTCHI_THINKING_LEVEL=off` for the example |
 | `thread_leftovers.rb` | *suite-wide*: `SpecThreadLeftovers`, the report of the threads each example leaves running (`spec_helper`'s outermost `around`; [internals/threads.md](internals/threads.md#in-specs)) |
 | `virtual_terminal.rb` | `VirtualTerminal`: just enough VT100 to check what a Screen leaves on the terminal |
