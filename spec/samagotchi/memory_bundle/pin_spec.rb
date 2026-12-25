@@ -27,7 +27,8 @@ RSpec.describe Samagotchi::MemoryBundle::Pin do
     bad = {
       "name" => ["../nah", "nah/x", "-nah", "nah\n", 1],
       "repo" => ["git@example.invalid:x/nah", "http://example.invalid/nah", "ssh://example.invalid/nah", "/a/folder",
-                 "https://example.invalid/nah#v1", "https://example.invalid/a b", "https://", "--upload-pack=x"],
+                 "https://example.invalid/nah#v1", "https://example.invalid/a b", "https://", "--upload-pack=x",
+                 "https://example.invalid/\0nah", "https://example.invalid/\e[1m", "https://example.invalid/\xFF"],
       "tag" => ["0.2.1", "v0.2", "v0.2.1-rc1", "main", "v0.2.1\n"],
       "commit" => ["a1b2c3d", "A1" * 20, "a1" * 21],
       "digest" => ["b2" * 32, "sha256:b2", "sha256:#{"B2" * 32}"]

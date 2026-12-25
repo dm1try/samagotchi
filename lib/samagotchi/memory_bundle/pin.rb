@@ -22,7 +22,7 @@ module Samagotchi
       # Each field's shape, and that shape in words.
       SHAPES = {
         name: [BundleManifest::BUNDLE_NAME, "a bundle name (letters, digits, - and _)"],
-        repo: [%r{\A(?:https|file)://[^\s#]+\z}, "an https:// address without a #ref"],
+        repo: [%r{\A(?:https|file)://[!-"$-~]+\z}, "an https:// address in plain ASCII, without a #ref"],
         tag: [/\Av\d+\.\d+\.\d+\z/, "v and a version, like v0.2.1"],
         commit: [/\A[0-9a-f]{40}\z/, "a full commit sha (40 hex digits)"],
         digest: [/\Asha256:[0-9a-f]{64}\z/, "sha256: and 64 hex digits"]
@@ -37,7 +37,7 @@ module Samagotchi
       def self.check(field, value)
         shape, words = SHAPES.fetch(field)
         raise Error, "the pin has no #{field}: it is #{words}" if value.nil? || value == ""
-        raise Error, "the pin's #{field} #{value.inspect} is not #{words}" unless value.is_a?(String) && value.match?(shape)
+        raise Error, "the pin's #{field} #{value.inspect} is not #{words}" unless value.is_a?(String) && value.valid_encoding? && value.match?(shape)
 
         value
       end

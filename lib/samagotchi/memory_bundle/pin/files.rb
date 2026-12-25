@@ -26,12 +26,17 @@ module Samagotchi
         # @return [Array(Array<String>, Array<String>)] the bundle's paths and
         #   the left-out ones, relative to +dir+, each sorted by bytes
         # @raise [Pin::Error] a link or another special file, a path that isn't
-        #   ASCII, tests in test/, no readable manifest
+        #   ASCII, tests in test/, no readable manifest, one that lists a file
+        #   the folder doesn't have
         def split(dir)
           paths = walk(dir).sort
           named = BundleManifest.read(dir: dir).files.keys
+          if (missing = (named - paths).first)
+            raise Error, "#{File.basename(dir)}/manifest.yml names #{missing}, which isn't there"
+          end
+
           files, left_out = paths.partition { |path| named.include?(path) || !repo_file?(path) }
-          if (test = files.find { |path| path.start_with?("test/") })
+          if (test = paths.find { |path| path.start_with?("test/") })
             raise Error, "#{test}: a pinned bundle keeps its tests in spec/ (move them there; test/ is not read)"
           end
 
@@ -53,13 +58,36 @@ module Samagotchi
           "sha256:#{Digest::SHA256.hexdigest(lines.join)}"
         end
 
+        # @raise [Pin::Error]
+        def check_ascii(path)
+          raise Error, "#{path.inspect}: a pinned bundle's paths are plain ASCII (rename it)" unless path.ascii_only?
+        end
+
+        # Two of a commit's +paths+ that a disk may hold as one: the same path
+        # twice, or two that differ only in case, in a folder's name too.
+        # @return [Array(String, String), nil]
+        def clash(paths)
+          seen = {}
+          paths.each do |path|
+            parts = path.split("/")
+            (1..parts.size).each do |count|
+              place = parts.first(count).join("/")
+              file = count == parts.size
+              was, first, was_file = seen[place.downcase]
+              return [first, path] if was && (was != place || file || was_file)
+
+              seen[place.downcase] ||= [place, path, file]
+            end
+          end
+          nil
+        end
+
         # Every file under +dir+, left-out ones too: a repo with a link in it
         # is refused, wherever the link is.
         def walk(dir, below = nil)
           Dir.children(File.join(dir, *below)).flat_map do |name|
             path = [below, name].compact.join("/")
-            raise Error, "#{path.inspect}: a pinned bundle's paths are plain ASCII (rename it)" unless path.ascii_only?
-
+            check_ascii(path)
             case File.lstat(File.join(dir, path)).ftype
             when "directory" then walk(dir, path)
             when "file" then [path]

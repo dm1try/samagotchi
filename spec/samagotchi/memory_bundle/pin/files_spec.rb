@@ -68,6 +68,18 @@ RSpec.describe Samagotchi::MemoryBundle::Pin::Files do
     expect { digest }.to raise_error(error, %r{\Atest/nah_test.rb: a pinned bundle keeps its tests in spec/})
   end
 
+  it "refuses test/ when all in it has a dot name" do
+    write("test/.hidden", "")
+    expect { digest }.to raise_error(error, %r{\Atest/.hidden: a pinned bundle keeps its tests in spec/})
+  end
+
+  it "refuses a file the manifest lists that the folder doesn't have, also by another case or a longer way" do
+    %w[gone.md Security.md ./security.md ../security.md].each do |name|
+      write("manifest.yml", "#{manifest}  #{name}: sha256:00\n")
+      expect { digest }.to raise_error(error, %r{/manifest.yml names #{Regexp.escape(name)}, which isn't there\z})
+    end
+  end
+
   it "refuses a link, also to a folder, a missing file, or under a name that is left out" do
     { "scripts/link" => "run", "more" => "notes", "gone.md" => "nowhere", ".link" => "extra.txt" }.each do |link, target|
       File.symlink(target, File.join(tmp, link))

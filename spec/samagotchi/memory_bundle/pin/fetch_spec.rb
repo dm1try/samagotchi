@@ -2,6 +2,8 @@
 
 require "spec_helper"
 require_relative "../../../support/fake_executables"
+require "digest"
+require "open3"
 require "samagotchi/memory_bundle/pin/fetch"
 require "tmpdir"
 
@@ -171,6 +173,70 @@ RSpec.describe Samagotchi::MemoryBundle::Pin::Fetch do
     expect_refused(%r{"vendor/sub" is a submodule}, tag: "v0.2.3")
   end
 
+  # A tag on a commit whose tree holds +entries+ as they are, [mode, name, id]
+  # each: git add would never write two entries that fall on one file.
+  def tag_tree(tag, entries)
+    raw = entries.map { |mode, name, id| "#{mode} #{name}\0".b + [id].pack("H*") }.join
+    tree = piped(raw, "hash-object", "-t", "tree", "-w", "--stdin", "--literally")
+    git("tag", tag, piped("", "commit-tree", tree, "-m", "x"))
+  end
+
+  def piped(input, *)
+    out, status = Open3.capture2("git", "-C", git_repo, "-c", "user.name=x", "-c", "user.email=x@example.invalid", *, stdin_data: input, binmode: true)
+    raise "git failed" unless status.success?
+
+    out.strip
+  end
+
+  it "refuses two paths that a checkout would put in one place, before the checkout" do
+    write("manifest.yml", manifest(version: "0.2.2"))
+    text = piped(manifest(version: "0.2.2"), "hash-object", "-w", "--stdin")
+    data = piped(note, "hash-object", "-w", "--stdin")
+    folder = lambda do |name|
+      piped("100644 #{name}\0".b + [data].pack("H*"), "hash-object", "-t", "tree", "-w", "--stdin", "--literally")
+    end
+    base = [["100644", "manifest.yml", text], ["100644", "note.md", data]]
+    cases = {
+      "v0.2.2" => [[["120000", "foo", data], ["100644", "foo", data]], %w[foo foo]],
+      "v0.2.3" => [[["100644", "Foo", data], ["100644", "foo", data]], %w[Foo foo]],
+      "v0.2.4" => [[["40000", "A", folder.call("x")], ["40000", "a", folder.call("y")]], %w[A/x a/y]],
+      "v0.2.5" => [[["100644", "b", data], ["40000", "B", folder.call("y")]], %w[b B/y]]
+    }
+    cases.each do |tag, (more, (one, other))|
+      tag_tree(tag, base + more)
+      expect_refused(/"#{one}" and "#{other}" are one place on some disks/, tag: tag)
+    end
+    # The Kelvin sign is a k on a Mac's disk: which file came out would not show.
+    tag_tree("v0.2.6", base + [["100644", "k", data], ["100644", "\u212A", data]])
+    expect_refused(/paths are plain ASCII/, tag: "v0.2.6")
+  end
+
+  it "reads no file outside the folder for a name in the manifest" do
+    outside = File.join(tmp, "outside")
+    File.write(outside, "secret")
+    sha = Digest::SHA256.hexdigest("secret")
+    up = "#{"../" * 20}#{outside.delete_prefix("/")}"
+    write("scripts/run", "")
+    lines = "files:\n  note.md: sha256:#{Digest::SHA256.hexdigest(note)}\n"
+    {
+      "v0.2.2" => "#{lines}  #{up}: sha256:#{sha}\n",
+      # YAML keeps the last of two equal keys; the sha lines are read as text.
+      "v0.2.3" => "files:\n  #{up}: sha256:#{sha}\n#{lines}",
+      "v0.2.4" => "scripts:\n  #{up}: sha256:#{sha}\nscripts: {}\n#{lines}"
+    }.each do |tag, text|
+      write("manifest.yml", "name: nah\nversion: #{tag.delete_prefix("v")}\n#{text}")
+      commit(tag)
+      expect_refused(/manifest.yml names .*outside, which isn't there/, tag: tag)
+    end
+  end
+
+  it "checks a pin that was not read from a hash" do
+    pin = resolve
+    { name: "../../victim", repo: "ext::sh", tag: "main", commit: "x", digest: nil }.each do |field, value|
+      expect { fetched(pin.with(field => value)) }.to raise_error(error, /\Athe pin('s| has no) #{field}/)
+    end
+  end
+
   it "refuses a missing tag, a tag with no manifest or an unreadable one, and a repo it can't reach" do
     expect_refused(/\Anah v0.9.0 from #{url}: git fetch failed: .*v0\.9\.0/m, tag: "v0.9.0", pin: resolve.with(tag: "v0.9.0"))
     expect_refused(/git fetch failed: /, repo: "#{url}-nowhere", pin: resolve.with(repo: "#{url}-nowhere"))
@@ -213,7 +279,7 @@ RSpec.describe Samagotchi::MemoryBundle::Pin::Fetch do
     hook = "#!/bin/sh\necho ran >> '#{ran}'\n"
     %w[template/hooks hooks].each do |dir|
       FileUtils.mkdir_p(File.join(tmp, dir))
-      %w[post-checkout reference-transaction].each { |name| FakeExecutables.fake_executable(File.join(tmp, dir), name, hook) }
+      %w[post-checkout reference-transaction fsmonitor].each { |name| FakeExecutables.fake_executable(File.join(tmp, dir), name, hook) }
     end
     # A template's own config would be the checkout's.
     File.write(File.join(tmp, "template/config"), "[url \"file:///nowhere/\"]\n\tinsteadOf = file://\n")
@@ -226,6 +292,7 @@ RSpec.describe Samagotchi::MemoryBundle::Pin::Fetch do
         [core]
         \tautocrlf = true
         \tsymlinks = false
+        \tfsmonitor = #{tmp}/hooks/fsmonitor
         [filter "loud"]
         \tsmudge = tr a-z A-Z
         \trequired = true

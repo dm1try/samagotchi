@@ -2,13 +2,13 @@
 
 A bundle can live in a git repo of its own. This page is for a bundle that chi **pins**: chi names one exact version of it, and takes only that. Any other bundle needs none of these rules: `chi bundle install https://…` takes a repo as it is.
 
-A pin holds five things: the bundle's name, the repo's `https://` address, the tag, the tag's commit, and one digest (a sha256) over the bundle's files. When the tag points at another commit, or the digest differs, chi refuses the version and says what it expected and what it got.
+A pin holds five things: the bundle's name, the repo's `https://` address, the tag, the tag's commit, and one digest (a sha256) over the bundle's files. When the tag points at another commit, or the digest differs, chi refuses the version and says what it expected and what it got. The user's own git address rewrites (`url.insteadOf`, for a mirror or a login) apply to the fetch; the commit and the digest still decide.
 
 ## The repo
 
 - **The bundle is at the top**: `manifest.yml`, the memories, `plugin.rb`, `scripts/` and the rest, as [Writing a bundle](bundle-authoring.md) shows them.
 - **Tests are in `spec/`**, in RSpec, on [chi's test kit](bundle-authoring-testing.md). A `test/` folder is refused, so no test is dropped without a word. `chi bundle new` writes a Minitest `test/`: rewrite it as a spec that starts with `require "samagotchi/testing/rspec"`. `chi bundle test` runs `spec/` when there is no `test/`.
-- **Only regular files with plain ASCII paths.** A symlink, a submodule or another special file is refused anywhere in the repo, also in a file that is left out (a `CLAUDE.md` that links to `AGENTS.md`).
+- **Only regular files with plain ASCII paths.** A symlink, a submodule or another special file is refused anywhere in the repo, also in a file that is left out (a `CLAUDE.md` that links to `AGENTS.md`). So are two paths that differ only in case (`Notes/a.md` and `notes/b.md`): a Mac's disk would merge them.
 - **A LICENSE at the top.** It ships with the bundle.
 
 ## What counts as the bundle

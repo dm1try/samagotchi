@@ -18,13 +18,15 @@ module Samagotchi
       #
       # It makes its own small checkout, not SourceNormalizer's clone: there the
       # user's git settings and the repo's .gitattributes change the files'
-      # bytes, and a branch with the tag's name wins over the tag.
+      # bytes, and a branch with the tag's name wins over the tag. The user's
+      # own address rewrites (url.insteadOf: a mirror, a login) do apply: the
+      # pin's commit and digest still decide what is taken.
       module Fetch
         # What a user's git config may not change here: links stay links (to be
-        # refused), no hook runs, and no upkeep works on in a folder that is
-        # about to go.
+        # refused), no hook or file watcher runs, and no upkeep works on in a
+        # folder that is about to go.
         GIT = ["git", *GitEnv::NO_PROMPT_ARGS, "-c", "core.symlinks=true", "-c", "core.hooksPath=#{File::NULL}",
-               "-c", "maintenance.auto=false", "-c", "gc.auto=0"].freeze
+               "-c", "core.fsmonitor=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0"].freeze
         # Files come out as committed. .git/info/attributes wins over the
         # repo's .gitattributes and the user's.
         ATTRIBUTES = "* -text -eol -ident -filter -working-tree-encoding\n"
@@ -37,6 +39,8 @@ module Samagotchi
         # @return what the block returns
         # @raise [Pin::Error] when it can't be fetched, or isn't what the pin says
         def call(pin)
+          # Pin.new and #with check nothing, and the name becomes a folder's.
+          pin = Pin.read(pin.to_h)
           Dir.mktmpdir("chi-pin-") do |tmp|
             dir, left_out, = checked(tmp, pin.name, pin.repo, pin.tag, pin: pin)
             yield dir, left_out
@@ -96,21 +100,29 @@ module Samagotchi
                          "Don't use it: ask for a new version under a new tag, and pin that"
           end
 
-          refuse_submodules(dir, commit)
+          check_tree(dir, commit)
           git(dir, "checkout", "--quiet", "--detach", commit)
           FileUtils.rm_rf(File.join(dir, ".git"))
           commit
         end
         private_class_method :check_out
 
-        # Checked out, a submodule is an empty folder: nobody would see it.
-        def refuse_submodules(dir, commit)
-          entry = git(dir, "ls-tree", "-r", "-z", commit).b.split("\0").find { |line| line.start_with?("160000 ") } or return
+        # What a checkout would hide: a submodule (it leaves an empty folder),
+        # and two paths that fall on one file or folder.
+        def check_tree(dir, commit)
+          paths = git(dir, "ls-tree", "-r", "-z", commit).b.split("\0").map do |line|
+            entry, path = line.split("\t", 2)
+            Files.check_ascii(path)
+            next path unless entry.start_with?("160000 ")
 
-          raise Error, "#{entry.split("\t", 2).last.inspect} is a submodule: a pinned bundle's repo holds only regular files " \
-                       "(put the files themselves there)"
+            raise Error, "#{path.inspect} is a submodule: a pinned bundle's repo holds only regular files (put the files themselves there)"
+          end
+          one, other = Files.clash(paths)
+          return unless one
+
+          raise Error, "#{one.inspect} and #{other.inspect} are one place on some disks (a Mac's doesn't tell A from a): rename one of them"
         end
-        private_class_method :refuse_submodules
+        private_class_method :check_tree
 
         def check_manifest(manifest, name, tag)
           unless manifest.name == name
