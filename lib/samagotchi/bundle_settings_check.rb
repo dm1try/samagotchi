@@ -7,6 +7,7 @@ require_relative "config"
 require_relative "paths"
 require_relative "session_config"
 require_relative "installed_bundles"
+require_relative "memory_bundle/source"
 
 module Samagotchi
   # config.yml `bundles:` against what's installed, for a typo that would
@@ -30,7 +31,7 @@ module Samagotchi
       installed = InstalledBundles.standings(dir: dir).to_h { |standing| [standing.name, standing] }
       section.flat_map do |name, values|
         standing = installed[name]
-        next ["config.yml bundles: #{name}: #{SessionConfig.no_installed_bundle(name)}#{near(name, installed.keys)}"] unless standing
+        next ["config.yml bundles: #{name}: #{SessionConfig.no_installed_bundle(name)}#{install_hint(name)}#{near(name, installed.keys)}"] unless standing
         next [] if standing.unreadable?
         # One this chi is too old for isn't used: its keys aren't checked
         # against a manifest this chi may not read right.
@@ -86,6 +87,11 @@ module Samagotchi
       takes && !takes.call(value) ? ["#{where}: #{SessionConfig.wrong_type(manifest.name, key, what, value)}"] : []
     end
     private_class_method :value_warnings
+
+    def install_hint(name)
+      Samagotchi::MemoryBundle::SourceNormalizer.shipped_bundle_dir(name) ? " (chi bundle install #{name})" : ""
+    end
+    private_class_method :install_hint
 
     def near(name, names)
       close = Config.near_names(name, names).first
