@@ -126,7 +126,7 @@ A source with `expects` (`ContextSources::Expected`; today only `chi page expect
   store when something was held.
 - **What the session knows** is `Source#told(subscription)`: the starting text until a note came after it
   (`seen_serial` below `expects.serial`), then the last note's. The same revision: no delivery.
-- `Location#expect` starts it, or starts it again. The serial is at least the clock's seconds, so a source stopped
+- `Location#expect` starts it, or starts it again. The serial is at least the clock's milliseconds, so a source stopped
   and started again never repeats a `note_id` the conversation holds.
 - The note (`ContextAbsorber.choices_text`) holds the whole text, so the subscription's `read` is set too.
   `Source#unread?` (the chip's dot) asks `told` for a held source, `read` for any other.

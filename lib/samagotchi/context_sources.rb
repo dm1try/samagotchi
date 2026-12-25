@@ -265,7 +265,7 @@ module Samagotchi
       # Starts the held source +source+ (its +expects+ set here) on
       # +fetched+, which its session knows already, or starts it again: a new
       # starting text and created_at, the why kept when none is given. The
-      # serial follows the clock, so one removed and started
+      # serial follows the clock (milliseconds), so one removed and started
       # again doesn't repeat a note's id.
       # @return [Source] the one written
       # @raise [Invalid] an ordinary source of that name is here
@@ -276,7 +276,7 @@ module Samagotchi
             raise Invalid, "#{source.name} is already attached here (chi context rm #{source.name} first)"
           end
 
-          serial = [snapshot(source.name).serial + 1, now.to_i].max
+          serial = [snapshot(source.name).serial + 1, (now.to_r * 1000).to_i].max
           revision = ContextSources.revision_of(fetched.text)
           written = source.with(why: source.why || existing&.why, created_at: now.utc.iso8601,
                                 expects: Expected.new(page: page, text: fetched.text, serial: serial))

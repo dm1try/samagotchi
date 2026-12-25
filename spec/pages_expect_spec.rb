@@ -178,12 +178,16 @@ RSpec.describe Samagotchi::Pages::Expect do
       expect(absorb(owner_turn: true)).to match([include("> Period: 30 days")])
     end
 
-    it "gets a new id after a stop and a new start, so the conversation doesn't take it for the old one" do
+    it "gets a new id after a stop and a new start in the same second, so the conversation doesn't take it for the old one" do
+      second = Time.at(Time.now.to_i)
+      allow(Time).to receive(:now).and_return(second)
+      chi("expect", "usage", "--stop")
+      chi("expect", "usage")
       press("30")
       first = absorber.pending(owner_turn: true).notes.first[:note_id]
       chi("expect", "usage", "--stop")
       show("7")
-      allow(Time).to receive(:now).and_return(Time.now + 5)
+      allow(Time).to receive(:now).and_return(second + 0.2)
       chi("expect", "usage")
       press("30")
       expect(absorber.pending(owner_turn: true).notes.first[:note_id]).not_to eq(first)
