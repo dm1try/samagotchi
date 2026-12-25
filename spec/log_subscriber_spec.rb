@@ -8,6 +8,9 @@ require "tmpdir"
 require "support/test_backend"
 
 RSpec.describe Samagotchi::LogSubscriber do
+  # BackgroundThread's process-wide records can land here; they are not this subscriber's session trail.
+  BACKGROUND_THREAD_EVENTS = %w[loop_ended loop_died].freeze
+
   let(:dir) { Dir.mktmpdir("samagotchi-log") }
   let(:path) { File.join(dir, "chi.log") }
   let(:now) { [100.0] }
@@ -19,7 +22,9 @@ RSpec.describe Samagotchi::LogSubscriber do
   def records
     return [] unless File.exist?(path)
 
-    File.open(path) { |io| Samagotchi::LogLine.each_record(io).to_a }
+    File.open(path) do |io|
+      Samagotchi::LogLine.each_record(io).reject { |record| BACKGROUND_THREAD_EVENTS.include?(record.event) }.to_a
+    end
   end
 
   def feed(*events)
@@ -103,6 +108,17 @@ RSpec.describe Samagotchi::LogSubscriber do
       ["generation_completed", { "finish_reason" => "length", "thinking_chars" => "240000" }],
       ["empty_answer_retry", { "finish_reason" => "length", "attempt" => "1", "of" => "1", "thinking_chars" => "240000" }]
     ])
+  end
+
+  it "reads only subscriber records when a background loop ends with the process session id" do
+    Samagotchi::Log.session_id = "0123456789abcdef"
+    feed({ type: :generation_completed, iteration: 1, content_length: 1 })
+
+    thread = Samagotchi::BackgroundThread.start("spec-loop", area: :web, kind: :loop) { nil }
+    thread.join
+
+    expect(File.read(path)).to include("loop_ended")
+    expect(records.map(&:event)).to eq(["generation_completed"])
   end
 
   it "writes a generation a plugin cut, with its bundle and reason" do
