@@ -38,6 +38,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- Pages: a number in a table now reads the same in `chi web` and in the terminal. Before, an exact half could differ: 1250 was `1.3k` on the page and `1.2k` from `chi page run`, and 12.0 was `12` and `12.0` ([docs/pages.md](docs/pages.md#what-ui-takes)).
 - `chi web`: the peers list now follows the cards and lines of any bundle built on `Samagotchi::Plugin::Peer`. Before, only chi's own three peer bundles refreshed it, so after a pair wait ran out another bundle's waiting chip could stay up to a minute ([docs/peers.md](docs/peers.md)).
 
 ### Security

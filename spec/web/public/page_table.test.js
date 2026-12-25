@@ -4,6 +4,7 @@
 import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
 import { cellText, countText, nextSort, numericColumn, phoneColumns, sortRows } from "../../../lib/samagotchi/web/public/page_table_model.js";
 import { tableTemplate } from "../../../lib/samagotchi/web/public/page_table.js";
@@ -31,6 +32,14 @@ test("a cell's words follow chi page run's summary", () => {
   assert.equal(cellText(false), "false");
   assert.equal(cellText("ok", "money"), "ok");
   assert.equal(cellText(3.5), "3.5");
+});
+
+// The cases Pages::TextForm.cell prints the same (pages_text_form_spec.rb).
+const CELLS = JSON.parse(fs.readFileSync(new URL("../../fixtures/page_cell_cases.json", import.meta.url), "utf8")).cases;
+
+test("a cell reads the same as in the terminal, halves rounded up", () => {
+  assert.ok(CELLS.length > 0);
+  for (const { value, format, text } of CELLS) assert.equal(cellText(value, format), text, `${value} ${format}`);
 });
 
 test("the sort: numbers as numbers before text, blanks last both ways, stable", () => {

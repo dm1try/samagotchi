@@ -64,7 +64,8 @@ the script adds them, at most 20.
   - `columns:` (required) a Hash `key => label` in the order to show, or a list of keys (the label is the key). At most
     12.
   - `format:` `key => :money` (`$14.2210`) or `:count` (`1.2k`, `3.4M`). Nothing else: format other columns as text
-    yourself. The stored cell stays the number, so the column still sorts as numbers.
+    yourself. A number rounds halves up (`1250` is `1.3k`), the same in the terminal and in chi web. The stored cell
+    stays the number, so the column still sorts as numbers.
   - `key:` the columns a phone shows before a row is opened, besides the first column, which always shows. Without it:
     the first two columns whose cells are all numbers or empty.
   - `total:` a Hash by column key, shown as a last row.
