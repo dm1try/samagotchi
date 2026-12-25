@@ -9,7 +9,7 @@ require "samagotchi/llm/openai_chat"
 require "samagotchi/thinking_tails"
 require "tmpdir"
 require_relative "support/fake_provider_server"
-require_relative "support/test_kernel"
+require_relative "support/test_backend"
 
 # A generation a plugin cuts (CancellationController#cancel_generation!, what
 # stop_generation calls) is an empty answer made early: both loops ask again
@@ -298,12 +298,7 @@ RSpec.describe "A cut generation" do
 
   describe "on the chat path (api: openai)" do
     let(:adapter) { Samagotchi::LLM::OpenAIChat.new(base_url: server.base_url, host_name: "box", sleeper: ->(_s) {}) }
-    let(:kernel) do
-      test_kernel.tap do |kernel|
-        allow(kernel).to receive(:strip_model_thought) { |text| text.to_s.strip }
-      end
-    end
-    let(:backend) { Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter) }
+    let(:backend) { test_chat_loop(adapter: adapter) }
 
     def delta(fields = {}, finish: nil, **more)
       "data: #{JSON.generate(choices: [{ index: 0, delta: fields.merge(more), finish_reason: finish }])}\n\n"
@@ -331,6 +326,20 @@ RSpec.describe "A cut generation" do
 
     it_behaves_like "a cut generation"
     it_behaves_like "a steer cut"
+
+    it "sends nothing of a call the cut left half written" do
+      call = { index: 0, id: "c1", type: "function", function: { name: "read", arguments: "{\"path\": \"" } }
+      more = Array.new(4) { delta(content: "a", tool_calls: [{ index: 0, function: { arguments: "a" } }]) }
+      server.enqueue("/v1/chat/completions", sse: [delta(tool_calls: [call]), *more], delay: 0.01, hold: true)
+      stream_answer("PONG")
+
+      result = run_turn(sink)
+
+      expect(result.text).to eq("PONG")
+      expect(completions.size).to eq(2)
+      expect(completions[1].body).not_to include("tool_calls")
+      expect(of_type(:tool_call_started)).to be_empty
+    end
 
     it "keeps the retry mark through the saved conversation" do
       stream_loop

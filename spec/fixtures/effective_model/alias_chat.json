@@ -1,0 +1,265 @@
+{
+  "effective_model_ref": "main:gemma-x",
+  "effective_model_name": "splash",
+  "typed_model_name": "splash",
+  "chat_model": true,
+  "profile_resolution": {
+    "name": "gemma4",
+    "label": "name",
+    "retry": false
+  },
+  "sampling_summary": "temperature=1.0 (models: gemma-x)",
+  "thinking_summary": "off (models: splash)",
+  "thinking_explained": {
+    "level": "off",
+    "source": "models: splash",
+    "own": null
+  },
+  "thinking_explained_own_nil": {
+    "level": "off",
+    "source": "models: splash",
+    "own": null
+  },
+  "thinking_explained_own_low": {
+    "level": "low",
+    "source": "session",
+    "own": "low"
+  },
+  "thinking_cache_cost": "full",
+  "steer_cut_after_explained": [
+    20,
+    null
+  ],
+  "steer_cut_after": 20,
+  "steer_cut_summary": null,
+  "reasoning_history_summary": null,
+  "reasoning_history_explained": {
+    "level": "turn",
+    "source": null,
+    "own": null
+  },
+  "reasoning_history_explained_native": {
+    "level": "turn",
+    "source": null,
+    "own": null
+  },
+  "reasoning_history_cache_cost": "history",
+  "llm_context_summary": {
+    "strategy": "stale,forget",
+    "strategy_source": "model_setting",
+    "strategy_where": "models: splash",
+    "apply": "payoff",
+    "apply_source": "config",
+    "apply_where": "llm_context.apply",
+    "budget_tokens": null,
+    "budget_source": "config",
+    "budget_where": "llm_context.budget_tokens",
+    "own": null
+  },
+  "llm_context_explained": {
+    "layers": [
+      "stale",
+      "forget"
+    ],
+    "strategy": [
+      "stale",
+      "forget"
+    ],
+    "source": "model_setting",
+    "apply": "payoff",
+    "protect_steps": 3,
+    "stale_edits": false,
+    "budget_tokens": null
+  },
+  "served_model_no_probe": [
+    null,
+    null
+  ],
+  "served_model": [
+    "qwen-served-q4",
+    "gemma-x"
+  ],
+  "served_expected_by_x": null,
+  "served_expected_by_declared": null,
+  "model_identity": {
+    "ref": "main:gemma-x",
+    "host": "host main, 127.0.0.1:PORT",
+    "key": "gemma-x",
+    "served": null,
+    "fallback_key": "splash",
+    "served_ref": null
+  },
+  "guardrail_model_name": "gemma-x",
+  "bare_model_name": "gemma-x",
+  "recap_target": {
+    "base_url": "http://127.0.0.1:PORT/v1",
+    "api_key_env": null,
+    "model": "gemma-x",
+    "label": "splash",
+    "api": "openai",
+    "auth": null,
+    "dialect": null,
+    "price": null,
+    "control_tokens": "ask"
+  },
+  "backend": "Samagotchi::LLM::ChatLoop",
+  "session_state_keys": [
+    "status",
+    "message_count",
+    "last_prompt",
+    "event_seq",
+    "metrics",
+    "pending_question",
+    "used_memory_names",
+    "preloaded_memory_names",
+    "muted_memory_names",
+    "prompt_notes",
+    "prompt_parts",
+    "parent_id",
+    "title",
+    "model_name",
+    "model_alias",
+    "served_model",
+    "served_model_for",
+    "served_expected_by",
+    "model_served",
+    "context_status",
+    "llm_context",
+    "thinking",
+    "reasoning_history",
+    "toolkit",
+    "recap_enabled",
+    "recap_min_user_turns",
+    "recap_inactivity_seconds",
+    "participants"
+  ],
+  "session_state": {
+    "model_name": "main:gemma-x",
+    "served_model": null,
+    "served_model_for": null,
+    "served_expected_by": null,
+    "context_status": null,
+    "llm_context": {
+      "strategy": "stale,forget",
+      "strategy_source": "model_setting",
+      "strategy_where": "models: splash",
+      "apply": "payoff",
+      "apply_source": "config",
+      "apply_where": "llm_context.apply",
+      "budget_tokens": null,
+      "budget_source": "config",
+      "budget_where": "llm_context.budget_tokens",
+      "own": null
+    },
+    "thinking": {
+      "level": "off",
+      "source": "models: splash",
+      "own": null
+    },
+    "reasoning_history": {
+      "level": "turn",
+      "source": null,
+      "own": null
+    },
+    "toolkit": null
+  },
+  "stats_keys": [
+    "session_id",
+    "turns",
+    "cancellations",
+    "tokens",
+    "model_segments",
+    "context",
+    "memory_index",
+    "served_model",
+    "served_model_for",
+    "tool_calls_total",
+    "tool_calls_by_tool",
+    "tool_errors",
+    "iterations_total",
+    "gen_latency_ms",
+    "retries",
+    "cuts",
+    "capped",
+    "thinking_dropped",
+    "started_at",
+    "last_activity_at",
+    "session_duration_ms",
+    "turn_records",
+    "tool_records",
+    "active_turn",
+    "active_tools",
+    "served_expected_by",
+    "llm_context",
+    "thinking",
+    "reasoning_history",
+    "prompt_notes",
+    "prompt_files",
+    "price_host"
+  ],
+  "stats": {
+    "served_model": "qwen-served-q4",
+    "served_model_for": "gemma-x",
+    "served_expected_by": null,
+    "llm_context": {
+      "strategy": "stale,forget",
+      "strategy_source": "model_setting",
+      "strategy_where": "models: splash",
+      "apply": "payoff",
+      "apply_source": "config",
+      "apply_where": "llm_context.apply",
+      "budget_tokens": null,
+      "budget_source": "config",
+      "budget_where": "llm_context.budget_tokens",
+      "own": null
+    },
+    "thinking": {
+      "level": "off",
+      "source": "models: splash",
+      "own": null
+    },
+    "reasoning_history": {
+      "level": "turn",
+      "source": null,
+      "own": null
+    },
+    "price_host": "main",
+    "window": {
+      "window_tokens": 40960,
+      "window_source": "server"
+    }
+  },
+  "turn": {
+    "failed": null,
+    "turn_settings": {
+      "sampling": {
+        "temperature": 1.0
+      },
+      "thinking": "off",
+      "reasoning_history": "turn",
+      "model_name": "gemma-x",
+      "window_setting": {
+        "tokens": 32000,
+        "source": "model_setting"
+      },
+      "llm_context": {
+        "layers": [
+          "stale",
+          "forget"
+        ],
+        "strategy": [
+          "stale",
+          "forget"
+        ],
+        "source": "model_setting",
+        "apply": "payoff",
+        "protect_steps": 3,
+        "stale_edits": false,
+        "budget_tokens": null
+      },
+      "price": null,
+      "vision_sendable": true
+    },
+    "system_prompt": "sha256:3fe200cb597faacf6b223b1f35f9b3834e2ba45f7e20aca120189d0db89fc82e"
+  }
+}

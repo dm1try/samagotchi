@@ -121,7 +121,7 @@ RSpec.describe "Engine effective model (characterization)" do
   def enqueue_reply(row)
     case row
     when "llama", "alias" then server.enqueue("/completion", sse: native_reply)
-    when "openai" then server.enqueue("/v1/chat/completions", sse: FakeProviderServer.fixture("text_stream.sse"))
+    when "openai", "llama_chat", "alias_chat" then server.enqueue("/v1/chat/completions", sse: FakeProviderServer.fixture("text_stream.sse"))
     when "anthropic"
       server.enqueue("/v1/messages", sse: FakeProviderServer.fixture("text_stream.hand-written.sse", api: "anthropic"))
     end
@@ -129,8 +129,7 @@ RSpec.describe "Engine effective model (characterization)" do
 
   # The request body the turn sent, the system prompt in it as its hash.
   def request_body(row)
-    path = { "llama" => "/completion", "alias" => "/completion", "openai" => "/v1/chat/completions",
-             "anthropic" => "/v1/messages" }.fetch(row)
+    path = { "llama" => "/completion", "alias" => "/completion", "anthropic" => "/v1/messages" }.fetch(row, "/v1/chat/completions")
     body = server.requests.reverse.find { |request| request.path == path }&.json
     return nil unless body
 
@@ -151,18 +150,31 @@ RSpec.describe "Engine effective model (characterization)" do
     body
   end
 
+  def pin_row(row, model)
+    engine = engine_for(model)
+    session = session_for(engine, model)
+    session.messages = thought_conversation
+    settings = record_turn_settings(engine)
+    values = readers(engine)
+    enqueue_reply(row)
+    values[:turn] = turn_capture(engine, session, settings)
+
+    expect_golden("#{row}.json", values)
+    expect_golden("#{row}_request.json", request_body(row)) unless row.start_with?("down")
+  end
+
   EffectiveModelConfigs::ROWS.each do |row, model|
     it "pins every reader of the effective model on the #{row} config, and one turn's settings and request" do
-      engine = engine_for(model)
-      session = session_for(engine, model)
-      session.messages = thought_conversation
-      settings = record_turn_settings(engine)
-      values = readers(engine)
-      enqueue_reply(row)
-      values[:turn] = turn_capture(engine, session, settings)
+      pin_row(row, model)
+    end
+  end
 
-      expect_golden("#{row}.json", values)
-      expect_golden("#{row}_request.json", request_body(row)) unless row == "down"
+  # The native rows on a chat host: the same models and settings with
+  # api: openai (goldens <row>_chat.json).
+  EffectiveModelConfigs::ROWS.slice("llama", "down", "alias").each do |row, model|
+    it "pins every reader of the effective model on the #{row} config on a chat host, and one turn's settings and request" do
+      rewrite_config { |config| EffectiveModelConfigs.chat_hosts!(config) }
+      pin_row("#{row}_chat", model)
     end
   end
 

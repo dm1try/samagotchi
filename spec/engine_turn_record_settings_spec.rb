@@ -37,7 +37,7 @@ RSpec.describe "a turn record's settings" do
     end
   end
 
-  def turn(engine, session, path: "/completion", &on_event)
+  def turn(engine, session, path: "/v1/chat/completions", &on_event)
     enqueue_reply(path)
     engine.run_turn(session, "say ok", on_event: on_event)
   end
@@ -51,16 +51,31 @@ RSpec.describe "a turn record's settings" do
     { "chi_version" => version, "thinking" => thinking, "llm_context" => llm_context, "toolkit" => toolkit }
   end
 
+  # The llama.cpp hosts as chat hosts, but for "on the native loop".
+  before { rewrite_config { |config| EffectiveModelConfigs.chat_hosts!(config) } }
+
   {
-    "the native loop" => ["box:qwen-small", "/completion", "low", "stale"],
-    "the native loop, two layers" => ["splash", "/completion", "off", "stale|forget"],
     "the chat loop (openai)" => ["oai:gpt-x", "/v1/chat/completions", "off", "none"],
+    "the chat loop, one layer" => ["box:qwen-small", "/v1/chat/completions", "low", "stale"],
+    "the chat loop, two layers" => ["splash", "/v1/chat/completions", "off", "stale|forget"],
     "the chat loop (anthropic)" => ["ant:claude-x", "/v1/messages", "medium", "none"]
   }.each do |loop_name, (model, path, thinking, llm_context)|
     it "has all four on #{loop_name}" do
       session = new_session(model)
       turn(engine_for(session), session, path: path)
       expect(saved(session)).to eq([all_four(thinking, llm_context)])
+    end
+  end
+
+  context "on the native loop" do
+    before { rewrite_config }
+
+    { "one layer" => ["box:qwen-small", "low", "stale"], "two layers" => ["splash", "off", "stale|forget"] }.each do |layers, (model, thinking, llm_context)|
+      it "has all four, #{layers}" do
+        session = new_session(model)
+        turn(engine_for(session), session, path: "/completion")
+        expect(saved(session)).to eq([all_four(thinking, llm_context)])
+      end
     end
   end
 

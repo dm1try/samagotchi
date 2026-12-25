@@ -4,14 +4,12 @@ require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/client"
 require "samagotchi/kernel_loop"
-require "samagotchi/llm/chat_loop"
-require "samagotchi/llm/openai_chat"
 require "samagotchi/plugin/context"
 require "samagotchi/session_chips"
 require "tmpdir"
 require "fileutils"
 require_relative "support/fake_provider_server"
-require "support/test_kernel"
+require_relative "support/test_backend"
 
 # ctx.cost read in an :after_generation handler already counts that
 # generation's spend, on both paths: SessionMetrics closes the generation at
@@ -41,14 +39,7 @@ RSpec.describe Samagotchi::Engine, "ctx.cost at :after_generation" do
   end
 
   describe "on the chat path" do
-    let(:kernel) { test_kernel(client: client) }
-    let(:engine) { described_class.new(client: client, kernel: kernel, profile: "qwen36") }
-    let(:adapter) { Samagotchi::LLM::OpenAIChat.new(base_url: server.base_url, host_name: "box", sleeper: ->(_s) {}) }
-
-    before do
-      allow(kernel).to receive(:strip_model_thought) { |text| text.to_s.strip }
-      allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
-    end
+    let(:engine) { described_class.new(host_registry: server_registry(server)) }
 
     def delta(fields = {}, finish: nil)
       "data: #{JSON.generate(choices: [{ index: 0, delta: fields, finish_reason: finish }])}\n\n"
