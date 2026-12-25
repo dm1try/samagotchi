@@ -210,7 +210,7 @@ RSpec.describe "The reflect bundle's page", :bundle do
     expect([column(failures, "kind"), column(failures, "failed"), column(failures, "models")])
       .to eq([["host_model_not_found"], [1], ["main:m-big"]]) # its model_ref: the sandbox's config names no host main
     calls = table(page, "Failing call: session")
-    expect(calls["rows"]).to eq([[sid(1)[0, 8], "f1", calls["rows"][0][2], "turn failed", "failed", nil,
+    expect(calls["rows"]).to eq([[sid(1), "f1", calls["rows"][0][2], "turn failed", "failed", nil,
                                   "host main rejected the request: HTTP 404: model m-big not found"]])
   end
 
@@ -241,7 +241,7 @@ RSpec.describe "The reflect bundle's page", :bundle do
                           response("c1", "[execute]\nexit: 1"), { "role" => "model", "content" => "could not" }],
                turns: [turn("t1", days_back(3))], tools: [tool("t1", "execute", "error")])
     page = run_page
-    expect(table(page, "Turn text: session")["rows"]).to eq([[sid(1)[0, 8], "t1", "please fix it", "could not"]])
+    expect(table(page, "Turn text: session")["rows"]).to eq([[sid(1), "t1", "please fix it", "could not"]])
   end
 
   it "masks MCP names and the project with mask_names, keeps call_tool, and leaves the failing calls out" do

@@ -126,12 +126,16 @@ module Samagotchi
 
       module_function
 
+      # How much of a session's id a :session cell shows.
+      SESSION_CHARS = 8
+
       # The summary's form of a cell: :money as $0.0000, :count as 1.2k / 3.4M,
-      # nil as —, anything else as it is. A number rounds halves up in whole
+      # :session as the id's first characters, nil as —, anything else as it is. A number rounds halves up in whole
       # units, the arithmetic of page_table_model.js, so both print the same
       # text (spec/fixtures/page_cell_cases.json runs on both).
       def cell(value, format)
         return BLANK if value.nil?
+        return value[0, SESSION_CHARS] if format == "session" && value.is_a?(String) && SESSION_ID.match?(value)
         return value.to_s unless value.is_a?(Numeric)
 
         case format

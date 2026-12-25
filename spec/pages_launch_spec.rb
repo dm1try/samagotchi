@@ -112,7 +112,7 @@ RSpec.describe Samagotchi::Pages::Launch do
   it "records a builder's refusal at the script's line" do
     script("bad", "page('Bad') do |ui|\n  ui.table [], columns: ['a'], format: { 'a' => :percent }\nend\n")
     page = run("bad").page
-    expect(page.error.message).to eq('table 1: column "a" has format :percent (use :money or :count)')
+    expect(page.error.message).to eq('table 1: column "a" has format :percent (use :money, :count or :session)')
     expect(page.error.line).to eq(2)
   end
 

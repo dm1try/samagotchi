@@ -39,7 +39,11 @@ module Samagotchi
     MAX_TEXT_BYTES = 16 * 1024
     MAX_OUTPUT_BYTES = 256 * 1024
     TIMEOUT_SECONDS = 30
-    FORMATS = %i[money count].freeze
+    FORMATS = %i[money count session].freeze
+    # A cell of a `session` column that names a session: its full id. Any
+    # other cell there is its text (chi web opens a session by its full id
+    # only; page_session_cell.js has the same rule).
+    SESSION_ID = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
     # A param's name: lowercase letters, digits and underscores, a letter
     # first, at most 24 (Pages::Params).
     PARAM_NAME = /\A[a-z][a-z0-9_]{0,23}\z/

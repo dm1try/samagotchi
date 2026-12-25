@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
 import { cellText, countText, nextSort, numericColumn, phoneColumns, sortRows } from "../../../lib/samagotchi/web/public/page_table_model.js";
+import { cellSessionId } from "../../../lib/samagotchi/web/public/page_session_cell.js";
 import { tableTemplate } from "../../../lib/samagotchi/web/public/page_table.js";
 
 // The usage fixture's table as Build 1 stores it (spec/fixtures/pages/usage.rb).
@@ -103,4 +104,64 @@ test("phone: a table with only key columns has no rows to open", () => {
   const block = { ...USAGE, columns: USAGE.columns.map((c, i) => (i === 2 ? { ...c, key_column: true } : c)) };
   const root = drawn(block, { phone: true });
   assert.ok(root.querySelector(".pg-row button") === null);
+});
+
+// A table with a `session` column in the middle and one more, hidden on a
+// phone: the first row's cells are full ids, the second's are a short id and
+// text, the third's a script's link.
+const SID = "97511b16-3f0a-4c21-9d5e-0a1b2c3d4e5f";
+const SID2 = "0a1b2c3d-1111-2222-3333-444455556666";
+const LINKS = {
+  type: "table",
+  columns: [{ key: "session", label: "Session", format: "session" }, { key: "what", label: "What", key_column: true },
+            { key: "why", label: "Why" }, { key: "next", label: "Next", format: "session" }],
+  rows: [[SID, "fired", "due", SID2], ["97511b16", "skipped", "busy", null], ["javascript:alert(1)", "fired", "due", "#/s/x"]],
+  dropped: 0,
+};
+const hrefs = (root) => [...root.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]);
+
+test("a session column's cell names a session only as a full lowercase id", () => {
+  assert.equal(cellSessionId(SID, "session"), SID);
+  for (const other of [SID.slice(0, 8), SID.toUpperCase(), ` ${SID}`, `${SID}\n`, `${SID}/..`, 7, null, undefined, true]) {
+    assert.equal(cellSessionId(other, "session"), null, String(other));
+  }
+  assert.equal(cellSessionId(SID, undefined), null);
+  assert.equal(cellSessionId(SID, "count"), null);
+});
+
+test("a session column is text: no number's alignment, A to Z first", () => {
+  assert.equal(numericColumn(LINKS, 0), false);
+  assert.equal(numericColumn(LINKS, 3), false);
+  assert.equal(numericColumn({ columns: [{ format: "money" }], rows: [] }, 0), true);
+  const sorts = [];
+  const root = drawn(LINKS, { onSort: (i, numeric) => sorts.push([i, numeric]) });
+  assert.equal(root.querySelector("tbody td:nth-child(4)").className, "");
+  root.querySelectorAll(".pg-sort")[3].click();
+  assert.deepEqual(sorts, [[3, false]]);
+});
+
+test("desktop: a full session id is a plain link to the session, any other cell its text", () => {
+  const root = drawn(LINKS, {});
+  assert.deepEqual(hrefs(root), [[`#/s/${SID}`, "97511b16"], [`#/s/${SID2}`, "0a1b2c3d"]]);
+  assert.ok(root.querySelector("a").getAttribute("target") === null);
+  assert.deepEqual(texts(root.querySelectorAll("tbody td:first-child")), ["97511b16", "97511b16", "javascript:alert(1)"]);
+});
+
+test("phone: no link inside a row's button; the opened part lists the row's sessions in column order, with their links", () => {
+  const root = drawn(LINKS, { phone: true, opened: new Set([0, 1, 2]) });
+  const rows = root.querySelectorAll(".pg-row");
+  assert.equal(root.querySelectorAll("button a").length, 0);
+  assert.equal(rows[0].querySelector("button .pg-k").textContent, "97511b16");
+  assert.deepEqual(texts(rows[0].querySelectorAll(".pg-cells em")), ["Session", "Why", "Next"]);
+  assert.deepEqual(hrefs(rows[0]), [[`#/s/${SID}`, "97511b16"], [`#/s/${SID2}`, "0a1b2c3d"]]);
+  assert.deepEqual(texts(rows[1].querySelectorAll(".pg-cells em")), ["Why", "Next"], "no session in it: only the hidden columns");
+  assert.deepEqual(hrefs(rows[1]), []);
+  assert.deepEqual(hrefs(rows[2]), []);
+});
+
+test("phone: a row with nothing to open is no button, so its session is a link in the row", () => {
+  const block = { ...LINKS, columns: LINKS.columns.map((c) => ({ ...c, key_column: true })) };
+  const root = drawn(block, { phone: true });
+  assert.ok(root.querySelector(".pg-row button") === null);
+  assert.deepEqual(hrefs(root), [[`#/s/${SID}`, "97511b16"], [`#/s/${SID2}`, "0a1b2c3d"]]);
 });

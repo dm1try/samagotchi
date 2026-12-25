@@ -69,8 +69,9 @@ end
 
 What trips a script:
 - Call `page` once. Rows are Hashes. No `exit`: it fails the run.
-- `format:` takes `:money` (`$14.2210`) or `:count` (`1.2k`) as Symbols, nothing else: format other columns
-  as text yourself.
+- `format:` takes `:money` (`$14.2210`), `:count` (`1.2k`) or `:session` as Symbols, nothing else: format other
+  columns as text yourself. `:session` is for a full session id (never cut it): it shows 8 characters and opens
+  the session in chi web.
 - Pass numbers as numbers, not text: the page sorts them and formats them.
 - `key:` names the columns a phone shows before a row is opened (the first column always shows).
 - The limits: 500 rows (the rest are dropped and counted, so group or cut), 12 columns, 20 blocks, 30 s.

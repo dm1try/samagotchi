@@ -19,5 +19,13 @@
   {"value": 3.5, "format": null, "text": "3.5"},
   {"value": null, "format": "money", "text": "—"},
   {"value": "n/a", "format": "money", "text": "n/a"},
-  {"value": true, "format": null, "text": "true"}
+  {"value": true, "format": null, "text": "true"},
+  {"value": "97511b16-3f0a-4c21-9d5e-0a1b2c3d4e5f", "format": "session", "text": "97511b16"},
+  {"value": "97511b16-3f0a-4c21-9d5e-0a1b2c3d4e5f", "format": null, "text": "97511b16-3f0a-4c21-9d5e-0a1b2c3d4e5f"},
+  {"value": "97511B16-3F0A-4C21-9D5E-0A1B2C3D4E5F", "format": "session", "text": "97511B16-3F0A-4C21-9D5E-0A1B2C3D4E5F"},
+  {"value": "97511b16-3f0a-4c21-9d5e-0a1b2c3d4e5f\n", "format": "session", "text": "97511b16-3f0a-4c21-9d5e-0a1b2c3d4e5f\n"},
+  {"value": "97511b16", "format": "session", "text": "97511b16"},
+  {"value": "the first session", "format": "session", "text": "the first session"},
+  {"value": null, "format": "session", "text": "—"},
+  {"value": 1234, "format": "session", "text": "1234"}
 ]}

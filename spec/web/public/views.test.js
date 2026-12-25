@@ -229,6 +229,25 @@ test("a page hash opens the page view in place of the session area, and selects 
   assert.deepEqual(pageCalls.at(-1), ["close"]);
 });
 
+// What a session's link on a page does (page_table.js): the browser changes
+// the hash, and Back changes it again.
+test("a session's link on a page closes the page and selects the session, one already selected just shows; Back opens the page again", () => {
+  for (const [selected, selects] of [[OTHER, [["select", ID]]], [ID, []]]) {
+    const { calls, pageCalls, location, listeners } = harness({ hash: "", selected });
+    location.hash = "#/p/usage";
+    listeners.hashchange();
+    location.hash = `#/s/${ID}`;
+    listeners.hashchange();
+    assert.equal(document.body.classList.contains("page-view"), false);
+    assert.deepEqual(calls.filter((c) => c[0] === "select" || c[0] === "clear"), selects);
+    assert.equal(calls.some((c) => c[0] === "replace"), false, "the page keeps its history entry");
+    location.hash = "#/p/usage";
+    listeners.hashchange();
+    assert.equal(document.body.classList.contains("page-view"), true);
+    assert.deepEqual(pageCalls, [["open", "usage"], ["close"], ["open", "usage"]]);
+  }
+});
+
 test("no page without the capability, whatever else the page is", () => {
   const none = harness({ hash: "#/p/usage", pages: null });
   none.views.applyView();
