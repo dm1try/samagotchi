@@ -2,6 +2,7 @@
 
 require "samagotchi/turn_context"
 require "spec_helper"
+require "socket"
 require "tmpdir"
 require "fileutils"
 require "yaml"
@@ -266,6 +267,43 @@ RSpec.describe Samagotchi::Testing::Bundle do
     expect(bundle.toolkit_tools("lean").declared).not_to include("shout")
     expect(bundle.toolkit_tools("lean", add: ["shout"]).declared).to include("shout")
     expect { bundle.toolkit_tools("nope") }.to raise_error(ArgumentError, /nope/)
+  end
+
+  it "reads the chi-ui blocks of the prompt sections, or of a text, as chi web does" do
+    write_bundle(plugin: plugin_with(<<~'RUBY'))
+      chi.prompt_section("teach") { "Use:\n```chi-ui\ntype: picks\nrows:\n  - { id: a, text: t, options: [x, y] }\n```\ndone" }
+    RUBY
+    bundle = load
+
+    expect(bundle.widgets.map { |widget| [widget.type, widget.ok?, widget.lenient?] }).to eq([["picks", true, false]])
+    expect(bundle.widgets("```chi-ui\ntype: nope\n```\n").map(&:error)).to eq(['unknown type "nope" (picks or walk)'])
+    expect(bundle.widgets("no block")).to eq([])
+  end
+
+  it "reads the session's attached sources as ctx.context stored them" do
+    write_bundle(plugin: plugin_with(""))
+    Samagotchi::Testing::Sandbox.with do |sandbox|
+      bundle = load(host: { session_id: sandbox.save_session, cwd: sandbox.work_dir })
+      bundle.ctx.context.attach(name: "ci", cmd: "echo ok", why: "the build")
+      expect(bundle.context_sources).to match([have_attributes(name: "ci", cmd: "echo ok", why: "the build", added_by: "plugin:kit-test")])
+    end
+  end
+
+  it "announces a peer's session here, of this project or another, as ctx.peers reads it" do
+    write_bundle(plugin: plugin_with(""))
+    Samagotchi::Testing::Sandbox.with do |sandbox|
+      bundle = load(host: { session_id: sandbox.save_session, cwd: sandbox.work_dir })
+      # Short: a socket's path has a ~104-byte limit.
+      sockets = Dir.mktmpdir("kit", "/tmp")
+      addresses = %w[a b].map { |name| File.join(sockets, name).tap { |path| UNIXServer.new(path).close } }
+      near = bundle.announce_peer("echo", session: "echo0001-0000-4000-8000-000000000001", address: addresses.first)
+      far = bundle.announce_peer("echo", session: "echo0002-0000-4000-8000-000000000002", address: addresses.last,
+                                          cwd: sandbox.bin_dir, at: Time.now - 60)
+      expect(bundle.ctx.peers.here("echo")).to eq([near])
+      expect(bundle.ctx.peers.elsewhere("echo")).to eq([far])
+    ensure
+      FileUtils.rm_rf(sockets) if sockets
+    end
   end
 
   it "fails to load a plugin whose command clashes with chi's own, as chi would" do

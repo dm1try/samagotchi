@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "rbconfig"
 require "tmpdir"
 require "yaml"
 require_relative "../log"
@@ -103,6 +104,33 @@ module Samagotchi
       #   runtime.data_dir); only the path, nothing is made
       def data_dir(name) = Paths.plugin_data_dir(name)
 
+      # A saved session of the sandbox's state, as a worker has one before its
+      # first turn: what ctx.context, ctx.peers, ctx.delegate? and `chi …
+      # <id>` read. Load the bundle for it with host: { session_id: id }.
+      # @param cwd [String] its folder
+      # @param parent [String, nil] the session it is a delegate child of
+      # @return [String] its id
+      def save_session(cwd: work_dir, parent: nil)
+        require_relative "../session"
+        session = Session.new_session(mode: "assist", model_name: "test:model", working_directory: cwd, parent_id: parent,
+                                      delegate: !parent.nil?)
+        session.save
+        session.id
+      end
+
+      # The records of the sandbox's log (ctx.log's, and chi's own), oldest
+      # first, from the level config.yml's log.level lets through (info).
+      # @param event [String, Symbol, nil] only this event's
+      # @return [Array<LogLine::Record>] #level ("WARN"), #event and #fields
+      #   (Strings, as written: { "bundle" => "mine", "ms" => "12" })
+      def log_records(event = nil)
+        path = Log.path
+        return [] unless path && File.file?(path)
+
+        records = File.open(path, "rb") { |io| LogLine.each_record(io).to_a }
+        event ? records.select { |record| record.event == event.to_s } : records
+      end
+
       # A memory scope's folder ("system", or "project" for the checkout
       # at +cwd+), as chi's memory tools and bundles find it; created.
       # @return [String]
@@ -165,6 +193,15 @@ module Samagotchi
       # arguments; again for the same name replaces the body.
       # @return [String] its path
       def fake_executable(name, body) = FakeExecutable.write(bin_dir, name, body)
+
+      # The chi whose library runs this test as the command `chi`, first on
+      # PATH, on this Ruby: for a bundle's script that calls it. It boots a
+      # Ruby per call; a script's own branches are cheaper on a
+      # #fake_executable.
+      # @return [String] its path
+      def chi_executable
+        fake_executable("chi", %(exec '#{RbConfig.ruby}' '#{File.expand_path("../../../bin/chi", __dir__)}' "$@"))
+      end
 
       private
 

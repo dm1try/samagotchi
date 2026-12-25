@@ -111,6 +111,40 @@ RSpec.describe Samagotchi::Testing::Sandbox do
     end
   end
 
+  it "saves a session a bundle's ctx reads, a delegate child of another too" do
+    described_class.with do |sandbox|
+      id = sandbox.save_session
+      saved = Samagotchi::Session.load(id)
+      expect([saved.working_directory, saved.delegate?]).to eq([sandbox.work_dir, false])
+      expect(Samagotchi::Session.session_file(id)).to start_with(sandbox.root)
+
+      child = Samagotchi::Session.load(sandbox.save_session(cwd: sandbox.bin_dir, parent: id))
+      expect([child.working_directory, child.parent_id, child.delegate?]).to eq([sandbox.bin_dir, id, true])
+    end
+  end
+
+  it "reads the records ctx.log wrote to its own log, one event's when named" do
+    described_class.with do |sandbox|
+      expect(sandbox.log_records).to eq([])
+      log = Samagotchi::Plugin::Context::Logger.new("mine")
+      log.info(:looked, ms: 12, why: "two words")
+      log.warn("odd", value: "x")
+      log.debug(:hidden)
+
+      expect(sandbox.log_records.map { |record| [record.level, record.event] }).to eq([%w[INFO looked], %w[WARN odd]])
+      expect(sandbox.log_records(:looked).map(&:fields)).to eq([{ "bundle" => "mine", "ms" => "12", "why" => "two words" }])
+    end
+  end
+
+  it "puts this chi first on PATH, running on the sandbox's state" do
+    described_class.with do |sandbox|
+      id = sandbox.save_session
+      expect(sandbox.chi_executable).to eq(File.join(sandbox.bin_dir, "chi"))
+      expect(`chi --version`).to include(Samagotchi::VERSION)
+      expect(`chi peer pair echo #{id} --address there`).to start_with("#{id[0, 8]}  paired with Echo")
+    end
+  end
+
   it "nests: the inner one's leave brings the outer one back" do
     described_class.with do |outer|
       described_class.with { |inner| expect(ENV.fetch("HOME")).to start_with(inner.root) }
