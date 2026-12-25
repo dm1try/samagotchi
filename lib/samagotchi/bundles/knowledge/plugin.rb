@@ -99,6 +99,7 @@ class Plugin
     @embedder, @meaning_off = meaning_search unless @unavailable
     @meaning_rank, @rank_unknown = meaning_rank
     @passes = {}
+    @warned_missing = {}
     @spawn = lambda do |&block|
       Thread.new do
         Thread.current.report_on_exception = false
@@ -237,6 +238,7 @@ class Plugin
     states = refresh_for(catalog, store).run(refreshable(selected, ctx, catalog), budget_ms: budget_ms,
                                                                        cancel: ctx.cancel_controller, ctx: ctx)
     current_sources = catalog.sources
+    warn_missing_sources(selected, current_sources, catalog, ctx)
     names = selected.map { |source| source["name"] }
     hits, ranked_by, timing = if @embedder
                                 ranked(store, words, args["query"], names, since, limit, own_rows(selected, ctx), ctx)

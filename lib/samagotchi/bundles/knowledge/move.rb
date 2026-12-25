@@ -64,6 +64,41 @@ class Plugin
     false
   end
 
+  # Warn once per worker for a selected folder that is not a directory;
+  # participants never get this notice.
+  def warn_missing_sources(selected, sources, catalog, ctx)
+    return unless ctx.turn_author.nil?
+
+    names = selected.to_h { |source| [source["name"], true] }
+    sources.each do |source|
+      next unless names[source["name"]] && source["kind"] == FOLDER_KIND
+      next if source["last_error"].to_s.empty? || File.directory?(source["location"].to_s)
+
+      key = [catalog.dir, source["name"], source["location"]]
+      first = @mutex.synchronize do
+        next false if @warned_missing[key]
+
+        @warned_missing[key] = true
+        true
+      end
+      next unless first
+
+      date = if source["refreshed_at"]
+               " as of #{Time.at(source["refreshed_at"].to_i).strftime("%Y-%m-%d")}"
+             else
+               ""
+             end
+      declared = ctx.respond_to?(:declared_tools) ? ctx.declared_tools : []
+      action = if declared.include?(REMOVE)
+                 "Remove it with knowledge_remove."
+               else
+                 "To remove it, run /toolkit add knowledge_remove."
+               end
+      ctx.notify("knowledge: #{source["name"]} at #{source["location"]} is not a directory#{date}; " \
+                 "last refresh failed: #{source["last_error"]}. #{action}", level: :warn)
+    end
+  end
+
   def relocate_hits(hits, sources)
     by_name = sources.to_h { |source| [source["name"], source] }
     hits.map do |hit|

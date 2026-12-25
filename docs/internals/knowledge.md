@@ -132,7 +132,10 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   start of its last good refresh, less 2 s; dropped when the source is added again, and ignored when the index holds
   no rows for it, so a rebuilt or deleted index lists in full) and says itself which old keys are gone. An adapter with `#chunks(item)`
   makes its own chunks (a session's: `line` = the message index).
-- **Failures** stay on the source (`last_error`, its time) and show in the age line; old rows stay searchable.
+- **Failures** stay on the source (`last_error`, its time) and show in the age line; old rows stay searchable. After a
+  search refresh, a selected folder source whose location is not a directory produces one warning per worker per
+  catalog/source/location, with its path, error and refresh date when present; participants get none. The warning says
+  to use `/toolkit add knowledge_remove` when that tool is not declared. `/knowledge` keeps showing the path and error.
 - A participant's search refreshes only the sources it selected (never a chi one).
 
 ## Adapters

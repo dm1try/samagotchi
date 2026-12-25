@@ -16,7 +16,9 @@ lib/samagotchi/bundles/inline-widgets/plugin.rb
 lib/samagotchi/bundles/knowledge/chi_adapters.rb
 lib/samagotchi/bundles/knowledge/plugin.rb
 lib/samagotchi/bundles/knowledge/refresh.rb
+lib/samagotchi/bundles/knowledge/move.rb
 lib/samagotchi/bundles/knowledge/spec/chi_sources_spec.rb
+lib/samagotchi/bundles/knowledge/spec/move_spec.rb
 lib/samagotchi/bundles/knowledge/spec/tools_spec.rb
 lib/samagotchi/bundles/mcp/plugin.rb
 lib/samagotchi/bundles/mcp/sign_in.rb

@@ -1916,7 +1916,9 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   their project boundary.
 - **Freshness:** nothing runs between searches. A search refreshes its stale sources within `refresh_budget_ms`
   (1500); past that it answers from the index as it is (`refreshing now (results may be older)`) and the refresh
-  finishes in the background. A failed refresh keeps the old rows and shows `(failed … : why)`.
+  finishes in the background. A failed refresh keeps the old rows and shows `(failed … : why)`. A selected folder
+  whose location is not a directory also produces one warning per worker; participants get none, and `/knowledge`
+  already shows the path and error.
 - **Long distance:** memories (handoffs, decisions), folders and repositories reach back without limit. Past sessions
   reach only as far as session retention (14 days / 500 by default, `SAMAGOTCHI_SESSION_RETENTION_DAYS`): a pruned
   session's rows go with it.
