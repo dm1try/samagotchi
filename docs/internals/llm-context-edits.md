@@ -184,7 +184,7 @@ The design is `~/.claude/plans/messages-edit.mockup.html`, sections 1 and 2.
   its original, whose rendered html stays the bubble's own children as in Everything, its plain text in a
   `display: contents` `span.llm-orig`; a message's and a note's form after their text, a row's form before its output); no new child of
   `#history`. `llm_view.css` hides them in Everything and shows them in place of the originals under
-  `body.llm-model`. `llm_view.js` is the switch (a class, the session's `chi_llm_view` key, the pinned line
+  `body.llm-model`. A dropped step that keeps its calls carries its form on the step item and shows it in place of its text, thinking and summary. `llm_view.js` is the switch (a class, the session's `chi_llm_view` key, the pinned line
   `#llmViewLine` above `#history`), `edits_chip.js` the ✂ chip (`BAR_ITEMS` key `edits`, a ⋯ row on a phone),
   `edits_panel.js` the list (`GET …/edits` at each open; Restore sends `/edits restore ID`), `edits_wiring.js` wires
   them (the owner's page only). Details: [web-frontend.md](web-frontend.md) ("The two views and the list of edits").
