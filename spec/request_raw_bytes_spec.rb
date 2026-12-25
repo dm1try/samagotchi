@@ -6,6 +6,7 @@ require "samagotchi/llm/chat_loop"
 require "samagotchi/llm/anthropic_messages"
 require_relative "support/fake_chat_adapter"
 require_relative "support/fake_provider_server"
+require "support/test_backend"
 require "support/test_kernel"
 
 # Raw bytes in the history (a BINARY or invalid UTF-8 String: a tool's or a
@@ -16,8 +17,8 @@ RSpec.describe "A request built over raw bytes in the history" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:adapter) { FakeChatAdapter.new(FakeChatAdapter.text("done")) }
+  let(:engine) { chat_engine(adapter, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   # An outside note (a kind: its forged frames are quoted) and a tool's
   # output, both BINARY with non-ASCII bytes, and one with an invalid byte.
@@ -47,9 +48,6 @@ RSpec.describe "A request built over raw bytes in the history" do
   end
 
   it "builds the chat loop's request (api: openai)" do
-    adapter = FakeChatAdapter.new(FakeChatAdapter.text("done"))
-    allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
-
     expect(run_turn.output).to eq("done")
 
     sent = adapter.requests.first[:messages]
@@ -63,8 +61,6 @@ RSpec.describe "A request built over raw bytes in the history" do
   # entries before the view: it must not raise on them either.
   it "builds the chat loop's request under the stale + forget strategy" do
     session.llm_context = Samagotchi::LLMContextOverride.new(strategy: %i[stale forget], budget_tokens: 0)
-    adapter = FakeChatAdapter.new(FakeChatAdapter.text("done"))
-    allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
 
     expect(run_turn.output).to eq("done")
 
@@ -82,8 +78,7 @@ RSpec.describe "A request built over raw bytes in the history" do
     it "builds the request" do
       server.enqueue("/v1/messages", sse: FakeProviderServer.fixture("fireworks_text_stream.hand-written.sse", api: "anthropic"))
       adapter = Samagotchi::LLM::AnthropicMessages.new(base_url: server.root_url, host_name: "msg", env: {}, retries: false)
-      allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter,
-                                                                                      sleeper: ->(_s) {}))
+      run_on(engine, test_chat_loop(engine_tool_host(engine), adapter: adapter, sleeper: ->(_s) {}))
 
       run_turn
 
@@ -94,13 +89,14 @@ RSpec.describe "A request built over raw bytes in the history" do
   end
 
   it "builds the native loop's prompt (llama.cpp /completion)" do
+    engine = Samagotchi::Engine.new(client: client, kernel: test_kernel(client: client), profile: "gemma4")
     prompts = []
     allow(client).to receive(:complete) do |prompt, **|
       prompts << prompt
       "done"
     end
 
-    expect(run_turn.output).to eq("done")
+    expect(engine.run_turn(session, "go on").output).to eq("done")
 
     expect(prompts.first.encoding).to eq(Encoding::UTF_8)
     expect(prompts.first).to be_valid_encoding

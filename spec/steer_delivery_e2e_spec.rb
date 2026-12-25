@@ -8,9 +8,10 @@ require "samagotchi/worker"
 require "samagotchi/send_command"
 require "samagotchi/answer_command"
 require_relative "support/fake_provider_server"
+require_relative "support/test_backend"
 
 # What a message sent to a running turn does, end to end: a real Worker (its
-# drain, its Bridge), a real KernelLoop streaming a long thinking generation
+# drain, its Bridge), a real ChatLoop streaming a long thinking generation
 # from a fake model server, and `chi send` posting to the Bridge. A plain
 # message goes in at the turn's next step boundary and never cuts the
 # thinking; one sent with --cut cuts it (`steer_cut`); one queued waits for
@@ -31,9 +32,7 @@ RSpec.describe "steering a running turn (chi send)" do
     Samagotchi::Session.new_session(mode: "assist", model_name: model, working_directory: tmpdir).tap { |s| s.save(state_dir: tmpdir) }
   end
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: tmpdir) }
-  let(:client) { Samagotchi::Client.new(host: "127.0.0.1", port: server.port, sleeper: ->(_s) {}) }
-  let(:kernel) { Samagotchi::KernelLoop.new(client: client, profile: Samagotchi::ModelProfile.qwen36) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "qwen36") }
+  let(:engine) { Samagotchi::Engine.new(host_registry: server_registry(server)) }
   let(:events) { [] }
   let(:out) { StringIO.new }
   let(:err) { StringIO.new }
@@ -53,8 +52,9 @@ RSpec.describe "steering a running turn (chi send)" do
     server&.stop
   end
 
-  def event(content) = "data: #{JSON.generate(content: content)}\n\n"
-  def stop = "data: #{JSON.generate(content: "", stop: true)}\n\n"
+  # One thinking chunk, and a whole short answer: a thought, then +text+.
+  def thinking(text) = FakeProviderServer.chat_events(nil, reasoning: text, finish_reason: nil)
+  def answer(text) = thinking("short") + FakeProviderServer.chat_events(text)
 
   # A generation that thinks, chunk by chunk, until +sent+ says the
   # example's message went in (at most +chunks+ of them), then reads a file
@@ -63,21 +63,18 @@ RSpec.describe "steering a running turn (chi send)" do
   # later generation answers PONG.
   def stream_thinking(tool_call: true, chunks: 80, delay: 0.05, sent: -> { @sent })
     File.write(File.join(tmpdir, "notes.txt"), "notes\n")
-    thought = event("I should check the file again to be sure. ")
+    thought = thinking("I should check the file again to be sure. ").first
     pieces = if tool_call
-               read = [event("</think>"), event("<tool_call>\n<function=read>\n"),
-                       event("<parameter=path>\n#{File.join(tmpdir, "notes.txt")}\n</parameter>\n"),
-                       event("</function>\n</tool_call>"), stop]
+               read = FakeProviderServer.chat_events(tools: [["c1", "read", { path: File.join(tmpdir, "notes.txt") }]])
                Enumerator.new do |chunk|
-                 chunk << event("<think>")
                  (chunks * 4).times { sent.call ? break : chunk << thought }
                  read.each { |piece| chunk << piece }
                end
              else
-               [event("<think>")] + Array.new(chunks) { thought }
+               Array.new(chunks) { thought }
              end
-    server.enqueue("/completion", sse: pieces, delay: delay, hold: !tool_call)
-    server.default("/completion", sse: [event("<think>"), event("short"), event("</think>"), event("PONG"), stop])
+    server.enqueue(FakeProviderServer::CHAT_PATH, sse: pieces, delay: delay, hold: !tool_call)
+    server.default(FakeProviderServer::CHAT_PATH, sse: answer("PONG"))
   end
 
   # The worker as a spawned one runs: holding the session's OwnerLock, so
@@ -115,7 +112,7 @@ RSpec.describe "steering a running turn (chi send)" do
   end
 
   it "runs a Bridge-accepted message once when a 500 triggers file fallback, and waits for that id" do
-    server.default("/completion", sse: [event("<think>"), event("ok"), event("</think>"), event("RIGHT ANSWER"), stop])
+    server.default(FakeProviderServer::CHAT_PATH, sse: answer("RIGHT ANSWER"))
     start_worker
     bridge_client = Samagotchi::WorkerLink.client(session.id, session_dir: session_dir)
     bridge = instance_double(Samagotchi::BridgeClient, features: Samagotchi::Bridge::FEATURES)
@@ -147,7 +144,7 @@ RSpec.describe "steering a running turn (chi send)" do
   end
 
   it "runs a POST repeated with the same enqueued id only once" do
-    server.default("/completion", sse: [event("<think>"), event("ok"), event("</think>"), event("ONE ANSWER"), stop])
+    server.default(FakeProviderServer::CHAT_PATH, sse: answer("ONE ANSWER"))
     start_worker
     bridge_client = Samagotchi::WorkerLink.client(session.id, session_dir: session_dir)
     id = "123e4567-e89b-12d3-a456-426614174000"
@@ -221,9 +218,7 @@ RSpec.describe "steering a running turn (chi send)" do
   it "waits for the queued turn's own answer (chi send --queue --wait)" do
     # The send waits for the queued turn: the thinking ends once it went in.
     stream_thinking(sent: -> { err.string.include?("sent (queued") })
-    answer = ->(text) { server.enqueue("/completion", sse: [event("<think>"), event("ok"), event("</think>"), event(text), stop]) }
-    answer.call("RUNNING ANSWER")
-    answer.call("QUEUED ANSWER")
+    ["RUNNING ANSWER", "QUEUED ANSWER"].each { |text| server.enqueue(FakeProviderServer::CHAT_PATH, sse: answer(text)) }
     run_turn("have a long think")
     start_worker
 
@@ -240,12 +235,9 @@ RSpec.describe "steering a running turn (chi send)" do
   # one (a slow poll lets both end before the wait looks again).
   it "prints the answered turn's own reply with a queued turn behind it (chi answer)" do
     stub_const("Samagotchi::AnswerCommand::POLL_INTERVAL", 2)
-    ask = [event("<think>"), event("ask"), event("</think>"), event("<tool_call>\n<function=ask_user_question>\n"),
-           event("<parameter=question>\nWhich one?\n</parameter>\n<parameter=options>\n[\"A\", \"B\"]\n</parameter>\n"),
-           event("</function>\n</tool_call>"), stop]
-    server.enqueue("/completion", sse: ask)
-    server.enqueue("/completion", sse: [event("<think>"), event("ok"), event("</think>"), event("RUNNING ANSWER"), stop])
-    server.default("/completion", sse: [event("<think>"), event("ok"), event("</think>"), event("QUEUED ANSWER"), stop])
+    server.enqueue_chat(nil, reasoning: "ask", tools: [["c1", "ask_user_question", { question: "Which one?", options: %w[A B] }]])
+    server.enqueue(FakeProviderServer::CHAT_PATH, sse: answer("RUNNING ANSWER"))
+    server.default(FakeProviderServer::CHAT_PATH, sse: answer("QUEUED ANSWER"))
     # As chi send or the Bridge writes it: with its enqueued_id.
     Samagotchi::SessionManager.write_turn_input(session.id, client_id: nil, prompt: "pick one", enqueued_id: "x1", state_dir: tmpdir)
     start_worker

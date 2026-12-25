@@ -91,6 +91,9 @@ module EffectiveModelConfigs
              "data" => [{ "id" => "gpt-x", "object" => "model", "context_length" => 131_072 },
                         { "id" => "claude-x", "type" => "model", "display_name" => "Claude X" }] }.freeze
 
+  # The native hosts as chat hosts (api: openai), for .write's edit.
+  def self.chat_hosts!(config) = %w[box main down].each { |name| config["hosts"][name]["api"] = "openai" }
+
   # What the fake server answers when nothing is queued.
   def self.serve_defaults(server)
     server.default("/props", json: PROPS)

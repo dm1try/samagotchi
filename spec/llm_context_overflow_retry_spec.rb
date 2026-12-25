@@ -10,6 +10,7 @@ require "samagotchi/hooks"
 require "tmpdir"
 require_relative "support/fake_chat_adapter"
 require_relative "support/fake_provider_server"
+require_relative "support/test_backend"
 require_relative "support/test_kernel"
 
 # A request the host refuses as too long, while context trims wait: both
@@ -99,7 +100,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
 
     it "asks only once when more trims were staged while the retry ran" do
       staging = lambda { |_controller, _stream|
-        entry = kernel.tool_host.llm_context_turn.conversation.find { |saved| Array(saved[:tool_ids]).include?("t2") }
+        entry = tool_host.llm_context_turn.conversation.find { |saved| Array(saved[:tool_ids]).include?("t2") }
         Samagotchi::LLMContextEdit.store(entry, Samagotchi::LLMContextEdit.new(id: "t2", kind: :stale, note: "old by now", by: "chi",
                                                                                staged_at: "2026-12-22T10:00:00Z", applied_at: nil))
         overflow("main: HTTP 400: still too long")
@@ -107,7 +108,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
       turn = attempt(start, [:read, :read, overflow, staging, "never"], strategy)
 
       expect([turn.error&.message, turn.sent.size, retries(turn).size]).to eq(["main: HTTP 400: still too long", 4, 1])
-      waiting = kernel.tool_host.llm_context_turn.conversation.flat_map { |entry| (entry[:edits] || {}).values }.select { |edit| edit["applied_at"].nil? }
+      waiting = tool_host.llm_context_turn.conversation.flat_map { |entry| (entry[:edits] || {}).values }.select { |edit| edit["applied_at"].nil? }
       expect(waiting.map { |edit| edit["note"] }).to eq(["old by now"])
     end
 
@@ -249,6 +250,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
 
   describe "the native loop" do
     let(:steps) { [] }
+    let(:tool_host) { kernel.tool_host }
     let(:kernel) do
       client = test_client
       allow(client).to receive(:complete) do |prompt, on_chunk: nil, sampling: nil, **|
@@ -276,25 +278,15 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
     end
 
     it_behaves_like "a too long request, trimmed and asked once more"
-
-    it "forgets the counts the refused request streamed: the next estimate starts from the last answer's" do
-      counted = lambda { |_controller, stream|
-        stream.call("Half", usage: { "prompt_tokens" => 90_000, "completion_tokens" => 1 })
-        overflow
-      }
-      turn = attempt(start, [:read, :read, counted, "Done."], strategy)
-
-      used = turn.events.select { |event| event[:type] == :context_status }.map { |event| event[:usage][:estimated_used_tokens] }
-      expect(used.size).to eq(4)
-      expect(used.last).to be < used[2]
-    end
   end
 
   describe "the chat loop" do
     let(:steps) { [] }
     let(:adapter) do
       FakeChatAdapter.new(lambda { |on_delta:, **|
-        stream = ->(text, reasoning: "", **) { on_delta&.call(content: text, reasoning: reasoning, payload: {}) }
+        stream = lambda { |text, reasoning: "", usage: nil|
+          on_delta&.call(content: text, reasoning: reasoning, payload: { "usage" => usage }.compact)
+        }
         step = answer(steps.shift, @controller, stream)
         next step unless step.is_a?(Symbol) || step.is_a?(String)
 
@@ -308,9 +300,9 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
         end
       end
     end
-    let(:kernel) { Samagotchi::KernelLoop.new(client: test_client, services: Samagotchi::ToolHost::Services.none(hooks: kernel_hooks)) }
+    let(:tool_host) { test_tool_host(hooks: kernel_hooks) }
     let(:chat_loop) do
-      Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_seconds) {}).tap do |loop_|
+      test_chat_loop(tool_host, adapter: adapter, sleeper: ->(_seconds) {}).tap do |loop_|
         loop_.client = double("client", context_window: 100_000)
       end
     end
@@ -324,6 +316,18 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
     end
 
     it_behaves_like "a too long request, trimmed and asked once more"
+
+    it "forgets the counts the refused request streamed: the next estimate starts from the last answer's" do
+      counted = lambda { |_controller, stream|
+        stream.call("Half", usage: { "prompt_tokens" => 90_000, "completion_tokens" => 1 })
+        overflow
+      }
+      turn = attempt(start, [:read, :read, counted, "Done."], strategy)
+
+      used = turn.events.select { |event| event[:type] == :context_status }.map { |event| event[:usage][:estimated_used_tokens] }
+      expect(used.size).to eq(4)
+      expect(used.last).to be < used[2]
+    end
 
     it "keeps none of the refused request's thinking when the retry is stopped" do
       refused = lambda { |_controller, stream|
@@ -367,8 +371,8 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
     def chat_answer
       server.enqueue("/v1/chat/completions", sse: "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Done.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
       adapter = Samagotchi::LLM::OpenAIChat.new(base_url: server.base_url, host_name: "llama", env: {}, sleeper: ->(_seconds) {})
-      Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter, sleeper: ->(_seconds) {})
-                               .complete(messages: start, model_name: "m", max_iterations: 2, context: under(strategy)).text
+      test_chat_loop(adapter: adapter, sleeper: ->(_seconds) {})
+        .complete(messages: start, model_name: "m", max_iterations: 2, context: under(strategy)).text
     end
 
     def native_answer
@@ -419,7 +423,7 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
       server.enqueue("/v1/messages", sse: FakeProviderServer.fixture("claude_drop_block_input_transformations.sse", api: "anthropic"))
       adapter = Samagotchi::LLM::AnthropicMessages.new(base_url: server.root_url, host_name: "claude", env: {}, sleeper: ->(_seconds) {})
       events = []
-      result = Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter)
+      result = test_chat_loop(adapter: adapter)
                                         .complete(messages: [*start, *call.call("c1", "s1"), *call.call("c2", "s2")], reasoning_since: 1,
                                                   model_name: "claude-haiku-5-5", max_iterations: 1, context: under(strategy),
                                                   on_stream_event: ->(event) { events << event })

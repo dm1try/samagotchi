@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "json"
 require "tmpdir"
 require "fileutils"
 require "samagotchi/engine"
@@ -9,7 +10,8 @@ require "samagotchi/session"
 require "samagotchi/bridge"
 require "samagotchi/session_commands"
 require "samagotchi/memory_bundle/installer"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # The shipped decision-card bundle installed as a user would and loaded by an
 # Engine that runs real turns (its plugin alone: lib/samagotchi/bundles/decision-card/spec/).
@@ -18,6 +20,7 @@ RSpec.describe "The decision-card bundle, installed" do
   let(:tmpdir) { Dir.mktmpdir("decision-card-") }
   let(:state_dir) { File.join(tmpdir, "sessions") }
   let(:client) { test_client }
+  let(:adapter) { FakeChatAdapter.new(FakeChatAdapter.text(answer)) }
   let(:events) { [] }
   let(:side_requests) { [] }
   let(:plugin_threads) { [] }
@@ -50,7 +53,6 @@ RSpec.describe "The decision-card bundle, installed" do
       Samagotchi::IdleClient::Summary.new(text: side_answer, model: "m", top_logprobs: nil)
     end
     allow(Samagotchi::IdleClient).to receive(:for).and_return(side)
-    allow(client).to receive(:complete) { answer }
     allow(Thread).to receive(:new).and_wrap_original do |original, *args, &body|
       original.call(*args, &body).tap { |thread| plugin_threads << thread if body.source_location.first.include?("decision-card") }
     end
@@ -64,8 +66,8 @@ RSpec.describe "The decision-card bundle, installed" do
     expect(installer.warnings).to be_empty
   end
 
-  def new_engine
-    Samagotchi::Engine.new(client: client).tap do |engine|
+  def new_engine(engine = chat_engine(adapter, client: client))
+    engine.tap do
       engine.session_state_dir = state_dir
       engine.interface = :worker
       engine.subscribe(observer: ->(event) { events << event })
@@ -121,7 +123,7 @@ RSpec.describe "The decision-card bundle, installed" do
     install
     thought = "<|channel>thought\n#{"Thinking it over. " * 100}Is it?<channel|>"
     allow(client).to receive(:complete) { "#{thought}Which one?" }
-    engine = new_engine
+    engine = new_engine(Samagotchi::Engine.new(client: client))
     session = new_session
     run(engine, session)
 
@@ -132,9 +134,11 @@ RSpec.describe "The decision-card bundle, installed" do
 
   it "gives the side request the answer without the thought" do
     install
-    allow(client).to receive(:complete) { "<|channel>thought\nSECRET PLAN<channel|>#{answer}" }
-    run(new_engine, new_session)
+    adapter = FakeChatAdapter.new(FakeChatAdapter.text(answer, reasoning: "SECRET PLAN"))
+    session = new_session
+    run(new_engine(chat_engine(adapter, client: client)), session)
 
+    expect(session.messages.last[:thinking]).to eq("SECRET PLAN")
     expect(side_requests.size).to eq(1)
     expect(side_requests.first.last[:content]).not_to include("SECRET")
   end
@@ -175,19 +179,14 @@ RSpec.describe "The decision-card bundle, installed" do
   end
 
   it "sends the model the same requests as a chi without the bundle" do
-    seen = []
-    allow(client).to receive(:complete) do |prompt, **|
-      seen << prompt
-      answer
-    end
     # A turn with a card, then the turn after it, when the card folds.
     turn = lambda do
-      seen.clear
+      adapter.requests.clear
       session = new_session
       engine = new_engine
       run(engine, session)
       run(engine, session, "the small one")
-      seen.map { |prompt| prompt.gsub(session.id, "SESSION").gsub(session.id[0, 8], "SID") }
+      adapter.requests.map { |request| JSON.generate(request).gsub(session.id, "SESSION").gsub(session.id[0, 8], "SID") }
     end
 
     without = turn.call

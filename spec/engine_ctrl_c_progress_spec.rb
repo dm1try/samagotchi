@@ -3,6 +3,7 @@
 require "samagotchi/engine"
 require "samagotchi/session"
 require_relative "support/fake_chat_adapter"
+require "support/test_backend"
 require "support/test_kernel"
 
 # A Ctrl-C (Interrupt) keeps the turn's progress, as a Stop does: the
@@ -13,8 +14,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn on Ctrl-C" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:adapter) { FakeChatAdapter.new }
+  let(:engine) { chat_engine(adapter, client: client) }
+  let(:tool_host) { engine_tool_host(engine) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
 
   before do
@@ -22,14 +24,11 @@ RSpec.describe Samagotchi::Engine, "#run_turn on Ctrl-C" do
     allow(session).to receive(:save)
   end
 
-  def chat(*steps)
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(*steps))
-    allow(engine).to receive(:backend_for).and_return(backend)
-  end
+  def chat(*steps) = adapter.enqueue(*steps)
 
   # The tool calls answer +outputs+ in turn; a :interrupt one raises Interrupt.
   def tool_outputs(*outputs)
-    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
+    allow(tool_host).to receive(:dispatch_tool_call) do |call|
       output = outputs.shift
       raise Interrupt if output == :interrupt
 
@@ -79,7 +78,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn on Ctrl-C" do
       expect(results[1][:content]).to eq(Samagotchi::ToolResponse.interrupted_text("execute"))
       expect(results[2][:content]).to eq(Samagotchi::ToolResponse.interrupted_text("read"))
       # The next request pairs every call with its result.
-      wire = Samagotchi::LLM::ChatLoop.new(kernel: kernel).wire_messages(session.messages)
+      wire = test_chat_loop.wire_messages(session.messages)
       expect(wire.count { |m| m[:role] == "tool" }).to eq(3)
     end
 
@@ -93,9 +92,21 @@ RSpec.describe Samagotchi::Engine, "#run_turn on Ctrl-C" do
 
       expect(note).to include("task t-42 (sleep 99)")
     end
+
+    it "keeps only the prompt when the Interrupt comes in the first request" do
+      chat(Interrupt.new)
+
+      run
+
+      expect(roles_after_prompt).to eq(%w[user system])
+    end
   end
 
   describe "the native loop" do
+    let(:kernel) { test_kernel(client: client) }
+    let(:tool_host) { kernel.tool_host }
+    let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+
     it "keeps the finished iteration (the call, its result) before the note" do
       tool_outputs("hi there")
       calls = 0
@@ -126,14 +137,6 @@ RSpec.describe Samagotchi::Engine, "#run_turn on Ctrl-C" do
       expect(response[:content]).to eq(["[execute]\nfirst done", Samagotchi::ToolResponse.interrupted_text("execute")]
                                          .join(Samagotchi::ToolResponse::SEPARATOR))
       expect(response[:tool_ids].size).to eq(2)
-    end
-
-    it "keeps only the prompt when the Interrupt comes in the first request" do
-      allow(client).to receive(:complete).and_raise(Interrupt)
-
-      run
-
-      expect(roles_after_prompt).to eq(%w[user system])
     end
   end
 end

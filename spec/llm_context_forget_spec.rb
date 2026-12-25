@@ -8,6 +8,7 @@ require "samagotchi/kernel_loop"
 require "samagotchi/model_profile"
 require "samagotchi/llm/chat_loop"
 require_relative "support/fake_chat_adapter"
+require_relative "support/test_backend"
 require_relative "support/test_kernel"
 
 RSpec.describe Samagotchi::LLMContextForget do
@@ -285,8 +286,7 @@ RSpec.describe Samagotchi::LLMContextForget do
       adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["a", "execute", { "command" => "seq 1 40" }]),
                                     FakeChatAdapter.tools(["b", "forget_outputs", { "ids" => ["t1"], "note" => "it counts to 40" }]),
                                     FakeChatAdapter.text("Done."))
-      kernel = test_kernel
-      chat = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+      chat = test_chat_loop(adapter: adapter)
       names = -> { chat.tool_definitions.map { |tool| tool[:function][:name] } }
       expect(names.call).not_to include("forget_outputs")
 
@@ -298,6 +298,14 @@ RSpec.describe Samagotchi::LLMContextForget do
       expect(events.select { |event| event[:type] == :llm_context_edited }.map { |row| row[:text] })
         .to eq(["✂ forgot 1 output · frees ~#{events.find { |e| e[:type] == :llm_context_edited }[:freed_tokens]} tokens"])
 
+      # Its one ✂ row, the forget's own batch, comes while its call runs.
+      row = events.find { |event| event[:type] == :llm_context_edited }
+      expect([row[:moment], row[:groups].map { |group| [group[:kind], group[:note]] }]).to eq(["request", [["forget", "it counts to 40"]]])
+      expect(events[...events.index(row)].reverse.find { |event| event[:type].to_s.start_with?("tool_call_") })
+        .to include(type: :tool_call_started, tool: "forget_outputs")
+
+      # The ids show under forget, before anything is forgotten.
+      expect(adapter.requests[1][:messages].last[:content]).to start_with("[execute]\n[#t1] ")
       last = adapter.requests.last[:messages]
       expect(last.find { |message| message[:tool_call_id] == "a" }[:content])
         .to eq("[execute] [#t1] (forgotten) it counts to 40 [restore: t1]")
@@ -309,12 +317,11 @@ RSpec.describe Samagotchi::LLMContextForget do
       adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["a", "read", { "path" => file }]),
                                     FakeChatAdapter.tools(["b", "forget_outputs", { "ids" => ["t1"], "note" => "40 lines" }]),
                                     FakeChatAdapter.text("Done."))
-      kernel = test_kernel
       # The turn's session pins the file; its folder is +dir+.
       session = Struct.new(:working_set_pins).new([Samagotchi::WorkingSetPin.new(kind: "file", key: file)])
       context = run_context(tools: Samagotchi::Tools::Builtins.default, settings: Samagotchi::LLM::TurnSettings.none.with(llm_context: llm_context(protect_steps: 0)),
                             session: session, cwd: dir)
-      chat = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+      chat = test_chat_loop(adapter: adapter)
 
       chat.complete(messages: [{ role: "system", content: "base" }, { role: "user", content: "go" }], max_iterations: 5,
                     on_stream_event: ->(_event) {}, context: context)

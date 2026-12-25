@@ -8,7 +8,7 @@ require "samagotchi/session"
 require "support/bridge_parts"
 require "support/fake_chat_adapter"
 require "support/task_dirs"
-require "support/test_kernel"
+require "support/test_backend"
 
 # Running now reads the conversation's own tasks, and a page reads the list
 # again when a turn's end event arrives: a task the turn started must be the
@@ -21,8 +21,8 @@ RSpec.describe Samagotchi::Bridge, "#own_task_ids at a turn's end" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { with_task_dir { example.run } } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:adapter) { FakeChatAdapter.new }
+  let(:engine) { chat_engine(adapter, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:bridge) do
     described_class.new(engine: engine, **bridge_parts(engine), state_dir: Dir.mktmpdir, session_id: session.id)
@@ -58,26 +58,28 @@ RSpec.describe Samagotchi::Bridge, "#own_task_ids at a turn's end" do
   end
 
   it "holds a task the turn started when turn_completed goes out (the chat loop)" do
-    adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "task_create", { "command" => "sleep 30" }]), FakeChatAdapter.text("started"))
-    allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
+    adapter.enqueue(FakeChatAdapter.tools(["c1", "task_create", { "command" => "sleep 30" }]), FakeChatAdapter.text("started"))
 
     engine.run_turn(session, "build it")
 
     expect_own_at(:turn_completed)
   end
 
-  it "holds it on the native loop too" do
-    allow(client).to receive(:complete).and_return(%(<|tool_call>call:task_create{command: "sleep 30"}<tool_call|>), "started")
+  context "with an Engine on the native loop" do
+    let(:engine) { Samagotchi::Engine.new(client: client, profile: "gemma4") }
 
-    engine.run_turn(session, "build it")
+    it "holds it on the native loop too" do
+      allow(client).to receive(:complete).and_return(%(<|tool_call>call:task_create{command: "sleep 30"}<tool_call|>), "started")
 
-    expect_own_at(:turn_completed)
+      engine.run_turn(session, "build it")
+
+      expect_own_at(:turn_completed)
+    end
   end
 
   it "holds it when the turn is stopped after the call" do
     engine.event_log.subscribe(observer: ->(event) { engine.turn_state.cancel!(:user) if event[:type] == :tool_call_completed })
-    adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "task_create", { "command" => "sleep 30" }]), FakeChatAdapter.text("never"))
-    allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
+    adapter.enqueue(FakeChatAdapter.tools(["c1", "task_create", { "command" => "sleep 30" }]), FakeChatAdapter.text("never"))
 
     engine.run_turn(session, "build it")
 

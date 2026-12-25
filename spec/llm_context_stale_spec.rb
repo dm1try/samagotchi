@@ -9,6 +9,7 @@ require "samagotchi/kernel_loop"
 require "samagotchi/llm/chat_loop"
 require "tmpdir"
 require_relative "support/fake_chat_adapter"
+require_relative "support/test_backend"
 require_relative "support/test_kernel"
 
 RSpec.describe Samagotchi::LLMContextStale do
@@ -254,7 +255,7 @@ RSpec.describe Samagotchi::LLMContextStale do
 
     after { FileUtils.remove_entry(dir) }
 
-    # A run's turn under +llm_context+, on test_kernel's tools (the built-ins).
+    # A run's turn under +llm_context+, on test_tool_host's tools (the built-ins).
     def under(llm_context)
       run_context(settings: Samagotchi::LLM::TurnSettings.none.with(llm_context: llm_context),
                   tools: Samagotchi::Tools::Builtins.default)
@@ -288,13 +289,15 @@ RSpec.describe Samagotchi::LLMContextStale do
       end
 
       it "warms the next turn's prompt with the stubs it will send, on its own copy of the entries" do
-        result, = prompts(nil)
+        read = { role: "model", content: qwen_call("read", "path" => file) }
+        conversation = [head, { role: "user", content: "read it twice" }, read, joined(["read", body], ids: %w[t1]),
+                        read.dup, joined(["read", body], ids: %w[t2]), { role: "model", content: "Done." }]
         kernel = test_kernel(profile: Samagotchi::ModelProfile.qwen36)
 
-        warm, = kernel.warmup_prompt(result.conversation, llm_context: stale)
+        warm, = kernel.warmup_prompt(conversation, llm_context: stale)
 
         expect(warm).to include("[read] #{file}: superseded by a later read")
-        expect(result.conversation).to all(satisfy { |entry| !entry.key?(:edits) })
+        expect(conversation).to all(satisfy { |entry| !entry.key?(:edits) })
       end
 
       it "sends every request unchanged under none" do
@@ -307,28 +310,36 @@ RSpec.describe Samagotchi::LLMContextStale do
     end
 
     describe "the chat loop" do
-      def requests(llm_context)
+      # The result of a turn that read the file twice, and its requests.
+      def read_twice(llm_context)
         adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "read", { "path" => file }]),
                                       FakeChatAdapter.tools(["c2", "read", { "path" => file }]),
                                       FakeChatAdapter.text("Done."))
-        Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter)
-                                 .complete(messages: [head, { role: "user", content: "read it twice" }], model_name: "m",
-                                           max_iterations: 5, context: under(llm_context))
-        adapter.requests
+        result = test_chat_loop(adapter: adapter)
+                 .complete(messages: [head, { role: "user", content: "read it twice" }], model_name: "m",
+                           max_iterations: 5, context: under(llm_context))
+        [result, adapter.requests]
       end
 
       it "sends the superseded read's tool message as the stub, still paired with its call" do
-        last = requests(stale).last[:messages]
+        result, requests = read_twice(stale)
+        last = requests.last[:messages]
         first = last.find { |message| message[:role] == "tool" && message[:tool_call_id] == "c1" }
 
         expect(first[:content]).to eq("[read] #{file}: superseded by a later read")
         expect(last.find { |message| message[:tool_call_id] == "c2" }[:content]).to include("1: line 1 of the cart")
+        # The conversation keeps the original.
+        kept = result.conversation.find { |entry| entry[:tool_call_id] == "c1" }
+        expect(kept[:content]).to include("1: line 1 of the cart")
+        expect(Samagotchi::LLMContextEdit.on(kept).values.map(&:kind)).to eq([:stale])
       end
 
       it "sends the read whole under none" do
-        last = requests(nil).last[:messages]
+        result, requests = read_twice(nil)
+        last = requests.last[:messages]
 
         expect(last.find { |message| message[:tool_call_id] == "c1" }[:content]).to include("1: line 1 of the cart")
+        expect(result.conversation).to all(satisfy { |entry| !entry.key?(:edits) })
       end
     end
   end

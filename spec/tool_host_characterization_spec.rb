@@ -8,17 +8,18 @@ require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/grants"
 require "samagotchi/participants"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "support/fake_provider_server"
 
-# What KernelLoop and ChatLoop share through one Engine, pinned before the
-# ToolHost refactor (~/.claude/plans/arch-toolhost.md, C0) and kept green
-# through it: a real Engine (its own KernelLoop, ChatLoop, ToolRunner,
-# Gate, nothing injected) over a FakeProviderServer with two host entries,
-# so each host has its own client (no Engine client:, which would share one
-# through client_override): `box` (native, llama.cpp /completion, a Qwen 3.6
-# profile from /props) and `oai` (a local `api: openai` host: its window is
-# probed through the client).
+# What an Engine's turns share through its ToolHost, whatever host and loop
+# they run on, pinned before the ToolHost refactor
+# (~/.claude/plans/arch-toolhost.md, C0) and kept green through it: a real
+# Engine (its own loops, ToolRunner, Gate, nothing injected) over a
+# FakeProviderServer with three host entries, so each host has its own client
+# (no Engine client:, which would share one through client_override): `oai`
+# and `alt` (local `api: openai` hosts: their windows are probed through the
+# client) and `box` (native, llama.cpp /completion, a Qwen 3.6 profile from
+# /props).
 #
 # The few reads of the Engine's insides go through the helpers below
 # (#kernel_of, #tool_host_of, #forget_turn_of, #dispatch_on), so the refactor's phases
@@ -28,13 +29,12 @@ require_relative "support/fake_provider_server"
 module ToolHostWires
   NATIVE = "box:Qwen3.6"
   CHAT = "oai:chat-a"
-  PATHS = { native: "/completion", chat: "/v1/chat/completions" }.freeze
-  MODELS = { native: NATIVE, chat: CHAT }.freeze
+  ALT = "alt:chat-b"
+  PATHS = { native: "/completion", chat: "/v1/chat/completions", alt: "/v1/chat/completions" }.freeze
+  MODELS = { native: NATIVE, chat: CHAT, alt: ALT }.freeze
 end
 
 RSpec.describe "Tool host characterization" do
-  include TestKernel
-
   let(:tmp) { File.realpath(Dir.mktmpdir("tool-host")) }
   let(:project) { File.join(tmp, "project") }
   let(:state_dir) { File.join(tmp, "state", "samagotchi", "sessions") }
@@ -62,7 +62,8 @@ RSpec.describe "Tool host characterization" do
       "default" => { "model" => ToolHostWires::NATIVE },
       "hosts" => {
         "box" => { "host" => "127.0.0.1", "port" => server.port },
-        "oai" => { "host" => "127.0.0.1", "port" => server.port, "api" => "openai" }
+        "oai" => { "host" => "127.0.0.1", "port" => server.port, "api" => "openai" },
+        "alt" => { "host" => "127.0.0.1", "port" => server.port, "api" => "openai" }
       },
       "models" => {
         "Qwen3.6" => { "sampling" => { "temperature" => 0.3 }, "thinking" => "off" },
@@ -104,11 +105,6 @@ RSpec.describe "Tool host characterization" do
 
   # One call through the dispatch both loops share.
   def dispatch_on(engine, call, context) = tool_host_of(engine).dispatch_tool_call(call, context)
-
-  def chat_loop_of(engine)
-    engine.switch_model!(ToolHostWires::CHAT)
-    engine.backend
-  end
 
   # -- the engine and its session ---------------------------------------
 
@@ -195,11 +191,11 @@ RSpec.describe "Tool host characterization" do
 
   # -- (a) one Gate, one set of hooks, one Registry, one reminder store -----
 
-  it "runs both loops' tool calls through the same gate, hooks, tools and reminder store" do
+  it "runs two hosts' tool calls through the same gate, hooks, tools and reminder store" do
     engine = engine_on(ToolHostWires::CHAT)
     session = session_on(ToolHostWires::CHAT)
     session.save(state_dir: state_dir)
-    { chat: "chat-reminder", native: "native-reminder" }.each do |wire, name|
+    { chat: "chat-reminder", alt: "alt-reminder" }.each do |wire, name|
       enqueue(wire, calls: [["c_#{wire}_1", "register_reminder", { "name" => name, "description" => "from #{wire}" }],
                             ["c_#{wire}_2", "write", { "path" => "asked.txt", "content" => wire.to_s }]])
       enqueue(wire, text: "Done on #{wire}.")
@@ -209,8 +205,8 @@ RSpec.describe "Tool host characterization" do
     expect(hook_calls).to eq(%w[register_reminder write register_reminder write])
     expect(asked.size).to eq(2)
     expect(asked.map { |pending| pending[:question] }).to all(include("asked.txt"))
-    expect(engine.instance_variable_get(:@reminder_store).list).to include("chat-reminder", "native-reminder")
-    expect(File.read(File.join(project, "asked.txt"))).to eq("native")
+    expect(engine.instance_variable_get(:@reminder_store).list).to include("chat-reminder", "alt-reminder")
+    expect(File.read(File.join(project, "asked.txt"))).to eq("alt")
   end
 
   # -- (b) forget_outputs on each loop ------------------------------------
@@ -261,12 +257,12 @@ RSpec.describe "Tool host characterization" do
     end
   end
 
-  # -- (c) one re-prefill baseline across the loops --------------------------
+  # -- (c) one re-prefill baseline across the hosts --------------------------
 
-  # The baseline is the Engine's, whichever loop ran last: keyed by the
+  # The baseline is the Engine's, whichever host ran last: keyed by the
   # model and the host's client, so a switch to another host and back
   # starts over on the way back.
-  it "keeps one re-prefill baseline for both loops, and a warm-up starts it over" do
+  it "keeps one re-prefill baseline for every host, and a warm-up starts it over" do
     engine = engine_on(ToolHostWires::CHAT)
     session = session_on(ToolHostWires::CHAT)
     reprefills = lambda do
@@ -281,12 +277,12 @@ RSpec.describe "Tool host characterization" do
     turn(engine, session, :chat, "one")
     expect(reprefills.call).to eq([nil, 800])
 
-    # Turn 2, box: another model on another client, none.
-    enqueue(:native, text: "Two.", usage: [3000, 0])
-    turn(engine, session, :native, "two")
+    # Turn 2, alt: another model on another client, none.
+    enqueue(:alt, text: "Two.", usage: [3000, 0])
+    turn(engine, session, :alt, "two")
     expect(reprefills.call).to eq([nil])
 
-    # Turn 3, oai again: the baseline is box's, so the 1st has none; the 2nd has.
+    # Turn 3, oai again: the baseline is alt's, so the 1st has none; the 2nd has.
     enqueue(:chat, calls: [["c2", "read", { "path" => "notes.txt" }]], usage: [1400, 300])
     enqueue(:chat, text: "Three.", usage: [1500, 400])
     turn(engine, session, :chat, "three")
@@ -299,53 +295,53 @@ RSpec.describe "Tool host characterization" do
     expect(reprefills.call).to eq([nil])
   end
 
-  # The chat loop's window on a local host comes from that host's client
-  # (its /props), as the native loop's does.
-  it "probes a local chat host's window through its own client, and the native host's through its own" do
+  # A local host's window comes from that host's client (its /props).
+  it "probes each local chat host's window through its own client" do
     server.default("/props", json: { "chat_template" => "<|im_start|> <function=",
                                      "default_generation_settings" => { "n_ctx" => 24_576 } })
     engine = engine_on(ToolHostWires::CHAT)
     session = session_on(ToolHostWires::CHAT)
     enqueue(:chat, text: "Chat.")
     turn(engine, session, :chat, "one")
-    enqueue(:native, text: "Native.")
-    turn(engine, session, :native, "two")
+    enqueue(:alt, text: "Alt.")
+    turn(engine, session, :alt, "two")
 
     started = completed(:generation_started).map { |event| event.slice(:context_window_tokens, :context_window_source) }
     expect(started).to eq([{ context_window_tokens: 24_576, context_window_source: :server }] * 2)
-    expect(server.requests.map(&:path)).to include("/props")
+    probed = server.requests.select { |request| request.path == "/props" }.size
+    expect(probed).to be >= 2
   end
 
   # -- (d) a bare ChatLoop's own turn -----------------------------------------
 
   it "gives a bare ChatLoop (no context:) the default model's settings and a bare surface of its tools" do
-    kernel = test_kernel
-    chat = Samagotchi::LLM::ChatLoop.new(kernel: kernel)
+    tool_host = test_tool_host
+    chat = test_chat_loop(tool_host)
 
     context = chat.turn_context
     expect(context.settings.model_name).to eq(Samagotchi::ModelProfile.required_model_name(nil))
     expect(Samagotchi::Tools::ToolSurface.of(context).declared.map(&:name))
-      .to eq(Samagotchi::Tools::ToolSurface.of(Samagotchi::Tools::ToolSurface.bare(Samagotchi::TurnContext.none, kernel.tool_host.tools))
+      .to eq(Samagotchi::Tools::ToolSurface.of(Samagotchi::Tools::ToolSurface.bare(Samagotchi::TurnContext.none, tool_host.tools))
                                           .declared.map(&:name))
   end
 
   # -- (e) a failing before_generation hook --------------------------------
 
-  it "keeps a turn whose before_generation hook fails: silent on the chat loop, logged on the native one" do
-    engine = engine_on(ToolHostWires::CHAT)
-    session = session_on(ToolHostWires::CHAT)
-    hooks = engine.hooks
-    allow(hooks).to receive(:fire).and_call_original
-    allow(hooks).to receive(:fire).with(:before_generation, anything).and_raise(IOError, "hook gone")
-    allow(Samagotchi::Log).to receive(:warn).and_call_original
+  { chat: "silent on the chat loop", native: "logged on the native one" }.each do |wire, how|
+    it "keeps a turn whose before_generation hook fails: #{how}" do
+      engine = engine_on(ToolHostWires::MODELS[wire])
+      session = session_on(ToolHostWires::MODELS[wire])
+      hooks = engine.hooks
+      allow(hooks).to receive(:fire).and_call_original
+      allow(hooks).to receive(:fire).with(:before_generation, anything).and_raise(IOError, "hook gone")
+      allow(Samagotchi::Log).to receive(:warn).and_call_original
+      enqueue(wire, text: "An answer.")
 
-    enqueue(:chat, text: "Chat answer.")
-    expect(turn(engine, session, :chat, "hi").output).to eq("Chat answer.")
-    expect(Samagotchi::Log).not_to have_received(:warn).with(:hooks, "hook_fire_failed", anything)
+      expect(turn(engine, session, wire, "hi").output).to eq("An answer.")
 
-    enqueue(:native, text: "Native answer.")
-    expect(turn(engine, session, :native, "hi").output).to eq("Native answer.")
-    expect(Samagotchi::Log).to have_received(:warn).with(:hooks, "hook_fire_failed", hash_including(hook: :before_generation))
+      logged = have_received(:warn).with(:hooks, "hook_fire_failed", hash_including(hook: :before_generation))
+      wire == :native ? expect(Samagotchi::Log).to(logged) : expect(Samagotchi::Log).not_to(logged)
+    end
   end
 
   # -- (f) live_conversation, (g) a pair turn past its participant's cap -------
@@ -400,21 +396,21 @@ RSpec.describe "Tool host characterization" do
 
   # -- r2 M5: what else the shared dispatch carries ---------------------------
 
-  it "cuts a native memory_read at half the window the kernel's client reports (no fixed cap)" do
+  it "cuts a memory_read at half the window the host's client reports (no fixed cap)" do
     memories = File.join(tmp, "config", "samagotchi", "memories")
     FileUtils.mkdir_p(memories)
     File.write(File.join(memories, "big.md"), "x" * 80_000)
-    engine = engine_on(ToolHostWires::NATIVE)
-    session = session_on(ToolHostWires::NATIVE)
-    enqueue(:native, calls: [["c1", "memory_read", { "name" => "big", "scope" => "system" }]])
-    enqueue(:native, text: "Read.")
+    engine = engine_on(ToolHostWires::CHAT)
+    session = session_on(ToolHostWires::CHAT)
+    enqueue(:chat, calls: [["c1", "memory_read", { "name" => "big", "scope" => "system" }]])
+    enqueue(:chat, text: "Read.")
 
-    turn(engine, session, :native, "Read the big memory.")
+    turn(engine, session, :chat, "Read the big memory.")
 
     run = completed.find { |event| event[:tool] == "memory_read" }
     expect(run).to include(output_truncated: true)
     half = (32_768 * Samagotchi::MemoryIndex::Size.chars_per_token / 2).floor
-    kept = sent_text(requests_on(:native).last)[/\[cut: (\d+) of 80014 chars; the rest is in the memory's \.md file/, 1]
+    kept = sent_text(requests_on(:chat).last)[/\[cut: (\d+) of 80014 chars; the rest is in the memory's \.md file/, 1]
     expect(kept.to_i).to be_between(half - 1000, half)
   end
 
@@ -436,6 +432,8 @@ RSpec.describe "Tool host characterization" do
 
   describe "a turn context without a ToolSurface (fail closed)" do
     let(:call) { Samagotchi::Tools::BuiltinCalls.build("read", { "path" => "notes.txt" }) }
+    let(:bare) { Samagotchi::TurnContext.none(settings: Samagotchi::LLM::TurnSettings.none.with(model_name: "chat-a")) }
+    let(:messages) { [{ role: "user", content: "hi" }] }
 
     %i[native chat].each do |wire|
       it "answers the #{wire} engine's dispatch with an error output and no activity row" do
@@ -449,22 +447,23 @@ RSpec.describe "Tool host characterization" do
       end
     end
 
+    # The chat request's tools come from the surface: nothing goes out.
+    it "fails the chat loop's run closed, before any request" do
+      engine = engine_on(ToolHostWires::CHAT)
+
+      expect { engine.backend.complete(messages: messages, context: bare) }.to raise_error(Samagotchi::Tools::MissingSurface)
+      expect(requests_on(:chat)).to be_empty
+    end
+
     # The native prompt names no tools of the surface, so its request goes
-    # out; the call it answers raises before the gate. The chat request's
-    # tools come from the surface: nothing goes out.
-    it "fails each loop's run closed: the native one at its tool call, the chat one before any request" do
+    # out; the call it answers raises before the gate.
+    it "fails the native loop's run closed, at its tool call" do
       engine = engine_on(ToolHostWires::NATIVE)
-      bare = Samagotchi::TurnContext.none(settings: Samagotchi::LLM::TurnSettings.none.with(model_name: "Qwen3.6"))
-      messages = [{ role: "user", content: "hi" }]
       enqueue(:native, calls: [["c1", "write", { "path" => "asked.txt", "content" => "no" }]])
 
       expect { kernel_of(engine).run(messages, context: bare) }.to raise_error(Samagotchi::Tools::MissingSurface)
       expect(requests_on(:native).size).to eq(1)
       expect(File.exist?(File.join(project, "asked.txt"))).to be(false)
-
-      expect { chat_loop_of(engine).complete(messages: messages, context: bare) }
-        .to raise_error(Samagotchi::Tools::MissingSurface)
-      expect(requests_on(:chat)).to be_empty
     end
   end
 

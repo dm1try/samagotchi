@@ -2,12 +2,12 @@
 
 require "spec_helper"
 require "samagotchi/engine"
-require "samagotchi/kernel_loop"
 require "samagotchi/session"
 require "samagotchi/plugin/context"
 require "samagotchi/plugin/tool_spec"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 require_relative "../../support/fake_provider_server"
 
 # A plugin's ctx.http call really stops when the user presses Stop
@@ -22,7 +22,8 @@ RSpec.describe "ctx.http and the turn's Stop" do
 
   let(:server) { FakeProviderServer.start }
   let(:client) { test_client }
-  let(:engine) { Samagotchi::Engine.new(client: client) }
+  let(:adapter) { FakeChatAdapter.new }
+  let(:engine) { chat_engine(adapter, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:ctx) do
     Samagotchi::Plugin::Context.new(bundle: "demo", label: "plugin.rb (bundle demo)", settings: {},
@@ -46,13 +47,7 @@ RSpec.describe "ctx.http and the turn's Stop" do
     rescue Samagotchi::Plugin::HttpError => e
       outcome << [:hook_failed, e.class]
     end
-    replies = ["<|tool_call>call:slow_call{}<tool_call|>", "done"]
-    allow(client).to receive(:complete) do |_prompt, **kwargs|
-      ctrl = kwargs[:cancel_controller]
-      raise Samagotchi::Client::RequestCancelled, ctrl.reason if ctrl&.cancelled?
-
-      replies.shift || "done"
-    end
+    adapter.enqueue(FakeChatAdapter.tools(["c1", "slow_call", {}]), FakeChatAdapter.text("done"))
   end
 
   after do

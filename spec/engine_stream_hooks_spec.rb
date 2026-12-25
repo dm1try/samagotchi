@@ -4,10 +4,8 @@ require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/client"
 require "samagotchi/kernel_loop"
-require "samagotchi/llm/chat_loop"
-require "samagotchi/llm/openai_chat"
 require_relative "support/fake_provider_server"
-require "support/test_kernel"
+require_relative "support/test_backend"
 
 # The :generation_progress hook through the Engine, over real HTTP on both
 # paths: a hook sees the stream in batches, and can stop the turn or cut
@@ -105,29 +103,10 @@ RSpec.describe Samagotchi::Engine, "stream hooks" do
     end
 
     it_behaves_like "stream hooks"
-
-    it "gives the hook Qwen's thinking apart from the text" do
-      server.enqueue("/completion", sse: [event("<think>"), event("a" * 1200), event("b" * 1200), event("</think>"),
-                                          event("c" * 2500), "data: #{JSON.generate(content: "", stop: true)}\n\n"])
-      engine.register_hook(:generation_progress) { |event| progress << event }
-
-      run_turn(engine)
-
-      expect(progress.map { |e| e[:thinking] }.join).to eq(("a" * 1200) + ("b" * 1200))
-      expect(progress.map { |e| e[:text] }.join).to eq("c" * 2500)
-      expect(progress.map { |e| e[:text] }.join).not_to include("<think>", "</think>")
-    end
   end
 
   describe "on the chat path" do
-    let(:kernel) { test_kernel(client: client) }
-    let(:engine) { described_class.new(client: client, kernel: kernel, profile: "qwen36") }
-    let(:adapter) { Samagotchi::LLM::OpenAIChat.new(base_url: server.base_url, host_name: "box", sleeper: ->(_s) {}) }
-
-    before do
-      allow(kernel).to receive(:strip_model_thought) { |text| text.to_s.strip }
-      allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
-    end
+    let(:engine) { described_class.new(host_registry: server_registry(server)) }
 
     def delta(fields = {}, finish: nil, **more)
       "data: #{JSON.generate(choices: [{ index: 0, delta: fields.merge(more), finish_reason: finish }])}\n\n"
@@ -143,11 +122,21 @@ RSpec.describe Samagotchi::Engine, "stream hooks" do
     end
 
     it_behaves_like "stream hooks"
+
+    it "gives the hook the thinking apart from the text" do
+      server.enqueue("/v1/chat/completions", sse: [delta(reasoning_content: "a" * 1200), delta(reasoning_content: "b" * 1200),
+                                                   delta(content: "c" * 2500), delta({}, finish: "stop"), "data: [DONE]\n\n"])
+      engine.register_hook(:generation_progress) { |event| progress << event }
+
+      run_turn(engine)
+
+      expect(progress.map { |e| e[:thinking] }.join).to eq(("a" * 1200) + ("b" * 1200))
+      expect(progress.map { |e| e[:text] }.join).to eq("c" * 2500)
+    end
   end
 
   describe "the stream handler" do
-    let(:kernel) { test_kernel(client: client) }
-    let(:engine) { described_class.new(client: client, kernel: kernel, profile: "qwen36") }
+    let(:engine) { described_class.new(client: client) }
 
     it "builds no StreamWatch when no hook listens" do
       expect(Samagotchi::Hooks::StreamWatch).not_to receive(:new)

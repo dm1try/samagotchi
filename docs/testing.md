@@ -93,7 +93,7 @@ tool runner, gate, guardrail wiring, system prompt, tool declarations, registry)
 
 The model-setting characterizations (`spec/engine_effective_model_characterization_spec.rb`,
 `spec/engine_session_model_settings_characterization_spec.rb`, `spec/web/app_session_settings_characterization_spec.rb`
-over `spec/fixtures/effective_model/`, and `spec/model_setting_precedence_characterization_spec.rb`'s ladders over
+over `spec/fixtures/effective_model/` (its native rows have `<row>_chat.json` goldens on a chat host too), and `spec/model_setting_precedence_characterization_spec.rb`'s ladders over
 `spec/fixtures/model_setting_precedence/`) pin the settings on the code as it was before the `ModelLookup` refactor
 (`UPDATE_GOLDENS=1` regenerates them after an intended change only). They are retired after their refactor: the
 next round folds the first three into one wiring example each in `effective_model_spec.rb`,
@@ -470,14 +470,14 @@ any other file requires it, so a spec file run alone still finds its requires. E
 | `bounded_capture.rb` | `BoundedCapture.capture3`: `Open3.capture3` with a deadline, in its own process group killed on expiry |
 | `bridge_auth.rb` | `BridgeAuth`: the Bridge secret's header for a hand-written request (above) |
 | `bridge_parts.rb` | `BridgeParts`: `bridge_parts(engine)`, a real Engine's event log, turn state, question desk and steer cut for `Bridge.new`; `idle_engine_parts`, real idle ones for the Worker specs' `instance_double(Samagotchi::Engine, …)` only |
-| `chi_cli.rb` | *helper*: `run_chi` (bin/chi in a child process), `fork_chi` (in a fork: no Ruby boot), `isolated_chi_env` |
+| `chi_cli.rb` | *helper*: `run_chi` (bin/chi in a child process), `fork_chi` (in a fork: no Ruby boot), `isolated_chi_env`, `write_chat_host` (a config.yml whose host is a `FakeProviderServer` on `api: openai`) |
 | `effective_model_configs.rb` | `EffectiveModelConfigs`: one config.yml holding every host the effective-model characterization pins, and its goldens |
 | `env.rb` | *helper*: `with_env` sets ENV for a block and puts it back (nil unsets) |
 | `failing_saves.rb` | shared context "failing session saves": `Session#save` raising ENOSPC while `saves_fail`, and the worker's `save_failed` records |
-| `fake_chat_adapter.rb` | `FakeChatAdapter`: an `LLM::OpenAIChat` stand-in answering `#chat` with queued steps, recording each request |
+| `fake_chat_adapter.rb` | `FakeChatAdapter`: an `LLM::OpenAIChat` stand-in answering `#chat` with queued steps (`#enqueue` adds more), recording each request (`#message_text`, `#tool_names`) |
 | `fake_chi_context.rb` | `FakeChiContext`: a fake `chi context add/show/push/rm/ls` for the peer bundles' `scripts/pair` variants, logging each call |
 | `fake_executables.rb` | `FakeExecutables`: fake commands (`gh`, `git`) for a spec's PATH, symlinks to one launcher (macOS's first-exec check is paid once) |
-| `fake_provider_server.rb` | `FakeProviderServer`: an in-process HTTP provider replaying spec/fixtures/providers, recording requests |
+| `fake_provider_server.rb` | `FakeProviderServer`: an in-process HTTP provider replaying spec/fixtures/providers, recording requests; `#answer`, `#enqueue_chat` and `.chat_events` make `/v1/chat/completions` replies |
 | `fake_tailscale.rb` | A fake `tailscale` for `Web::Tunnel::Tailscale` (status, serve, lock from JSON files; argv.log) |
 | `git_repo.rb` | *helper*: `git_repo`, a temp folder with `git init`, removed after the example |
 | `lock_holder.rb` | *helper*: `spawn_lock_holder(session_dir)`, a stand-in worker process holding a session's owner lock, which says so on a pipe |
@@ -493,7 +493,7 @@ any other file requires it, so a spec file run alone still finds its requires. E
 | `session_hubs.rb` | `stop_session_hubs`: stops every `Web::SessionHub` the example built (joining its sweep thread) before a teardown removes the state dir; a config-level after stops any left over |
 | `stamps.rb` | *helper*: `next_stamp`, distinct ordered times for the lib's `now:` seams; the pinned history clock |
 | `task_dirs.rb` | `with_task_dir`: a tasks' folder of its own, every task stopped and its recorders joined after |
-| `test_backend.rb` | `TestBackend`, for an Engine or a loop that asks no model: `test_backend` (an `LLM::ModelBackend`; stub its `#complete`), `test_engine(backend, client: …)` (an Engine whose turns run on it) and `run_on(engine, backend)` (one already built), `engine_tool_host(engine)`, `test_tool_host` (a `ToolHost`; its options are its `ToolHost::Services` fields), `attach_services` (swap some of a tool host's services), `test_chat_loop(tool_host, adapter: …)`, `run_context`, `tool_kctx`, `test_client` |
+| `test_backend.rb` | `TestBackend`. For real turns: `chat_engine(adapter)` (an Engine on an `api: openai` host answered by a `FakeChatAdapter`), `chat_registry(adapter)` (that host, for a TerminalUI's `host_registry:`) and `server_registry(server)` (a host on a `FakeProviderServer`, the real adapter). For an Engine or a loop that asks no model: `test_backend` (an `LLM::ModelBackend`; stub its `#complete`), `test_engine(backend, client: …)` (an Engine whose turns run on it) and `run_on(engine, backend)` (one already built), `engine_tool_host(engine)`, `test_tool_host` (a `ToolHost`; its options are its `ToolHost::Services` fields), `attach_services` (swap some of a tool host's services), `test_chat_loop(tool_host, adapter: …)`, `run_context`, `tool_kctx`, `test_client` |
 | `test_kernel.rb` | `TestKernel`: `test_kernel`, a real `KernelLoop` over a `test_tool_host`, for the native loop's own specs; loads `test_backend.rb` |
 | `thinking_off.rb` | shared context "thinking off": `SAMAGOTCHI_THINKING_LEVEL=off` for the example |
 | `thread_leftovers.rb` | *suite-wide*: `SpecThreadLeftovers`, the report of the threads each example leaves running (`spec_helper`'s outermost `around`; [internals/threads.md](internals/threads.md#in-specs)) |

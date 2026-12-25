@@ -10,6 +10,7 @@ require "samagotchi/prompt"
 require "samagotchi/session"
 require "tmpdir"
 require_relative "support/fake_chat_adapter"
+require_relative "support/test_backend"
 require_relative "support/test_kernel"
 
 RSpec.describe Samagotchi::LLMContextView do
@@ -100,20 +101,19 @@ RSpec.describe Samagotchi::LLMContextView do
       expect(under_stale).to include("[read] lib/x.rb: superseded by a later edit")
       expect(under_stale).not_to include("1: x")
     end
-
-    it "runs under the turn's strategy (TurnSettings#llm_context), none without one" do
-      expect(kernel.llm_context_view).to be_none
-      resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: [:stale], strategy: [:stale], source: :config)
-      kernel.run(conversation.first(2), context: run_context(settings: Samagotchi::LLM::TurnSettings.none.with(llm_context: resolved)))
-
-      expect(kernel.llm_context_view.layers).to eq([:stale])
-    end
   end
 
   describe "the chat loop" do
-    let(:kernel) { test_kernel }
-    let(:backend) do
-      Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("hello back")))
+    let(:backend) { test_chat_loop(adapter: FakeChatAdapter.new(FakeChatAdapter.text("hello back"))) }
+
+    it "runs under the turn's strategy (TurnSettings#llm_context), none without one" do
+      expect(backend.llm_context_view).to be_none
+      resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: [:stale], strategy: [:stale], source: :config)
+      backend.complete(messages: conversation.first(2), model_name: "m",
+                       context: run_context(settings: Samagotchi::LLM::TurnSettings.none.with(llm_context: resolved),
+                                            tools: Samagotchi::Tools::Builtins.default))
+
+      expect(backend.llm_context_view.layers).to eq([:stale])
     end
 
     it "builds the wire messages from the view's messages, the same as without it under none" do
@@ -254,8 +254,7 @@ RSpec.describe Samagotchi::LLMContextView do
       end
 
       it "goes as a chat result's content, paired with its call" do
-        kernel = test_kernel
-        backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new)
+        backend = test_chat_loop(adapter: FakeChatAdapter.new)
         call = { role: "model", content: "", tool_calls: [{ id: "c1", name: "read", arguments: { "path" => "x" } }] }
         result = { role: "tool_response", content: "[read] lib/x.rb\n1: x", tool_call_id: "c1", tool_ids: %w[t5],
                    edits: { "t5" => edit("drop", "") } }
@@ -356,8 +355,7 @@ RSpec.describe Samagotchi::LLMContextView do
     end
 
     it "keeps a chat call and its result paired: the stub goes as the tool message's content" do
-      kernel = test_kernel
-      backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new)
+      backend = test_chat_loop(adapter: FakeChatAdapter.new)
       call = { role: "model", content: "", tool_calls: [{ id: "c1", name: "read", arguments: { "path" => "x" } }] }
       result = { role: "tool_response", content: "[read] lib/x.rb\n1: x", tool_call_id: "c1", tool_ids: %w[t5],
                  images: [{ file: "a.png" }], edits: { "t5" => edit("forget", "x is one line") } }
@@ -441,7 +439,7 @@ RSpec.describe Samagotchi::LLMContextEdit do
       loaded = Samagotchi::Session.load(session.id, state_dir: dir).messages.first
 
       expect(described_class.on(loaded)).to eq("t2" => described_class.from_h("t2", saved))
-      expect(Samagotchi::LLM::ChatLoop.new(kernel: test_kernel).plain([loaded]).first[:edits]).to eq("t2" => saved)
+      expect(test_chat_loop.plain([loaded]).first[:edits]).to eq("t2" => saved)
     end
   end
 end

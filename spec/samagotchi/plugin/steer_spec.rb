@@ -2,11 +2,11 @@
 
 require "spec_helper"
 require "samagotchi/engine"
-require "samagotchi/kernel_loop"
 require "samagotchi/session"
 require "samagotchi/plugin/context"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # ctx.steer, ctx.stop_turn and ctx.stop_generation (docs/plugins.md,
 # Context): a plugin's command or thread acting on the running turn.
@@ -16,23 +16,25 @@ RSpec.describe "ctx.steer, ctx.stop_turn and ctx.stop_generation" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:engine) { Samagotchi::Engine.new(client: client) }
+  let(:adapter) { FakeChatAdapter.new }
+  let(:engine) { chat_engine(adapter, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:ctx) do
     Samagotchi::Plugin::Context.new(bundle: "check-in", label: "plugin.rb (bundle check-in)", settings: {},
                                     host: engine.send(:plugin_host))
   end
 
+  let(:tool_call) { FakeChatAdapter.tools(["c1", "execute", { "command" => "true" }]) }
+
   before { allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("") }
 
   it "ctx.steer is false with no turn, and queues into a running one (source: the bundle)" do
     expect(ctx.steer("nobody home")).to be(false)
     queued = nil
-    replies = [%(<|tool_call>call:execute{command: "true"}<tool_call|>), "done"]
-    allow(client).to receive(:complete) do
-      queued = ctx.steer("status?") if queued.nil?
-      replies.shift || "done"
-    end
+    adapter.enqueue(lambda { |**|
+      queued = ctx.steer("status?")
+      tool_call
+    }, FakeChatAdapter.text("done"))
 
     engine.run_turn(session, "go")
 
@@ -43,13 +45,10 @@ RSpec.describe "ctx.steer, ctx.stop_turn and ctx.stop_generation" do
   it "ctx.stop_turn cancels the running turn once, with a notice, and is false with no turn" do
     expect(ctx.stop_turn("nothing to stop")).to be(false)
     results = []
-    allow(client).to receive(:complete) do |_prompt, **kwargs|
-      ctrl = kwargs[:cancel_controller]
-      raise Samagotchi::Client::RequestCancelled, ctrl.reason if ctrl&.cancelled?
-
+    adapter.enqueue(lambda { |**|
       2.times { results << ctx.stop_turn("stopped from check-in") }
-      %(<|tool_call>call:execute{command: "true"}<tool_call|>)
-    end
+      tool_call
+    })
     events = []
 
     engine.run_turn(session, "go", on_event: ->(e) { events << e })
@@ -63,17 +62,12 @@ RSpec.describe "ctx.steer, ctx.stop_turn and ctx.stop_generation" do
   it "ctx.stop_generation cuts the streaming generation once, silently, and the turn asks again (by: the bundle)" do
     expect(ctx.stop_generation("nothing streams")).to be(false)
     results = []
-    calls = 0
-    allow(client).to receive(:complete) do |_prompt, **kwargs|
-      calls += 1
-      next "done" if calls > 1
-
+    adapter.enqueue(lambda { |cancel_controller:, **|
       2.times { results << ctx.stop_generation("its thinking kept repeating itself") }
-      ctrl = kwargs[:cancel_controller]
-      raise Samagotchi::Client::RequestCancelled, ctrl.reason if ctrl&.cancelled?
+      raise Samagotchi::LLM::RequestCancelled, cancel_controller.reason if cancel_controller.cancelled?
 
-      "never"
-    end
+      FakeChatAdapter.text("never")
+    }, FakeChatAdapter.text("done"))
     events = []
 
     result = engine.run_turn(session, "go", on_event: ->(e) { events << e })

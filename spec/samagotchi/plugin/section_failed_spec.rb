@@ -10,7 +10,8 @@ require "samagotchi/session"
 require "samagotchi/session_inbox"
 require "samagotchi/reload_command"
 require "samagotchi/memory_bundle/installer"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # Plan K1b in a real Engine: a running prompt section that fails at a later
 # build marks its version failed, as a hook's failure does: one line to the
@@ -18,7 +19,7 @@ require "support/test_kernel"
 RSpec.describe "A prompt section that fails later (plan K1b)" do
   let(:tmpdir) { Dir.mktmpdir("plugin-section-failed-") }
   let(:state) { File.join(tmpdir, "state") }
-  let(:client) { test_client(complete: nil) }
+  let(:adapter) { FakeChatAdapter.new(FakeChatAdapter.text("done")) }
 
   around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
 
@@ -72,7 +73,7 @@ RSpec.describe "A prompt section that fails later (plan K1b)" do
 
   # A worker's Engine on a saved session with a model reply (a note needs both).
   def worker_engine
-    engine = Samagotchi::Engine.new(client: client)
+    engine = chat_engine(adapter)
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir)
     session.messages = [{ role: "user", content: "hi" }, { role: "model", content: "hello" }]
     session.save(state_dir: state)
@@ -195,14 +196,13 @@ RSpec.describe "A prompt section that fails later (plan K1b)" do
     build(engine)
     FileUtils.rm_f(Dir[File.join(Samagotchi::Session.session_dir(engine.session.id, state_dir: state), "**", "*.json")]
       .select { |file| file.include?("notes") })
-    prompts = []
-    allow(client).to receive(:complete) { |prompt, **| (prompts << prompt.to_s) && "done" }
     events = []
     $k1b_raises["A"] = true
     engine.prompt_changed!
 
     engine.run_turn(engine.session, "go", on_event: ->(event) { events << event })
 
+    prompts = adapter.requests.map { |request| adapter.message_text(request) }
     expect(prompts).not_to be_empty
     expect(prompts).to all(include("From probe (teach):\nTEXT A"))
     expect(prompts.join).not_to include("is marked failed")

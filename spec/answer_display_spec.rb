@@ -11,7 +11,7 @@ require "samagotchi/llm/chat_loop"
 require "samagotchi/idle_recap"
 require "support/thinking_off"
 require_relative "support/fake_chat_adapter"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::AnswerDisplay do
   let(:answer) { { role: "model", content: "see JIRA-1" } }
@@ -82,15 +82,15 @@ RSpec.describe "Presenting the answer from after_turn" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:stored) { [{ role: "user", content: "hi" }, { role: "model", content: "see JIRA-1" }] }
   let(:registry) { engine.hooks }
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run).and_return(
+    allow(backend).to receive(:complete).and_return(
       Samagotchi::LLM::ModelResult.new(text: "see JIRA-1", conversation: stored.map(&:dup), exhausted: false,
                                        pending_tool_calls: false, tool_activity: [])
     )
@@ -162,7 +162,7 @@ RSpec.describe "Presenting the answer from after_turn" do
   end
 
   it "gives a cancelled turn nothing to present" do
-    allow(kernel).to receive(:run).and_return(
+    allow(backend).to receive(:complete).and_return(
       Samagotchi::LLM::ModelResult.new(text: "", conversation: stored.map(&:dup), exhausted: false, pending_tool_calls: false,
                                        tool_activity: [], canceled: true, cancellation_reason: :manual)
     )
@@ -224,8 +224,8 @@ RSpec.describe "Refs on the answer from after_turn" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client) }
   let(:folder) { "/proj/app" }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: folder) }
   let(:stored) { [{ role: "user", content: "hi" }, { role: "model", content: "see JIRA-1" }] }
@@ -237,7 +237,7 @@ RSpec.describe "Refs on the answer from after_turn" do
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run).and_return(
+    allow(backend).to receive(:complete).and_return(
       Samagotchi::LLM::ModelResult.new(text: "see JIRA-1", conversation: stored.map(&:dup), exhausted: false,
                                        pending_tool_calls: false, tool_activity: [])
     )
@@ -322,7 +322,7 @@ RSpec.describe "Refs on the answer from after_turn" do
   end
 
   it "gives a cancelled turn nothing to attach refs to" do
-    allow(kernel).to receive(:run).and_return(
+    allow(backend).to receive(:complete).and_return(
       Samagotchi::LLM::ModelResult.new(text: "", conversation: stored.map(&:dup), exhausted: false, pending_tool_calls: false,
                                        tool_activity: [], canceled: true, cancellation_reason: :manual)
     )
@@ -349,7 +349,7 @@ RSpec.describe "Refs on the answer from after_turn" do
 
   it "starts from the refs the answer already has, so none are lost" do
     with_refs = [stored.first, stored.last.merge(display_refs: [JSON.parse(JSON.generate(jira))])]
-    allow(kernel).to receive(:run).and_return(
+    allow(backend).to receive(:complete).and_return(
       Samagotchi::LLM::ModelResult.new(text: "see JIRA-1", conversation: with_refs, exhausted: false,
                                        pending_tool_calls: false, tool_activity: [])
     )
@@ -403,16 +403,15 @@ RSpec.describe "The display field and the model payloads" do
   end
 
   it "a resumed run (its thoughts kept) leaves the refs out of the prompt and keeps them in the conversation" do
-    client = test_client
-    prompts = []
-    allow(client).to receive(:complete) { |prompt, **| prompts << prompt; "fine" }
+    adapter = FakeChatAdapter.new(FakeChatAdapter.text("fine"))
     resumed = [{ role: "user", content: "old" }, { role: "model", content: "ok", display: marker, display_refs: refs }]
 
-    result = Samagotchi::KernelLoop.new(client: client).run(resumed.map(&:dup), reasoning_since: 0)
+    result = test_chat_loop(adapter: adapter).complete(messages: resumed.map(&:dup), model_name: "m", reasoning_since: 0)
 
-    expect(prompts.join).to include("ok")
-    expect(prompts.join).not_to include(refs_marker)
-    expect(prompts.join).not_to include(marker)
+    sent = JSON.generate(adapter.requests)
+    expect(sent).to include("ok")
+    expect(sent).not_to include(refs_marker)
+    expect(sent).not_to include(marker)
     expect(result.conversation.find { |m| m[:content] == "ok" }).to include(display: marker, display_refs: refs)
   end
 
@@ -425,20 +424,20 @@ RSpec.describe "The display field and the model payloads" do
   end
 
   it "the chat request leaves it out, and the stored conversation keeps it" do
-    kernel = test_kernel
-    allow(kernel).to receive(:strip_model_thought) { |text| text.to_s }
+    registry = Samagotchi::Hooks::Registry.new
+    generation = nil
+    registry.register(:after_generation) { |e| generation = e[:messages] }
     adapter = FakeChatAdapter.new(FakeChatAdapter.text("fine"))
-    sent = []
-    allow(adapter).to receive(:chat).and_wrap_original do |original, **kwargs|
-      sent << kwargs[:messages]
-      original.call(**kwargs)
-    end
 
-    result = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter).complete(messages: history.map(&:dup), model_name: "m")
+    result = test_chat_loop(test_tool_host(hooks: registry), adapter: adapter).complete(messages: history.map(&:dup), model_name: "m")
 
+    sent = adapter.requests
     expect(JSON.generate(sent)).to include("ok")
     expect(JSON.generate(sent)).not_to include(marker)
     expect(JSON.generate(sent)).not_to include(refs_marker)
+    expect(JSON.generate(generation)).to include("ok")
+    expect(JSON.generate(generation)).not_to include(marker)
+    expect(JSON.generate(generation)).not_to include(refs_marker)
     expect(result.conversation.find { |m| m[:content] == "ok" }).to include(display: marker, display_refs: refs)
   end
 end

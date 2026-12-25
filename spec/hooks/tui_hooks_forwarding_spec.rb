@@ -4,6 +4,7 @@ require "samagotchi/engine"
 require "samagotchi/kernel_loop"
 require "samagotchi/terminal_ui"
 require "samagotchi/hooks"
+require "support/fake_chat_adapter"
 require "support/test_kernel"
 
 RSpec.describe "TUI hooks forwarding regression" do
@@ -87,27 +88,26 @@ RSpec.describe "TUI hooks forwarding regression" do
       expect(kernel.tool_host.hooks).to be(engine_hooks)
     end
 
-    it "hook registered via Engine fires during a KernelLoop run driven directly (not Engine#run_turn)" do
-      # Stub a single generation with no tool calls so KernelLoop.run completes in 1 iteration
-      allow(client).to receive(:complete).and_return("hi from model")
+    it "hook registered via Engine fires during a ChatLoop run driven directly (not Engine#run_turn)" do
+      # A single generation with no tool calls, so the loop completes in 1 iteration
+      registry = chat_registry(FakeChatAdapter.new(FakeChatAdapter.text("hi from model")))
 
-      tui = Samagotchi::TerminalUI.new(client: client)
+      tui = Samagotchi::TerminalUI.new(client: client, host_registry: registry)
       engine = tui.engine
-      kernel = tui.engine.instance_variable_get(:@kernel)
 
       gen_fired = []
       tool_fired = []
       engine.register_hook(:before_generation) { |ev| gen_fired << ev[:type] }
       engine.register_hook(:before_tool_call) { |ev| tool_fired << ev[:type] }
 
-      # KernelLoop driven directly, not via Engine#run_turn.
-      # Before the fix kernel.tool_host.hooks is nil, so no kernel-level hooks fire.
-      result = kernel.run([{ role: "system", content: "sys" }, { role: "user", content: "hi" }])
+      # The loop driven directly, not via Engine#run_turn: its tool host's
+      # hooks are the Engine's, so its own hooks fire.
+      result = engine.backend.complete(messages: [{ role: "system", content: "sys" }, { role: "user", content: "hi" }], model_name: "m")
       expect(result).to be_a(Samagotchi::LLM::ModelResult)
       expect(gen_fired).to include(:before_generation)
 
-      # Also verify that mutating hooks via Engine is reflected live in Kernel
-      expect(kernel.tool_host.hooks).to be(engine.hooks)
+      # Also verify that mutating hooks via Engine is reflected live in the tool host
+      expect(engine_tool_host(engine).hooks).to be(engine.hooks)
       expect(tool_fired).to be_empty # no tools in this stub, but at least no error
     end
   end

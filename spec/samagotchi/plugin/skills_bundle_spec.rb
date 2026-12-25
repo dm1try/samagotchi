@@ -9,7 +9,8 @@ require "samagotchi/session_commands"
 require "samagotchi/turn_flow"
 require "samagotchi/memory_bundle/installer"
 require "samagotchi/guardrails"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # The shipped skills bundle (lib/samagotchi/bundles/skills) installed as a user
 # would and loaded by an Engine (its plugin alone: lib/samagotchi/bundles/skills/spec/).
@@ -19,7 +20,8 @@ RSpec.describe "The skills bundle, installed" do
   let(:system_dir) { Samagotchi::MemoryPaths.system_dir }
   let(:state_dir) { File.join(tmpdir, "sessions") }
   let(:client) { test_client }
-  let(:engine) { Samagotchi::Engine.new(client: client).tap { |e| e.session_state_dir = state_dir } }
+  let(:adapter) { FakeChatAdapter.new }
+  let(:engine) { chat_engine(adapter, client: client).tap { |e| e.session_state_dir = state_dir } }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir) }
   let(:events) { [] }
 
@@ -48,19 +50,15 @@ RSpec.describe "The skills bundle, installed" do
     FileUtils.rm_rf(tmpdir)
   end
 
-  def tool_call(name, **args)
-    body = args.map { |key, value| %(#{key}: <|"|>#{value}<|"|>) }.join(", ")
-    %(<|tool_call>call:#{name}{#{body}}<tool_call|>)
-  end
+  def tool_call(name, **args) = FakeChatAdapter.tools(["c1", name, args.transform_keys(&:to_s)])
 
   def notices = events.select { |e| e[:type] == :hook_notice }.map { |e| e[:text] }
 
   it "keeps the old version and shows the change when the model rewrites a skill in a real turn" do
-    replies = [tool_call("memory_write", name: "skill_release", scope: "system", content: "# Skill: release\n1. check\n",
-                         description: "Release this repo"),
-               tool_call("memory_write", name: "skill_release", scope: "system", content: "# Skill: release\n1. verify\n"),
-               "done"]
-    allow(client).to receive(:complete) { replies.shift || "done" }
+    adapter.enqueue(tool_call("memory_write", name: "skill_release", scope: "system", content: "# Skill: release\n1. check\n",
+                              description: "Release this repo"),
+                    tool_call("memory_write", name: "skill_release", scope: "system", content: "# Skill: release\n1. verify\n"),
+                    FakeChatAdapter.text("done"))
 
     engine.run_turn(session, "save it, then fix it")
 
@@ -74,8 +72,8 @@ RSpec.describe "The skills bundle, installed" do
   it "nudges the model when a step of a skill it read fails in a real turn" do
     File.write(File.join(system_dir, "skill_release.md"), "# Skill: release\n1. Run `false`; stop if it fails.\n")
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_call_original
-    replies = [tool_call("memory_read", name: "skill_release"), tool_call("execute", command: "false"), "skipped it"]
-    allow(client).to receive(:complete) { replies.shift || "done" }
+    adapter.enqueue(tool_call("memory_read", name: "skill_release"), tool_call("execute", command: "false"),
+                    FakeChatAdapter.text("skipped it"))
 
     engine.run_turn(session, "release please")
 
@@ -86,9 +84,8 @@ RSpec.describe "The skills bundle, installed" do
 
   it "doesn't nudge when a step of a skill it read is a grep that found nothing" do
     File.write(File.join(system_dir, "skill_release.md"), "# Skill: release\n1. Check `grep zzz /dev/null` finds nothing.\n")
-    replies = [tool_call("memory_read", name: "skill_release"), tool_call("execute", command: "grep zzz_nothing /dev/null"),
-               "nothing there"]
-    allow(client).to receive(:complete) { replies.shift || "done" }
+    adapter.enqueue(tool_call("memory_read", name: "skill_release"), tool_call("execute", command: "grep zzz_nothing /dev/null"),
+                    FakeChatAdapter.text("nothing there"))
 
     engine.run_turn(session, "release please")
 

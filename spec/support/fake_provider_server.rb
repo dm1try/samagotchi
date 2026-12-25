@@ -14,6 +14,9 @@ require "webrick"
 #   server.requests.last.json["messages"]
 #   server.stop
 #
+# A chat completion needs no fixture: server.answer("ok") (every request) or
+# server.enqueue_chat("", tools: [["c1", "read", { path: "a.txt" }]]).
+#
 # Responses are queued per path and served in order; a path with an empty
 # queue answers its `default` (see #default) or 404. WebMock buffers a real
 # response body before read_body yields, so wrap examples that use this
@@ -30,7 +33,19 @@ class FakeProviderServer
     def header(name)
       headers[name.to_s.downcase]
     end
+
+    # A chat request's messages as text (a parts list's text parts), the
+    # system prompt first.
+    def message_text
+      json["messages"].flat_map { |message| message["content"].is_a?(Array) ? message["content"].map { |part| part["text"] } : message["content"] }
+                      .compact.join("\n\n")
+    end
+
+    # The names of the tools a chat request declares.
+    def tool_names = Array(json["tools"]).map { |tool| tool.dig("function", "name") }
   end
+
+  CHAT_PATH = "/v1/chat/completions"
 
   # A queued response: an HTTP status, headers, and either a plain body or
   # SSE chunks written one at a time (with an optional delay between them).
@@ -54,6 +69,23 @@ class FakeProviderServer
   def self.sse_events(body)
     body.split(/(?<=\n\n)/)
   end
+
+  # A chat completion's SSE events: +text+ (and +reasoning+) in one delta,
+  # +tools+ ([[id, name, arguments], ...], arguments a Hash) in the next, then
+  # the finish reason, +usage+ and the end. +finish_reason+ nil: only the
+  # deltas (a stream to hold open or drop).
+  def self.chat_events(text = nil, reasoning: nil, tools: [], usage: nil, finish_reason: tools.empty? ? "stop" : "tool_calls")
+    calls = tools.each_with_index.map do |(id, name, arguments), index|
+      { index: index, id: id, type: "function", function: { name: name, arguments: JSON.generate(arguments) } }
+    end
+    said = { role: "assistant", content: text, reasoning_content: reasoning }.compact
+    events = [{ choices: [{ index: 0, delta: said }] }]
+    events << { choices: [{ index: 0, delta: { tool_calls: calls } }] } unless calls.empty?
+    events << { choices: [{ index: 0, delta: {}, finish_reason: finish_reason }], usage: usage }.compact if finish_reason
+    events.map { |event| sse_event(JSON.generate(event)) } + (finish_reason ? [sse_event("[DONE]")] : [])
+  end
+
+  def self.sse_event(data) = "data: #{data}\n\n"
 
   def self.start
     new.tap(&:start)
@@ -111,6 +143,16 @@ class FakeProviderServer
   def requests
     @mutex.synchronize { @requests.dup }
   end
+
+  # The chat completions asked for, in order.
+  def chat_requests = requests.select { |request| request.path == CHAT_PATH }
+
+  # Every chat completion without a queued response answers +text+
+  # (.chat_events' options, #default's too: hold:, drop:).
+  def answer(text, hold: false, drop: false, **) = default(CHAT_PATH, sse: self.class.chat_events(text, **), hold: hold, drop: drop)
+
+  # Queue one chat completion (#answer's options).
+  def enqueue_chat(text = nil, hold: false, drop: false, **) = enqueue(CHAT_PATH, sse: self.class.chat_events(text, **), hold: hold, drop: drop)
 
   # Queue one response for +path+.
   # @param sse [String, Enumerable<String>, nil] an SSE body (split into

@@ -6,12 +6,12 @@ require "samagotchi/engine"
 require "samagotchi/hooks"
 require "samagotchi/question_asked"
 require "samagotchi/session"
-require "samagotchi/llm/chat_loop"
 require "samagotchi/llm/openai_chat"
 require "samagotchi/llm/anthropic_messages"
 require "support/hook_payload_keys"
 require "support/thinking_off"
 require_relative "support/fake_chat_adapter"
+require "support/test_backend"
 require "support/test_kernel"
 
 # The :question_asked hook event (QuestionAsked): fired when a question of
@@ -146,8 +146,8 @@ RSpec.describe "The :question_asked event in a turn" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4").tap { |e| e.interface = :worker } }
+  let(:adapter) { FakeChatAdapter.new }
+  let(:engine) { chat_engine(adapter, client: client).tap { |e| e.interface = :worker } }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:hooks) { engine.hooks }
   let(:fired) { [] }
@@ -191,98 +191,6 @@ RSpec.describe "The :question_asked event in a turn" do
   def same_bytes(texts) = texts.map { |text| text.to_s.gsub(/\h{8}-\h{4}-\h{4}-\h{4}-\h{12}/, "UUID").gsub(/sid=\h{8}/, "sid=SID") }
 
   describe "on the native loop (KernelLoop)" do
-    it "fires once for the model's question: the text without thoughts or markup, refs on the step and the pending question" do
-      native("Asking about DEMO-123.#{ask_call}", "done")
-      subscribe
-      answer_with
-
-      engine.run_turn(session, "go")
-
-      expect(fired).to eq([{ kind: "question", text: "Asking about DEMO-123.",
-                             question: { question: "Proceed with DEMO-123?", options: %w[Yes No],
-                                         multi_select: false, allow_freeform: false } }])
-      expect(asked.map { |pending| pending[:refs] }).to eq([[demo_ref]])
-      expect(step_with("Asking about")[:display_refs]).to eq([demo_ref])
-    end
-
-    it "saves the refs with the pending question (session.json), so a reload mid-wait has them" do
-      native("Asking about DEMO-123.#{ask_call}", "done")
-      subscribe
-      loaded = nil
-      engine.set_question_sync_handler do |pending|
-        loaded = Samagotchi::Session.load(session.id).pending_question
-        { selected: [pending[:options].first] }
-      end
-
-      engine.run_turn(session, "go")
-
-      expect(loaded.refs.map { |r| r["match"] }).to eq(["DEMO-123"])
-      session.save
-      step = Samagotchi::Session.load(session.id).messages.find { |m| (m[:content] || m["content"]).to_s.include?("Asking about") }
-      expect(JSON.parse(JSON.generate(step[:display_refs] || step["display_refs"]))).to eq([JSON.parse(JSON.generate(demo_ref))])
-    end
-
-    it "fires once per approval of the model's call (kind approval), with the step's refs on each" do
-      read = %(About DEMO-123, reading it.<|tool_call>call:read{path: "README.md"}<tool_call|>)
-      native(read, "done")
-      subscribe
-      hooks.register_persistent(:before_tool_call) { |event| event[:guardrail].ask!("check it") if event[:call][:name] == "read" }
-      answer_with
-
-      engine.run_turn(session, "go")
-
-      expect(fired.map { |f| [f[:kind], f[:text]] }).to eq([["approval", "About DEMO-123, reading it."]])
-      expect(fired.first[:question]).to include(kind: "approval", header: "Approve tool call?")
-      expect(asked.map { |pending| pending[:refs] }).to eq([[demo_ref]])
-      expect(session.messages.find { |m| m[:role] == "tool_response" }[:content]).to start_with("[read]\n")
-    end
-
-    it "doesn't fire again for a call the session allowed (a stored approval never asks)" do
-      read = %(About DEMO-123, reading it.<|tool_call>call:read{path: "README.md"}<tool_call|>)
-      native(read, read, "done")
-      subscribe
-      hooks.register_persistent(:before_tool_call) { |event| event[:guardrail].ask!("check it") if event[:call][:name] == "read" }
-      answer_with { |pending| pending[:options].find { |o| o.include?("session") } }
-
-      engine.run_turn(session, "go")
-
-      expect([fired.length, asked.length]).to eq([1, 1])
-      expect(session.messages.select { |m| m[:role] == "tool_response" }.map { |m| m[:content][0, 7] }).to eq(["[read]\n"] * 2)
-    end
-
-    it "doesn't fire for a hook's question, the step-limit question, a call ask_user_question refuses, or Engine#open_question" do
-      nine = (1..9).map { |n| %("o#{n}") }.join(", ")
-      native(%(<|tool_call>call:ask_user_question{question: "Which?", options: [#{nine}]}<tool_call|>), "done")
-      subscribe
-      hooks.register_persistent(:before_tool_call) do |event|
-        event[:ask_user].call(question: "Let it run?", options: %w[Run Deny]) if event[:call][:name] == "ask_user_question"
-      end
-      answer_with
-
-      engine.run_turn(session, "go")
-      engine.open_question(question: "Relayed?", options: %w[Allow Deny], kind: "approval")
-      engine.post_question({ question: "Continue?", options: %w[Continue Stop], kind: "continue" }, on_answer: ->(*, **) {})
-      engine.withdraw_question("done")
-
-      expect(asked.map { |pending| pending[:question] }).to eq(["Let it run?", "Relayed?"])
-      expect(fired).to eq([])
-    end
-
-    it "doesn't fire in a --non-interactive run (no one to ask)" do
-      native("Asking about DEMO-123.#{ask_call}", %(<|tool_call>call:read{path: "README.md"}<tool_call|>), "done")
-      subscribe
-      hooks.register_persistent(:before_tool_call) { |event| event[:guardrail].ask!("check it") if event[:call][:name] == "read" }
-      engine.interface = :non_interactive
-      engine.set_question_sync_handler do |_pending|
-        engine.cancel_question(Samagotchi::QuestionDesk::UNANSWERABLE_REASON)
-        false
-      end
-
-      engine.run_turn(session, "go")
-
-      expect(fired).to eq([])
-    end
-
     it "sends byte-identical prompts with and without the step's refs" do
       runs = Array.new(2) do |index|
         prompts.clear
@@ -305,9 +213,111 @@ RSpec.describe "The :question_asked event in a turn" do
       expect(runs[1]).to eq(runs[0])
       expect(runs[1].join).not_to include("Open in DEMO")
     end
+  end
+
+  describe "on the chat loop (ChatLoop)" do
+    def chat(*steps) = adapter.enqueue(*steps)
+
+    # A step that thinks, says a line and asks; one that says a line and reads.
+    def ask
+      FakeChatAdapter.tools(["c1", "ask_user_question", { "question" => "Proceed with DEMO-123?", "options" => %w[Yes No] }],
+                            text: "Asking about DEMO-123.").with(reasoning: "hmm")
+    end
+
+    def read = FakeChatAdapter.tools(["c1", "read", { "path" => "README.md" }], text: "About DEMO-123, reading it.")
+
+    it "fires once for the model's question: the text without its thoughts, refs on the step and the pending question" do
+      chat(ask, FakeChatAdapter.text("done"))
+      subscribe
+      answer_with
+
+      engine.run_turn(session, "go")
+
+      expect(fired).to eq([{ kind: "question", text: "Asking about DEMO-123.",
+                             question: { question: "Proceed with DEMO-123?", options: %w[Yes No],
+                                         multi_select: false, allow_freeform: false } }])
+      expect(asked.map { |pending| pending[:refs] }).to eq([[demo_ref]])
+      expect(step_with("Asking about")[:display_refs]).to eq([demo_ref])
+    end
+
+    it "saves the refs with the pending question (session.json), so a reload mid-wait has them" do
+      chat(ask, FakeChatAdapter.text("done"))
+      subscribe
+      loaded = nil
+      engine.set_question_sync_handler do |pending|
+        loaded = Samagotchi::Session.load(session.id).pending_question
+        { selected: [pending[:options].first] }
+      end
+
+      engine.run_turn(session, "go")
+
+      expect(loaded.refs.map { |r| r["match"] }).to eq(["DEMO-123"])
+      session.save
+      step = Samagotchi::Session.load(session.id).messages.find { |m| (m[:content] || m["content"]).to_s.include?("Asking about") }
+      expect(JSON.parse(JSON.generate(step[:display_refs] || step["display_refs"]))).to eq([JSON.parse(JSON.generate(demo_ref))])
+    end
+
+    it "fires once per approval of the model's call (kind approval), with the step's refs on each" do
+      chat(read, FakeChatAdapter.text("done"))
+      subscribe
+      hooks.register_persistent(:before_tool_call) { |event| event[:guardrail].ask!("check it") if event[:call][:name] == "read" }
+      answer_with
+
+      engine.run_turn(session, "go")
+
+      expect(fired.map { |f| [f[:kind], f[:text]] }).to eq([["approval", "About DEMO-123, reading it."]])
+      expect(fired.first[:question]).to include(kind: "approval", header: "Approve tool call?")
+      expect(asked.map { |pending| pending[:refs] }).to eq([[demo_ref]])
+      expect(session.messages.find { |m| m[:role] == "tool_response" }[:content]).to start_with("[read]\n")
+    end
+
+    it "doesn't fire again for a call the session allowed (a stored approval never asks)" do
+      chat(read, read, FakeChatAdapter.text("done"))
+      subscribe
+      hooks.register_persistent(:before_tool_call) { |event| event[:guardrail].ask!("check it") if event[:call][:name] == "read" }
+      answer_with { |pending| pending[:options].find { |o| o.include?("session") } }
+
+      engine.run_turn(session, "go")
+
+      expect([fired.length, asked.length]).to eq([1, 1])
+      expect(session.messages.select { |m| m[:role] == "tool_response" }.map { |m| m[:content][0, 7] }).to eq(["[read]\n"] * 2)
+    end
+
+    it "doesn't fire for a hook's question, the step-limit question, a call ask_user_question refuses, or Engine#open_question" do
+      nine = (1..9).map { |n| "o#{n}" }
+      chat(FakeChatAdapter.tools(["c1", "ask_user_question", { "question" => "Which?", "options" => nine }]), FakeChatAdapter.text("done"))
+      subscribe
+      hooks.register_persistent(:before_tool_call) do |event|
+        event[:ask_user].call(question: "Let it run?", options: %w[Run Deny]) if event[:call][:name] == "ask_user_question"
+      end
+      answer_with
+
+      engine.run_turn(session, "go")
+      engine.open_question(question: "Relayed?", options: %w[Allow Deny], kind: "approval")
+      engine.post_question({ question: "Continue?", options: %w[Continue Stop], kind: "continue" }, on_answer: ->(*, **) {})
+      engine.withdraw_question("done")
+
+      expect(asked.map { |pending| pending[:question] }).to eq(["Let it run?", "Relayed?"])
+      expect(fired).to eq([])
+    end
+
+    it "doesn't fire in a --non-interactive run (no one to ask)" do
+      chat(ask, read, FakeChatAdapter.text("done"))
+      subscribe
+      hooks.register_persistent(:before_tool_call) { |event| event[:guardrail].ask!("check it") if event[:call][:name] == "read" }
+      engine.interface = :non_interactive
+      engine.set_question_sync_handler do |_pending|
+        engine.cancel_question(Samagotchi::QuestionDesk::UNANSWERABLE_REASON)
+        false
+      end
+
+      engine.run_turn(session, "go")
+
+      expect(fired).to eq([])
+    end
 
     it "keeps the refs on a cancelled turn's step, and a rollback drops them with the step" do
-      native("Asking about DEMO-123.#{ask_call}", "done")
+      chat(ask, FakeChatAdapter.text("done"))
       subscribe
       engine.set_question_sync_handler do |_pending|
         engine.cancel_current_turn!
@@ -323,20 +333,14 @@ RSpec.describe "The :question_asked event in a turn" do
       engine.rollback_to(checkpoint)
       expect(session.messages.map { |m| m[:display_refs] }.compact).to eq([])
     end
-  end
-
-  describe "on the chat loop (ChatLoop)" do
-    def chat(adapter)
-      allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
-    end
 
     it "puts the refs on the model entry of a [read, ask_user_question] batch, not on the read's result" do
-      chat(FakeChatAdapter.new(
+      chat(
         FakeChatAdapter.tools(["c1", "read", { "path" => "README.md" }],
                               ["c2", "ask_user_question", { "question" => "Proceed?", "options" => %w[Yes No] }],
                               text: "Reading, then asking about DEMO-123."),
         FakeChatAdapter.text("done")
-      ))
+      )
       subscribe
       answer_with
 
@@ -351,8 +355,7 @@ RSpec.describe "The :question_asked event in a turn" do
     end
 
     it "fires for an approval of the model's call" do
-      chat(FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "read", { "path" => "README.md" }], text: "About DEMO-123."),
-                               FakeChatAdapter.text("done")))
+      chat(FakeChatAdapter.tools(["c1", "read", { "path" => "README.md" }], text: "About DEMO-123."), FakeChatAdapter.text("done"))
       subscribe
       hooks.register_persistent(:before_tool_call) { |event| event[:guardrail].ask!("check it") if event[:call][:name] == "read" }
       answer_with
@@ -372,7 +375,7 @@ RSpec.describe "The :question_asked event in a turn" do
         bodies << request.body
         { status: 200, headers: { "Content-Type" => "application/json" }, body: JSON.generate(responses[bodies.length - 1]) }
       end
-      engine = Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4")
+      engine = Samagotchi::Engine.new(client: client)
       engine.interface = :worker
       engine.set_question_sync_handler { |pending| { selected: [pending[:options].first] } }
       if with_refs
@@ -380,7 +383,7 @@ RSpec.describe "The :question_asked event in a turn" do
           event[:refs].call(**demo_ref)
         end
       end
-      allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
+      run_on(engine, test_chat_loop(engine_tool_host(engine), adapter: adapter))
       run_session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)
       engine.run_turn(run_session, "go")
       expect(run_session.messages.find { |m| m[:content].to_s.include?("Asking") }.key?(:display_refs)).to be(with_refs)

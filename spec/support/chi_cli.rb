@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "open3"
 require "rbconfig"
 require "tempfile"
@@ -33,6 +34,20 @@ module ChiCli
   def isolated_chi_env(dir, **extra)
     { "XDG_CONFIG_HOME" => File.join(dir, "config"), "XDG_STATE_HOME" => File.join(dir, "state"), "HOME" => dir,
       "SAMAGOTCHI_DEFAULT_MODEL" => nil, "SAMAGOTCHI_MODEL_PROFILE" => nil }.merge(extra)
+  end
+
+  # Point the chi of isolated_chi_env(+dir+) at a fake provider: config.yml's
+  # one host, `default`, is +server+ (a FakeProviderServer; nil: port 9, where
+  # nothing answers) on api: openai. +config+: more of the file, as YAML text.
+  def write_chat_host(dir, server, config = nil)
+    path = File.join(dir, "config", "samagotchi", "config.yml")
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, <<~YAML + config.to_s)
+      hosts:
+        default:
+          url: http://127.0.0.1:#{server&.port || 9}/v1
+          api: openai
+    YAML
   end
 
   # Run chi with empty stdin. With +timeout+ the whole process group is

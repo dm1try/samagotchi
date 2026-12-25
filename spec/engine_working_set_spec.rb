@@ -3,14 +3,14 @@
 require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/client"
-require "samagotchi/kernel_loop"
 require "samagotchi/session_commands"
 require "samagotchi/turn_flow"
 require "tmpdir"
 require_relative "support/fake_provider_server"
+require_relative "support/test_backend"
 
 # The working set's :working_set_updated event (WorkingSet), through the real
-# Engine and KernelLoop over HTTP: at each request after a tool ran and at
+# Engine and ChatLoop over HTTP: at each request after a tool ran and at
 # turn end, only when the set changed, never while it is empty — except one
 # empty event when the set was emptied (announced at a rollback between turns).
 RSpec.describe Samagotchi::Engine, "working set event" do
@@ -26,10 +26,8 @@ RSpec.describe Samagotchi::Engine, "working set event" do
   end
 
   let(:server) { FakeProviderServer.start }
-  let(:client) { Samagotchi::Client.new(host: "127.0.0.1", port: server.port, sleeper: ->(_s) {}) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "gemma-4-e4b", working_directory: @dir) }
-  let(:kernel) { Samagotchi::KernelLoop.new(client: client, profile: Samagotchi::ModelProfile.normalize("gemma4")) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:engine) { described_class.new(host_registry: server_registry(server)) }
   let(:events) { [] }
   let(:path) { File.join(@dir, "notes.txt") }
 
@@ -40,18 +38,17 @@ RSpec.describe Samagotchi::Engine, "working set event" do
 
   after { server.stop }
 
-  def stream(*pieces)
-    server.enqueue("/completion", sse: pieces.map { |piece| "data: #{JSON.generate(content: piece)}\n\n" } +
-                                       ["data: #{JSON.generate(content: "", stop: true)}\n\n"])
-  end
+  def answer(text) = server.enqueue_chat(text)
+
+  def call(name, **args) = server.enqueue_chat(tools: [["c1", name, args]])
 
   def run_turn(prompt = "hi") = engine.run_turn(session, prompt, on_event: ->(e) { events << e })
 
   def updates = events.select { |e| e[:type] == :working_set_updated }
 
   it "emits the set at the request after a tool ran, and not again at turn end when it didn't change" do
-    stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-    stream("Read it.")
+    call("read", path: path)
+    answer("Read it.")
 
     run_turn
 
@@ -63,11 +60,11 @@ RSpec.describe Samagotchi::Engine, "working set event" do
   end
 
   it "emits it again when it changed: the file changed outside chi since the model read it" do
-    stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-    stream("Read it.")
+    call("read", path: path)
+    answer("Read it.")
     run_turn
     File.write(path, "one\ntwo\nthree\n")
-    stream("Still here.")
+    answer("Still here.")
 
     run_turn("again")
 
@@ -75,7 +72,7 @@ RSpec.describe Samagotchi::Engine, "working set event" do
   end
 
   it "emits it at turn end when the turn's last step ran a tool no request followed (out of iterations)" do
-    stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
+    call("read", path: path)
 
     engine.run_turn(session, "hi", on_event: ->(e) { events << e }, max_iterations: 1)
 
@@ -85,7 +82,7 @@ RSpec.describe Samagotchi::Engine, "working set event" do
   end
 
   it "emits nothing for a tool-free turn" do
-    stream("Hello.")
+    answer("Hello.")
 
     run_turn
 
@@ -94,8 +91,8 @@ RSpec.describe Samagotchi::Engine, "working set event" do
 
   describe "a set that was non-empty and is emptied (a rollback removed the tool calls)" do
     before do
-      stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-      stream("Read it.")
+      call("read", path: path)
+      answer("Read it.")
       engine.session = session
       @checkpoint = engine.messages_checkpoint
       run_turn
@@ -112,9 +109,9 @@ RSpec.describe Samagotchi::Engine, "working set event" do
       expect(announced.first[:items]).to eq([])
       expect(announced.first[:at]).to be_a(Integer)
 
-      stream("Hello.")
+      answer("Hello.")
       run_turn("again")
-      stream("Hi again.")
+      answer("Hi again.")
       run_turn("and again")
 
       expect(updates.size).to eq(1)
@@ -132,7 +129,7 @@ RSpec.describe Samagotchi::Engine, "working set event" do
 
     it "still sends the empty event at the next request when the set was emptied without a rollback" do
       session.messages = engine.clone_messages(@checkpoint)
-      stream("Hello.")
+      answer("Hello.")
 
       run_turn("again")
 
@@ -146,8 +143,8 @@ RSpec.describe Samagotchi::Engine, "working set event" do
     let(:announced) { [] }
 
     before do
-      stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-      stream("Read it.")
+      call("read", path: path)
+      answer("Read it.")
       engine.session = session
       run_turn
       engine.subscribe(observer: ->(e) { announced << e if e[:type] == :working_set_updated })
@@ -174,7 +171,7 @@ RSpec.describe Samagotchi::Engine, "working set event" do
       session.llm_context = Samagotchi::LLMContextOverride.new(strategy: [:forget])
       engine.announce_working_set
 
-      expect(kernel.tool_host.turn_settings.llm_context.strategy).to eq(:none)
+      expect(engine.send(:last_turn_context).settings.llm_context.strategy).to eq(:none)
       expect(announced.size).to eq(1)
       expect(announced.first[:items]).to match([include(key: path, state: "forgotten")])
       expect(announced.first[:event_seq]).to be_a(Integer)
@@ -204,9 +201,9 @@ RSpec.describe Samagotchi::Engine, "working set event" do
     end
 
     it "holds the running turn's read at every request, even when the set didn't change" do
-      stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-      stream(%(<|tool_call>call:nope{}<tool_call|>))
-      stream("Read it.")
+      call("read", path: path)
+      call("nope")
+      answer("Read it.")
 
       run_watching { engine.working_set_item(kind: "file", key: path) }
 
@@ -221,8 +218,8 @@ RSpec.describe Samagotchi::Engine, "working set event" do
     end
 
     it "is the session's between turns, as the route built it from the messages (the turn's copy unused)" do
-      stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-      stream("Read it.")
+      call("read", path: path)
+      answer("Read it.")
       run_turn
 
       answer = engine.working_set_item(kind: "file", key: path)
@@ -233,8 +230,8 @@ RSpec.describe Samagotchi::Engine, "working set event" do
     end
 
     it "is the session's kept messages from the turn's end on, inside its lock (no running view in the gap)" do
-      stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-      stream("Read it.")
+      call("read", path: path)
+      answer("Read it.")
       at_end = nil
 
       engine.run_turn(session, "hi", on_event: lambda { |e|
@@ -247,8 +244,8 @@ RSpec.describe Samagotchi::Engine, "working set event" do
     end
 
     it "copies the session's entries between turns: a starting turn shares them and writes them in place" do
-      stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-      stream("Read it.")
+      call("read", path: path)
+      answer("Read it.")
       run_turn
 
       view = engine.working_set_view
@@ -259,12 +256,12 @@ RSpec.describe Samagotchi::Engine, "working set event" do
     end
 
     # In-turn writers change top-level keys only (LLMContextEdit.store/.remove
-    # replace :edits, the forget store, ChatLoop's :interrupted; KernelLoop
-    # appends or pops): the turn view's shallow copy relies on it. A nested
+    # replace :edits, the forget store, ChatLoop's :interrupted; a loop appends
+    # or pops): the turn view's shallow copy relies on it. A nested
     # write in place would show through the copy and fail here.
     it "is a copy: a later top-level write on the live entry doesn't reach it" do
-      stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-      stream("Read it.")
+      call("read", path: path)
+      answer("Read it.")
 
       run_watching do
         live = engine.live_conversation
@@ -280,8 +277,8 @@ RSpec.describe Samagotchi::Engine, "working set event" do
       command = Samagotchi::WorkingSetCommand.new(engine: engine, save: ->(*) {})
       expect(command.run("add notes.txt").last).to eq(:ok)
       expect(Samagotchi::WorkingSet.pending_ops(session.messages).map { |op| op["op"] }).to eq(%w[add])
-      stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-      stream("Read it.")
+      call("read", path: path)
+      answer("Read it.")
 
       run_watching { command.run("").first }
 
@@ -291,7 +288,7 @@ RSpec.describe Samagotchi::Engine, "working set event" do
     end
   end
 
-  # /working-set drop between turns (WorkingSetSteer): the native loop's
+  # /working-set drop between turns (WorkingSetSteer): the loop's
   # next request is the first with the stub and the turn-start note, the
   # set is announced dropped, and undrop sends the output whole again.
   describe "a too long request, trimmed and asked again" do
@@ -307,9 +304,9 @@ RSpec.describe Samagotchi::Engine, "working set event" do
     it "gives the set and the running turn's view with the stubs, from the retry on" do
       File.write(path, "one line of notes\n" * 50)
       engine.session = session
-      2.times { stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>)) }
-      server.enqueue("/completion", status: 400, json: { error: { code: 400, message: "request (9000 tokens) exceeds the available context size" } })
-      stream("Read it.")
+      2.times { call("read", path: path) }
+      server.enqueue(FakeProviderServer::CHAT_PATH, status: 400, json: { error: { code: 400, message: "request (9000 tokens) exceeds the available context size" } })
+      answer("Read it.")
       seen = {}
       engine.run_turn(session, "hi", on_event: lambda { |event|
         events << event
@@ -335,14 +332,14 @@ RSpec.describe Samagotchi::Engine, "working set event" do
 
     before do
       File.write(path, "the original text\n")
-      stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-      stream("Read it.")
+      call("read", path: path)
+      answer("Read it.")
       engine.session = session
       run_turn
       engine.subscribe(observer: ->(e) { announced << e if e[:type] == :working_set_updated })
     end
 
-    def prompt_of(request) = request.json["prompt"].to_s
+    def prompt_of(request) = request.message_text
 
     it "sends the stub and one note from the next turn's first request; undrop brings the output back" do
       expect(prompt_of(server.requests.last)).to include("the original text")
@@ -353,7 +350,7 @@ RSpec.describe Samagotchi::Engine, "working set event" do
       expect(result.output).to match(/\Adropped notes\.txt \(t\d+\): the next turn's first request sends the stubs/)
       expect(announced.last[:items]).to match([include(key: path, state: "dropped")])
 
-      stream("Ok.")
+      answer("Ok.")
       run_turn("go on")
       sent = prompt_of(server.requests.last)
       expect(sent).to include(stub)
@@ -361,14 +358,14 @@ RSpec.describe Samagotchi::Engine, "working set event" do
       expect(sent.scan("[WORKING SET: since your last turn the user dropped notes.txt").size).to eq(1)
 
       commands.run("/working-set undrop notes.txt")
-      stream("Back.")
+      answer("Back.")
       run_turn("and now")
       back = prompt_of(server.requests.last)
       expect(back).to include("the original text")
       expect(back).not_to include(stub)
       expect(back).to include("the user brought back notes.txt")
 
-      stream("Quiet.")
+      answer("Quiet.")
       run_turn("no ops")
       expect(prompt_of(server.requests.last).scan("[WORKING SET:").size).to eq(2)
     end
@@ -391,8 +388,8 @@ RSpec.describe Samagotchi::Engine, "working set event" do
       expect(result).to have_attributes(status: :ok, changed: %i[messages working_set_pins])
       expect(announced.last[:items]).to match([include(key: path, pinned: true)])
       id = result.output[/\(t\d+\)/][1..-2]
-      stream(%(<|tool_call>call:forget_outputs{ids:<|"|>["#{id}"]<|"|>,note:<|"|>notes holds one line<|"|>}<tool_call|>))
-      stream("Kept.")
+      call("forget_outputs", ids: [id], note: "notes holds one line")
+      answer("Kept.")
       run_turn("tidy up")
 
       first = prompt_of(server.requests[-2])
@@ -423,8 +420,8 @@ RSpec.describe Samagotchi::Engine, "working set event" do
       expect(announced.last[:adds]).to eq([{ kind: "file", key: extra, label: "extra.txt" }])
       expect(announced.last[:items]).to match([include(key: path)])
 
-      stream(%(<|tool_call>call:read{path:<|"|>#{extra}<|"|>}<tool_call|>))
-      stream("Read it.")
+      call("read", path: extra)
+      answer("Read it.")
       run_turn("go on")
 
       first = prompt_of(server.requests[-2])

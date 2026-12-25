@@ -2,16 +2,15 @@
 
 require "samagotchi/engine"
 require "samagotchi/session"
-require "samagotchi/client"
-require "samagotchi/kernel_loop"
 require "samagotchi/session_commands"
 require "samagotchi/edits_command"
 require "samagotchi/turn_flow"
 require "tmpdir"
-require_relative "support/fake_provider_server"
+require_relative "support/fake_chat_adapter"
+require_relative "support/test_backend"
 
-# /edits (messages-edit P4a) through the real Engine and KernelLoop over
-# HTTP: the list, a drop and a restore between turns (the next request is
+# /edits (messages-edit P4a) through the real Engine and its
+# ChatLoop: the list, a drop and a restore between turns (the next request is
 # the first with them), the answer's cost words, and the sender check.
 RSpec.describe Samagotchi::EditsCommand do
   around do |example|
@@ -19,17 +18,15 @@ RSpec.describe Samagotchi::EditsCommand do
     ENV["SAMAGOTCHI_DEFAULT_MODEL"] = "gemma-4-e4b"
     Dir.mktmpdir("edits-engine") do |dir|
       @dir = dir
-      FakeProviderServer.without_webmock { example.run }
+      example.run
     end
   ensure
     ENV["SAMAGOTCHI_DEFAULT_MODEL"] = original
   end
 
-  let(:server) { FakeProviderServer.start }
-  let(:client) { Samagotchi::Client.new(host: "127.0.0.1", port: server.port, sleeper: ->(_s) {}) }
+  let(:adapter) { FakeChatAdapter.new }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "gemma-4-e4b", working_directory: @dir) }
-  let(:kernel) { Samagotchi::KernelLoop.new(client: client, profile: Samagotchi::ModelProfile.normalize("gemma4")) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:engine) { chat_engine(adapter) }
   let(:path) { File.join(@dir, "notes.txt") }
   let(:saved) { [] }
   let(:commands) do
@@ -40,22 +37,12 @@ RSpec.describe Samagotchi::EditsCommand do
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
     File.write(path, "the original text\n")
-    stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
-    stream("Read it: the original text.")
+    adapter.enqueue(FakeChatAdapter.tools(["c1", "read", { "path" => path }]), FakeChatAdapter.text("Read it: the original text."))
     engine.session = session
     run_turn("read notes.txt")
   end
 
-  after { server.stop }
-
-  def stream(*pieces)
-    server.enqueue("/completion", sse: pieces.map { |piece| "data: #{JSON.generate(content: piece)}\n\n" } +
-                                       ["data: #{JSON.generate(content: "", stop: true)}\n\n"])
-  end
-
   def run_turn(prompt) = engine.run_turn(session, prompt, on_event: ->(_e) {})
-
-  def prompt_of(request) = request.json["prompt"].to_s
 
   def answer_ref
     index = session.messages.index { |entry| entry[:role].to_s == "model" && entry[:content].to_s.include?("Read it:") }
@@ -84,18 +71,18 @@ RSpec.describe Samagotchi::EditsCommand do
     expect(listing).to start_with("1 edit in force · they free ~")
     expect(listing).to include("turn 1 · 1 edit · ~", "  #{batch}  the user     1 step, 1 answer", %(        "dead end"))
 
-    stream("Ok.")
+    adapter.enqueue(FakeChatAdapter.text("Ok."))
     run_turn("go on")
-    sent = prompt_of(server.requests.last)
+    sent = adapter.message_text
     expect(sent).not_to include("the original text")
     expect(sent).to include("(dropped by the user: dead end)")
 
     restored = commands.run("/edits restore #{batch}", yours: true)
     expect(restored.output.lines.first).to eq("restored #{batch}: 1 step and 1 answer are sent again\n")
     expect(restored.output.lines.last).to match(/\AThe next turn reads what comes after the first change again \(about \S+ tokens\)\.\z/)
-    stream("Back.")
+    adapter.enqueue(FakeChatAdapter.text("Back."))
     run_turn("and now")
-    expect(prompt_of(server.requests.last)).to include("the original text")
+    expect(adapter.message_text).to include("the original text")
     expect(commands.run("/edits").output).to start_with("no edits in force")
   end
 
@@ -152,9 +139,9 @@ RSpec.describe Samagotchi::EditsCommand do
     result = commands.run("/edits apply #{json}", yours: true)
 
     expect(result.output).to start_with("edited 1 message (b")
-    stream("Ok.")
+    adapter.enqueue(FakeChatAdapter.text("Ok."))
     run_turn("go on")
-    expect(prompt_of(server.requests.last)).to include("(edited by the user: masked)\nread [the file]")
+    expect(adapter.message_text).to include("(edited by the user: masked)\nread [the file]")
   end
 
   # messages-edit P4c: the page's "Don't send" quotes its note, which may start like (or be) a ref.

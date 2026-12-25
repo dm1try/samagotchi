@@ -294,6 +294,20 @@ RSpec.describe Samagotchi::Engine, "the log's prompt_changed and cache_miss" do
     expect(lines.join).not_to match(/MARKER|#{Regexp.escape(tmp)}|\h{12}/)
   end
 
+  it "takes an edit late in the history with a low cache as the server's, and a turn that adds as no change" do
+    reply
+    turn("a" * 40_000)
+    reply
+    turn("b" * 30_000)
+    expect(cache_lines).to eq([])
+    last = session.messages.rindex { |message| message[:role] == "user" }
+    session.messages[last] = session.messages[last].merge(content: "c" * 30_000)
+    reply(usage: [100_000, 5_000])
+    turn
+    expect(cache_lines).to match([match(/\Aprompt_changed iteration=1 at=history kept_est=\d+ prev=100000\z/),
+                                  match(/\Acache_miss iteration=1 by=server at=history prompt=100000 cached=5000 prev=100000 kept_est=[5-9]\d{4} idle_s=0\z/)])
+  end
+
   describe "on the native loop" do
     let(:model) { "box:Qwen3.6" }
 
@@ -305,20 +319,6 @@ RSpec.describe Samagotchi::Engine, "the log's prompt_changed and cache_miss" do
       turn
       expect(cache_lines).to match([match(/\Aprompt_changed iteration=1 at=system changed=tools why=layers kept_est=\d+ prev=344844\z/),
                                     match(/\Acache_miss iteration=1 by=chi at=system changed=tools why=layers prompt=346507 cached=0 prev=344844 kept_est=\d+ idle_s=0\z/)])
-    end
-
-    it "takes an edit late in the history with a low cache as the server's, and a turn that adds as no change" do
-      native_reply
-      turn("a" * 40_000)
-      native_reply
-      turn("b" * 30_000)
-      expect(cache_lines).to eq([])
-      last = session.messages.rindex { |message| message[:role] == "user" }
-      session.messages[last] = session.messages[last].merge(content: "c" * 30_000)
-      native_reply(usage: [100_000, 5_000])
-      turn
-      expect(cache_lines).to match([match(/\Aprompt_changed iteration=1 at=history kept_est=\d+ prev=100000\z/),
-                                    match(/\Acache_miss iteration=1 by=server at=history prompt=100000 cached=5000 prev=100000 kept_est=[5-9]\d{4} idle_s=0\z/)])
     end
 
     it "says a switch to a chat host and back" do

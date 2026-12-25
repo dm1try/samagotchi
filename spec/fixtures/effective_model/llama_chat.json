@@ -1,0 +1,262 @@
+{
+  "effective_model_ref": "box:qwen-small",
+  "effective_model_name": "box:qwen-small",
+  "typed_model_name": "box:qwen-small",
+  "chat_model": true,
+  "profile_resolution": {
+    "name": "qwen36",
+    "label": "name",
+    "retry": false
+  },
+  "sampling_summary": "temperature=0.6 top_k=20 (models: qwen-small)",
+  "thinking_summary": "low (models: qwen-small)",
+  "thinking_explained": {
+    "level": "low",
+    "source": "models: qwen-small",
+    "own": null
+  },
+  "thinking_explained_own_nil": {
+    "level": "low",
+    "source": "models: qwen-small",
+    "own": null
+  },
+  "thinking_explained_own_low": {
+    "level": "low",
+    "source": "session",
+    "own": "low"
+  },
+  "thinking_cache_cost": "tail",
+  "steer_cut_after_explained": [
+    45,
+    "models: qwen-small"
+  ],
+  "steer_cut_after": 45,
+  "steer_cut_summary": "after 45 s (models: qwen-small)",
+  "reasoning_history_summary": null,
+  "reasoning_history_explained": {
+    "level": "turn",
+    "source": null,
+    "own": null
+  },
+  "reasoning_history_explained_native": {
+    "level": "turn",
+    "source": null,
+    "own": null
+  },
+  "reasoning_history_cache_cost": "history",
+  "llm_context_summary": {
+    "strategy": "stale",
+    "strategy_source": "model_setting",
+    "strategy_where": "models: qwen-small",
+    "apply": "payoff",
+    "apply_source": "config",
+    "apply_where": "llm_context.apply",
+    "budget_tokens": null,
+    "budget_source": "config",
+    "budget_where": "llm_context.budget_tokens",
+    "own": null
+  },
+  "llm_context_explained": {
+    "layers": [
+      "stale"
+    ],
+    "strategy": [
+      "stale"
+    ],
+    "source": "model_setting",
+    "apply": "payoff",
+    "protect_steps": 3,
+    "stale_edits": false,
+    "budget_tokens": null
+  },
+  "served_model_no_probe": [
+    null,
+    null
+  ],
+  "served_model": [
+    "qwen-served-q4",
+    "qwen-small"
+  ],
+  "served_expected_by_x": null,
+  "served_expected_by_declared": null,
+  "model_identity": {
+    "ref": "box:qwen-small",
+    "host": "host box, 127.0.0.1:PORT",
+    "key": "qwen-small",
+    "served": null,
+    "fallback_key": null,
+    "served_ref": null
+  },
+  "guardrail_model_name": "qwen-small",
+  "bare_model_name": "qwen-small",
+  "recap_target": {
+    "base_url": "http://127.0.0.1:PORT/v1",
+    "api_key_env": null,
+    "model": "qwen-small",
+    "label": "box:qwen-small",
+    "api": "openai",
+    "auth": null,
+    "dialect": null,
+    "price": null,
+    "control_tokens": "ask"
+  },
+  "backend": "Samagotchi::LLM::ChatLoop",
+  "session_state_keys": [
+    "status",
+    "message_count",
+    "last_prompt",
+    "event_seq",
+    "metrics",
+    "pending_question",
+    "used_memory_names",
+    "preloaded_memory_names",
+    "muted_memory_names",
+    "prompt_notes",
+    "prompt_parts",
+    "parent_id",
+    "title",
+    "model_name",
+    "model_alias",
+    "served_model",
+    "served_model_for",
+    "served_expected_by",
+    "model_served",
+    "context_status",
+    "llm_context",
+    "thinking",
+    "reasoning_history",
+    "toolkit",
+    "recap_enabled",
+    "recap_min_user_turns",
+    "recap_inactivity_seconds",
+    "participants"
+  ],
+  "session_state": {
+    "model_name": "box:qwen-small",
+    "served_model": null,
+    "served_model_for": null,
+    "served_expected_by": null,
+    "context_status": null,
+    "llm_context": {
+      "strategy": "stale",
+      "strategy_source": "model_setting",
+      "strategy_where": "models: qwen-small",
+      "apply": "payoff",
+      "apply_source": "config",
+      "apply_where": "llm_context.apply",
+      "budget_tokens": null,
+      "budget_source": "config",
+      "budget_where": "llm_context.budget_tokens",
+      "own": null
+    },
+    "thinking": {
+      "level": "low",
+      "source": "models: qwen-small",
+      "own": null
+    },
+    "reasoning_history": {
+      "level": "turn",
+      "source": null,
+      "own": null
+    },
+    "toolkit": null
+  },
+  "stats_keys": [
+    "session_id",
+    "turns",
+    "cancellations",
+    "tokens",
+    "model_segments",
+    "context",
+    "memory_index",
+    "served_model",
+    "served_model_for",
+    "tool_calls_total",
+    "tool_calls_by_tool",
+    "tool_errors",
+    "iterations_total",
+    "gen_latency_ms",
+    "retries",
+    "cuts",
+    "capped",
+    "thinking_dropped",
+    "started_at",
+    "last_activity_at",
+    "session_duration_ms",
+    "turn_records",
+    "tool_records",
+    "active_turn",
+    "active_tools",
+    "served_expected_by",
+    "llm_context",
+    "thinking",
+    "reasoning_history",
+    "prompt_notes",
+    "prompt_files",
+    "price_host"
+  ],
+  "stats": {
+    "served_model": "qwen-served-q4",
+    "served_model_for": "qwen-small",
+    "served_expected_by": null,
+    "llm_context": {
+      "strategy": "stale",
+      "strategy_source": "model_setting",
+      "strategy_where": "models: qwen-small",
+      "apply": "payoff",
+      "apply_source": "config",
+      "apply_where": "llm_context.apply",
+      "budget_tokens": null,
+      "budget_source": "config",
+      "budget_where": "llm_context.budget_tokens",
+      "own": null
+    },
+    "thinking": {
+      "level": "low",
+      "source": "models: qwen-small",
+      "own": null
+    },
+    "reasoning_history": {
+      "level": "turn",
+      "source": null,
+      "own": null
+    },
+    "price_host": "box",
+    "window": {
+      "window_tokens": 40960,
+      "window_source": "server"
+    }
+  },
+  "turn": {
+    "failed": null,
+    "turn_settings": {
+      "sampling": {
+        "temperature": 0.6,
+        "top_k": 20
+      },
+      "thinking": "low",
+      "reasoning_history": "turn",
+      "model_name": "qwen-small",
+      "window_setting": {
+        "tokens": 48000,
+        "source": "model_setting"
+      },
+      "llm_context": {
+        "layers": [
+          "stale"
+        ],
+        "strategy": [
+          "stale"
+        ],
+        "source": "model_setting",
+        "apply": "payoff",
+        "protect_steps": 3,
+        "stale_edits": false,
+        "budget_tokens": null
+      },
+      "price": null,
+      "vision_sendable": true
+    },
+    "system_prompt": "sha256:4d180cc89fe1a881bbf5faaa88ff678d4b2996a86bed1eb5cf1018606696cb79"
+  }
+}

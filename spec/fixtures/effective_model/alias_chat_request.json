@@ -1,0 +1,74 @@
+{
+  "model": "gemma-x",
+  "messages": [
+    {
+      "role": "system",
+      "content": "sha256:89e94d5afcdcc99233a1c53a60a7c7f81792cfcb55beef55688afb8f42f8894b"
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "hi"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": "hello"
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "say ok"
+        }
+      ]
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "tools": {
+    "names": [
+      "execute",
+      "read",
+      "write",
+      "edit",
+      "memory_read",
+      "memory_write",
+      "task_create",
+      "task_get",
+      "task_list",
+      "task_stop",
+      "task_wait",
+      "web_fetch",
+      "register_reminder",
+      "cancel_reminder",
+      "list_reminders",
+      "schedule_task",
+      "list_schedules",
+      "cancel_schedule",
+      "list_sessions",
+      "send_note",
+      "ask_session",
+      "context_read",
+      "delegate",
+      "delegate_result",
+      "ask_user_question",
+      "objectives",
+      "plugin_reload",
+      "forget_outputs"
+    ],
+    "digest": "sha256:2847e104523d362c241da2bfa942962d5f0f2fd635953237b52b734bbac46d9a"
+  },
+  "tool_choice": "auto",
+  "chat_template_kwargs": {
+    "enable_thinking": false
+  },
+  "reasoning_effort": "none",
+  "temperature": 1.0
+}

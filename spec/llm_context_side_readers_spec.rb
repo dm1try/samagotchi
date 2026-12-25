@@ -19,7 +19,7 @@ require "samagotchi/broadcast/recipients"
 require "samagotchi/turn_excerpts"
 require "samagotchi/follow_ups"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "support/fake_chat_adapter"
 require_relative "support/edit_cases"
 
@@ -82,8 +82,8 @@ RSpec.describe "Hidden and masked text and the side requests" do
 
   describe "in the Engine" do
     let(:client) { test_client }
-    let(:kernel) { test_kernel(client: client) }
-    let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
+    let(:backend) { test_backend }
+    let(:engine) { test_engine(backend, client: client) }
     let(:session) do
       Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)
                          .tap { |s| s.messages = chat }
@@ -100,8 +100,8 @@ RSpec.describe "Hidden and masked text and the side requests" do
     end
 
     it "2. the hooks' messages (before_turn, after_turn)" do
-      allow(kernel).to receive(:run) do |conversation, **|
-        Samagotchi::LLM::ModelResult.new(text: "fine", conversation: conversation + [{ role: "model", content: "fine" }],
+      allow(backend).to receive(:complete) do |messages:, **|
+        Samagotchi::LLM::ModelResult.new(text: "fine", conversation: messages + [{ role: "model", content: "fine" }],
                                          exhausted: false, pending_tool_calls: false, tool_activity: [])
       end
       seen = []
@@ -176,12 +176,12 @@ RSpec.describe "Hidden and masked text and the side requests" do
     registry = Samagotchi::Hooks::Registry.new
     seen = nil
     registry.register(:after_generation) { |e| seen = e[:messages] }
-    kernel = test_kernel(hooks: registry)
+    tool_host = test_tool_host(hooks: registry)
     adapter = FakeChatAdapter.new(FakeChatAdapter.text("fine"))
-    loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_) {})
+    loop_ = test_chat_loop(tool_host, adapter: adapter, sleeper: ->(_) {})
 
     loop_.complete(messages: chat + [{ role: "user", content: "next" }], model_name: "m", max_iterations: 2,
-                   context: run_context(settings: kernel.tool_host.turn_settings, tools: kernel.tool_host.tools))
+                   context: run_context(settings: tool_host.turn_settings, tools: tool_host.tools))
 
     expect_no_marks(seen)
     expect_no_marks(adapter.requests.map { |request| request[:messages] })

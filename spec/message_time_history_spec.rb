@@ -48,13 +48,6 @@ RSpec.describe "History stamps (MessageTime::KEY)" do
       expect(result.conversation.last).to include(role: "model", content: a_string_ending_with("PONG"))
     end
 
-    it "keeps them on a resumed run's model messages too (the thought-keeping branch)" do
-      # A Continue: no prompt of its own, the run resumed from its start.
-      result, = run(stamped.first(3), reasoning_since: 0)
-
-      expect(result.conversation[1]).to include(content: "<think>hm</think>done earlier", at: "2026-10-24T09:01:00.000+02:00")
-    end
-
     it "sends the same prompt with and without stamps" do
       _, with = run(stamped)
       _, without = run(unstamped)
@@ -65,13 +58,21 @@ RSpec.describe "History stamps (MessageTime::KEY)" do
 
   describe "the chat loop (LLM::ChatLoop)" do
     let(:adapter) { FakeChatAdapter.new(FakeChatAdapter.text("PONG")) }
-    let(:loop_backend) { Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter) }
+    let(:loop_backend) { test_chat_loop(adapter: adapter) }
 
     it "keeps the older entries' stamps through the turn and stamps the reply" do
       result = loop_backend.complete(messages: stamped.map(&:dup), model_name: "m")
 
       expect(result.conversation.map { |m| m[key] }).to eq(stamped.map { |m| m[key] } + [message_at])
       expect(result.conversation.last).to include(role: "model", content: "PONG")
+    end
+
+    it "keeps them on a resumed run's model messages too, their thinking kept" do
+      # A Continue: no prompt of its own, the run resumed from its start.
+      earlier = [stamped[0], stamped[1].merge(content: "done earlier", thinking: "hm"), stamped[2]]
+      result = loop_backend.complete(messages: earlier.map(&:dup), model_name: "m", reasoning_since: 0)
+
+      expect(result.conversation[1]).to include(content: "done earlier", thinking: "hm", at: "2026-10-24T09:01:00.000+02:00")
     end
 
     it "sends the same messages with and without stamps" do

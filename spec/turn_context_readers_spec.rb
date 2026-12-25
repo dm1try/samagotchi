@@ -3,7 +3,8 @@
 require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/llm_context_override"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # The Engine's cross-thread readers of the running turn (W8, arch P3.1): each
 # reads the TurnContext TurnState publishes with the running flag, so a thread
@@ -14,17 +15,12 @@ require "support/test_kernel"
 RSpec.describe Samagotchi::Engine, "cross-thread readers of the running turn" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
-  let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:engine) { chat_engine(FakeChatAdapter.new(FakeChatAdapter.text("done"))) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:first) { { client_id: "participant:p_a", enqueued_id: "e1", author: "p:p_a" } }
   let(:second) { { client_id: "participant:p_b", enqueued_id: "e2", author: "p:p_b" } }
 
-  before do
-    allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(client).to receive(:complete).and_return("done")
-  end
+  before { allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("") }
 
   # Runs a turn whose reader thread reads (the block) the moment the turn is
   # published; returns what it read.
@@ -73,7 +69,7 @@ RSpec.describe Samagotchi::Engine, "cross-thread readers of the running turn" do
 
   it "live_conversation (/objectives, QuestionAsked) is none of the last turn's" do
     engine.run_turn(session, "first")
-    expect(kernel.tool_host.llm_context_turn&.conversation).to be_an(Array)
+    expect(engine_tool_host(engine).llm_context_turn&.conversation).to be_an(Array)
 
     expect(read_as_published { engine.live_conversation }).to be_nil
   end

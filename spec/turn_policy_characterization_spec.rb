@@ -10,12 +10,13 @@ require "samagotchi/vision_support"
 require "samagotchi/llm/native_backend"
 require "samagotchi/llm/chat_loop"
 require_relative "support/fake_chat_adapter"
+require_relative "support/test_backend"
 require_relative "support/test_kernel"
 
 # One turn's policy, as data: each row is a scripted turn run through the
 # native loop (a real KernelLoop, Qwen 3.6 and Gemma 4, with a client fake
-# that streams like Client) and the chat loop (ChatLoop over a real
-# KernelLoop, with FakeChatAdapter). Each row pins, per loop, the stream
+# that streams like Client) and the chat loop (test_chat_loop, with
+# FakeChatAdapter). Each row pins, per loop, the stream
 # events, the saved conversation and the result. `expected` holds what both
 # loops do; `native` (both profiles) / `chat` override it where they differ.
 # A row whose loops differ by drift (not by format) names it in `drift`
@@ -167,16 +168,20 @@ RSpec.describe "Turn policy characterization" do
     steps = row[:steps].map { |step| fill(step) }
     if loop_name == :chat
       adapter = FakeChatAdapter.new(*steps.map { |step| chat_step(step, controller) })
-      kernel = Samagotchi::KernelLoop.new(client: TurnPolicyFakeClient.new([]), profile: profile_for(:qwen), services: Samagotchi::ToolHost::Services.none(tools: registry))
-      backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+      tool_host = test_tool_host(client: TurnPolicyFakeClient.new([]), tools: registry)
+      backend = test_chat_loop(tool_host, adapter: adapter)
+      strip = :itself.to_proc
     else
       client = TurnPolicyFakeClient.new(steps.map { |step| native_step(loop_name, step, controller) })
       kernel = Samagotchi::KernelLoop.new(client: client, profile: profile_for(loop_name), services: Samagotchi::ToolHost::Services.none(tools: registry))
       backend = Samagotchi::LLM::NativeBackend.new(kernel: kernel)
+      tool_host = kernel.tool_host
+      # An entry's text without its markup.
+      strip = ->(text) { kernel.parser.strip_tool_calls(kernel.strip_model_thought(text)) }
     end
-    context = run_context(settings: kernel.tool_host.turn_settings.with(vision: vision), tools: kernel.tool_host.tools)
+    context = run_context(settings: tool_host.turn_settings.with(vision: vision), tools: tool_host.tools)
     if row[:raising_dispatch]
-      allow(kernel.tool_host).to receive(:dispatch_tool_call).and_raise(RuntimeError, "dispatcher broke")
+      allow(tool_host).to receive(:dispatch_tool_call).and_raise(RuntimeError, "dispatcher broke")
     end
     sink = lambda do |event|
       events << event
@@ -199,7 +204,7 @@ RSpec.describe "Turn policy characterization" do
       backend.complete(messages: messages, max_iterations: row[:max_iterations] || 10, on_stream_event: sink,
                        cancel_controller: controller, model_name: "m", pending_input: drain, context: context)
     end
-    observe(row, kernel, result, events, loop_name == :chat ? adapter.requests : client.requests)
+    observe(row, strip, result, events, loop_name == :chat ? adapter.requests : client.requests)
   end
 
   define_method(:with_env) do |env, &block|
@@ -230,7 +235,7 @@ RSpec.describe "Turn policy characterization" do
     end
   end
 
-  define_method(:entry_line) do |kernel, entry|
+  define_method(:entry_line) do |strip, entry|
     role = entry[:role].to_s
     return "system:nudge" if Samagotchi::TurnNote.retry_nudge?(entry)
     return "system:#{entry[:kind]}" if role == "system"
@@ -238,7 +243,7 @@ RSpec.describe "Turn policy characterization" do
     return "tool_response" if role == "tool_response"
 
     content = entry[:content].to_s
-    visible = kernel.parser.strip_tool_calls(kernel.strip_model_thought(content)).strip
+    visible = strip.call(content).strip
     text = visible.empty? && !content.empty? && content.strip.empty? ? "<blank>" : visible
     entry[:tool_calls] ? "model+calls:#{text}" : "model:#{text}"
   end
@@ -255,10 +260,10 @@ RSpec.describe "Turn policy characterization" do
     end
   end
 
-  define_method(:observe) do |row, kernel, result, events, requests|
+  define_method(:observe) do |row, strip, result, events, requests|
     observed = {
       events: events.filter_map { |event| event_line(event) },
-      conversation: result.conversation.map { |entry| entry_line(kernel, entry) },
+      conversation: result.conversation.map { |entry| entry_line(strip, entry) },
       result: { text: result.text, empty: result.empty_answer?, canceled: result.canceled?,
                 reason: result.cancellation_reason, exhausted: result.exhausted? },
       temps: requests.map do |request|

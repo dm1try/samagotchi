@@ -8,7 +8,8 @@ require "samagotchi/session"
 require "samagotchi/memory_paths"
 require "samagotchi/memory_bundle/installer"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # The ruby bundle (lib/samagotchi/bundles/ruby) installed and loaded by an
 # Engine, its hint landing in the real conversation (its plugin alone:
@@ -20,7 +21,8 @@ RSpec.describe "The ruby bundle" do
   let(:shipped) { File.expand_path("../../../lib/samagotchi/bundles/ruby", __dir__) }
   let(:tmpdir) { Dir.mktmpdir("ruby-") }
   let(:client) { test_client }
-  let(:engine) { Samagotchi::Engine.new(client: client) }
+  let(:adapter) { FakeChatAdapter.new }
+  let(:engine) { chat_engine(adapter, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:zero_examples) { "stdout:\n0 examples, 0 failures\n\nexit: 0" }
 
@@ -55,8 +57,7 @@ RSpec.describe "The ruby bundle" do
 
   it "steers the hint into the turn after an execute that ran rspec with no examples" do
     allow(Samagotchi::Tools::Execute).to receive(:call).and_return(zero_examples)
-    replies = [%(<|tool_call>call:execute{command: "bundle exec rspec"}<tool_call|>), "done"]
-    allow(client).to receive(:complete) { replies.shift || "done" }
+    adapter.enqueue(FakeChatAdapter.tools(["c1", "execute", { "command" => "bundle exec rspec" }]), FakeChatAdapter.text("done"))
 
     engine.run_turn(session, "go")
 
