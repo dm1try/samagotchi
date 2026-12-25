@@ -6,6 +6,8 @@ require "rack/mock"
 require "tmpdir"
 require "uri"
 require "samagotchi/bridge_client"
+# Loaded before the first example, so quiet_native_loop_notice.rb can silence it in the recording.
+require "samagotchi/native_loop_notice"
 require "samagotchi/plugin/context"
 require "samagotchi/session"
 require "samagotchi/terminal_ui/local_link"
