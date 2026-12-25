@@ -99,13 +99,6 @@ module Samagotchi
         "skills" => {
           "Samagotchi::Tools::MemoryRead.memories_dir" => "lists the skill memories: needs a ctx memory-path API"
         },
-        "mcp" => {
-          'require "samagotchi/token_usage"' => "for CHARS_PER_TOKEN",
-          "Samagotchi::TokenUsage::CHARS_PER_TOKEN" => "estimates a tool's tokens: could be a stable constant",
-          "Samagotchi::ProjectEnv" => "checks the worker has a project env (an older chi doesn't)",
-          "Samagotchi::ProjectEnv.current" => "starts a server in the session's project env: needs a ctx tools-env API",
-          "Samagotchi::ProjectEnv.respond_to?" => "checks the worker has ProjectEnv.spawn_env (an older chi doesn't)"
-        },
         "slow-commands" => {
           'require "samagotchi/guardrails/shell_lex"' => "for ShellLex",
           "Samagotchi::Guardrails::ShellLex" => "splits a command into its parts: needs a stable shell-parsing helper",

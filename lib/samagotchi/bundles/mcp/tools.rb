@@ -126,7 +126,7 @@ class Plugin
 
   # A tool's definition as the chat path sends it (LLM::ChatLoop#tool_definitions:
   # the chat schema, wrapped as a function), in estimated tokens
-  # (TokenUsage::CHARS_PER_TOKEN). The native prompts (Gemma, Qwen) render a
+  # (ToolIndex.spec_tokens). The native prompts (Gemma, Qwen) render a
   # flatter schema, so it is an upper bound there.
   # @raise [ArgumentError] a bad schema
   def definition_tokens(name, description, schema)
@@ -206,7 +206,7 @@ class Plugin
     total = @servers.sum { |server| OFFERED.include?(server.state) ? server.tokens : 0 }
     "Every request carries #{@source.declared_names.join(" and ")}: ~#{thousands(@source.declared_tokens)} tokens. " \
       "The tools above, ~#{thousands(total)} tokens, reach the model only in a search's answer " \
-      "(estimated: their JSON as the chat API gets it, ÷ #{format("%g", Samagotchi::TokenUsage::CHARS_PER_TOKEN)})."
+      "(estimated: their JSON as the chat API gets it, ÷ #{CHARS_PER_TOKEN})."
   end
 
   def state_text(server)

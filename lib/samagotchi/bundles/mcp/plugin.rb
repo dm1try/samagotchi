@@ -55,7 +55,7 @@
 # server's config: command/env/cwd or url/headers and digest, and why a
 # config is refused), tools.rb (the tools/list cache and the tool index) and
 # content.rb (a tools/call answer's text and images).
-require "samagotchi/token_usage"
+require "samagotchi/project_env"
 require "samagotchi/tools/tool_index"
 
 class Plugin
@@ -64,6 +64,10 @@ class Plugin
   STARTUP_TIMEOUT = 10
   DESCRIPTION_CHARS = 1024
   NAME_CHARS = 48
+  # Characters per estimated token, in the words of /mcp's last line only: the
+  # estimates come from chi (ToolIndex.spec_tokens; spec/mcp_spec.rb checks
+  # that it still counts this way).
+  CHARS_PER_TOKEN = 4
   # A cached tool list older than this is refreshed in the background.
   CACHE_TTL = 24 * 60 * 60
   # Restarts of a server that exited, per session.
@@ -302,16 +306,9 @@ class Plugin
   end
 
   # A server's env: the session's project env as execute's commands get it
-  # (the worker's mise env without chi's own Ruby and Bundler setup, on a
-  # chi that has it: Samagotchi::ProjectEnv.spawn_env) under the server's
-  # own keys. An older chi has only the overlay, or none.
-  def server_env(server)
-    project = if !defined?(Samagotchi::ProjectEnv) then {}
-              elsif Samagotchi::ProjectEnv.respond_to?(:spawn_env) then Samagotchi::ProjectEnv.spawn_env
-              else Samagotchi::ProjectEnv.current.env
-              end
-    project.merge(server.env)
-  end
+  # (the worker's mise env without chi's own Ruby and Bundler setup) under
+  # the server's own keys.
+  def server_env(server) = Samagotchi::ProjectEnv.spawn_env.merge(server.env)
 
   # The first sentence of initialize's instructions (at most
   # DESCRIPTION_CHARS), nil when there are none.
