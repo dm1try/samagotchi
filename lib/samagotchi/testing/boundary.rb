@@ -92,19 +92,6 @@ module Samagotchi
           'require "samagotchi/context_quote"' => "spec: for ContextQuote",
           "Samagotchi::ContextQuote.block" => "spec: the app writes a quote as chi reads it"
         },
-        "github-pr" => {
-          "Samagotchi::Session.new_session" => "spec: #{SESSION} (ctx.delegate?, ctx.fork?, ctx.context read it)",
-          "Samagotchi::ContextSources.session_location" => "spec: reads and removes the session's sources (added_by), " \
-                                                            "which ctx.context.list doesn't show",
-          'require "samagotchi/context_providers"' => "spec: for ContextProviders",
-          "Samagotchi::ContextProviders.resolve" => "spec: the manifest's URL provider through chi's own resolver",
-          'require "samagotchi/answer_display"' => "spec: for AnswerDisplay",
-          "Samagotchi::AnswerDisplay.new" => "spec: after_turn's present: helper, as chi's fire site builds it: " \
-                                             "the kit could supply after_turn's fire-site keys",
-          'require "samagotchi/answer_refs"' => "spec: for AnswerRefs",
-          "Samagotchi::AnswerRefs.new" => "spec: after_turn's refs: helper, as chi's fire site builds it",
-          "Samagotchi::Log" => "spec: stubs Log to check what ctx.log recorded: a kit log recorder could replace it"
-        },
         "inline-widgets" => {
           'require "samagotchi/inline_widgets"' => "spec: for InlineWidgets",
           "Samagotchi::InlineWidgets.parse" => "spec: each example the sections teach parses strictly, as chi web " \

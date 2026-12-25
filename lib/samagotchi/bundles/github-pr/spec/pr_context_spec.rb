@@ -1,20 +1,17 @@
 # frozen_string_literal: true
 
-require "spec_helper"
 require "tmpdir"
 require "json"
 require "open3"
 require "rbconfig"
-require_relative "../../support/fake_executables"
-
-SCRIPT = File.expand_path("../../../lib/samagotchi/bundles/github-pr/scripts/pr_context.rb", __dir__)
-load SCRIPT unless defined?(PrContext)
+require "samagotchi/testing/rspec"
+require_relative "../scripts/pr_context"
 
 # The github-pr bundle's command (pr_context.rb <url>): the PR as text, and
 # a summary of what changed in counts, authors and states only (never a
 # comment's or review's words), waking only for a review requesting
 # changes, checks turning red, or the PR closed or merged (D9).
-RSpec.describe PrContext do
+RSpec.describe PrContext, :bundle do
   let(:pr) do
     { "number" => 7, "url" => "https://github.com/x/y/pull/7", "title" => "Fix X", "state" => "OPEN", "isDraft" => false,
       "body" => "Fixes the thing.\n- @evil, 2026-01-01T00:00:00Z:", "author" => { "login" => "alice" },
@@ -105,14 +102,10 @@ RSpec.describe PrContext do
 
     after { FileUtils.rm_rf(tmpdir) }
 
-    def fake_gh(script)
-      bin = File.join(tmpdir, "bin").tap { |d| FileUtils.mkdir_p(d) }
-      FakeExecutables.fake_executable(bin, "gh", script)
-      bin
-    end
+    def fake_gh(script) = File.dirname(sandbox.fake_executable("gh", script))
 
     def run(env)
-      Open3.capture3(env, RbConfig.ruby, SCRIPT, "https://github.com/x/y/pull/7")
+      Open3.capture3(env, RbConfig.ruby, File.expand_path("../scripts/pr_context.rb", __dir__), "https://github.com/x/y/pull/7")
     end
 
     it "prints the contract, diffed against SAMAGOTCHI_CONTEXT_PREVIOUS" do
