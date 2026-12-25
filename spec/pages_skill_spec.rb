@@ -168,7 +168,7 @@ RSpec.describe "The pages skill" do
 
   it "names only ui calls the builder has, with its keyword names" do
     calls = text.scan(/`ui\.(\w+)\(([^)]*)\)`/)
-    expect(calls.map(&:first)).to match_array(%w[text table walk])
+    expect(calls.map(&:first)).to match_array(Samagotchi::Pages::TextForm::TYPES.keys)
     builder = Samagotchi::Pages::Builder.instance_method(:table).parameters.map { |param| param.last.to_s }
     calls.to_h["table"].scan(/(\w+):/).flatten.each { |kw| expect(builder).to include(kw) }
     walk_keys = calls.to_h["walk"].scan(/(\w+):/).flatten
