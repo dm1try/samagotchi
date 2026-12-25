@@ -1,6 +1,6 @@
 # Writing a bundle
 
-Read this first when someone asks for new chi functionality "as a bundle". It is the short path: the loop, the files, what a hook sees, how to test, and what goes wrong. The full references are in this same `docs/` folder: [plugins.md](plugins.md) (the API), [hooks.md](hooks.md) (event fields), [bundles.md](bundles.md) (shipped bundles). The [panel and session-bar chip examples](bundle-authoring-ui.md) are separate.
+Read this first when someone asks for new chi functionality "as a bundle". It is the short path: the loop, the files, what a hook sees, how to test, and what goes wrong. The full references are in this same `docs/` folder: [plugins.md](plugins.md) (the API), [hooks.md](hooks.md) (event fields), [bundles.md](bundles.md) (shipped bundles). Separate: [panel and chip examples](bundle-authoring-ui.md), [a bundle's own repo](bundle-authoring-repo.md).
 
 ## The loop
 

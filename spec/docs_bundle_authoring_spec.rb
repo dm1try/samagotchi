@@ -14,13 +14,14 @@ RSpec.describe "docs/bundle-authoring.md" do
   let(:doc) { File.read(File.join(root, "docs/bundle-authoring.md")) }
   let(:ui_doc) { File.read(File.join(root, "docs/bundle-authoring-ui.md")) }
   let(:testing_doc) { File.read(File.join(root, "docs/bundle-authoring-testing.md")) }
+  let(:repo_doc) { File.read(File.join(root, "docs/bundle-authoring-repo.md")) }
 
   it "keeps every linked part under the read limit" do
-    expect([doc, ui_doc, testing_doc].map(&:length)).to all(be <= 9_500)
+    expect([doc, ui_doc, testing_doc, repo_doc].map(&:length)).to all(be <= 9_500)
   end
 
   it "links the walkthrough to its companion files" do
-    expect(doc).to include("bundle-authoring-ui.md", "bundle-authoring-testing.md")
+    expect(doc).to include("bundle-authoring-ui.md", "bundle-authoring-testing.md", "bundle-authoring-repo.md")
   end
 
   it "names every hook event" do
