@@ -66,19 +66,19 @@ RSpec.describe Samagotchi::UpdateCommand do
                               exec: ->(argv) { execs << argv }, bundler: bundler, home: chi_home, **options).run
   end
 
-  # btw as an older gem shipped it, installed from there.
-  def install_old_btw(version: "0.0.1")
-    dest = File.join(tmp, "gems", "samagotchi-0.0.1", "lib", "samagotchi", "bundles", "btw")
+  # check-in as an older gem shipped it, installed from there.
+  def install_old_check_in(version: "0.0.1")
+    dest = File.join(tmp, "gems", "samagotchi-0.0.1", "lib", "samagotchi", "bundles", "check-in")
     FileUtils.mkdir_p(File.dirname(dest))
-    FileUtils.cp_r(File.join(shipped, "btw"), dest)
+    FileUtils.cp_r(File.join(shipped, "check-in"), dest)
     data = YAML.load_file(File.join(dest, "manifest.yml")).merge("version" => version)
     File.write(File.join(dest, "manifest.yml"), YAML.dump(data))
     # The older chi installed it from its own shipped dir.
-    Samagotchi::MemoryBundle::Installer.new(source: dest, name: "btw", scope: "system", strict: true,
+    Samagotchi::MemoryBundle::Installer.new(source: dest, name: "check-in", scope: "system", strict: true,
                                             shipped_dir: File.dirname(dest)).run
   end
 
-  def btw_version = Samagotchi::MemoryBundle::Provenance.new(name: "btw").read[:version]
+  def check_in_version = Samagotchi::MemoryBundle::Provenance.new(name: "check-in").read[:version]
   def line(component) = out.string.lines.find { |l| l.start_with?("#{component} ") }.to_s.rstrip
 
   it "refuses from a checkout, without touching anything" do
@@ -128,23 +128,23 @@ RSpec.describe Samagotchi::UpdateCommand do
 
   it "dry-runs, updates, then says everything is up to date" do
     Samagotchi::MemoryBundle::SystemBundle.sync
-    install_old_btw
+    install_old_check_in
 
     expect(run("--dry-run")).to eq(0)
     expect(out.string.lines.first).to match(/\Acomponent\s+from\s+to\s+status/)
-    expect(line("btw")).to match(/\Abtw\s+0\.0\.1\s+#{Regexp.escape(YAML.load_file(File.join(shipped, "btw", "manifest.yml"))["version"])}\s+would update\z/)
+    expect(line("check-in")).to match(/\Acheck-in\s+0\.0\.1\s+#{Regexp.escape(YAML.load_file(File.join(shipped, "check-in", "manifest.yml"))["version"])}\s+would update\z/)
     expect(line("system bundle")).to match(/up to date\z/)
-    expect(out.string).to include("Also shipped, not installed: core (loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap), dev (known-names, mcp, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop)",
+    expect(out.string).to include("Also shipped, not installed: core (loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap), dev (known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop)",
                                   "(dry run: nothing was changed)")
-    expect(btw_version).to eq("0.0.1")
+    expect(check_in_version).to eq("0.0.1")
 
     expect(run).to eq(0)
-    expect(line("btw")).to match(/\s+updated\z/)
+    expect(line("check-in")).to match(/\s+updated\z/)
     expect(out.string).to end_with("done\n")
-    expect(btw_version).not_to eq("0.0.1")
+    expect(check_in_version).not_to eq("0.0.1")
 
     expect(run).to eq(0)
-    expect(line("btw")).to match(/\Abtw\s+\S+\s+up to date\z/)
+    expect(line("check-in")).to match(/\Acheck-in\s+\S+\s+up to date\z/)
     expect(out.string).to end_with("everything is up to date\n")
   end
 
@@ -175,7 +175,7 @@ RSpec.describe Samagotchi::UpdateCommand do
   it "installs a bundle new to an installed profile and says so on its row" do
     root = File.join(tmp, "new", "lib", "samagotchi", "bundles")
     FileUtils.mkdir_p(root)
-    %w[loop-guard btw guardrails].each { |m| FileUtils.cp_r(File.join(shipped, m), root) }
+    %w[loop-guard check-in guardrails].each { |m| FileUtils.cp_r(File.join(shipped, m), root) }
     core = File.join(root, "core")
     FileUtils.mkdir_p(core)
     write_core = lambda do |version, includes|
@@ -183,7 +183,7 @@ RSpec.describe Samagotchi::UpdateCommand do
     end
     write_core.call("0.1.0", %w[loop-guard])
     Samagotchi::MemoryBundle::Profile.install(core, shipped_dir: root)
-    write_core.call("0.2.0", %w[loop-guard btw guardrails])
+    write_core.call("0.2.0", %w[loop-guard check-in guardrails])
     # A memory file of a new member the user already has: kept, and said so.
     FileUtils.mkdir_p(Samagotchi::MemoryPaths.system_dir)
     File.write(File.join(Samagotchi::MemoryPaths.system_dir, "guardrails.md"), "mine\n")
@@ -196,11 +196,11 @@ RSpec.describe Samagotchi::UpdateCommand do
                                 exec: ->(a) { execs << a }, bundler: bundler, shipped_dir: root).run
     end
     expect(command.call("--dry-run", "--no-gem")).to eq(0)
-    expect(line("core")).to match(/\Acore\s+0\.1\.0\s+0\.2\.0\s+would update \(\+ btw, guardrails\)\z/)
+    expect(line("core")).to match(/\Acore\s+0\.1\.0\s+0\.2\.0\s+would update \(\+ check-in, guardrails\)\z/)
     expect(command.call("--no-gem")).to eq(0)
     kept = Samagotchi::MemoryBundle::Profile.kept_own_line("guardrails", "guardrails.md")
-    expect(line("core")).to match(/\s+updated \(\+ btw, guardrails; #{Regexp.escape(kept)}\)\z/)
-    expect(Samagotchi::MemoryBundle::Provenance.new(name: "btw").read[:source]).to eq(File.join(root, "btw"))
+    expect(line("core")).to match(/\s+updated \(\+ check-in, guardrails; #{Regexp.escape(kept)}\)\z/)
+    expect(Samagotchi::MemoryBundle::Provenance.new(name: "check-in").read[:source]).to eq(File.join(root, "check-in"))
   end
 
   it "installs a missing system bundle" do
@@ -457,7 +457,7 @@ RSpec.describe Samagotchi::UpdateCommand do
   end
 
   it "leaves the bundles alone with --no-bundles or update.bundles: false" do
-    install_old_btw
+    install_old_check_in
     expect(run("--no-bundles")).to eq(0)
     expect(line("bundles")).to end_with("skipped (--no-bundles)")
     expect(out.string).not_to include("Also shipped")
@@ -466,7 +466,7 @@ RSpec.describe Samagotchi::UpdateCommand do
     allow(Samagotchi::Config).to receive(:get).with("update.bundles").and_return(false)
     run
     expect(line("bundles")).to end_with("skipped (update.bundles: false)")
-    expect(btw_version).to eq("0.0.1")
+    expect(check_in_version).to eq("0.0.1")
   end
 
   describe "a newer version of an outside bundle" do
@@ -796,7 +796,7 @@ RSpec.describe Samagotchi::UpdateCommand do
     end
 
     it "leaves the shipped bundles out" do
-      install_old_btw
+      install_old_check_in
       _, rows = json_rows
       expect(rows.select { |r| r["level"] }).to be_empty
     end
@@ -991,17 +991,17 @@ RSpec.describe Samagotchi::UpdateCommand do
       end
 
       it "keeps a shipped bundle's at the same version, the row saying so" do
-        Samagotchi::MemoryBundle::Installer.new(source: File.join(shipped, "btw"), name: "btw", scope: "system", strict: true,
+        Samagotchi::MemoryBundle::Installer.new(source: File.join(shipped, "check-in"), name: "check-in", scope: "system", strict: true,
                                                 shipped_dir: shipped).run
-        make_legacy("btw")
+        make_legacy("check-in")
         run("--dry-run", "--no-gem", "--no-desktop")
-        expect(line("btw")).to end_with("up to date (would keep its manifest)")
-        expect(File.exist?(kept("btw"))).to be(false)
+        expect(line("check-in")).to end_with("up to date (would keep its manifest)")
+        expect(File.exist?(kept("check-in"))).to be(false)
         run("--no-gem", "--no-desktop")
-        expect(line("btw")).to end_with("up to date (kept its manifest)")
-        expect(File.exist?(kept("btw"))).to be(true)
+        expect(line("check-in")).to end_with("up to date (kept its manifest)")
+        expect(File.exist?(kept("check-in"))).to be(true)
         run("--no-gem", "--no-desktop")
-        expect(line("btw")).to end_with("up to date")
+        expect(line("check-in")).to end_with("up to date")
       end
     end
 
@@ -1125,14 +1125,14 @@ RSpec.describe Samagotchi::UpdateCommand do
       def refusal(pid) = "chi update: another chi update is running (pid #{pid}); run it again when it ends\n"
 
       it "refuses while another process updates: gem isn't run, no bundle is written" do
-        install_old_btw
+        install_old_check_in
         pid = hold_lock
         expect(gem_runner).not_to receive(:run)
 
         expect(run).to eq(1)
         expect(err.string).to eq(refusal(pid))
         expect(out.string).to be_empty
-        expect(btw_version).to eq("0.0.1")
+        expect(check_in_version).to eq("0.0.1")
         expect(execs).to be_empty
 
         err.truncate(0)
@@ -1449,8 +1449,8 @@ RSpec.describe Samagotchi::UpdateCommand do
     it "gets the bundle with the dev profile in the same run; a dry run says it is checked then" do
       older = File.join(tmp, "gems", "samagotchi-0.0.1", "lib", "samagotchi", "bundles")
       FileUtils.mkdir_p(File.join(older, "dev"))
-      FileUtils.cp_r(File.join(shipped, "btw"), older)
-      File.write(File.join(older, "dev", "manifest.yml"), YAML.dump("name" => "dev", "version" => "0.0.1", "includes" => ["btw"]))
+      FileUtils.cp_r(File.join(shipped, "check-in"), older)
+      File.write(File.join(older, "dev", "manifest.yml"), YAML.dump("name" => "dev", "version" => "0.0.1", "includes" => ["check-in"]))
       Samagotchi::MemoryBundle::Profile.install(File.join(older, "dev"), shipped_dir: older)
       install_app
       expect(run("--dry-run", "--no-gem")).to eq(0)
@@ -1474,12 +1474,12 @@ RSpec.describe Samagotchi::UpdateCommand do
       let(:answer) { ["", "chi: config.yml: unknown key x\nchi bundle run: desktop.rb changed (reinstall the bundle)\nmore\n", false] }
 
       it "fails the row with its reason, without its prefix or a warning before it, and still updates the bundles" do
-        install_old_btw
+        install_old_check_in
         install_desktop
         install_app
         expect(run("--no-gem")).to eq(1)
         expect(line("Chi Helper")).to match(/\AChi Helper +0\.0\.9 +failed \(desktop\.rb changed \(reinstall the bundle\)\)\z/)
-        expect(line("btw")).to end_with("updated")
+        expect(line("check-in")).to end_with("updated")
         expect(out.string).to end_with("some parts failed (see above)\n")
       end
     end
