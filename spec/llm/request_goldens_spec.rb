@@ -12,7 +12,7 @@ require "samagotchi/tool_declarations"
 require "samagotchi/tools/builtins"
 require "samagotchi/tools/tool_index"
 require_relative "../support/fake_provider_server"
-require_relative "../support/test_kernel"
+require_relative "../support/test_backend"
 
 # Byte goldens of a request on each wire, for full and lean, each with and
 # without a tool source (a fake MCP server's group): the OpenAI chat body,
@@ -56,26 +56,26 @@ RSpec.describe "Request goldens per toolkit and wire" do
     index.add(source)
   end
 
-  def kernel_for(toolkit, mcp)
-    kernel = test_kernel(tools: Samagotchi::Tools::Builtins.registry)
+  def host_for(toolkit, mcp)
+    tool_host = test_tool_host(tools: Samagotchi::Tools::Builtins.registry)
     index = Samagotchi::Tools::ToolIndex.new
     mcp_source(index) if mcp
-    index.declare(kernel.tool_host.tools)
-    kernel.tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: toolkit).resolve(Samagotchi::Toolkit.kits)
+    index.declare(tool_host.tools)
+    tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: toolkit).resolve(Samagotchi::Toolkit.kits)
     index.refresh!
-    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
+    allow(tool_host).to receive(:dispatch_tool_call) do |call|
       { output: "[#{call[:name]}] done", activity: { action: "ran #{call[:name]}", tool: call[:name].to_s, status: "ok" } }
     end
-    [kernel, index]
+    [tool_host, index]
   end
 
   # The run's turn: high thinking, every reasoning sent back.
-  def golden_context(kernel) = run_context(settings: kernel.tool_host.turn_settings.with(thinking: :high, reasoning_history: :all), tools: kernel.tool_host.tools)
+  def golden_context(tool_host) = run_context(settings: tool_host.turn_settings.with(thinking: :high, reasoning_history: :all), tools: tool_host.tools)
 
-  # A find_tools hit on +kernel+'s tools and its answer (with the tools it
+  # A find_tools hit on +tool_host+'s tools and its answer (with the tools it
   # loads, as ToolResponse.single saves them), then a new prompt.
-  def conversation(index, kernel)
-    found = index.find("sessions", surface: Samagotchi::Tools::ToolSurface.for(kernel.tool_host.tools))
+  def conversation(index, tool_host)
+    found = index.find("sessions", surface: Samagotchi::Tools::ToolSurface.for(tool_host.tools))
     result = { role: "tool_response", content: "[find_tools]\n#{found}", tool_call_id: "toolu_find1" }
     result[:loaded] = found.loaded unless found.loaded.empty?
     [{ role: "system", content: "You are chi. Use tools when needed." },
@@ -95,39 +95,39 @@ RSpec.describe "Request goldens per toolkit and wire" do
     name = "#{toolkit}#{"_mcp" if mcp}"
 
     it "keeps the OpenAI chat body on #{name}" do
-      kernel, index = kernel_for(toolkit, mcp)
+      tool_host, index = host_for(toolkit, mcp)
       server.enqueue("/v1/chat/completions", sse: FakeProviderServer.fixture("text_stream.sse"))
       adapter = Samagotchi::LLM::OpenAIChat.new(base_url: server.base_url, host_name: "box", env: {}, sleeper: ->(_s) {})
-      loop = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+      loop = test_chat_loop(tool_host, adapter: adapter)
       loop.session_id = "sess-golden"
 
-      loop.complete(messages: conversation(index, kernel), model_name: "box-model", on_stream_event: ->(_event) {},
-                    context: golden_context(kernel))
+      loop.complete(messages: conversation(index, tool_host), model_name: "box-model", on_stream_event: ->(_event) {},
+                    context: golden_context(tool_host))
 
       expect_golden("#{name}_openai.json", recorded("/v1/chat/completions", %w[content-type session-id]))
     end
 
     it "keeps the Messages body and headers on #{name}" do
-      kernel, index = kernel_for(toolkit, mcp)
+      tool_host, index = host_for(toolkit, mcp)
       server.enqueue("/v1/messages", sse: FakeProviderServer.fixture("text_stream.hand-written.sse", api: "anthropic"))
       adapter = Samagotchi::LLM::AnthropicMessages.new(base_url: server.root_url, host_name: "msg", env: {}, retries: false)
-      loop = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_s) {})
+      loop = test_chat_loop(tool_host, adapter: adapter, sleeper: ->(_s) {})
       loop.session_id = "sess-golden"
 
-      loop.complete(messages: conversation(index, kernel), model_name: "claude-golden", on_stream_event: ->(_event) {},
-                    context: golden_context(kernel))
+      loop.complete(messages: conversation(index, tool_host), model_name: "claude-golden", on_stream_event: ->(_event) {},
+                    context: golden_context(tool_host))
 
       expect_golden("#{name}_anthropic.json",
                     recorded("/v1/messages", %w[content-type anthropic-version anthropic-beta session-id]))
     end
 
     it "keeps the native prompt on #{name}" do
-      kernel, index = kernel_for(toolkit, mcp)
+      tool_host, index = host_for(toolkit, mcp)
       profile = Samagotchi::ModelProfile.normalize("qwen36")
       declarations = Samagotchi::ToolDeclarations.qwen_declarations(
-        Samagotchi::ToolDeclarations.native_schemas(Samagotchi::Tools::ToolSurface.for(kernel.tool_host.tools))
+        Samagotchi::ToolDeclarations.native_schemas(Samagotchi::Tools::ToolSurface.for(tool_host.tools))
       )
-      messages = conversation(index, kernel)
+      messages = conversation(index, tool_host)
       messages[0] = messages[0].merge(content: "#{messages[0][:content]}\n\n#{declarations}")
 
       expect_golden("#{name}_native.txt", Samagotchi::Prompt.format(messages, profile: profile))

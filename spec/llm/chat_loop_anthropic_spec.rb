@@ -6,7 +6,7 @@ require "samagotchi/llm/chat_loop"
 require "samagotchi/llm/anthropic_messages"
 require "samagotchi/session"
 require_relative "../support/fake_provider_server"
-require_relative "../support/test_kernel"
+require_relative "../support/test_backend"
 require_relative "../support/fake_chat_adapter"
 
 # The chat loop on a Messages host (the real AnthropicMessages adapter against
@@ -18,21 +18,20 @@ RSpec.describe "ChatLoop on a Messages host" do
   around { |example| FakeProviderServer.without_webmock { example.run } }
 
   let(:server) { FakeProviderServer.start.tap { |s| s.default("/v1/models", json: { data: [] }) } }
-  let(:kernel) do
-    kernel = test_kernel
-    allow(kernel).to receive(:strip_model_thought) { |text| text.to_s }
-    known = Samagotchi::KernelLoop::TOOLS.map(&:name)
-    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
+  let(:tool_host) do
+    tool_host = test_tool_host
+    known = Samagotchi::Tools::Builtins::CLASSES.map(&:name)
+    allow(tool_host).to receive(:dispatch_tool_call) do |call|
       name = call[:name].to_s
       output = known.include?(name) ? "[#{name}] done" : "Error: unknown tool '#{name}'."
       { output: output, activity: { action: "ran #{name}", tool: name, params: nil, status: "ok" } }
     end
-    kernel
+    tool_host
   end
   let(:adapter) do
     Samagotchi::LLM::AnthropicMessages.new(base_url: server.root_url, host_name: "msg", env: {}, retries: false)
   end
-  let(:backend) { Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_s) {}) }
+  let(:backend) { test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: adapter, sleeper: ->(_s) {}) }
   let(:events) { [] }
 
   after { server.stop }
@@ -42,7 +41,7 @@ RSpec.describe "ChatLoop on a Messages host" do
   def bodies = server.requests.select { |r| r.path == "/v1/messages" }.map(&:json)
 
   # The run's settings: the kernel's, at the reasoning history level given.
-  def settings = @settings ||= kernel.tool_host.turn_settings
+  def settings = @settings ||= tool_host.turn_settings
 
   def level(value)
     @settings = settings.with(reasoning_history: value)
@@ -50,7 +49,7 @@ RSpec.describe "ChatLoop on a Messages host" do
 
   def run(messages = [{ role: "user", content: "go" }])
     backend.complete(messages: messages, model_name: "m", on_stream_event: ->(event) { events << event },
-                     context: run_context(settings: settings, tools: kernel.tool_host.tools))
+                     context: run_context(settings: settings, tools: tool_host.tools))
   end
 
   # The blocks as a fixture's stream builds them (AnthropicAssembly).
@@ -344,7 +343,7 @@ RSpec.describe "ChatLoop on a Messages host" do
         })
 
         result = backend.complete(messages: history, model_name: "m", on_stream_event: ->(event) { events << event },
-                                  cancel_controller: controller, context: run_context(settings: settings, tools: kernel.tool_host.tools))
+                                  cancel_controller: controller, context: run_context(settings: settings, tools: tool_host.tools))
 
         expect(result).to be_canceled
         expect(result.conversation[1][:anthropic_content].first).to eq(thinking_block("sig1"))

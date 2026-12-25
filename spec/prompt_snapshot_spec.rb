@@ -3,7 +3,7 @@
 require "json"
 require "samagotchi/engine"
 require "samagotchi/llm/chat_loop"
-require "support/test_kernel"
+require "support/test_backend"
 require "samagotchi/toolkit"
 require "samagotchi/tools/tool_index"
 
@@ -29,8 +29,7 @@ RSpec.describe "Prompt snapshots" do
   end
 
   def engine(profile)
-    Samagotchi::Engine.new(client: test_client,
-                           kernel: test_kernel, profile: profile)
+    Samagotchi::Engine.new(client: test_client, profile: profile)
   end
 
   %w[gemma4 qwen36].each do |profile|
@@ -40,19 +39,19 @@ RSpec.describe "Prompt snapshots" do
   end
 
   it "keeps the chat path's tool definitions" do
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: test_kernel)
+    backend = test_chat_loop
     expect_snapshot("chat_tools.json", JSON.pretty_generate(backend.tool_definitions) + "\n")
   end
 
   # Lean declares the tool index's two tools, its find_tools description
   # naming the chi group (lean tools P2b).
   it "keeps the chat path's tool definitions on the lean toolkit" do
-    kernel = test_kernel(tools: Samagotchi::Tools::Builtins.registry)
+    tool_host = test_tool_host(tools: Samagotchi::Tools::Builtins.registry)
     index = Samagotchi::Tools::ToolIndex.new
-    index.declare(kernel.tool_host.tools)
-    kernel.tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
+    index.declare(tool_host.tools)
+    tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
     index.refresh!
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel)
+    backend = test_chat_loop(tool_host)
     expect_snapshot("chat_tools_lean.json", JSON.pretty_generate(backend.tool_definitions) + "\n")
   end
 end

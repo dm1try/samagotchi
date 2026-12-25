@@ -13,7 +13,7 @@ require "samagotchi/llm/anthropic_messages"
 require "samagotchi/llm_context_batch"
 require "samagotchi/plugin/context"
 require "samagotchi/bridge/turn_drawings"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "support/fake_chat_adapter"
 require_relative "support/edit_cases"
 
@@ -86,7 +86,7 @@ RSpec.describe "A fork from ctx.messages with hidden text" do
 
   # The child forked from the parent's ctx.messages, and its drawings file's text.
   def fork_of(parent)
-    engine = Samagotchi::Engine.new(client: test_client, kernel: test_kernel)
+    engine = Samagotchi::Engine.new(client: test_client)
     engine.instance_variable_set(:@session, parent)
     seed = engine.send(:plugin_messages)
     host = Samagotchi::Plugin::Host.new(session_id: -> { parent.id }, cwd: -> { tmpdir }, model_name: -> { "gemma4" },
@@ -141,9 +141,7 @@ RSpec.describe "A fork from ctx.messages with hidden text" do
 
   it "sends a valid first request on api: openai and api: anthropic" do
     child, = fork_of(parent_with(EditCases.chat_entries(items, thinking: true)))
-    kernel = test_kernel
-    allow(kernel).to receive(:strip_model_thought) { |text| text.to_s }
-    loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("x")))
+    loop_ = test_chat_loop(strip: ->(text) { text.to_s }, adapter: FakeChatAdapter.new(FakeChatAdapter.text("x")))
     conversation = child.messages + [{ role: "user", content: "next" }]
 
     wire = loop_.wire_messages(conversation, reasoning: :all)

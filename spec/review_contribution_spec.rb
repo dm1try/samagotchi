@@ -11,7 +11,7 @@ require "samagotchi/llm/anthropic_messages"
 require "samagotchi/idle_recap"
 require "samagotchi/plugin/side_question"
 require_relative "support/fake_provider_server"
-require_relative "support/test_kernel"
+require_relative "support/test_backend"
 require_relative "support/fake_chat_adapter"
 
 # A participant's message (author "p:<id>") goes out under the
@@ -205,9 +205,9 @@ RSpec.describe "a participant's review contribution" do
   end
 
   describe "the chat loop (ChatLoop#wire_messages)" do
-    let(:kernel) { test_kernel }
+    let(:tool_host) { test_tool_host }
     let(:adapter) { FakeChatAdapter.new(FakeChatAdapter.text("ok"), FakeChatAdapter.text("ok")) }
-    let(:backend) { Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_s) {}) }
+    let(:backend) { test_chat_loop(tool_host, adapter: adapter, sleeper: ->(_s) {}) }
 
     def run(messages) = backend.complete(messages: messages, model_name: "m", on_stream_event: ->(_e) {})
 
@@ -241,9 +241,9 @@ RSpec.describe "a participant's review contribution" do
     around { |example| FakeProviderServer.without_webmock { example.run } }
 
     let(:server) { FakeProviderServer.start.tap { |s| s.default("/v1/models", json: { data: [] }) } }
-    let(:kernel) { test_kernel.tap { |k| allow(k).to receive(:strip_model_thought) { |text| text.to_s } } }
+    let(:tool_host) { test_tool_host }
     let(:adapter) { Samagotchi::LLM::AnthropicMessages.new(base_url: server.root_url, host_name: "msg", env: {}, retries: false) }
-    let(:backend) { Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_s) {}) }
+    let(:backend) { test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: adapter, sleeper: ->(_s) {}) }
 
     after { server.stop }
 

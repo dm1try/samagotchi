@@ -6,7 +6,7 @@ require "samagotchi/llm/chat_loop"
 require "samagotchi/vision_support"
 require_relative "../support/fake_chat_adapter"
 require_relative "../support/fake_provider_server"
-require_relative "../support/test_kernel"
+require_relative "../support/test_backend"
 
 RSpec.describe "ChatLoop images" do
   let(:dir) { Dir.mktmpdir("chi-session") }
@@ -18,21 +18,20 @@ RSpec.describe "ChatLoop images" do
   let(:gif_uri) { "data:image/gif;base64,#{[File.binread(fixture("tiny.gif"))].pack("m0")}" }
   let(:capability) { nil }
   let(:vision) { Samagotchi::VisionContext.new(capability: capability, session_dir: dir, limits: limits) }
-  let(:kernel) do
-    test_kernel.tap do |k|
-      allow(k).to receive(:strip_model_thought) { |text| text }
-      allow(k.tool_host).to receive(:dispatch_tool_call) { |call| { output: "[#{call[:name]}] ok", activity: nil } }
+  let(:tool_host) do
+    test_tool_host.tap do |host|
+      allow(host).to receive(:dispatch_tool_call) { |call| { output: "[#{call[:name]}] ok", activity: nil } }
     end
   end
   # wire_messages outside a run reads the loop's run context: the turn's.
   let(:loop) do
-    Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("seen"))).tap do |chat|
-      allow(chat).to receive(:turn_context) { run_context(settings: settings, tools: kernel.tool_host.tools) }
+    test_chat_loop(tool_host, strip: ->(text) { text }, adapter: FakeChatAdapter.new(FakeChatAdapter.text("seen"))).tap do |chat|
+      allow(chat).to receive(:turn_context) { run_context(settings: settings, tools: tool_host.tools) }
     end
   end
 
   # The turn's settings: the kernel's with the turn's vision (#use_vision).
-  def settings = @settings ||= kernel.tool_host.turn_settings.with(vision: vision)
+  def settings = @settings ||= tool_host.turn_settings.with(vision: vision)
   def use_vision(context) = @settings = settings.with(vision: context)
 
   after { FileUtils.rm_rf(dir) }
@@ -128,9 +127,9 @@ RSpec.describe "ChatLoop images" do
       begin
         server.enqueue("/v1/chat/completions", sse: FakeProviderServer.fixture("text_stream.sse"))
         adapter = Samagotchi::LLM::OpenAIChat.new(base_url: server.base_url, host_name: "box", env: {})
-        Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+        test_chat_loop(tool_host, strip: ->(text) { text }, adapter: adapter)
                                  .complete(messages: [{ role: "user", content: "what's this?", images: [png] }], model_name: "m",
-                                           context: run_context(settings: settings, tools: kernel.tool_host.tools))
+                                           context: run_context(settings: settings, tools: tool_host.tools))
         content = server.requests.last.json["messages"].first["content"]
         expect(content).to eq([{ "type" => "text", "text" => "what's this?" },
                                { "type" => "image_url", "image_url" => { "url" => png_uri } }])

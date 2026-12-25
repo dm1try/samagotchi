@@ -10,18 +10,18 @@ require "samagotchi/tool_loads"
 require "samagotchi/prompt"
 require "samagotchi/model_profile"
 require_relative "../support/fake_chat_adapter"
-require_relative "../support/test_kernel"
+require_relative "../support/test_backend"
 
 # The tools a lean session reaches but doesn't declare go out deferred
 # (defer_loading) only to an adapter that loads tools for the model
 # (AnthropicMessages#loads_tools?; lean tools P2c), after the declared ones;
 # a call of one is logged with whether the conversation had loaded it.
 RSpec.describe "ChatLoop's deferred tools" do
-  let(:kernel) do
-    test_kernel(tools: Samagotchi::Tools::Builtins.registry).tap do |k|
-      Samagotchi::Tools::ToolIndex.new.declare(k.tool_host.tools)
-      k.tool_host.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
-      allow(k.tool_host).to receive(:dispatch_tool_call) do |call|
+  let(:tool_host) do
+    test_tool_host(tools: Samagotchi::Tools::Builtins.registry).tap do |host|
+      Samagotchi::Tools::ToolIndex.new.declare(host.tools)
+      host.tools.toolkit = Samagotchi::Toolkit.new(name: "lean").resolve(Samagotchi::Toolkit.kits)
+      allow(host).to receive(:dispatch_tool_call) do |call|
         { output: "[#{call[:name]}] done", activity: { action: "ran", tool: call[:name].to_s, status: "ok" } }
       end
     end
@@ -32,8 +32,8 @@ RSpec.describe "ChatLoop's deferred tools" do
   end
 
   def run(chat, messages = [{ role: "user", content: "go" }])
-    Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: chat).complete(messages: messages, model_name: "m",
-                                                                          on_stream_event: ->(_e) {})
+    test_chat_loop(tool_host, adapter: chat).complete(messages: messages, model_name: "m",
+                                                      on_stream_event: ->(_e) {})
   end
 
   def deferred_names(request) = request[:tools].select { |t| t[:defer_loading] }.map { |t| t.dig(:function, :name) }
@@ -81,8 +81,8 @@ RSpec.describe "ChatLoop's deferred tools" do
       .not_to include("find_tools", "call_tool")
 
     chat = adapter(FakeChatAdapter.text("ok"))
-    filtered_kernel = test_kernel(tools: registry)
-    Samagotchi::LLM::ChatLoop.new(kernel: filtered_kernel, adapter: chat)
+    filtered_tool_host = test_tool_host(tools: registry)
+    test_chat_loop(filtered_tool_host, adapter: chat)
       .complete(messages: [{ role: "user", content: "go" }], model_name: "m", on_stream_event: ->(_event) {})
 
     expect(chat.requests.first[:tools].map { |tool| tool.dig(:function, :name) })
@@ -109,11 +109,11 @@ RSpec.describe "ChatLoop's deferred tools" do
 
     it "goes only to an adapter that takes tool changes, never as an empty system message elsewhere" do
       taking = adapter(FakeChatAdapter.text("ok")).tap { |a| a.define_singleton_method(:tool_changes?) { |_m| true } }
-      loop = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: taking)
+      loop = test_chat_loop(tool_host, adapter: taking)
       expect(loop.wire_messages(history).last).to eq(role: "system", content: change[:content], tool_change: change[:tool_change])
 
       [adapter(FakeChatAdapter.text("ok")), adapter(FakeChatAdapter.text("ok"), loads: false)].each do |other|
-        wire = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: other).wire_messages(history)
+        wire = test_chat_loop(tool_host, adapter: other).wire_messages(history)
         expect(wire.map { |m| m[:role] }).to eq(%w[system user])
       end
     end

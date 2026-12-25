@@ -7,7 +7,7 @@ require "samagotchi/session"
 require "samagotchi/idle_recap"
 require "samagotchi/llm_context_batch"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "support/edit_cases"
 
 # messages-edit P2b: the saved recap (and an attempt in flight) may hold
@@ -27,8 +27,8 @@ RSpec.describe "The recap after a mask" do
      [:answer, "In lib/config.rb:9."]]
   end
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client) }
   let(:session) do
     Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)
                        .tap { |s| s.messages = EditCases.chat_entries(items) }
@@ -130,8 +130,8 @@ RSpec.describe "The recap after a mask" do
   end
 
   it "discards it when a turn's own conversation holds the mask, and asks again once the turn has ended" do
-    allow(kernel).to receive(:run) do |conversation, **|
-      Samagotchi::LLM::ModelResult.new(text: "fine", conversation: masked(conversation) + [{ role: "model", content: "fine" }],
+    allow(backend).to receive(:complete) do |messages:, **|
+      Samagotchi::LLM::ModelResult.new(text: "fine", conversation: masked(messages) + [{ role: "model", content: "fine" }],
                                        exhausted: false, pending_tool_calls: false, tool_activity: [])
     end
 

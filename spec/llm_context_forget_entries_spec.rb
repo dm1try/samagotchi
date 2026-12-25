@@ -8,10 +8,9 @@ require "samagotchi/llm_context_strategy"
 require "samagotchi/llm_context_listing"
 require "samagotchi/prompt"
 require "samagotchi/tools/builtin_calls"
-require "samagotchi/kernel_loop"
 require "samagotchi/llm/chat_loop"
 require_relative "support/fake_chat_adapter"
-require_relative "support/test_kernel"
+require_relative "support/test_backend"
 
 # messages-edit P3 (~/.claude/plans/messages-edit.md): the agent's tool
 # grows. forget_outputs forgets whole steps and old answers in one batch
@@ -418,8 +417,8 @@ RSpec.describe Samagotchi::LLMContextForget do
       adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["a", "execute", { "command" => "seq 1 400" }]),
                                     FakeChatAdapter.tools(["b", "forget_outputs", { "ids" => ["t1"], "note" => "a count" }]),
                                     FakeChatAdapter.text("Done."))
-      kernel = test_kernel(edit_guard: guard(decision: :deny))
-      chat = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+      tool_host = test_tool_host(edit_guard: guard(decision: :deny))
+      chat = test_chat_loop(tool_host, adapter: adapter)
       resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[stale forget], strategy: %i[stale forget],
                                                               source: :config, apply: :next_request, protect_steps: 0)
       context = run_context(tools: Samagotchi::Tools::Builtins.default,

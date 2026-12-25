@@ -22,11 +22,7 @@ require "samagotchi/tools/builtin_calls"
 # last_calls are worked out).
 RSpec.describe "LLM context edits on the request formats" do
   let(:view) { Samagotchi::LLMContextView.new }
-  let(:kernel) do
-    k = test_kernel
-    allow(k).to receive(:strip_model_thought) { |text| text.to_s }
-    k
-  end
+  let(:tool_host) { test_tool_host }
 
   def edited(entries, items, edits) = EditCases.edit!(entries, items, **edits)
 
@@ -109,7 +105,7 @@ RSpec.describe "LLM context edits on the request formats" do
   end
 
   describe "api: openai (ChatLoop#wire_messages)" do
-    let(:loop_) { Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("x"))) }
+    let(:loop_) { test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: FakeChatAdapter.new(FakeChatAdapter.text("x"))) }
 
     it "every case keeps the pairs and the role order (C14 too)" do
       EditCases.cases.each do |label, (history, edits)|
@@ -179,7 +175,7 @@ RSpec.describe "LLM context edits on the request formats" do
 
   describe "api: anthropic (wire_messages and AnthropicMessages#request_body)" do
     let(:adapter) { Samagotchi::LLM::AnthropicMessages.new(base_url: "http://127.0.0.1:9", host_name: "msg", env: {}, retries: false) }
-    let(:loop_) { Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter) }
+    let(:loop_) { test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: adapter) }
 
     def body_of(wire) = adapter.send(:request_body, wire, [], "claude-sonnet-5-5", { max_tokens: 1000 })
 
@@ -235,7 +231,7 @@ RSpec.describe "LLM context edits on the request formats" do
   # its call (the safe form), but not its text, thinking or saved blocks.
   describe "a dropped step whose result loaded tools (the safe form)" do
     let(:adapter) { Samagotchi::LLM::AnthropicMessages.new(base_url: "http://127.0.0.1:9", host_name: "msg", env: {}, retries: false) }
-    let(:loop_) { Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter) }
+    let(:loop_) { test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: adapter) }
     let(:secret) { "SECRET-NARRATION" }
 
     def find_step(id)
@@ -300,7 +296,7 @@ RSpec.describe "LLM context edits on the request formats" do
 
   describe "under the forget layer, on the chat wires (C6, C13)" do
     def forget_wire(adapter, stored)
-      loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+      loop_ = test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: adapter)
       allow(loop_).to receive(:llm_context_view).and_return(Samagotchi::LLMContextView.new(strategy: [:forget]))
       loop_.wire_messages(stored, reasoning: :all)
     end
@@ -373,7 +369,7 @@ RSpec.describe "LLM context edits on the request formats" do
       EditCases.edit!(entries, [], drops: [{ steps: ["t2"], note: "dup" }])
       adapter = Samagotchi::LLM::AnthropicMessages.new(base_url: "http://127.0.0.1:9", host_name: "msg", env: {}, retries: false)
       allow(adapter).to receive(:loads_tools?).and_return(true)
-      wire = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter).wire_messages(entries, reasoning: :drop)
+      wire = test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: adapter).wire_messages(entries, reasoning: :drop)
       translated = Samagotchi::LLM::AnthropicWire.translate(wire, deferred: ["foo_tool"])
 
       expect(translated.messages[2].to_s).to include("tool_reference")
@@ -384,7 +380,7 @@ RSpec.describe "LLM context edits on the request formats" do
     it "the warm-up leaves the step out too" do
       history = EditCases.base_history
       stored = edited(EditCases.native_entries(history, :qwen36), history, drops: [{ steps: ["t2"], note: "dup" }])
-      warm, = kernel.warmup_prompt(stored)
+      warm, = test_kernel.warmup_prompt(stored)
 
       expect(warm).not_to include("YAML.safe_load")
       expect(warm).to include("(dropped by loop-guard: dup · 1 step after this result left out)")
@@ -395,7 +391,7 @@ RSpec.describe "LLM context edits on the request formats" do
       chat = edited(EditCases.chat_entries(history), history, drops: [{ steps: ["t2"], note: "dup" }])
       native = edited(EditCases.native_entries(history, :gemma4), history, drops: [{ steps: ["t2"], note: "dup" }])
       [chat, native].each { |stored| stored.find { |e| Array(e[:tool_ids]) == ["t2"] }[:images] = ["shot.png"] }
-      wire = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new).wire_messages(chat, reasoning: :drop)
+      wire = test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: FakeChatAdapter.new).wire_messages(chat, reasoning: :drop)
       prompt, images = Samagotchi::Prompt.format_with_images(view.messages(native), profile: Samagotchi::ModelProfile.gemma4)
 
       expect(wire.to_s).not_to include("shot.png")
@@ -421,7 +417,7 @@ RSpec.describe "LLM context edits on the request formats" do
       history = EditCases.base_history
       stored = edited(EditCases.chat_entries(history, thinking: true), history,
                       drops: [{ steps: ["t2"], note: "dup" }], stub_answers: [{ index: 5, note: "old" }])
-      loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new)
+      loop_ = test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: FakeChatAdapter.new)
       kept = stored.select { |entry| entry[:thinking] }.map { |entry| entry[:thinking] }
                    .reject { |text| ["thought t2", "thought ans5"].include?(text) }
 

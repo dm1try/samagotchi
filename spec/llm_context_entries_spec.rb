@@ -199,7 +199,7 @@ RSpec.describe "LLM context edits on any entry" do
     it "ride through the chat loop's saved shape and the native loop's copy" do
       batch(chat, :drop, ref(question), note: "k")
       batch(chat, :drop, ref(answer), note: "k")
-      plain = Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: FakeChatAdapter.new).plain(chat)
+      plain = test_chat_loop(adapter: FakeChatAdapter.new).plain(chat)
       native = test_kernel.send(:sanitize_history, chat)
 
       [plain, native].each do |copy|
