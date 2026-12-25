@@ -8,7 +8,7 @@ require "spec_helper"
 require "samagotchi/page_command"
 require_relative "support/bundle_pages"
 
-# `chi page run | show | list | rm`: output and exit codes against a temp config
+# `chi page run | show | list | rm` (expect: pages_expect_spec): output and exit codes against a temp config
 # and state dir. run starts a real runner process.
 RSpec.describe Samagotchi::PageCommand do
   include BundlePages
@@ -41,7 +41,7 @@ RSpec.describe Samagotchi::PageCommand do
 
   it "prints its usage, and refuses an unknown subcommand, a format, a bad name or a stray argument" do
     expect(run).to eq(0)
-    expect(out.string).to start_with("Usage: chi page <run|show|list|rm>")
+    expect(out.string).to start_with("Usage: chi page <run|show|list|rm|expect>")
     expect(run("--help")).to eq(0)
     expect(run("run", "--help")).to eq(0)
 

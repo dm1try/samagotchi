@@ -33,6 +33,12 @@ rows, a walk's steps. `chi page show NAME --format json` has the raw numbers.
 To press a choice as the user would, run that `chi page run` line with one value changed: a param left out goes
 back to its first choice.
 
+## When you ask the user to press a choice
+When your answer asks the user to press a choice on a page and you will use it, run `chi page expect NAME` before
+you answer (`--why "what it is for"` if it helps). What they press is then a note right before their next message.
+It starts no turn, so ask them to write to you after the press. Not for a page you only show. For a plain question
+with 2-4 answers, ask in the answer itself (a `chi-ui` picks block, when you know those), with no page. `chi page expect NAME --stop` ends it.
+
 ## Never
 - Never `cd` into the pages folder, and never run a shell command that names it (a loop, a heredoc, `rm`,
   `ruby <the script>`): those ask the user, and an unattended turn stops there. Try a data command from the
