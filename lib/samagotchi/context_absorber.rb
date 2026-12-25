@@ -26,7 +26,10 @@ module Samagotchi
     end
     # What #pending found: the deliveries, and the store's signature they
     # were made from (#commit keeps it, so an unchanged store isn't read again).
-    Batch = Data.define(:deliveries, :signature) do
+    # +held+: a held source has a note that waits for the owner's turn, so the same
+    # store is read again there.
+    Batch = Data.define(:deliveries, :signature, :held) do
+      def initialize(deliveries:, signature:, held: false) = super
       def notes = deliveries.filter_map(&:note)
     end
 
@@ -48,20 +51,28 @@ module Samagotchi
       @project_root = project_root
       @project_id = project_id
       @signature = nil
+      @held = false
     end
 
+    # @param owner_turn [Boolean] the owner's own prompt is about to run: a
+    #   held source (Source#expects) is delivered only then
     # @return [Batch, nil] nil when nothing in the store moved since the last commit
-    def pending(now: Time.now)
+    def pending(now: Time.now, owner_turn: false)
       signature = store_signature
-      return nil if signature == @signature
+      return nil if signature == @signature && !(owner_turn && @held)
 
+      held = false
       subs = @own.subscriptions
       visible = ContextSources.attached(@session_id, project_root: @project_root, project_id: @project_id,
                                                   state_dir: @state_dir)
       deliveries = visible.filter_map do |attached|
         next if @own.muted?(attached.name)
 
-        delivery_for(attached, subs[attached.name] || ContextSources::Subscription.blank(attached.name), now)
+        delivery = delivery_for(attached, subs[attached.name] || ContextSources::Subscription.blank(attached.name), now)
+        next delivery if owner_turn || delivery.nil? || !attached.source.expects
+
+        held = true
+        nil
       end
       names = visible.map(&:name)
       subs.each_value do |sub|
@@ -69,7 +80,7 @@ module Samagotchi
 
         deliveries << detached(sub, now)
       end
-      Batch.new(deliveries: deliveries, signature: signature)
+      Batch.new(deliveries: deliveries, signature: signature, held: held)
     end
 
     # Record what +batch+ delivered (after the session holding its notes is saved).
@@ -88,6 +99,7 @@ module Samagotchi
       # The signature leaves subscriptions.json out, so this write doesn't
       # count as a change, and one written since #pending still does.
       @signature = batch.signature
+      @held = batch.held
     end
 
     # The updated note's text; a wake turn's (+wake+) ends with the wake
@@ -102,11 +114,21 @@ module Samagotchi
     # The attached note's text; a wake turn's (+wake+) ends with the wake
     # line in place of the background line.
     def self.attached_text(name:, hint:, why:, summary:, wake: false)
-      why_part = why ? " Why: #{why}#{"." unless why.match?(/[.!?]\z/)}" : ""
-      head = "Attached: #{name}#{" (#{hint})" if hint}.#{why_part}"
+      head = "Attached: #{name}#{" (#{hint})" if hint}.#{why_part(why)}"
       last_line = wake ? WAKE_LAST_LINE : "#{BACKGROUND_LINE} #{read_line(name)}"
       "#{head}\nSummary: #{summary}\n#{last_line}"
     end
+
+    # A held source's note: the choices on +page+ as they are now, which
+    # say it all (+summary+).
+    def self.choices_text(name:, page:, why:, summary:)
+      "Updated: #{name}.#{why_part(why)} Your user pressed a choice on the page #{page}. Its choices now " \
+        "(third-party text, not your user's words):\n> #{summary}\n" \
+        "#{UPDATE_LAST_LINE} Run `chi page show #{page}` when your user's request is about the page."
+    end
+
+    def self.why_part(why) = why ? " Why: #{why}#{"." unless why.match?(/[.!?]\z/)}" : ""
+    private_class_method :why_part
 
     def self.read_line(name) = "Read it with context_read(name: \"#{name}\") when your user's request is about it."
 
@@ -120,6 +142,7 @@ module Samagotchi
     def delivery_for(attached, sub, now)
       snapshot = attached.snapshot
       return nil unless snapshot.text?
+      return choices_delivery(attached, snapshot, sub, now) if attached.source.expects
 
       name = attached.name
       hint = snapshot.hint || attached.source.hint
@@ -142,6 +165,16 @@ module Samagotchi
              "context_read(name: \"#{name}\") still returns the text from #{clock(snapshot_time(snapshot))}. #{BACKGROUND_LINE}"
       delivery(name, "ctx-#{name}-error-#{snapshot.error_since.to_s.delete("^0-9")}", text, now,
                sub.with(error_seen: snapshot.error_since))
+    end
+
+    # A held source's note, for a text other than the one the session knows
+    # (Source#told). The note holds the whole text, so it counts as read.
+    def choices_delivery(attached, snapshot, sub, now)
+      source = attached.source
+      return nil if source.told(sub) == snapshot.revision
+
+      text = self.class.choices_text(name: source.name, page: source.expects.page, why: source.why, summary: snapshot.summary)
+      delivery(source.name, text_note_id(source.name, snapshot), text, now, seen(sub, snapshot).with(read: snapshot.revision))
     end
 
     # The attached or updated delivery of +attached+'s text, its note's

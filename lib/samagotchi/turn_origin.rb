@@ -55,6 +55,10 @@ module Samagotchi
     # "reminder", "delegate", "participant"...
     def source = ClientId.origin(client_id)
 
+    # Whether the owner sent the turn themselves (ClientId.owner?, and no
+    # participant's author): not a schedule, an agent, or one naming no sender.
+    def owner? = ClientId.owner?(client_id) && !participant?
+
     # Whether a human sent the turn (ClientId.human?: a missing client is).
     def human? = ClientId.human?(client_id)
 

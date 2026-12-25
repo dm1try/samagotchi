@@ -16,7 +16,8 @@ module Samagotchi
   # prints what a model needs to check its own work: per block a few lines,
   # a table's labels, first rows and total, formatted as the page shows them
   # (the words are Pages::TextForm's). show prints the stored result and runs
-  # nothing.
+  # nothing. expect tells the session it runs in what its user presses on a
+  # page (Pages::Expect).
   class PageCommand
     include CLI::Command
 
@@ -25,7 +26,7 @@ module Samagotchi
     # after load (XDG_CONFIG_HOME) names its own pages folder.
     def self.usage(pages_dir: Paths.tilde(Pages.scripts_dir))
       <<~TEXT
-        Usage: chi page <run|show|list|rm> [options]
+        Usage: chi page <run|show|list|rm|expect> [options]
           run NAME [name=value …] [--format text|json|lines]   run #{pages_dir}/NAME.rb (else an installed bundle's page NAME) in a process of its own (in the
                pages folder, cut at #{Pages::TIMEOUT_SECONDS} s with what it started), store what it built and print a summary of
                each block (json: the stored page; lines: the stored page in full, a line per text line and table
@@ -44,28 +45,37 @@ module Samagotchi
                (never ran), "changed" when the script changed since the result was made, and the bundle a page
                comes with (json: bundle, and script: the path of the script it runs)
         rm NAME   remove a page: its script and its stored result (a bundle's page stays: uninstall the bundle)
+        expect NAME [--why TEXT]   inside a chi session only: when the user presses another choice on the page in chi
+               web, this session gets one note with the choices, right before the user's next message. For 24 h; run
+               it again to start from the choices shown now. --why: what the choice is for (the note says it).
+        expect NAME --stop   no more notes about this page
       TEXT
     end
 
     # The help as chi loaded, for callers that want the text itself.
     USAGE = usage
 
-    SUBCOMMANDS = %w[run show list rm].freeze
+    SUBCOMMANDS = %w[run show list rm expect].freeze
 
     FLAGS = {
       "run" => CLI::Flags.new(help: HELP_WORDS) { |f| f.value "--format" },
       "show" => CLI::Flags.new(help: HELP_WORDS) { |f| f.value "--format" },
       "list" => CLI::Flags.new(help: HELP_WORDS) { |f| f.value "--format" },
-      "rm" => CLI::Flags.new(help: HELP_WORDS)
+      "rm" => CLI::Flags.new(help: HELP_WORDS),
+      "expect" => CLI::Flags.new(help: HELP_WORDS) do |f|
+        f.value "--why"
+        f.switch "--stop"
+      end
     }.freeze
 
     # The formats run and show print (list: text and json).
     RUN_FORMATS = %w[text json lines].freeze
 
-    def initialize(argv, stdout: $stdout, stderr: $stderr)
+    def initialize(argv, stdout: $stdout, stderr: $stderr, env: ENV)
       @argv = argv.dup
       @stdout = stdout
       @stderr = stderr
+      @env = env
     end
 
     # @return [Integer] 0 done, 1 failed (the script, no such page, busy), 2 usage
@@ -84,8 +94,7 @@ module Samagotchi
     rescue Pages::BadName => e
       usage_error(e.message)
     rescue Pages::Missing, Pages::Busy, Pages::FromBundle => e
-      error_line("#{command_name}: #{e.message}")
-      CLI::Exit::FAILED
+      failed(e.message)
     rescue Interrupt
       CLI::Exit::INTERRUPTED
     end
@@ -94,6 +103,13 @@ module Samagotchi
 
     def command_name = @sub && SUBCOMMANDS.include?(@sub) ? "chi page #{@sub}" : "chi page"
     def usage_on_error = nil
+
+    # @return [Integer] 1, after the line
+    def failed(message)
+      error_line("#{command_name}: #{message}")
+      CLI::Exit::FAILED
+    end
+
     def usage_text = self.class.usage
 
     def one_name(args)
@@ -220,8 +236,7 @@ module Samagotchi
             else
               "#{size} #{size == 1 ? "block" : "blocks"} (no block #{number})"
             end
-      error_line("#{command_name}: page #{page.name} has #{has}")
-      CLI::Exit::FAILED
+      failed("page #{page.name} has #{has}")
     end
 
     def run_list(options, args)
@@ -285,6 +300,34 @@ module Samagotchi
 
       Pages::Store.remove(name)
       @stdout.puts("removed page #{name}")
+      CLI::Exit::OK
+    end
+
+    # For the session chi's execute runs this in, no other.
+    def run_expect(options, args)
+      name = one_name(args)
+      return name if name.is_a?(Integer)
+      return usage_error("--why and --stop don't go together") if options[:why] && options[:stop]
+
+      id = @env.fetch("SAMAGOTCHI_PARENT_SESSION", "").to_s.strip
+      return failed("only inside a chi session, for that session") if id.empty? || id == "chi"
+
+      options[:stop] ? stop_expecting(name, id) : expect_choice(name, options[:why], id)
+    rescue Pages::Expect::Refused, ContextSources::Invalid => e
+      failed(e.message)
+    end
+
+    def expect_choice(name, why, id)
+      source = Pages::Expect.start(name, session_id: id, why: why)
+      @stdout.puts("page #{name}: when your user presses another choice (now #{source.expects.text.lines(chomp: true).join(", ")}), " \
+                   "you get a note before their next message. For 24 h; chi page expect #{name} --stop ends it.")
+      CLI::Exit::OK
+    end
+
+    def stop_expecting(name, id)
+      return failed("this session isn't waiting for a choice on page #{name}") unless Pages::Expect.stop(name, session_id: id)
+
+      @stdout.puts("page #{name}: no more notes about its choices")
       CLI::Exit::OK
     end
   end

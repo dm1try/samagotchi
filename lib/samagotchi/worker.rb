@@ -787,8 +787,8 @@ module Samagotchi
     # context wake turn one may start. A failure to read or write them (or
     # in that turn) is logged: the next pass tries again.
     # @return [Boolean] whether a wake turn ran
-    def absorb_context(before_turn: false, wake: false)
-      context_wake = @inbound.absorb_context(before_turn: before_turn, wake: wake)
+    def absorb_context(before_turn: false, owner_turn: false, wake: false)
+      context_wake = @inbound.absorb_context(before_turn: before_turn, owner_turn: owner_turn, wake: wake)
       return false unless context_wake
 
       run_context_wake_turn(context_wake)
@@ -839,7 +839,7 @@ module Samagotchi
       end
       # A first turn sees the context attached before it, and any turn the
       # background tasks that finished since the last look.
-      absorb_context(before_turn: true)
+      absorb_context(before_turn: true, owner_turn: origin.owner?)
       absorb_mail(hold: :before_turn)
       @task_wakes.absorb
       @switch_wakes&.absorb

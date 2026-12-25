@@ -91,6 +91,30 @@ test("what a script wrote is text, never markup; the server's html is the one ma
   assert.equal(h.text(".pg-unknown"), "A future block this chi web doesn't draw.");
 });
 
+test("under the choices, a line links the sessions that expect one; none without them, or without choices", async () => {
+  const params = [{ name: "days", label: "Period", value: "7", choices: [{ value: "7", label: "7 days" }] }];
+  const [a, b] = ["aaaaaaaa-1111-4111-8111-111111111111", "bbbbbbbb-1111-4111-8111-111111111111"];
+  const drawn = async (fields) => {
+    const h = harness({ "GET /api/pages/usage": page(fields) });
+    h.view.open("usage");
+    await tick();
+    return h;
+  };
+  const one = await drawn({ params, expecting: [{ id: a, title: "<b>Usage</b> up" }] });
+  assert.equal(one.text(".pg-expecting"), "chi sees your choice here: <b>Usage</b> up");
+  assert.equal(one.$(".pg-expecting a").getAttribute("href"), `#/s/${a}`);
+  assert.ok(one.$(".pg-params").nextElementSibling === one.$(".pg-expecting"));
+
+  const two = await drawn({ params, expecting: [{ id: a, title: "Usage up" }, { id: b, title: "" }] });
+  assert.equal(two.text(".pg-expecting"), "chi sees your choice here: Usage up, bbbbbbbb");
+  assert.equal(two.root.querySelectorAll(".pg-expecting a").length, 2);
+
+  for (const fields of [{ params, expecting: [] }, { params }, { params: [], expecting: [{ id: a, title: "x" }] }]) {
+    const none = await drawn(fields);
+    assert.ok(none.$(".pg-expecting") === null);
+  }
+});
+
 test("a failed run keeps the last result, dimmed, under the line naming the script's line; Copy the error", async () => {
   const failed = page({ state: "failed", ran_at: "2026-11-21T14:02:00", error: { message: "undefined method 'fetch' for nil", line: 9, at: ago(1) } });
   const h = harness({ "GET /api/pages/usage": failed });
@@ -335,7 +359,7 @@ test("a tap runs the page with every shown value, that one changed; the answer p
   await tick();
   choices(h, 0)[2].click();
   assert.deepEqual(posts(h), [["POST /api/pages/usage/run",
-    { method: "POST", body: JSON.stringify({ params: { days: "30", group: "model" } }) }]]);
+    { method: "POST", body: JSON.stringify({ params: { days: "30", group: "model" }, pressed: true }) }]]);
   assert.equal(h.text(".pg-refresh"), "Running…");
   h.pending.get("POST /api/pages/usage/run").resolve(withParams({ params: [{ ...PERIOD, value: "30" }, GROUP] }));
   await tick();
@@ -361,7 +385,7 @@ test("a tapped choice the script no longer has: the run takes the default and a 
   await tick();
   choices(h, 0)[3].click();
   assert.deepEqual(posts(h), [["POST /api/pages/usage/run",
-    { method: "POST", body: JSON.stringify({ params: { days: "90", group: "model" } }) }]]);
+    { method: "POST", body: JSON.stringify({ params: { days: "90", group: "model" }, pressed: true }) }]]);
   // The answer's script only has 7/14/30: the run took the default (7).
   h.pending.get("POST /api/pages/usage/run").resolve(withParams());
   await tick();

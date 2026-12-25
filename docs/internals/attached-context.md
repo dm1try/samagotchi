@@ -110,9 +110,28 @@ last `commit`, else a `Batch` of `Delivery` values (`name`, `note`, `subscriptio
 | error newer than `error_seen` | *Couldn't refresh*, once per run of failures |
 | subscription with no source left | *Detached* if the session was told of it, else dropped quietly |
 | no text yet | nothing |
+| held (`expects`), a text other than the one told | *Updated* note, before the owner's turn only (below) |
 
 A muted source is skipped. Notes name the source as third-party text; the exact wording lives in the class constants
 (`WAKE_LAST_LINE` was tuned in a spike: change it only with an eval).
+
+### A held source
+
+A source with `expects` (`ContextSources::Expected`; today only `chi page expect`,
+[pages.md](pages.md#a-session-that-expects-a-choice)) is *held*: its note waits for the owner's own message.
+
+- `pending(owner_turn: true)` delivers it: `run_prompt`'s absorb when `TurnOrigin#owner?` (a web tab, a terminal, the
+  owner's `chi send`; not a participant's turn). Every other prompt, an idle pass and `Worker#left` don't. They set
+  `Batch#held` instead, and `commit` keeps it: with the signature unmoved, `pending(owner_turn: true)` still reads the
+  store when something was held.
+- **What the session knows** is `Source#told(subscription)`: the starting text until a note came after it
+  (`seen_serial` below `expects.serial`), then the last note's. The same revision: no delivery.
+- `Location#expect` starts it, or starts it again. The serial is at least the clock's milliseconds, so a source stopped
+  and started again never repeats a `note_id` the conversation holds.
+- The note (`ContextAbsorber.choices_text`) holds the whole text, so the subscription's `read` is set too.
+  `Source#unread?` (the chip's dot) asks `told` for a held source, `read` for any other.
+- A continue leaves it, as any pushed source; `carry_unabsorbed_pushes` carries a text only when it isn't the one told.
+- An older chi ignores the field: there it is an ordinary pushed source.
 
 **Wake notes.** A delivery also carries a `wake_note` (the same note with the wake last line) when its source asked
 (`snapshot.wake_serial > sub.seen_serial`, so an earlier asking revision still counts) or, for a first text, only a

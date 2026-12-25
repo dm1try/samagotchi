@@ -248,6 +248,14 @@ chi web's closed notes row ([cli.md](cli.md#web-markdown-rendering)), or in the 
 delegate reports and peers' answers next to it, unless it starts a turn: a wake's note is that turn's opening and
 stays a bubble.
 
+### A choice on a page
+
+`chi page expect NAME` ([pages.md](pages.md#chi-expects-a-choice)) attaches a pushed source, `page-NAME`, whose text is
+the choices the page shows (a long page name is cut and ends with a few letters and digits). It differs from other
+sources in when its note comes: only **right before your next message**, never between turns, and only when the choices
+differ from the ones the agent knows. A participant's message, or a turn nobody typed, leaves it waiting. Its first note
+says *Updated*, not *Attached*, and holds the whole text. Its chip has a dot while such a note waits.
+
 ## Waking
 
 A change can start a turn by itself, so the agent tells you about it while

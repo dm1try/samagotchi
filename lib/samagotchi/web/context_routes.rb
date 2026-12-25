@@ -191,7 +191,7 @@ module Samagotchi
         row = { name: source.name, scope: source.scope, kind: source.push? ? "push" : "cmd", every_seconds: source.every_seconds,
                 why: source.why, hint: snapshot.hint || source.hint, summary: snapshot.summary, error: snapshot.error,
                 fetched_at: snapshot.fetched_at, has_text: snapshot.text?, muted: own.muted?(source.name),
-                unread: snapshot.text? && subs[source.name]&.read != snapshot.revision,
+                unread: source.unread?(snapshot, subs[source.name]),
                 provider: source.provider, group: source.provider && labels[source.provider] }
         return row unless full
 

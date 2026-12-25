@@ -41,12 +41,13 @@ module Samagotchi
         next unless stayed.why == :pushed
 
         source.locked(stayed.name) do
-          next unless source.source(stayed.name)&.push?
+          pushed = source.source(stayed.name)
+          next unless pushed&.push?
 
           snapshot = source.snapshot(stayed.name)
           subscription = source.subscription(stayed.name)
           next unless snapshot.text? && !snapshot.text.empty?
-          next if subscription.seen == snapshot.revision || subscription.read == snapshot.revision
+          next if pushed.told(subscription) == snapshot.revision || subscription.read == snapshot.revision
 
           [stayed.name, snapshot.text]
         end
