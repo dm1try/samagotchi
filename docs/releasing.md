@@ -29,6 +29,9 @@ can run the whole release; the user approves the notes before the tag and the
     and `bundles:check` notes it (and fails a marker that isn't `true` or a
     one-line string). `release:bump` touches no other `requires_chi` but a
     profile's (next point);
+  - a bundle named in `bundles.lock.yml` is a copy from a git repo of its own, and its version comes from there: change
+    and tag it in that repo ([bundle-authoring-repo.md](bundle-authoring-repo.md)), then run `rake bundles:pull`. Only
+    a pull writes its folder; `bundles:check` fails on any other change;
   - a new `ctx.*` / `chi.*` call a plugin may make gets its release's version in `Plugin::Api::SINCE` once
     released (`chi bundle check`'s `requires-chi-floor` reads it); an unreleased one waits there as an `# Unreleased` comment, and
     `release:bump` moves each call it names up with the new version (`release:check` fails while a comment is left);
@@ -69,8 +72,9 @@ as the GitHub release body.
 
 | Task | What it does |
 | --- | --- |
-| `rake bundles:sha` | Recomputes the sha256 lines of every shipped bundle manifest (`files:`, `plugin:`, `scripts:`). |
-| `rake bundles:check` | Sha lines match; every top-level `*.md` of a bundle is listed in its `files:` (an install takes only the listed ones); a bundle changed since the last `v*` tag has a higher version (skipped, with a note, before the first tag). Warns (doesn't fail) when such a bundle's `requires_chi` still admits the tagged chi: mark it `requires_chi_next` if the change uses anything new. Notes a bundle marked `requires_chi_next`, and a profile (`core`, `dev`) whose `requires_chi` is below a member's. The release workflow and `release:check` run it in full. |
+| `rake bundles:sha` | Recomputes the sha256 lines of every shipped bundle manifest (`files:`, `plugin:`, `scripts:`). It leaves the copies in `bundles.lock.yml` alone, and names one that differs from its pin. |
+| `rake 'bundles:pull[NAME,vX.Y.Z]'` | Copies a version of a bundle that lives in its own repo into `lib/samagotchi/bundles/NAME` and writes its pin to `bundles.lock.yml`; review and commit both. The first pull of a bundle needs the repo's address too: `rake 'bundles:pull[NAME,vX.Y.Z,https://...]'`. It takes only a higher version (the locked one again repairs a damaged copy), a released `requires_chi` and a folder without uncommitted changes, and writes nothing when it refuses. |
+| `rake bundles:check` | Every copy in `bundles.lock.yml` is what its pin says (no network; one that differs is reported alone, before the rest is checked). Sha lines match; every top-level `*.md` of a bundle is listed in its `files:` (an install takes only the listed ones); a bundle changed since the last `v*` tag has a higher version (skipped, with a note, before the first tag). Warns (doesn't fail) when such a bundle's `requires_chi` still admits the tagged chi: mark it `requires_chi_next` if the change uses anything new. Notes a bundle marked `requires_chi_next`, and a profile (`core`, `dev`) whose `requires_chi` is below a member's. The release workflow and `release:check` run it in full. |
 | `rake 'bundles:check[ci]'` | The CI workflow's (every push and PR): the same, except the version check leaves out the system bundle, which is changed and unbumped between releases (`release:bump` moves its version with VERSION). A task argument, not `CI=1`: GitHub sets `CI` in the release workflow too. |
 | `rake bundles:specs` | The shipped bundles' own specs (`lib/samagotchi/bundles/*/spec`) on the bundle test kit alone (no `spec_helper`), as an external bundle's run. CI runs it as its own step. |
 | `rake lint` / `rake lint:fix` | RuboCop over the repo (must report no offenses; CI runs it) / its safe autocorrect (`rubocop -a`). |

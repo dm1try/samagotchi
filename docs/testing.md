@@ -965,3 +965,12 @@ bundle marked `(quiet)` had no change in 6 weeks, so it passes easily and gains 
 name built from parts or written in CSS, and rule 1 misses a marker somebody forgot. Where a bundle's name is also a word
 of core's own (`mcp`, `ruby`), `script/bundle_readiness/names.rb` lists the files that mean the other thing. Like
 `script/dead-code` it is a report, no gate, and CI does not run it. Its spec is `spec/script/bundle_readiness_spec.rb`.
+
+How a bundle moves:
+
+1. Give it a repo that follows [bundle-authoring-repo.md](bundle-authoring-repo.md), with a version above the one here, and tag it.
+2. In a chi checkout with git's `core.fileMode=true` and no `core.autocrlf` (else the copy's modes or line ends differ
+   from the pin), run `bundle exec rake 'bundles:pull[NAME,vX.Y.Z,https://...]'`.
+3. Read the diff of its folder and `bundles.lock.yml`, run `script/affected-specs --run`, and commit both.
+4. From then on it changes only in its repo: tag a new version there and pull it, without the address.
+5. `rake bundles:check` (CI runs it) and `spec/release/bundle_lock_spec.rb` fail when the copy differs from its pin; RuboCop skips the copy.
