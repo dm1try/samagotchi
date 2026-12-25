@@ -8,7 +8,7 @@ require "samagotchi/commands/registry"
 require "samagotchi/engine"
 require "samagotchi/session_commands"
 require "samagotchi/turn_flow"
-require "support/test_kernel"
+require "support/test_backend"
 
 # ctx.reply (docs/plugins.md, Commands): the checked value, its wire as
 # reply_drawer.js reads it, and the rules for an action's values: and ask:.

@@ -3,7 +3,7 @@
 require "spec_helper"
 require "support/participants_bundle"
 require "support/worker_fixtures"
-require "support/test_kernel"
+require "support/test_backend"
 require "tmpdir"
 require "json"
 
@@ -53,7 +53,7 @@ RSpec.describe Samagotchi::Worker, "Verify fresh", :participants_installed do
       s.save(state_dir: tmpdir)
     end
   end
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:result) { instance_double(Samagotchi::LLM::ModelResult, output: "", canceled?: false, resumable?: false) }
 
   before do

@@ -9,7 +9,7 @@ require "samagotchi/side_usage"
 require "samagotchi/analytics_file"
 require "samagotchi/terminal_ui/formatting"
 require "samagotchi/engine"
-require "support/test_kernel"
+require "support/test_backend"
 
 # What each participant costs the owner (D7): their turns' reported and
 # estimated cost and the side requests they caused, by author, live and
@@ -79,7 +79,7 @@ RSpec.describe "a participant's spend" do
   end
 
   describe Samagotchi::Engine, "#note_side_usage" do
-    let(:engine) { described_class.new(client: test_client, kernel: test_kernel) }
+    let(:engine) { described_class.new(client: test_client) }
 
     # Their turn, as the Engine publishes it (TurnState): running, then the last one.
     let(:their_turn) do

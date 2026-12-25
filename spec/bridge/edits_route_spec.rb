@@ -3,7 +3,7 @@
 require "spec_helper"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -20,7 +20,7 @@ RSpec.describe Samagotchi::Bridge::EditsRoute do
   include BridgeParts
 
   let(:state_dir) { Dir.mktmpdir("bridge-edits") }
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:session) do
     Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: state_dir).tap do |made|
       made.messages = EditCases.chat_entries(EditCases.base_history)

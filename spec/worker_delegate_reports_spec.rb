@@ -3,7 +3,7 @@
 require "spec_helper"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/worker_loop_rounds"
 require "support/bridge_auth"
 
@@ -31,7 +31,7 @@ RSpec.describe Samagotchi::Worker, "delegate reports" do
   let(:tmpdir) { Dir.mktmpdir("worker-reports") }
   let!(:parent) { save(Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir)) }
   let(:parent_dir) { Samagotchi::Session.session_dir(parent.id, state_dir: tmpdir) }
-  let!(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let!(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:turns) { Queue.new }
   let(:events) { Queue.new }
   let(:result) { instance_double(Samagotchi::LLM::ModelResult, output: "", canceled?: false, resumable?: false) }

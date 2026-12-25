@@ -3,7 +3,7 @@
 require "spec_helper"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/failing_saves"
 require "support/worker_loop_rounds"
 
@@ -39,7 +39,7 @@ RSpec.describe Samagotchi::Worker, "attached context" do
   end
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
   let(:own) { Samagotchi::ContextSources.session_location(session.id, state_dir: state_dir) }
-  let!(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let!(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:turns) { Queue.new }
   let(:events) { [] }
   let(:result) { instance_double(Samagotchi::LLM::ModelResult, output: "", canceled?: false, resumable?: false) }

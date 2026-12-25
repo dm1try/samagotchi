@@ -12,7 +12,7 @@ require "samagotchi/owner_lock"
 require "samagotchi/engine"
 require "samagotchi/bridge"
 require "support/bridge_parts"
-require "support/test_kernel"
+require "support/test_backend"
 
 # `chi sessions stats ID`: a session's cost, tokens and progress without
 # running a model turn — a live worker's GET stats, else the snapshot an
@@ -298,7 +298,7 @@ RSpec.describe "chi sessions stats" do
     # the session owned by a worker lock, as a real worker's is.
     def serve(session)
       locks << Samagotchi::OwnerLock.acquire(dir_of(session), kind: "worker")
-      engine = Samagotchi::Engine.new(client: test_client, kernel: test_kernel)
+      engine = Samagotchi::Engine.new(client: test_client)
       bridge = Samagotchi::Bridge.new(engine: engine, **bridge_parts(engine), state_dir: state_dir, session_id: session.id,
                                       heartbeat_interval: 5, input_format: Samagotchi::SessionInbox::INPUT_FORMAT)
       bridge.start

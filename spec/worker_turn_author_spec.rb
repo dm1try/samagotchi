@@ -4,7 +4,7 @@ require "spec_helper"
 require "support/participants_bundle"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/worker"
@@ -27,7 +27,7 @@ RSpec.describe Samagotchi::Worker, "a turn's author", :participants_installed do
     end
   end
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: tmpdir) }
-  let!(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let!(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:result) { instance_double(Samagotchi::LLM::ModelResult, output: "", canceled?: false, resumable?: false) }
   let(:turns) { Queue.new }
   let(:merged_origins) { Queue.new }

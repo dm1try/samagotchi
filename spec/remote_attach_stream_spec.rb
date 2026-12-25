@@ -12,7 +12,7 @@ require "samagotchi/session_manager"
 require "samagotchi/web/app"
 require "samagotchi/session_access/remote"
 require "samagotchi/session_access/web_bridge_client"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "support/web_server"
 
 # A remote attach's event stream end to end, in this process: a real
@@ -64,7 +64,7 @@ RSpec.describe "a remote attach's stream through chi web" do
 
   # A worker's Bridge for the session (a new one is a restart: a new epoch).
   def start_worker
-    engine = Samagotchi::Engine.new(client: test_client, kernel: test_kernel)
+    engine = Samagotchi::Engine.new(client: test_client)
     Samagotchi::Bridge.new(engine: engine, **bridge_parts(engine), state_dir: tmpdir, session_id: session.id, heartbeat_interval: 5,
                            input_format: Samagotchi::SessionInbox::INPUT_FORMAT).tap do |bridge|
       bridge.start

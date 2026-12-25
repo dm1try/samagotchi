@@ -5,7 +5,7 @@ require "digest"
 require "json"
 require "tmpdir"
 require "support/worker_fixtures"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/bridge_parts"
 require "support/toy_audience"
 require "samagotchi/engine"
@@ -48,7 +48,7 @@ RSpec.describe "a participant's stream: a recorded session through the participa
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
   let(:grant) { Samagotchi::Participants.invite(grants, session_id: session.id, name: "Ana", state_dir: state_dir).grant }
   let(:recorded) { ParticipantStreamSession.build(author: grant.author) }
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let(:engine) { Samagotchi::Engine.new(client: test_client) }
 
   before do
     WebMock.allow_net_connect! if defined?(WebMock)

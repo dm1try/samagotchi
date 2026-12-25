@@ -4,7 +4,7 @@ require "spec_helper"
 require "support/worker_loop_rounds"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/bridge"
@@ -36,7 +36,7 @@ RSpec.describe Samagotchi::Worker, "task finish wakes" do
     end
   end
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
-  let!(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let!(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:turns) { Queue.new }
   # Each turn's prompt, once its tools ran and it decided whether to fail.
   let(:turns_done) { Queue.new }

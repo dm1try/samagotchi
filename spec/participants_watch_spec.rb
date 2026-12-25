@@ -7,7 +7,7 @@ require "samagotchi/participants_watch"
 require "samagotchi/participants"
 require "samagotchi/session"
 require "support/hook_payload_keys"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/worker_loop_rounds"
 require "samagotchi/engine"
 require "samagotchi/bridge"
@@ -106,7 +106,7 @@ RSpec.describe Samagotchi::Worker, "participants joining and leaving" do
     end
   end
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: tmpdir) }
-  let!(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let!(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:grants) { Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: tmpdir)) }
   let(:events) { Queue.new }
 

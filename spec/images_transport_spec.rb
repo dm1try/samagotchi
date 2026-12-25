@@ -7,7 +7,7 @@ require "samagotchi/session_manager"
 require "samagotchi/worker"
 require "samagotchi/bridge"
 require "support/bridge_parts"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/worker_loop_rounds"
 
 # Images between a UI and the worker: refs only (never paths or bytes),
@@ -38,8 +38,7 @@ RSpec.describe "Images in transport" do
   end
   let(:wire_ref) { { file: ref[:file], name: "shot.png" } }
   let!(:engine) do
-    Samagotchi::Engine.new(client: test_client,
-                           kernel: test_kernel)
+    Samagotchi::Engine.new(client: test_client)
   end
 
   after { FileUtils.rm_rf(tmpdir) }

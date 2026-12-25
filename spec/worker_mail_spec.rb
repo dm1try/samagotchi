@@ -5,7 +5,7 @@ require "tmpdir"
 require "json"
 require "digest"
 require "yaml"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/worker_loop_rounds"
 require "support/participants_bundle"
 
@@ -617,7 +617,7 @@ RSpec.describe "the worker's peer mail" do
       ENV["SAMAGOTCHI_DEFAULT_MODEL"] = original_model
     end
 
-    let!(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+    let!(:engine) { Samagotchi::Engine.new(client: test_client) }
     let(:turns) { Queue.new }
     let(:outcome) { [:completed] }
 

@@ -6,7 +6,7 @@ require "support/outdated_grants"
 require "tmpdir"
 require "json"
 require "rack/mock"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "support/fake_chat_adapter"
 
 require "samagotchi/engine"
@@ -78,9 +78,9 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
     end
 
     let(:client) { test_client }
-    let(:kernel) { test_kernel(client: client) }
+    let(:tool_host) { engine_tool_host(engine) }
     let(:engine) do
-      Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4").tap do |e|
+      Samagotchi::Engine.new(client: client, profile: "gemma4").tap do |e|
         e.session_state_dir = state_dir
         e.interface = :worker
       end
@@ -92,7 +92,7 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
     def turn(calls, origin:)
       batch = calls.each_with_index.map { |(name, args), i| ["c#{i}", name, args] }
       adapter = FakeChatAdapter.new(FakeChatAdapter.tools(*batch), FakeChatAdapter.text("done"))
-      allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
+      allow(engine).to receive(:backend_for).and_return(test_chat_loop(tool_host, adapter: adapter))
       engine.run_turn(session, "review it", origin: origin)
       results = session.messages.select { |m| m[:role] == "tool_response" }.last(calls.size)
       results.map { |m| m[:content].to_s }
@@ -136,9 +136,9 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
     # Invited to act (the owner was shown that their turns act).
     let(:issued) { Samagotchi::Participants.invite(grants, session_id: session.id, name: "Mallory", state_dir: state_dir) }
     let(:client) { test_client }
-    let(:kernel) { test_kernel(client: client) }
+    let(:tool_host) { engine_tool_host(engine) }
     let(:engine) do
-      Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4").tap do |e|
+      Samagotchi::Engine.new(client: client, profile: "gemma4").tap do |e|
         e.session_state_dir = state_dir
         e.interface = :worker
       end
@@ -162,7 +162,7 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
     def turn(calls, origin:)
       batch = calls.each_with_index.map { |(name, args), i| ["c#{i}", name, args] }
       adapter = FakeChatAdapter.new(FakeChatAdapter.tools(*batch), FakeChatAdapter.text("done"))
-      allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
+      allow(engine).to receive(:backend_for).and_return(test_chat_loop(tool_host, adapter: adapter))
       engine.run_turn(session, "fix it", origin: origin)
       session.messages.select { |m| m[:role] == "tool_response" }.last(calls.size).map { |m| m[:content].to_s }
     end
@@ -379,7 +379,7 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
   end
 
   describe "the participant at chi web" do
-    let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+    let(:engine) { Samagotchi::Engine.new(client: test_client) }
     let(:lan_ip) { "192.168.1.55" }
     let(:app) do
       Samagotchi::Web::App.new(state_dir: state_dir, bridge_wait_timeout: 1, grants: grants,

@@ -6,7 +6,7 @@ require "tmpdir"
 require "json"
 require "yaml"
 require "digest"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/bridge"
@@ -48,7 +48,7 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
       src = write_folder(File.join(tmpdir, "src-start"), "probe", version("start"))
       Samagotchi::MemoryBundle::Installer.new(source: src, name: "probe", scope: "system", strict: true).run
     end
-    Samagotchi::Engine.new(client: test_client, kernel: test_kernel)
+    Samagotchi::Engine.new(client: test_client)
   end
   let(:turns) { Queue.new }
   let(:turns_done) { Queue.new }

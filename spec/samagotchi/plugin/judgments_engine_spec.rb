@@ -3,7 +3,7 @@
 require "tmpdir"
 require "yaml"
 require "samagotchi/engine"
-require "support/test_kernel"
+require "support/test_backend"
 
 # Bundles' judgments as the Engine wires them: config.yml's settings, its Runs
 # on disk, its session and its contention. The API itself is judgments_spec.rb's.
@@ -12,7 +12,7 @@ RSpec.describe "Bundles' judgments on the Engine" do
   let(:answer) { Samagotchi::SystemOne::Answer.new(id: "q", type: :noul, noul: 0.9) }
   let(:engine) do
     client = test_client
-    Samagotchi::Engine.new(client: client, kernel: test_kernel(client: client), model_name: "Gemma-4B-it").tap do |e|
+    Samagotchi::Engine.new(client: client, model_name: "Gemma-4B-it").tap do |e|
       e.instance_variable_set(:@session_state_dir, File.join(dir, "sessions"))
     end
   end

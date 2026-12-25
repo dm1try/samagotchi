@@ -4,7 +4,7 @@ require "spec_helper"
 require "tmpdir"
 require "socket"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -17,7 +17,7 @@ RSpec.describe Samagotchi::Bridge::BlockFixRoute do
   include BridgeParts
 
   let(:state_dir) { Dir.mktmpdir("bridge-block-fix") }
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:bad) { "graph TD\n  A--B\n" }
   let(:answer) { { role: "model", content: "```mermaid\n#{bad}```\n", at: "2026-11-21T10:00:00Z" } }
   let(:session) do

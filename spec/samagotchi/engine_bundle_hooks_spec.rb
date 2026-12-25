@@ -6,7 +6,7 @@ require "fileutils"
 require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/memory_bundle/provenance"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/legacy_hooks_record"
 
 # An installed record that still has class-file hooks (a 0.157 install):
@@ -35,7 +35,8 @@ RSpec.describe Samagotchi::Engine, "class-file bundle hooks" do
   end
 
   def first_turn_events(engine)
-    allow(engine.instance_variable_get(:@kernel)).to receive(:run) do
+    run_on(engine, backend = test_backend)
+    allow(backend).to receive(:complete) do
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [], exhausted: false, pending_tool_calls: false, tool_activity: [])
     end
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)

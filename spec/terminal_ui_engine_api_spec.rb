@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "samagotchi/terminal_ui"
+require "support/test_backend"
 
 # The TUI reaches the Engine only through its public API; these pin the
 # behaviour that used to rely on instance_variable_get/set.
@@ -20,7 +21,7 @@ RSpec.describe "TerminalUI ↔ Engine public API" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "alpha:gemma-small") { example.run } }
 
   def engine_of(ui) = ui.engine
-  def kernel_of(ui) = ui.engine.instance_variable_get(:@kernel)
+  def tool_host_of(ui) = engine_tool_host(ui.engine)
 
   describe "guardrail interface" do
     it "is :non_interactive: no one is there to answer" do
@@ -50,7 +51,7 @@ RSpec.describe "TerminalUI ↔ Engine public API" do
       ui = Samagotchi::TerminalUI.new(host_registry: registry, model_name: "beta:Qwen3-14B")
 
       expect(engine_of(ui).effective_model_name).to eq("beta:Qwen3-14B")
-      expect(kernel_of(ui).tool_host.client).to be(beta_client)
+      expect(tool_host_of(ui).client).to be(beta_client)
     end
 
     it "refuses to start on it without --model" do
@@ -69,7 +70,7 @@ RSpec.describe "TerminalUI ↔ Engine public API" do
     it "starts on the --model host without changing the default" do
       ui = Samagotchi::TerminalUI.new(host_registry: registry, model_name: "beta:Qwen3-14B")
 
-      expect(kernel_of(ui).tool_host.client).to be(beta_client)
+      expect(tool_host_of(ui).client).to be(beta_client)
       expect(engine_of(ui).effective_model_name).to eq("beta:Qwen3-14B")
       expect(engine_of(ui).default_model_name).to eq("alpha:gemma-small")
     end

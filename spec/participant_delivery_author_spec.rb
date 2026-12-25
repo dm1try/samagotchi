@@ -7,7 +7,7 @@ require "support/worker_fixtures"
 require "support/outdated_grants"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/worker"
@@ -60,7 +60,7 @@ RSpec.describe "a participant's author on delivery" do
       end
     end
     let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: tmpdir) }
-    let!(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+    let!(:engine) { Samagotchi::Engine.new(client: test_client) }
     let(:result) { instance_double(Samagotchi::LLM::ModelResult, output: "", canceled?: false, resumable?: false) }
     let(:drained) { Queue.new }
     let(:events) { Queue.new }
@@ -487,7 +487,7 @@ RSpec.describe "a participant's author on delivery" do
     # inbox, still queued) until the owner continues, stops or sends a turn
     # of their own; then the held turns run in order.
     describe "while the owner's Continue offer stands" do
-      let(:kernel) { engine.instance_variable_get(:@kernel) }
+      let(:backend) { test_backend.tap { |stub| run_on(engine, stub) } }
       let(:prompts) { Queue.new }
       let(:resolved) { Queue.new }
       let(:dequeued) { Queue.new }
@@ -505,7 +505,7 @@ RSpec.describe "a participant's author on delivery" do
       # The owner's "long task" runs out of iterations; while it runs, the
       # inputs +during+ names are written (queued for after it).
       def run_out_of_iterations(during: [])
-        allow(kernel).to receive(:run) do |messages, **|
+        allow(backend).to receive(:complete) do |messages:, **|
           prompt = messages.last[:content].to_s.lines.last.to_s
           prompts << prompt
           if prompt == "long task"
@@ -613,7 +613,7 @@ RSpec.describe "a participant's author on delivery" do
   end
 
   describe Samagotchi::Bridge, "POST /session/:id/turn" do
-    let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+    let(:engine) { Samagotchi::Engine.new(client: test_client) }
     let(:session_dir) { Samagotchi::Session.session_dir("s1", state_dir: tmpdir) }
     let(:announced) { [] }
     let(:commands) { [] }

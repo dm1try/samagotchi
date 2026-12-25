@@ -6,7 +6,7 @@ require "samagotchi/worker_link"
 require "tmpdir"
 require "net/http"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/failing_saves"
 require "support/worker_loop_rounds"
 require "support/bridge_auth"
@@ -203,8 +203,7 @@ RSpec.describe Samagotchi::Worker do
     end
     let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: tmpdir) }
     let!(:engine) do
-      Samagotchi::Engine.new(client: test_client,
-                             kernel: test_kernel)
+      Samagotchi::Engine.new(client: test_client)
     end
     let(:turns) { Queue.new }
     let(:result) { instance_double(Samagotchi::LLM::ModelResult, output: "", canceled?: false, resumable?: false) }
@@ -1084,7 +1083,7 @@ RSpec.describe Samagotchi::Worker do
 
     # WorkerSignals fired by hand: the rspec process traps nothing.
     describe "a signal (TERM, HUP, INT)" do
-      let(:kernel) { engine.instance_variable_get(:@kernel) }
+      let(:backend) { test_backend.tap { |stub| run_on(engine, stub) } }
       let(:events) { Queue.new }
       let(:in_turn) { Queue.new }
       let(:release) { Queue.new }
@@ -1100,7 +1099,7 @@ RSpec.describe Samagotchi::Worker do
         allow(engine).to receive(:run_turn).and_call_original
         # One tool step, then the turn runs until it is canceled (or, for
         # "stubborn", until released: a tool that ignores the cancel).
-        allow(kernel).to receive(:run) do |messages, cancel_controller:, **kwargs|
+        allow(backend).to receive(:complete) do |messages:, cancel_controller:, **kwargs|
           prompt = messages.last[:content]
           turns << [prompt, mono, kwargs]
           conversation = messages + steps
@@ -1543,7 +1542,7 @@ RSpec.describe Samagotchi::Worker do
     end
 
     describe "the running turn's checkpoint (TurnCheckpoint)" do
-      let(:kernel) { engine.instance_variable_get(:@kernel) }
+      let(:backend) { test_backend.tap { |stub| run_on(engine, stub) } }
       let(:in_turn) { Queue.new }
       let(:release) { Queue.new }
       let(:earlier) { [{ role: "system", content: "sys" }, { role: "user", content: "earlier", display_refs: [{ "kind" => "file" }] }, { role: "model", content: "ok" }] }
@@ -1555,12 +1554,12 @@ RSpec.describe Samagotchi::Worker do
         stub_const("Samagotchi::TurnCheckpoint::INTERVAL", 0)
         allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
         allow(engine).to receive(:run_turn).and_call_original
-        # A loop: its conversation registered on the kernel, a boundary
+        # A loop: its conversation registered on the tool host, a boundary
         # (the drain) before each step, then it waits to be released.
-        allow(kernel).to receive(:run) do |messages, pending_input:, context:, **|
+        allow(backend).to receive(:complete) do |messages:, pending_input:, context:, **|
           conversation = messages.map(&:dup)
-          kernel.tool_host.llm_context_turn = Samagotchi::LLMContextForget::Turn.new(conversation: conversation, context: nil, emit: nil,
-                                                                                     turn_id: context.id)
+          engine_tool_host(engine).llm_context_turn = Samagotchi::LLMContextForget::Turn.new(conversation: conversation, context: nil, emit: nil,
+                                                                                             turn_id: context.id)
           [1, 2].each do |n|
             Samagotchi::SessionInbox.write_input(session_dir, prompt: "steer me", client_id: "web:x") if n == @steer_at
             Samagotchi::Steer.inject!(conversation, pending_input, iteration: n, emit: ->(_) {}, cancel_controller: nil)
@@ -1646,7 +1645,7 @@ RSpec.describe Samagotchi::Worker do
     # for again): a fix asked as turn 1 ends, with prompt 2 queued, on a real
     # run_turn; the side request is held by its own gate.
     describe "a block fix racing the next turn" do
-      let(:kernel) { engine.instance_variable_get(:@kernel) }
+      let(:backend) { test_backend.tap { |stub| run_on(engine, stub) } }
       let(:requests) { Queue.new }
       let(:in_turn) { Queue.new }
       let(:release) { Queue.new }
@@ -1667,7 +1666,7 @@ RSpec.describe Samagotchi::Worker do
         allow(Samagotchi::IdleClient).to receive(:for).and_return(side)
         # Turn 1 answers with the broken block at once; turn 2 waits to be
         # released. Each turn's request (its messages) is kept.
-        allow(kernel).to receive(:run) do |messages, **|
+        allow(backend).to receive(:complete) do |messages:, **|
           requests << messages.map(&:dup)
           prompt = messages.last[:content]
           if prompt == "two"
@@ -2109,7 +2108,7 @@ RSpec.describe Samagotchi::Worker do
             .to eq([{ "id" => id, "name" => "api_health", "interval_minutes" => 20 }])
 
           allow(Samagotchi::Engine).to receive(:new).and_call_original
-          successor = Samagotchi::Engine.new(client: test_client, kernel: test_kernel)
+          successor = Samagotchi::Engine.new(client: test_client)
           allow(successor).to receive(:start_idle)
           allow(successor).to receive(:stop_idle)
           allow(Samagotchi::Engine).to receive(:new).and_return(successor)
@@ -2290,7 +2289,7 @@ RSpec.describe Samagotchi::Worker do
     end
 
     describe "a failed turn" do
-      let(:kernel) { engine.instance_variable_get(:@kernel) }
+      let(:backend) { test_backend.tap { |stub| run_on(engine, stub) } }
       let(:events) { Queue.new }
       let(:earlier) { [{ role: "system", content: "sys" }, { role: "user", content: "earlier" }, { role: "model", content: "ok" }] }
 
@@ -2299,7 +2298,7 @@ RSpec.describe Samagotchi::Worker do
         allow(engine).to receive(:run_turn).and_call_original
         # The Engine keeps the failed prompt in the session (and saves it);
         # the worker must take it out again.
-        allow(kernel).to receive(:run) do |messages, **|
+        allow(backend).to receive(:complete) do |messages:, **|
           prompt = messages.last[:content]
           turns << [prompt, mono]
           SpecWaiting.pop!(@boom_gate, "the example to queue the next prompt", timeout: 30) if @boom_gate && prompt == "boom"
@@ -2489,14 +2488,14 @@ RSpec.describe Samagotchi::Worker do
     end
 
     describe "a turn that runs out of iterations" do
-      let(:kernel) { engine.instance_variable_get(:@kernel) }
+      let(:backend) { test_backend.tap { |stub| run_on(engine, stub) } }
       let(:events) { Queue.new }
       let(:seen) { [] }
 
       before do
         allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
         allow(engine).to receive(:run_turn).and_call_original
-        allow(kernel).to receive(:run) do |messages, **|
+        allow(backend).to receive(:complete) do |messages:, **|
           prompt = messages.last[:content]
           turns << [prompt, mono]
           if prompt == "long task"
@@ -2639,7 +2638,7 @@ RSpec.describe Samagotchi::Worker do
     end
 
     describe "commands (POST /session/:id/command)" do
-      let(:kernel) { engine.instance_variable_get(:@kernel) }
+      let(:backend) { test_backend.tap { |stub| run_on(engine, stub) } }
       let(:events) { Queue.new }
       let(:seen) { [] }
       let(:release) { Queue.new }
@@ -2647,7 +2646,7 @@ RSpec.describe Samagotchi::Worker do
       before do
         allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
         allow(engine).to receive(:run_turn).and_call_original
-        allow(kernel).to receive(:run) do |messages, **kwargs|
+        allow(backend).to receive(:complete) do |messages:, **kwargs|
           prompt = messages.last[:role] == "user" ? messages.last[:content] : :continue
           turns << [prompt, mono, kwargs]
           case prompt
@@ -4475,7 +4474,7 @@ RSpec.describe Samagotchi::Worker do
         # The continued turn's first boundary, as the kernel reads it.
         def answer_continue_with(text, client_id:)
           drained = Queue.new
-          allow(kernel).to receive(:run) do |messages, pending_input:, **|
+          allow(backend).to receive(:complete) do |messages:, pending_input:, **|
             drained << pending_input.call(at_answer: false)
             Samagotchi::LLM::ModelResult.new(text: "OK", conversation: messages + [{ role: "model", content: "OK" }],
                                              exhausted: false, pending_tool_calls: false, tool_activity: [], canceled: false)
@@ -4583,7 +4582,7 @@ RSpec.describe Samagotchi::Worker do
         end
 
         it "is asked again after a continue turn that failed, once" do
-          allow(kernel).to receive(:run).and_raise(Samagotchi::LLM::ServerError.new("main: HTTP 500: boom", host: "main", status: 500))
+          allow(backend).to receive(:complete).and_raise(Samagotchi::LLM::ServerError.new("main: HTTP 500: boom", host: "main", status: 500))
           expect(post_answer(["Continue"]).code).to eq("200")
 
           wait_for("the second continue question") { events_seen.count { |e| e[:type] == :question_requested } == 2 }

@@ -3,10 +3,10 @@
 require "spec_helper"
 require "samagotchi/engine"
 require "samagotchi/running_now/init"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::RunningNow::Init do
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:source) { described_class.new(tasks: -> { engine.running_init_tasks }) }
   let(:gate) { Thread::Queue.new }
 

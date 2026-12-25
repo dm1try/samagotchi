@@ -5,7 +5,7 @@ require "samagotchi/worker_link"
 require "support/worker_fixtures"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -23,9 +23,9 @@ RSpec.describe Samagotchi::Bridge, "approval relay" do
   let(:state_dir) { Dir.mktmpdir("bridge-relay") }
   let(:parent) { new_session }
   let(:child) { new_session(parent_id: parent.id) }
-  let(:parent_engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let(:parent_engine) { Samagotchi::Engine.new(client: test_client) }
   let(:child_engine) do
-    Samagotchi::Engine.new(client: test_client, kernel: test_kernel).tap do |engine|
+    Samagotchi::Engine.new(client: test_client).tap do |engine|
       engine.session_state_dir = state_dir
       engine.session = child
     end
@@ -144,7 +144,7 @@ RSpec.describe Samagotchi::Bridge, "approval relay" do
       expect(client_for(child).relay(action: "opened", relay_id: "", question_id: qid).status).to eq(400)
 
       orphan = new_session
-      orphan_engine = Samagotchi::Engine.new(client: test_client, kernel: test_kernel)
+      orphan_engine = Samagotchi::Engine.new(client: test_client)
       serve(orphan_engine, orphan)
       expect(client_for(orphan).relay(action: "opened", relay_id: "r", question_id: "q").status).to eq(422)
     end

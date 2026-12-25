@@ -3,7 +3,7 @@
 require "spec_helper"
 require "support/outdated_grants"
 require "tmpdir"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -60,9 +60,9 @@ RSpec.describe "the system prompt's participants line" do
     around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
     let(:client) { test_client }
-    let(:kernel) { test_kernel(client: client) }
+    let(:backend) { test_backend }
     let(:engine) do
-      described_class.new(client: client, kernel: kernel, profile: "gemma4").tap { |e| e.session_state_dir = state_dir }
+      test_engine(backend, client: client, profile: "gemma4").tap { |e| e.session_state_dir = state_dir }
     end
     let(:session) do
       Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd).tap do |s|
@@ -75,7 +75,7 @@ RSpec.describe "the system prompt's participants line" do
 
     before do
       allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-      allow(kernel).to receive(:run) do |messages, **|
+      allow(backend).to receive(:complete) do |messages:, **|
         prompts << messages.first[:content]
         Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages.drop(1) + [{ role: "model", content: "ok" }],
                                          exhausted: false, pending_tool_calls: false, tool_activity: [], canceled: false)

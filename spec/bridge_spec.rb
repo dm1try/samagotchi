@@ -9,7 +9,7 @@ require "socket"
 require "net/http"
 require "json"
 require "support/task_dirs"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -191,10 +191,10 @@ RSpec.describe Samagotchi::Bridge do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:backend) { test_backend }
 
   def make_engine
-    Samagotchi::Engine.new(client: client, kernel: kernel)
+    test_engine(backend, client: client)
   end
 
   def make_session
@@ -202,8 +202,8 @@ RSpec.describe Samagotchi::Bridge do
   end
 
   # Stub the kernel to emit a canned set of raw kernel events, then complete.
-  def stub_kernel_emit(*raw_events)
-    allow(kernel).to receive(:run) do |_messages, **kwargs|
+  def stub_backend_emit(*raw_events)
+    allow(backend).to receive(:complete) do |**kwargs|
       cb = kwargs[:on_stream_event]
       raw_events.each { |e| cb.call(e) }
       Samagotchi::LLM::ModelResult.new(
@@ -1243,8 +1243,8 @@ RSpec.describe Samagotchi::Bridge do
     it "streams every event type with a monotonic event_seq + id (via replay from a cold connect)" do
       start_bridge
       # Drive a turn first so the shared capture observer fills the ring.
-      stub_kernel_emit({ type: :generation_started, iteration: 1 },
-                       { type: :generation_completed, iteration: 1, content: "hi" })
+      stub_backend_emit({ type: :generation_started, iteration: 1 },
+                        { type: :generation_completed, iteration: 1, content: "hi" })
       run_turn_sync(@engine, @session, "hi")
 
       # Connect with no cursor → replays the whole served window.
@@ -1266,7 +1266,7 @@ RSpec.describe Samagotchi::Bridge do
     # reaches it (TurnDrawings).
     it "has the turn's drawing on disk before a stream gets the end event" do
       start_bridge
-      allow(kernel).to receive(:run) do |messages, **|
+      allow(backend).to receive(:complete) do |messages:, **|
         Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }], exhausted: false,
                                          pending_tool_calls: false, tool_activity: [])
       end
@@ -1284,7 +1284,7 @@ RSpec.describe Samagotchi::Bridge do
 
     describe "the snapshot's last_turn_drawing (an attaching TUI draws the last turn from it)" do
       def answer_turns
-        allow(kernel).to receive(:run) do |messages, **|
+        allow(backend).to receive(:complete) do |messages:, **|
           Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }], exhausted: false,
                                            pending_tool_calls: false, tool_activity: [])
         end
@@ -1391,7 +1391,7 @@ RSpec.describe Samagotchi::Bridge do
       @clients = [client]
       wait_for("the stream to open") { @bridge.open_streams == 1 } # the acceptor + per-connection subscribe happened
 
-      stub_kernel_emit({ type: :generation_started, iteration: 1 })
+      stub_backend_emit({ type: :generation_started, iteration: 1 })
       run_turn_sync(@engine, @session, "hi")
 
       events = client.wait_for(2, timeout: 3)
@@ -1400,7 +1400,7 @@ RSpec.describe Samagotchi::Bridge do
 
     it "delivers identical events to multiple subscribers (many-to-one fan-out)" do
       start_bridge
-      stub_kernel_emit({ type: :generation_started, iteration: 1 })
+      stub_backend_emit({ type: :generation_started, iteration: 1 })
       run_turn_sync(@engine, @session, "hi")
 
       a = SSEClient.new(@bridge_port, @session.id, secret: @bridge_secret).start.wait_for(3, timeout: 3)
@@ -1411,7 +1411,7 @@ RSpec.describe Samagotchi::Bridge do
     it "resumes via ?from_seq= by replaying buffered events then continuing live" do
       start_bridge
       c1 = SSEClient.new(@bridge_port, @session.id, secret: @bridge_secret).start
-      stub_kernel_emit({ type: :generation_started, iteration: 1 })
+      stub_backend_emit({ type: :generation_started, iteration: 1 })
       run_turn_sync(@engine, @session, "hi 1")
       # The turn's events reach c1 on the bridge's threads, maybe after
       # run_turn returned (live, or replayed if c1 subscribed late).
@@ -1421,7 +1421,7 @@ RSpec.describe Samagotchi::Bridge do
       c1.stop
 
       # Turn runs while c1 is gone → buffered in the ring.
-      stub_kernel_emit({ type: :generation_started, iteration: 1 })
+      stub_backend_emit({ type: :generation_started, iteration: 1 })
       run_turn_sync(@engine, @session, "hi 2")
 
       # Reconnect from last_seen: replay the buffered window then go live.
@@ -1440,7 +1440,7 @@ RSpec.describe Samagotchi::Bridge do
       # A kernel that emits +events+, then holds the turn open until released.
       def hold_turn_after(*events, conversation: [])
         release = Queue.new
-        allow(kernel).to receive(:run) do |messages, **kwargs|
+        allow(backend).to receive(:complete) do |messages:, **kwargs|
           events.each { |e| kwargs[:on_stream_event].call(e) }
           yield if block_given?
           release.pop
@@ -1766,7 +1766,7 @@ RSpec.describe Samagotchi::Bridge do
         @engine.guardrail_failures.add("hook g.rb (config)", "LoadError: x", required: false)
         expect(@bridge.snapshot[:guardrail_warning]).to be_nil
 
-        stub_kernel_emit
+        stub_backend_emit
         run_turn_sync(@engine, @session, "hi")
 
         expect(@bridge.snapshot[:guardrail_warning]).to eq("hook g.rb (config) failed to load (LoadError: x)")
@@ -1841,7 +1841,7 @@ RSpec.describe Samagotchi::Bridge do
       it "never shows a turn both in messages and as the current turn" do
         start_bridge
         turns = 30
-        allow(kernel).to receive(:run) do |messages, **kwargs|
+        allow(backend).to receive(:complete) do |messages:, **kwargs|
           prompt = messages.last[:content]
           kwargs[:on_stream_event].call(type: :generation_chunk, iteration: 1, content: "x")
           Samagotchi::LLM::ModelResult.new(
@@ -1871,7 +1871,7 @@ RSpec.describe Samagotchi::Bridge do
 
     it "numbers a reset frame with its snapshot's own event_seq" do
       start_bridge
-      stub_kernel_emit({ type: :generation_started, iteration: 1 })
+      stub_backend_emit({ type: :generation_started, iteration: 1 })
       run_turn_sync(@engine, @session, "hi")
 
       c = SSEClient.new(@bridge_port, @session.id, last_event_id: "100000", secret: @bridge_secret).start
@@ -1897,7 +1897,7 @@ RSpec.describe Samagotchi::Bridge do
     # it must not be taken as a position in the new one (it skipped events).
     it "resets a cursor from an earlier worker instead of replaying from its seq" do
       start_bridge
-      stub_kernel_emit({ type: :generation_started, iteration: 1 })
+      stub_backend_emit({ type: :generation_started, iteration: 1 })
       run_turn_sync(@engine, @session, "on the first worker")
       first = SSEClient.new(@bridge_port, @session.id, secret: @bridge_secret).start
       @clients << first
@@ -1908,7 +1908,7 @@ RSpec.describe Samagotchi::Bridge do
       # The next worker: a new Engine and Bridge, with more events than the
       # old cursor's seq.
       start_bridge
-      stub_kernel_emit(*Array.new(5) { { type: :generation_chunk, iteration: 1, content: "x" } })
+      stub_backend_emit(*Array.new(5) { { type: :generation_chunk, iteration: 1, content: "x" } })
       run_turn_sync(@engine, @session, "on the next worker")
       expect(@engine.event_count).to be > old_cursor.to_i
       expect(@bridge.epoch).not_to eq(old_epoch)
@@ -1922,7 +1922,7 @@ RSpec.describe Samagotchi::Bridge do
 
     it "emits a reset marker (not a stall) when reconnecting past the served window" do
       start_bridge
-      stub_kernel_emit({ type: :generation_started, iteration: 1 })
+      stub_backend_emit({ type: :generation_started, iteration: 1 })
       run_turn_sync(@engine, @session, "hi")
 
       c = SSEClient.new(@bridge_port, @session.id, last_event_id: "100000", secret: @bridge_secret).start
@@ -1935,8 +1935,8 @@ RSpec.describe Samagotchi::Bridge do
 
     it "holds the stream open without a reset marker when the client is fully caught up" do
       start_bridge
-      stub_kernel_emit({ type: :generation_started, iteration: 1 },
-                       { type: :generation_completed, iteration: 1, content: "hi" })
+      stub_backend_emit({ type: :generation_started, iteration: 1 },
+                        { type: :generation_completed, iteration: 1, content: "hi" })
       run_turn_sync(@engine, @session, "hi")
 
       _, state = get_state
@@ -2213,7 +2213,7 @@ RSpec.describe Samagotchi::Bridge do
 
     it "returns the snapshot via GET /session/:id/state" do
       start_bridge
-      stub_kernel_emit({ type: :generation_started, iteration: 1 })
+      stub_backend_emit({ type: :generation_started, iteration: 1 })
       run_turn_sync(@engine, @session, "hi")
       status, resp = get_state
 
@@ -3303,7 +3303,7 @@ RSpec.describe Samagotchi::Bridge do
       # A turn whose tool asks a question and waits; returns what the tool got.
       def ask_in_turn
         tool_result = Queue.new
-        allow(kernel).to receive(:run) do |messages, **_kwargs|
+        allow(backend).to receive(:complete) do |messages:, **_kwargs|
           tool_result << @engine.request_question(question: "Which?", options: %w[A B])
           Samagotchi::LLM::ModelResult.new(text: "done", conversation: messages, exhausted: false,
                                            pending_tool_calls: false, tool_activity: [])
@@ -3377,7 +3377,7 @@ RSpec.describe Samagotchi::Bridge do
 
   # Drive a turn on a fresh engine while the SSE client reads concurrently.
   def engine_run_turn_events(prompt, raw_event)
-    stub_kernel_emit(raw_event)
+    stub_backend_emit(raw_event)
     run_turn_sync(@engine, @session, prompt)
   end
 
