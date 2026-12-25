@@ -897,9 +897,16 @@ written only against this API (`lib/samagotchi/bundles/check-in/plugin.rb`):
 `chi.on` hooks, `ctx.card`, `ctx.steer`, `ctx.stop_turn` and one anytime
 command. It has no memory file.
 
-A turn can run a long time on its own, reading and searching, without saying
-what it has found. check-in counts the turn's tool calls, and when there are
-`after` of them with no answer yet (then every `every` more) it checks in:
+check-in is off by default: no `bundles: check-in:` section, an empty section,
+or `after` false, "off", 0 or empty means no card, nudge, notice or System 1
+question. A positive `after`, or another setting without an `after` key (then
+`after: 50`), turns it on. `/checkin 30` or `/checkin on` turns it on for this
+session without a new parent setting.
+
+When it is on, a turn can run a long time on its own, reading and searching,
+without saying what it has found. check-in counts the turn's tool calls, and
+when there are `after` of them with no answer yet (then every `every` more) it
+checks in:
 
 - **`mode: ask`** (the default): a card, one per turn, updated in place at
   each check-in: "50 tool calls, no answer yet", how long the turn has run
@@ -942,17 +949,19 @@ bundles:
 and what is left, not "how's it going?": a small model tends to answer that
 with a line and carry on unchanged.
 
-`/checkin` (anytime) for this session. What it changes (on/off, the mode,
-the threshold) is saved with the session, in the bundle's data dir
-(`plugins/check-in/sessions/<id>/state.json`), so it outlasts a worker's restart
-and goes with the session; another session starts from config.yml:
+`/checkin` (anytime) for this session. Its changes are saved in the bundle's
+data dir (`plugins/check-in/sessions/<id>/state.json`), so they outlast a
+worker's restart. The saved state wins over config.yml; another session starts
+from config.yml. `state.json` saves `enabled` only after `/checkin on`, `off` or
+a number; `/checkin mode …` alone saves just the mode, so a config section added
+later still counts:
 
 | | |
 |---|---|
-| `/checkin` | on or off, the mode, the threshold and this turn's count |
-| `/checkin on` / `off` | check in, or not |
-| `/checkin 30` | check in after 30 tool calls, then every 30 |
-| `/checkin mode ask` / `nudge` / `notify` | the mode |
+| `/checkin` | on: the mode, threshold and count; off: "check-in is off (/checkin on turns it on after N tool calls)" |
+| `/checkin on` / `off` | check in at `after`, or not; on past the threshold waits `after` calls from now |
+| `/checkin 30` | turns on; check in after 30 tool calls, then every 30 |
+| `/checkin mode ask` / `nudge` / `notify` | the mode, and says when it is still off |
 | `/checkin nudge` / `later` / `stop` | the card's actions, also by hand |
 
 **Asking System 1 (audit).** Each check-in also asks the cheap judgment model
