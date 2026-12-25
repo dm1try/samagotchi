@@ -234,13 +234,13 @@ RSpec.describe "Kernel contract (characterization)" do
     after { Thread.current[:contract_generations] = nil }
 
     it "shares its reminder store with the ReminderQueue, fires the hooks and dispatches a plugin's tool" do
-      ui = Samagotchi::TerminalUI.new(host_registry: registry, surface: surface)
+      adapter = chat_adapter(
+        FakeChatAdapter.tools(["c1", "register_reminder", { "name" => "tea", "description" => "brew it", "interval_minutes" => 5 }]),
+        FakeChatAdapter.tools(["c2", "contract_echo", { "text" => "hi" }]), FakeChatAdapter.text("first done"), FakeChatAdapter.text("second done")
+      )
+      ui = Samagotchi::TerminalUI.new(host_registry: registry, surface: surface, model_name: "oai:chat-model")
       engine = ui.engine
-      session = session_for("box:Qwen3.6")
-      server.enqueue("/completion", sse: sse(qwen_call("register_reminder", name: "tea", description: "brew it", interval_minutes: 5)))
-      server.enqueue("/completion", sse: sse(qwen_call("contract_echo", text: "hi")))
-      server.enqueue("/completion", sse: sse("first done"))
-      server.enqueue("/completion", sse: sse("second done"))
+      session = session_for("oai:chat-model")
 
       engine.run_turn(session, "remind me")
       store = engine.reminder_store
@@ -248,8 +248,8 @@ RSpec.describe "Kernel contract (characterization)" do
       engine.run_turn(session, "again")
 
       expect(store.reminders.keys).to eq(["tea"])
-      expect(completions[2].json["prompt"]).to include("[contract_echo]\necho: hi")
-      expect(completions[3].json["prompt"]).to include("[SYSTEM: REMINDERS DUE 2026-01-02 03:04 local]\n  tea: brew it (interval: 5m)")
+      expect(tool_messages(adapter.requests[2]).last[:content]).to eq("[contract_echo]\necho: hi")
+      expect(adapter.message_text(adapter.requests[3])).to include("[SYSTEM: REMINDERS DUE 2026-01-02 03:04 local]\n  tea: brew it (interval: 5m)")
       expect(Thread.current[:contract_generations]).to eq([1, 2, 3, 1])
     ensure
       engine&.shutdown
