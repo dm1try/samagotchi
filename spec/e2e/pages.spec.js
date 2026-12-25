@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect } from "./support/fixtures.js";
-import { chiCli, usePage } from "./support/env.js";
+import { chiCli, seedSession, usePage } from "./support/env.js";
 
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../fixtures/pages");
 const USAGE_RB = fs.readFileSync(path.join(FIXTURES, "usage.rb"), "utf8");
@@ -147,5 +147,44 @@ test("a run from a terminal while the page is open: the line, the old value kept
     await expect(line).toHaveCount(0);
   } finally {
     remove();
+  }
+});
+
+// A session's id in a table is a link: the browser follows it in the same
+// tab and Back returns to the page. On a phone it is in the opened row,
+// since the row itself is a button.
+test("a session's id on a page opens that session in the same tab, and Back returns to the page; on a phone from the opened row", async ({ page, chi }) => {
+  let remove = () => {};
+  const seeded = await seedSession(chi, { turns: [{ prompt: "Check the CI.", answer: "All green.", at: new Date(Date.now() - 3_600_000) }] });
+  try {
+    remove = usePage(chi, "runs", `page "Runs" do |ui|
+  ui.table [{ "when" => "09:00", "what" => "fired", "session" => "${seeded.id}" }],
+           columns: { "when" => "When", "what" => "What", "session" => "Session" }, key: ["what"], format: { "session" => :session }
+end
+`);
+    chiCli(chi, ["page", "run", "runs"]);
+    await page.goto(`${chi.baseURL}/#/p/runs`);
+    const view = page.locator("#pageView");
+    const link = view.getByRole("link", { name: seeded.id.slice(0, 8) });
+    const opensAndReturns = async () => {
+      await link.click();
+      await expect(page).toHaveURL(new RegExp(`#/s/${seeded.id}$`));
+      await expect(page.locator("#history .bubble.output")).toContainText("All green.");
+      await expect(view).toBeHidden();
+      expect(page.context().pages()).toHaveLength(1);
+      await page.goBack();
+      await expect(page).toHaveURL(/#\/p\/runs$/);
+      await expect(view.locator(".pg-title")).toHaveText("Runs");
+      await expect(page.locator("#center")).toBeHidden();
+    };
+    await opensAndReturns();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(link).toHaveCount(0);
+    await view.locator("button.pg-row-main").click();
+    await opensAndReturns();
+  } finally {
+    remove();
+    seeded.remove();
   }
 });

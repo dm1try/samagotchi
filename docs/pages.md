@@ -64,10 +64,10 @@ the script adds them, at most 20.
   - `columns:` (required) a Hash `key => label` in the order to show, or a list of keys (the label is the key). At most
     12.
   - `format:` `key => :money` (`$14.2210`), `:count` (`1.2k`, `3.4M`) or `:session` (below). Nothing else: format
-    other columns as text yourself. A number rounds halves up (`1250` is `1.3k`), the same in the terminal and in chi web. The stored cell
-    stays the number, so the column still sorts as numbers.
-  - `:session`: the cell is a **full** session id (36 characters). It shows as its first 8 characters. Any other
-    cell in the column, a short id too, shows as its text.
+    other columns as text yourself. A number rounds halves up (`1250` is `1.3k`), the same in the terminal and in chi
+    web. The stored cell stays the number, so the column still sorts as numbers.
+  - `:session`: the cell is a **full** session id (36 characters). It shows as its first 8 characters, and in chi web
+    a click opens that session. Any other cell in the column, a short id too, shows as its text with no link.
     `chi page run --format json` has the full id.
   - `key:` the columns a phone shows before a row is opened, besides the first column, which always shows. Without it:
     the first two columns whose cells are all numbers or empty.
@@ -361,7 +361,9 @@ that breaks the rule). See [the CLI](cli.md#commands).
   result came from an older script.
 - **A table**: a column header sorts by it (numbers as numbers, blanks last, the total stays at the bottom); a wide
   table scrolls sideways in its own box. On a phone each row shows the first column and the key columns (`key:`);
-  a tap opens the rest as label and value lines; rows keep the script's order there.
+  a tap opens the rest as label and value lines; rows keep the script's order there. A session's id (a column with
+  the format `:session`) is a link that opens the session, and the browser's Back returns to the page. On a phone a
+  row that opens is one button, so its session's link is in the opened part.
 - **A walk** is drawn by the same widget as in an answer; its lanes scroll sideways inside it.
 - **Markdown off** (`web.markdown`, the default): a text block shows as plain text, and a link in chi's answer is plain
   text too, so the `pages` pill is the way in. A fenced block inside a text block (a `chi-ui` or a mermaid one) stays
