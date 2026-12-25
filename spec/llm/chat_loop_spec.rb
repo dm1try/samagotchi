@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "samagotchi/objectives"
+require "samagotchi/prompt"
 require "samagotchi/llm/backend"
 require "samagotchi/llm/chat_loop"
 require "samagotchi/hooks"
@@ -604,6 +605,22 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       expect(result.conversation).to eq([{ role: "user", content: "hi" }, { role: "model", content: "hello back", at: message_at }])
     end
 
+    it "leaves the messages it was given as they were" do
+      messages = [{ role: "user", content: "hi" }].freeze
+
+      expect(run(messages).conversation.size).to eq(2)
+      expect(messages).to eq([{ role: "user", content: "hi" }])
+    end
+
+    it "goes on when a stream callback or the window lookup raises" do
+      backend.client = double("client")
+      allow(backend.client).to receive(:context_window).and_raise(IOError, "window gone")
+
+      result = run(on_stream_event: ->(_event) { raise IOError, "client gone" })
+
+      expect(result.text).to eq("hello back")
+    end
+
     it "says so when the model returns an empty answer after its retry, and keeps both out of the conversation" do
       backend.adapter = FakeChatAdapter.new(text(""))
 
@@ -787,6 +804,16 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
         expect(backend.adapter.requests.last[:messages])
           .to eq(backend.adapter.requests.first[:messages])
         expect(events.find { |e| e[:type] == :generation_completed }).to include(content_length: 16)
+      end
+
+      it "asks again when only reasoning was streamed before the drop" do
+        backend.adapter = FakeChatAdapter.new(lambda { |on_delta:, **|
+          on_delta.call(content: "", reasoning: "a thought", payload: {})
+          raise dropped
+        }, text("the whole answer"))
+
+        expect(run.text).to eq("the whole answer")
+        expect(events.count { |e| e[:type] == :generation_retrying }).to eq(1)
       end
 
       it "waits the retry backoff (retry.base_delay, doubling) before each ask-again, as next_delay" do
@@ -1106,6 +1133,23 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
         ENV.delete("SAMAGOTCHI_CONTEXT_WINDOW_TOKENS")
       end
 
+      it "is the estimate again for a generation that reports no counts, not the one before it's" do
+        ENV["SAMAGOTCHI_CONTEXT_WINDOW_TOKENS"] = "1000"
+        backend.client = double("client", context_window: nil)
+        counted = Samagotchi::LLM::Usage.new(prompt_tokens: 100, completion_tokens: 700, source: :server)
+        backend.adapter = FakeChatAdapter.new(tools(["c1", "execute", { "command" => "x" }]).with(usage: counted), text("ok"))
+
+        result = run
+
+        # 80% after the first generation (its 700-token reply counted); the
+        # second request's own estimate is the first prompt's count and a little.
+        estimate = events.select { |event| event[:type] == :context_status }.last[:usage][:estimated_pct]
+        expect(estimate).to be_between(10, 20)
+        expect(result.context_status).to eq(est_pct: estimate, bucket: "under20")
+      ensure
+        ENV.delete("SAMAGOTCHI_CONTEXT_WINDOW_TOKENS")
+      end
+
       it "starts the next turn's estimate from the last count's chars per token: no dip at the turn's start" do
         ENV["SAMAGOTCHI_CONTEXT_WINDOW_TOKENS"] = "100000"
         backend.client = double("client", context_window: nil)
@@ -1407,6 +1451,17 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       expect(adapter.requests.map { |r| r[:options] }).to eq([{ temperature: 0.2, top_p: 0.9 }] * 3)
     end
 
+    it "keeps the retry's temperature when its stream drops and it is asked again" do
+      drop = lambda do |on_delta:, **|
+        on_delta.call(content: "PO", reasoning: "", payload: {})
+        raise Samagotchi::LLM::RetryExhausted.new(attempts: 1, last_error: Net::ReadTimeout.new, label: "box")
+      end
+      backend.adapter = adapter = FakeChatAdapter.new(text(""), drop, text("PONG"))
+
+      expect(run.text).to eq("PONG")
+      expect(adapter.requests.map { |r| r[:options] }).to eq([{}, { temperature: 0.6 }, { temperature: 0.6 }])
+    end
+
     # The Qwen family's own strip: the one above strips what it is given,
     # which would hide a whitespace answer. Its client is a stub: a default
     # Client would probe localhost:8080/props for the context window (WebMock's
@@ -1634,6 +1689,21 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
                                              thinking: "weighing the options", at: message_at)
     end
 
+    it "keeps the steps before the cut generation, whose own reasoning alone goes on the partial" do
+      backend.adapter = FakeChatAdapter.new(
+        tools(["c1", "execute", { "command" => "true" }]).with(reasoning: "first step"),
+        lambda { |on_delta:, **|
+          on_delta.call(content: "Now ", reasoning: "second step", payload: {})
+          raise Samagotchi::LLM::RequestCancelled, :ctrl_c
+        }
+      )
+
+      conversation = run(cancel_controller: controller).conversation
+
+      expect(conversation.map { |m| m[:role] }).to eq(%w[user model tool_response model])
+      expect(conversation.last).to include(interrupted: true, thinking: "second step")
+    end
+
     it "catches a cancel between tool calls before the next request" do
       backend.adapter = adapter = FakeChatAdapter.new(tools(["c1", "execute", { "command" => "first" }]), text("should-not-reach"))
       allow(tool_host).to receive(:dispatch_tool_call) do
@@ -1774,6 +1844,17 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
 
       expect { run }.to raise_error(Samagotchi::LLM::ServerError) { |error|
         expect(error.partial_conversation.map { |m| m[:role] }).to eq(%w[user model tool_response])
+      }
+    end
+
+    it "hands back what it was given when the first generation fails, none of its partial text" do
+      backend.adapter = FakeChatAdapter.new(lambda { |on_delta:, **|
+        on_delta.call(content: "partial", reasoning: "", payload: {})
+        raise Samagotchi::LLM::ServerError.new("boom", host: "box")
+      })
+
+      expect { run }.to raise_error(Samagotchi::LLM::ServerError) { |error|
+        expect(error.partial_conversation).to eq([{ role: "user", content: "go" }])
       }
     end
   end
@@ -2292,6 +2373,13 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       expect(Samagotchi::Prompt.format_with_images(stamped, profile: profile))
         .to eq(Samagotchi::Prompt.format_with_images(plain, profile: profile))
     end
+  end
+
+  it "keeps the edits saved on a model's entry through a turn" do
+    edits = { "self" => { "kind" => "drop", "note" => "dup", "by" => "model", "applied_at" => nil, "batch" => "b7k2" } }
+    answer = { role: "model", content: "answer", edits: edits }
+
+    expect(run([{ role: "user", content: "draw" }, answer, { role: "user", content: "again" }]).conversation[1]).to eq(answer)
   end
 
   describe "a wake turn's delegate report (its turn's start)" do

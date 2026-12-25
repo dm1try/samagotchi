@@ -154,7 +154,7 @@ RSpec.describe Samagotchi::Tools::Registry do
     expect { default.register("x", schema: schema, handler: ->(*) {}) }.to raise_error(FrozenError)
   end
 
-  describe "KernelLoop dispatch" do
+  describe "ToolHost dispatch" do
     let(:tool_host) { Samagotchi::ToolHost.new(client: instance_double(Samagotchi::Client)) }
 
     it "uses the built-ins with no registry given, and lists them for an unknown tool" do
@@ -197,10 +197,25 @@ RSpec.describe Samagotchi::Tools::Registry do
       expect(tool_host.dispatch_tool_call(name: "echo", content: "")[:output]).to eq("[echo]\ndone")
     end
 
+    it "runs a bash call as execute, its row and the log naming what the model called" do
+      allow(Samagotchi::Log).to receive(:info)
+
+      result = tool_host.dispatch_tool_call(Samagotchi::Tools::BuiltinCalls.build("bash", { "command" => "echo aliased" }))
+
+      expect(result[:output]).to start_with("[execute]\n").and include("aliased")
+      expect(result[:activity]).to include(tool: "execute", called_as: "bash", status: "ok")
+      expect(Samagotchi::Log).to have_received(:info).with(:turn, "tool_alias", name: "bash", as: "execute")
+    end
+
     it "turns a raising handler into the tool's Error line" do
       attach_services(tool_host, tools: extended_registry { |_call, _kctx| raise "boom" })
       expect(tool_host.dispatch_tool_call(name: "echo", content: "")[:output]).to eq("[echo] Error: boom")
     end
+  end
+
+  it "reads a boolean argument given as text: true only for true" do
+    expect([true, "true", " TRUE "].map { |value| Samagotchi::Tools::Builtins.truthy?(value) }).to all(be(true))
+    expect([false, nil, "false", "1", "yes", ""].map { |value| Samagotchi::Tools::Builtins.truthy?(value) }).to all(be(false))
   end
 
   it "the chat loop declares its kernel's tools" do

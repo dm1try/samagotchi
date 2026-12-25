@@ -103,6 +103,14 @@ RSpec.describe Samagotchi::Log do
       expect(records.first.fields["msg"]).to eq("boom")
     end
 
+    it "sends every record written to stderr too with -v (mirror)" do
+      described_class.configure(path: path, level: :debug, mirror: true)
+
+      expect { described_class.debug(:model, "response", payload: "Hello!") }
+        .to output(/DEBUG model pid=\d+ response\n    Hello!\n/).to_stderr
+      expect(records.map(&:event)).to eq(["response"])
+    end
+
     it "is not mirrored a second time with -v" do
       described_class.configure(path: path, level: :debug, mirror: true)
 
