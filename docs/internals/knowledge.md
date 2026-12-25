@@ -81,6 +81,8 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   catalogs/<name>/          the same, for named catalogs
 ```
 
+`chi project init` moves `projects/<key>` and leaves its old-name link, while `--new-id` leaves the folder in place for a fresh start; the Knowledge page skips that link so it does not count the catalog twice.
+
 - `Catalog.locate`: `catalog: NAME` (`[a-z0-9][a-z0-9-]{0,31}`, not `system` or `projects`) → `catalogs/NAME`; else
   `ctx.project.key` → `projects/<key>` (a key that isn't a safe path segment becomes `p_<sha256 prefix>`); else
   `system/`.

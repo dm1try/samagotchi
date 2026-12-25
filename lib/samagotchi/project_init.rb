@@ -23,8 +23,11 @@ module Samagotchi
     end
 
     # A folder keyed by the project key (MemoryPaths.key_for): under +base+,
-    # named +prefix+ + the key.
-    Place = Data.define(:base, :prefix) do
+    # named +prefix+ + the key. Bundle places also record whether --new-id
+    # copies them.
+    Place = Data.define(:base, :prefix, :bundle, :copied) do
+      def initialize(base:, prefix: "", bundle: false, copied: true) = super
+
       def path(key) = File.join(base, "#{prefix}#{key}")
 
       # The folder a copy for a new id starts from (#new_id): #path, its link
@@ -34,13 +37,15 @@ module Samagotchi
         return nil unless File.directory?(path(key))
 
         real = File.realpath(path(key))
-        real unless prefix == BUNDLE_PREFIX && File.dirname(real) != File.realpath(base)
+        real unless bundle && File.dirname(real) != File.realpath(base)
       end
     end
 
     # A bundle's folder of one project, directly inside a folder of its data
     # dir: plugins/<bundle>/<folder>/project-<key> (docs/plugins.md, ctx.data_dir).
+    # A folder named projects also keeps plugins/<bundle>/projects/<key>.
     BUNDLE_PREFIX = "project-"
+    BUNDLE_PROJECTS = "projects"
 
     MARKER_TEXT = "# chi project marker: this folder is a chi project (docs/memory.md)\n"
 
@@ -86,8 +91,8 @@ module Samagotchi
     # `chi project init` (the CLI only: chi web's New-project row calls
     # #call, which never moves folders): #call, and for a marked folder
     # with no valid id, its adoption of one. The folders keyed by its path
-    # key (its memories, its project context sources, the bundles'
-    # project-<key> folders) move to the id, each leaving a link by its old
+    # key (its memories, its project context sources, the bundles' project-<key>
+    # folders, and projects/<key>) move to the id, each leaving a link by its old
     # name so an older chi, keying by path, finds the same folder; then the
     # id is written (a crash before that leaves the path key reaching the moved
     # folders through the links, and a rerun finishes with the same id).
@@ -156,6 +161,10 @@ module Samagotchi
         project_places.each do |place|
           source = place.source(old_key) or next
           from = place.path(old_key)
+          unless place.copied
+            lines << "left #{Paths.tilde(from)} where it is: the new project starts its own"
+            next
+          end
           to = place.path(id)
           copy_folder(source, to)
           lines << "copied #{Paths.tilde(from)} to #{Paths.tilde(to)}"
@@ -182,12 +191,13 @@ module Samagotchi
 
     # The folders a project key names: its memories, its project context
     # sources (where the workers keep them: ContextSources.root), and each
-    # bundle's project-<key> folders (BUNDLE_PREFIX), by path.
+    # bundle's project-<key> folders (BUNDLE_PREFIX) and, in a folder named
+    # projects, its <key> folder (BUNDLE_PROJECTS), by path.
     # @return [Array<Place>] the memories first
     def places(env:, state_dir:)
       [Place.new(base: MemoryPaths.projects_dir(env: env), prefix: ""),
        Place.new(base: File.join(ContextSources.root(state_dir: state_dir), "projects"), prefix: ""),
-       *bundle_folders(File.join(File.dirname(state_dir), "plugins")).map { |dir| Place.new(base: dir, prefix: BUNDLE_PREFIX) }]
+       *bundle_folders(File.join(File.dirname(state_dir), "plugins")).flat_map { |dir| bundle_places(dir) }]
     end
 
     # The folders directly inside the bundles' data dirs under +plugins+. A
@@ -198,13 +208,21 @@ module Samagotchi
          .select { |dir| real_dir?(dir) && !File.symlink?(File.dirname(dir)) }
     end
 
+    # Both names a bundle can use for one project's folder. The bare name in
+    # projects is knowledge's; --new-id leaves it where it is.
+    def bundle_places(dir)
+      out = [Place.new(base: dir, prefix: BUNDLE_PREFIX, bundle: true)]
+      out << Place.new(base: dir, bundle: true, copied: false) if File.basename(dir) == BUNDLE_PROJECTS
+      out
+    end
+
     def adopt_id(root, env:, state_dir:)
       problem = ProjectId.read(root).problem
       path_key = MemoryPaths.key_for_root(root)
       # Before the id: what MemoryOrphans finds for the project keyed by its path.
       orphans = MemoryOrphans.find(env: env, cwd: root)
       list = places(env: env, state_dir: state_dir)
-      id = resumed_id(list.first, path_key) || ProjectId.generate(File.basename(root))
+      id = list.filter_map { |place| resumed_id(place, path_key) }.first || ProjectId.generate(File.basename(root))
       taken = list.map { |place| [place.path(path_key), place.path(id)] }
                   .find { |from, to| real_dir?(from) && (File.exist?(to) || File.symlink?(to)) }
       if taken
@@ -233,7 +251,7 @@ module Samagotchi
       link = place.path(path_key)
       return nil unless File.symlink?(link)
 
-      target = File.readlink(link)
+      target = File.readlink(link).delete_prefix(place.prefix)
       target if target.match?(ProjectId::PATTERN) && File.directory?(place.path(target))
     end
 
@@ -305,6 +323,6 @@ module Samagotchi
       id
     end
     private_class_method :write_failed, :write_marker, :refused, :adopt_id, :resumed_id, :real_dir?, :move_folder,
-                         :copy_folder, :write_id, :bundle_folders
+                         :copy_folder, :write_id, :bundle_folders, :bundle_places
   end
 end

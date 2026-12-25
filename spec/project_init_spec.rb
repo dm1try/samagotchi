@@ -204,6 +204,80 @@ RSpec.describe Samagotchi::ProjectInit do
       end
     end
 
+    describe "a bundle's projects/<key> folder" do
+      let(:plugins) { File.join(@tmp, "state", "samagotchi", "plugins") }
+      let(:knowledge) { File.join(plugins, "knowledge", "projects") }
+
+      it "moves both folder names and leaves links for an older chi" do
+        remember(File.join(knowledge, path_key), "index.db", "knowledge")
+        remember(File.join(knowledge, "project-#{path_key}"), "1.md", "project")
+
+        outcome = adopt
+        id = outcome.id
+
+        expect(File.read(File.join(knowledge, id, "index.db"))).to eq("knowledge")
+        expect(File.read(File.join(knowledge, "project-#{id}", "1.md"))).to eq("project")
+        expect(File.readlink(File.join(knowledge, path_key))).to eq(id)
+        expect(File.readlink(File.join(knowledge, "project-#{path_key}"))).to eq("project-#{id}")
+        expect(outcome.message.lines.drop(1).map(&:chomp)).to contain_exactly(
+          "moved #{File.join(knowledge, path_key)} to #{File.join(knowledge, id)} (the old name links to it, for an older chi)",
+          "moved #{File.join(knowledge, "project-#{path_key}")} to #{File.join(knowledge, "project-#{id}")} (the old name links to it, for an older chi)"
+        )
+      end
+
+      it "leaves a knowledge path-key link that leads out" do
+        outside = File.join(@tmp, "outside")
+        remember(File.join(outside, path_key), "index.db")
+        FileUtils.mkdir_p(knowledge)
+        File.symlink(File.join(outside, path_key), File.join(knowledge, path_key))
+
+        outcome = adopt
+
+        expect(outcome.kind).to eq(:adopted)
+        expect(outcome.message.lines.size).to eq(1)
+        expect(File.read(File.join(outside, path_key, "index.db"))).to eq("x")
+        expect(File.symlink?(File.join(knowledge, path_key))).to be(true)
+      end
+
+      it "does not copy the knowledge folder for --new-id" do
+        remember(File.join(knowledge, path_key), "index.db", "old")
+        id = adopt.id
+        expect(File.directory?(File.join(knowledge, id))).to be(true)
+
+        outcome = described_class.new_id(notes, home: home, env: env, state_dir: state_dir)
+
+        expect(File.directory?(File.join(knowledge, outcome.id))).to be(false)
+        expect(File.read(File.join(knowledge, id, "index.db"))).to eq("old")
+        expect(outcome.message.lines.drop(1)).to include(
+          "left #{File.join(knowledge, id)} where it is: the new project starts its own"
+        )
+      end
+
+      it "marks a plain folder with only a knowledge folder without an id" do
+        plain = File.join(@tmp, "plain").tap { |dir| FileUtils.mkdir_p(dir) }
+        key = Samagotchi::MemoryPaths.key_for_root(plain)
+        remember(File.join(knowledge, key), "index.db")
+
+        called = described_class.call(plain, home: home, env: env, state_dir: state_dir)
+
+        expect([called.kind, called.id]).to eq([:created, nil])
+        expect(File.read(marker(plain))).to eq(described_class::MARKER_TEXT)
+      end
+
+      it "resumes the same id after a crash with only a knowledge folder" do
+        remember(File.join(knowledge, path_key), "index.db", "knowledge")
+        allow(described_class).to receive(:write_id).and_raise(Errno::ENOSPC)
+
+        expect(adopt).to have_attributes(kind: :refused, reason: :write_failed)
+        id = File.readlink(File.join(knowledge, path_key))
+        allow(described_class).to receive(:write_id).and_call_original
+        outcome = adopt
+
+        expect([outcome.kind, outcome.id]).to eq([:adopted, id])
+        expect(File.read(File.join(knowledge, id, "index.db"))).to eq("knowledge")
+      end
+    end
+
     it "only writes the id when no folder has the path key yet: no move, no link to a missing folder" do
       outcome = adopt
 

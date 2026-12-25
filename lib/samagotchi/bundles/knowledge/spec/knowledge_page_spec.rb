@@ -248,6 +248,16 @@ RSpec.describe "The knowledge bundle's page", :bundle do
     expect(texts(run_page)[1].lines.first).to eq("median meaning scan 301 ms last week: time for the vector cache\n")
   end
 
+  it "does not list a link beside a project catalog" do
+    standard
+    File.symlink(acme, File.join(data_dir, "projects", "acme_old"))
+
+    page = run_page
+
+    expect(lines(page)).not_to include("acme_old")
+    expect(texts(page).first.lines.first).to include("· 2 catalogs ·")
+  end
+
   it "says there is no knowledge data with one text block when the folder is absent or empty" do
     page = run_page
     expect(page.blocks).to eq([{ "type" => "text", "text" => "No knowledge searches or indexes on this machine yet." }])

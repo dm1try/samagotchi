@@ -185,7 +185,7 @@ def catalog_dirs(data_dir)
   end
   projects = children.call("projects").map { |name, dir| ["project #{name}", dir] }
   named = children.call("catalogs").map { |name, dir| ["catalog #{name}", dir] }
-  (projects + [["system", File.join(data_dir, "system")]] + named).select { |_, dir| File.directory?(dir) && found.call(dir) }
+  (projects + [["system", File.join(data_dir, "system")]] + named).select { |_, dir| !File.symlink?(dir) && File.directory?(dir) && found.call(dir) }
 end
 
 # Did +follow+ (a follow-up line) open one of +top+ (a search's pointers)?
