@@ -13,9 +13,7 @@ module Samagotchi
     # ship; nothing is cloned or changed. One object is one run: the addresses
     # share its time limit.
     #
-    # It never asks for anything: no terminal, askpass program or credential
-    # window (the user's credential helpers still answer), and no ssh, also
-    # when a url.insteadOf of the user's turns the address into one.
+    # It never asks for anything (GitEnv::NO_PROMPT).
     class RemoteTags
       # A newer version, and what installs it.
       Newer = Data.define(:version, :command)
@@ -29,12 +27,7 @@ module Samagotchi
       STOP_GRACE_SEC = 0.5
       POLL_SEC = 0.02
 
-      # An empty GIT_ASKPASS also turns core.askPass and SSH_ASKPASS off.
-      # GCM_INTERACTIVE is Git Credential Manager's, for a git older than
-      # credential.interactive.
-      ENV_SET = GitEnv::UNSET.merge("GIT_TERMINAL_PROMPT" => "0", "GIT_ASKPASS" => "", "GCM_INTERACTIVE" => "never",
-                                    "GIT_ALLOW_PROTOCOL" => "http:https:file").freeze
-      LS_REMOTE = ["-c", "credential.interactive=false", "ls-remote", "--tags", "--refs", "--"].freeze
+      LS_REMOTE = [*GitEnv::NO_PROMPT_ARGS, "ls-remote", "--tags", "--refs", "--"].freeze
 
       # @param git [String] the git to run
       # @param each_sec [Numeric] the limit for one address
@@ -85,7 +78,7 @@ module Samagotchi
       def ls_remote(url, seconds)
         out, input = IO.pipe
         # From /: a repo's own config in the current folder has no say.
-        pid = ProcessGroup.spawn(ENV_SET, @git, *LS_REMOTE, url, in: File::NULL, out: input, err: File::NULL, chdir: "/")
+        pid = ProcessGroup.spawn(GitEnv::NO_PROMPT, @git, *LS_REMOTE, url, in: File::NULL, out: input, err: File::NULL, chdir: "/")
         input.close
         reader = ProcessGroup::PipeReader.new(out)
         status = nil
