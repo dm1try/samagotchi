@@ -14,15 +14,14 @@ command.
 ## Requirements
 
 - Ruby 3.3+
-- A model server: any OpenAI-compatible chat completions server, or
-  [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server` through
-  its own API (the native path, and the default)
+- A model server: any OpenAI-compatible chat completions server,
+  [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server` included,
+  or Anthropic's Messages API
 
-Tested: llama.cpp native (Qwen, Gemma 4), [Splash](https://github.com/incoai/splash)
-and [oMLX](https://github.com/jundot/omlx) over the OpenAI API, and
-[OpenRouter](https://openrouter.ai) (remote, OpenAI API with `api_key_env`).
-vLLM, LM Studio, Ollama, mlx-lm and other OpenAI-compatible servers should work
-over the OpenAI API but are not tested; see
+Tested: llama.cpp (Qwen 3.6, Gemma 4), [Splash](https://github.com/incoai/splash),
+[oMLX](https://github.com/jundot/omlx) and [OpenRouter](https://openrouter.ai)
+(remote, with `api_key_env`). vLLM, LM Studio, Ollama, mlx-lm and other
+OpenAI-compatible servers should work but are not tested; see
 [Configuration](docs/configuration.md#model-server-api).
 
 ## Install
@@ -94,23 +93,16 @@ To write the config by hand instead, or to change it later: create
 
 ```yaml
 default:
-  model: gemma4            # the model id your server serves (required)
-server:
-  host: localhost
-  port: 8080
-```
-
-`server:` is a llama.cpp `llama-server`. For an OpenAI-compatible server,
-name it under `hosts:` with `api: openai` instead:
-
-```yaml
-default:
-  model: local:qwen3:8b    # host:model; the ids are in GET <url>/models
+  model: local:gemma4      # host:model (required); the ids are in GET /v1/models
 hosts:
   local:
-    url: http://localhost:11434/v1   # the API base, /v1 included
-    api: openai
+    host: localhost
+    port: 8080
+    api: openai            # llama.cpp's llama-server, Ollama, vLLM, …
 ```
+
+Instead of `host:` and `port:` an entry can have `url:`, the API base with its
+`/v1`: `url: https://openrouter.ai/api/v1`.
 
 `chi self` shows the model and host chi will use. Other settings (multiple hosts, model server APIs, timeouts, the idle recap) are in
 [Configuration](docs/configuration.md).

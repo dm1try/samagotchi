@@ -62,9 +62,11 @@ chi bootstrap https://api.anthropic.com --key-env ANTHROPIC_API_KEY
 chi bootstrap                            # try localhost 8080, 11434, 1234, 8000
 ```
 
-- **What it is.** llama.cpp's `/props` answering means the native API (no
-  `api:`); otherwise `GET /v1/models` answering means an OpenAI-compatible
-  server (`api: openai`). Only when that list is refused with 400, 401 or 403
+- **What it is.** llama.cpp (its `/props` answers) and every other server with
+  a `GET /v1/models` are OpenAI-compatible servers (`api: openai`; a llama.cpp
+  behind https or a public name also gets
+  [`control_tokens: escape`](configuration.md#control-tokens-in-text-control_tokens)).
+  Only when that list is refused with 400, 401 or 403
   does chi ask Anthropic's way (`anthropic-version`, the key in `x-api-key`,
   once more as Bearer after a 401/403): a list there means Anthropic's
   Messages API (`api: anthropic`, the url without `/v1`; `auth: bearer` when
@@ -85,11 +87,11 @@ chi bootstrap                            # try localhost 8080, 11434, 1234, 8000
   name is written, never the key.
 - **The model.** One model is taken; with several, `--model ID` picks one
   (a terminal gets a numbered list, a script the ids and exit 2). A llama.cpp
-  server also shows its context size and the prompt profile its chat template
-  matches.
+  server also shows its context size.
 - **The test.** One short chat request ("test: answered in 1.1 s"; `POST /v1/messages`
   on `api: anthropic`); `--no-test` skips it. A failed test still writes the config,
-  says so and exits 1. A server found as OpenAI-compatible whose `/chat/completions`
+  says so and exits 1. A llama.cpp's test declares a tool: one that refuses it needs
+  `--jinja` (or a newer build), and the line says so. A server found as OpenAI-compatible whose `/chat/completions`
   answers 404 gets the hint `try --api anthropic` (a gateway's Messages url that also
   lists the OpenAI way).
 - **The file.** With no config.yml it writes a small commented one:
@@ -101,7 +103,8 @@ chi bootstrap                            # try localhost 8080, 11434, 1234, 8000
   at the end of its `hosts:` block (it gets a `hosts:` block, with a
   `default` entry for its `server:` first, when it has none), after a backup
   to `config.yml.bak-<time>`. `default.model` is set only when the file has
-  none. A server already in the file writes nothing; a file in YAML flow style
+  none. A server already in the file writes nothing (a llama.cpp entry without `api:`
+  counts, and stays as it is); a file in YAML flow style
   or with anchors gets the lines printed to paste instead. `--dry-run` shows
   what it would write.
 - **The bundles.** Unless writing the config failed, it installs the system
@@ -602,9 +605,9 @@ flag also works as `--kebab-case VALUE`, e.g. `--server-host`, `--server-port`,
 **Which loop runs.** There is no backend flag: the model's host's `api:` decides. A host whose `api:` has
 a chat adapter runs `LLM::ChatLoop` — `api: openai` through `LLM::OpenAIChat` (`/v1/chat/completions`,
 streamed; a remote provider via `url:` and `api_key_env:`) or `api: anthropic` through
-`LLM::AnthropicMessages` (`/v1/messages`). Every other host (no `api:`, or `api: llama_cpp`) runs chi's own
-raw-prompt loop, `KernelLoop`, on llama.cpp's native `/completion`. `/model` and `--model host:model` switch
-hosts, and the loop with them. See [Configuration](configuration.md) (`hosts:` and `api:`).
+`LLM::AnthropicMessages` (`/v1/messages`). A host without either runs an older loop that a later release removes:
+see [Model Server API](configuration.md#model-server-api). `/model` and `--model host:model` switch
+hosts, and the loop with them.
 `--backend`, `SAMAGOTCHI_BACKEND` and a `backend:` key were removed (`backend:` warns
 as an unknown key).
 

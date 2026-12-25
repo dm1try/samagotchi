@@ -416,7 +416,7 @@ the session file's `working_set_pins` (`[{"kind": "file", "key": "/abs/path"}]`,
 `memory`, `url`), not an edit: a respawned worker reads it, a continue and a fork (`ctx.sessions.fork`) copy it as
 they copy the toolkit, and a delegate child starts without. A rollback leaves it (it is not in the conversation).
 
-When the context window fills past 40% (then 60%, 80%), the native loop leaves a similar line (`kind: context`):
+When the context window fills past 40% (then 60%, 80%), chi leaves a similar line (`kind: context`):
 `[CONTEXT: about 55% of the context window is in use (estimated; bucket=40plus). context moderate — prefer targeted
 and range reads over full-file dumps]`, once per rise; see [context telemetry](internals/context-telemetry.md).
 Under an LLM context budget smaller than the window (`llm_context.budget_tokens`, a session's `/llm-context budget`;
