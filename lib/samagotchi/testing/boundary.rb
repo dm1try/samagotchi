@@ -94,9 +94,6 @@ module Samagotchi
           "Samagotchi::LLM::NativeToolNormalizer.normalize" => "spec: replays recorded calls in the shape chi's parser gives",
           "Samagotchi::Hooks::StreamWatch::EVERY_CHARS" => "spec: the stream watch's batch size (a ctx or kit value later)"
         },
-        "skills" => {
-          "Samagotchi::Tools::MemoryRead.memories_dir" => "lists the skill memories: needs a ctx memory-path API"
-        },
         "mcp" => {
           'require "samagotchi/process_group"' => "for ProcessGroup.stop",
           "Samagotchi::ProcessGroup.stop" => "stops a server's process group: needs a ctx process API",

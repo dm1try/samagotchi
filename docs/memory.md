@@ -52,9 +52,9 @@ the folder is left as is: it is created when missing, nothing is marked).
   anything else (or a broken file) is ignored and the project keyed by its path (a debug log line
   says why, `chi project init` reports it).
 - **Older markers adopt an id** when you rerun `chi project init` in the folder: the folders keyed
-  by its path (memories, project context sources, the skills bundle's kept versions) move to the id,
-  each leaving a link by its old name (an older chi, keying by path, finds the same folder), then the
-  id is written. It refuses while a session of the project runs (stop it first, so nothing writes to
+  by its path (memories, project context sources, a bundle's own `project-<key>` folders such as the
+  skills bundle's kept versions) move to the id, each leaving a link by its old name (an older chi,
+  keying by path, finds the same folder), then the id is written. It refuses while a session of the project runs (stop it first, so nothing writes to
   the old folder mid-move), and names memories an earlier key left (the same folder name with
   another path's hash: moved before it had an id, or a `chi project init` id folder,
   `<basename>-<8 hex>`, left behind when `git init` turns that marked folder into a repository),

@@ -100,6 +100,29 @@ RSpec.describe "The test kit's live session", :bundle do
     end
   end
 
+  it "has the lines shown to the user, in the form a loaded bundle's have, in a turn and between turns" do
+    body = <<~RUBY
+      chi.on(:after_turn) do |_event, ctx|
+        ctx.notify("done", level: :warn, fallback_for: :display)
+        Thread.new do
+          sleep(0.005) while ctx.turn_running?
+          ctx.notify("later")
+        end
+      end
+    RUBY
+    session = live(body)
+    session.turn("go", answers: ["ok"])
+    wait_for("the second line") { session.notices.size == 2 }
+
+    loaded = load_bundle(write_bundle(body), host: { running: false })
+    loaded.fire(:after_turn)
+    wait_for("the second line") { loaded.notices.size == 2 }
+    expect(session.notices).to eq(loaded.notices)
+    expect(session.notices.map(&:to_h))
+      .to eq([{ text: "done", level: :warn, hook: "plugin.rb (bundle live)", fallback_for: :display },
+              { text: "later", level: :info, hook: "plugin.rb (bundle live)", fallback_for: nil }])
+  end
+
   describe "the bundle's edges" do
     let(:edges) do
       <<~RUBY

@@ -24,11 +24,10 @@ RSpec.describe "Core names no shipped bundle" do
     "lib/samagotchi/context_command.rb" => [%w[github-pr], "the help and an error name the bundle to install for a PR's URL"],
     "lib/samagotchi/core_notice.rb" => [%w[cost-cap loop-guard], "the notice says what the core profile is"],
     "lib/samagotchi/helper_launch.rb" => [%w[desktop], "the bundle that builds the macOS helper, whose launch file core reads"],
-    "lib/samagotchi/project_init.rb" => [%w[skills], "a project's new id moves the skills bundle's own history folder"],
     "lib/samagotchi/run_options.rb" => [%w[cost-cap], "the example of --set in the help"],
     "lib/samagotchi/send_command/usage.rb" => [%w[cost-cap], "the example of --set in the help"],
     "lib/samagotchi/session_access/remote.rb" => [%w[github-pr], "an error names the bundle to install for a PR's URL"],
-    "lib/samagotchi/testing/boundary.rb" => [%w[agents-md desktop knowledge loop-guard mcp skills slow-commands vibe-peer], "the list of what each bundle still takes from core"],
+    "lib/samagotchi/testing/boundary.rb" => [%w[agents-md desktop knowledge loop-guard mcp slow-commands vibe-peer], "the list of what each bundle still takes from core"],
     "lib/samagotchi/web/public/stream_handlers.js" => [%w[claude-peer codex-peer vibe-peer],
                                                        "OLD_PEER_BUNDLES: a worker of chi 0.224 or older marks no peer; goes with it"]
   }
