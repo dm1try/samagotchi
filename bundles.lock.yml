@@ -2,4 +2,14 @@
 # lib/samagotchi/bundles/ is a copy of the version named here: change the
 # bundle in its repo and tag it, then run rake 'bundles:pull[NAME,vX.Y.Z]'
 # (docs/releasing.md). That task writes this file: don't edit it by hand.
-bundles: {}
+bundles:
+  check-in:
+    repo: https://github.com/dm1try/chi-check-in
+    tag: v0.4.1
+    commit: c2bef2829e186cfc74d2ecec4b2bb2e0beb2428d
+    digest: sha256:4ac63cb262558a8213d1e22a14f42b07735b5e30ddd09f726ac201aa23534187
+  model-notes:
+    repo: https://github.com/dm1try/chi-model-notes
+    tag: v0.2.1
+    commit: bdf0cec1da80906611df1d096c1b8893813b7b3c
+    digest: sha256:388f3d1a853685ed81f42c3ac3da746bfddb62ec5019a51820ba7e729531133a

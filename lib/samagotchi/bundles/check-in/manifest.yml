@@ -1,12 +1,12 @@
 ---
 name: check-in
-version: 0.4.0
+version: 0.4.1
 scope: system
 description: "Off by default; a positive after or any other setting without after turns it on. Checks a long turn with a card (Nudge / Keep going / Stop), a nudge, or a notice"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:881e84942b32eed83333404f6f32930e1eccf6cc4ccd13fe830b17e8fd6c962e
+  sha256: sha256:8ba46a16b7dd30cf7fbf3c9e69c26c9e77f398001b148bc5a2a67e2ffe0b46a7
 # check-in.progress asks System 1 (chi.judgment, new in 0.142.0);
 # ctx.session_dir is new in 0.143.0
 requires_chi: ">= 0.144.0"
