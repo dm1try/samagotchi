@@ -299,7 +299,7 @@ class Plugin
     @stop_after = positive(settings["stop_after"]) || 4
     @ignore = settings.key?("ignore_tools") ? Array(settings["ignore_tools"]).map(&:to_s) : DEFAULT_IGNORE
     @mode = settings["mode"].to_s == "notify" ? :notify : :deny
-    @drop = DROP_MODES.include?(settings["drop_repeats"].to_s) ? settings["drop_repeats"].to_s : "log"
+    @drop = drop_mode(settings["drop_repeats"])
     @thinking = ThinkingWatch.settings(settings["thinking"])
     reset
   end
@@ -325,6 +325,12 @@ class Plugin
   end
 
   private
+
+  # YAML reads a bare on / off as true / false.
+  def drop_mode(value)
+    word = { true => "on", false => "off" }.fetch(value, value.to_s)
+    DROP_MODES.include?(word) ? word : "log"
+  end
 
   # A stretch of streamed thinking. The first loop in a turn is cut and the
   # model asked again (action retry); a second one, or action stop, stops
