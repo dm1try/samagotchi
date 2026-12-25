@@ -808,10 +808,10 @@ Removed: hooks/guardrails.rb\n\z})
       expect([err, code]).to eq(["", 0])
       expect(out).to start_with("No installed bundles.\n\nAvailable (shipped with chi, install with: chi bundle install <name>):\n")
       expect(out.lines.drop(3)).to all(match(/\A  [a-z-]+ +v\S+ {2,}\S/))
-      # every shipped bundle but web-search (it needs a SearXNG), schedules and reflect (pages to opt into) and
-      # participants and vibe-peer (the owner's choices) is in a profile: the profiles list them
-      expect(out.lines.drop(3).map { |l| l.split.first }).to eq(%w[core dev participants reflect schedules vibe-peer web-search])
-      expect(out).to match(/^  core +v\S+  .*\(loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap\)$/)
+      # check-in, web-search, schedules, reflect, participants and vibe-peer are in no profile;
+      # the profiles list every other shipped bundle
+      expect(out.lines.drop(3).map { |l| l.split.first }).to eq(%w[check-in core dev participants reflect schedules vibe-peer web-search])
+      expect(out).to match(/^  core +v\S+  .*\(loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap\)$/)
       expect(out).to match(/^  dev +v\S+  .*\(known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop\)$/)
 
       out, err, code = chi("install", "check-in")
@@ -826,37 +826,37 @@ Removed: hooks/guardrails.rb\n\z})
 
     it "installs the core profile's bundles, records them, and keeps one the user uninstalled out" do
       expect(chi("upgrade", "core", "--dry-run"))
-        .to eq(["core v#{core_version} (profile)\n  would install: loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap\n(dry-run: no changes written)\n", "", 0])
-      expect(chi("install", "core")).to eq(["core v#{core_version} (profile)\n  installed: loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap\n", "", 0])
-      expect(Dir.children(File.join(memories, ".bundles")).sort).to eq(%w[agents-md check-in core cost-cap guardrails loop-guard slow-commands work-cap])
+        .to eq(["core v#{core_version} (profile)\n  would install: loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap\n(dry-run: no changes written)\n", "", 0])
+      expect(chi("install", "core")).to eq(["core v#{core_version} (profile)\n  installed: loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap\n", "", 0])
+      expect(Dir.children(File.join(memories, ".bundles")).sort).to eq(%w[agents-md core cost-cap guardrails loop-guard slow-commands work-cap])
 
       expect(chi("install", "core")).to eq(["core v#{core_version} (profile)\n  nothing new to install\n", "", 0])
-      expect(chi("uninstall", "check-in")[2]).to eq(0)
+      expect(chi("uninstall", "slow-commands")[2]).to eq(0)
       expect(chi("upgrade", "core")).to eq(["core v#{core_version} (profile)\n  nothing new to install\n", "", 0])
-      expect(Dir.children(File.join(memories, ".bundles")).sort).to eq(%w[agents-md core cost-cap guardrails loop-guard slow-commands work-cap])
+      expect(Dir.children(File.join(memories, ".bundles")).sort).to eq(%w[agents-md core cost-cap guardrails loop-guard work-cap])
 
       out, err, code = chi("uninstall", "core")
       expect([err, code]).to eq(["", 0])
-      expect(out).to match(%r{\AUninstalled bundle 'core'\nRemoved: loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap\nMoved to the trash: guardrails.md \(\S+/guardrails-\d{8}-\d{6}\)\n\z})
+      expect(out).to match(%r{\AUninstalled bundle 'core'\nRemoved: loop-guard, guardrails, agents-md, cost-cap, work-cap\nMoved to the trash: guardrails.md \(\S+/guardrails-\d{8}-\d{6}\)\n\z})
       expect(Dir.children(File.join(memories, ".bundles"))).to eq([".trash"])
     end
 
     it "lists an installed profile's members and those left out, and status shows each" do
       chi("install", "core")
-      chi("uninstall", "check-in")
+      chi("uninstall", "slow-commands")
 
       out, = chi("list")
-      expect(out).to match(/^  core +v#{Regexp.escape(core_version)} +scope=system  includes=loop-guard,guardrails,slow-commands,agents-md,cost-cap,work-cap  left out=check-in  installed=\S+$/)
+      expect(out).to match(/^  core +v#{Regexp.escape(core_version)} +scope=system  includes=loop-guard,guardrails,agents-md,cost-cap,work-cap  left out=slow-commands  installed=\S+$/)
       expect(out).to match(/^Available.*\n(.*\n)*  check-in +v\S+  /)
       expect(out).to match(/^  dev +v/)
 
       out, err, code = chi("status", "core")
       expect([err, code]).to eq(["", 0])
-      expect(out.lines.grep(/includes /)).to eq(["  includes loop-guard [installed]\n", "  includes check-in [not installed: chi bundle install check-in]\n",
-                                                 "  includes guardrails [installed]\n", "  includes slow-commands [installed]\n",
+      expect(out.lines.grep(/includes /)).to eq(["  includes loop-guard [installed]\n", "  includes guardrails [installed]\n",
+                                                 "  includes slow-commands [not installed: chi bundle install slow-commands]\n",
                                                  "  includes agents-md [installed]\n",
                                                  "  includes cost-cap [installed]\n", "  includes work-cap [installed]\n"])
-      expect(chi("status")[0].lines.grep(/core/)).to eq(["  core v#{core_version} scope=system files=0 includes=loop-guard,check-in,guardrails,slow-commands,agents-md,cost-cap,work-cap issues=0\n"])
+      expect(chi("status")[0].lines.grep(/core/)).to eq(["  core v#{core_version} scope=system files=0 includes=loop-guard,guardrails,slow-commands,agents-md,cost-cap,work-cap issues=0\n"])
     end
 
     it "says which memory files of a member the profile left as the user's own" do
@@ -898,13 +898,13 @@ Removed: hooks/guardrails.rb\n\z})
     it "records a profile member installed by hand, refuses a profile in a project, and keeps a profile whose member is edited" do
       chi("install", "guardrails")
       expect(chi("install", "core"))
-        .to eq(["core v#{core_version} (profile)\n  installed: loop-guard, check-in, slow-commands, agents-md, cost-cap, work-cap\n  already installed: guardrails\n", "", 0])
+        .to eq(["core v#{core_version} (profile)\n  installed: loop-guard, slow-commands, agents-md, cost-cap, work-cap\n  already installed: guardrails\n", "", 0])
       expect(chi("install", "core", "--scope", "project"))
         .to eq(["", "Install failed: core is a profile: its bundles install system-wide (drop --scope project)\n", 1])
 
       File.write(File.join(memories, "guardrails.md"), "mine\n")
       expect(chi("uninstall", "core"))
-        .to eq(["Removed from core: loop-guard, check-in, slow-commands, agents-md, cost-cap, work-cap\nKept guardrails: Uninstall blocked: guardrails.md has local edits (--force moves it to the trash)\n",
+        .to eq(["Removed from core: loop-guard, slow-commands, agents-md, cost-cap, work-cap\nKept guardrails: Uninstall blocked: guardrails.md has local edits (--force moves it to the trash)\n",
                 "Uninstall failed: core stays installed until guardrails goes (chi bundle uninstall core --force)\n", 1])
       expect(Dir.children(File.join(memories, ".bundles")).sort).to eq(%w[core guardrails])
       out, err, code = chi("uninstall", "core", "--force")

@@ -39,9 +39,9 @@ can run the whole release; the user approves the notes before the tag and the
     `requires-chi-floor` reads it for the manifest too), waits as an `# Unreleased` comment while unreleased,
     and `release:bump` moves it up with the new version the same way;
   - a new shipped bundle joins a profile (`includes:` in `core` or `dev`; a
-    spec checks every bundle is in exactly one), and that profile's version
+    spec checks that each bundle is in at most one profile and names the ones in none), and that profile's version
     goes up: `chi update` then installs only the new bundle for those who
-    have the profile;
+    have the profile. A bundle in no profile is installed by name instead;
   - a profile's `requires_chi` is its members' highest: a member's raised
     floor raises its profile's too, with the profile's version. `release:bump`
     does both for a profile its `requires_chi_next` raises leave below a

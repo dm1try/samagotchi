@@ -891,8 +891,8 @@ new cap`).
 
 ## The check-in bundle
 
-`chi bundle install check-in` installs the bundle shipped with chi (`chi
-bootstrap` installs it with the `core` profile). It is
+`chi bundle install check-in` installs the bundle shipped with chi. It belongs to no
+profile, so `chi bootstrap` does not install it. It is
 written only against this API (`lib/samagotchi/bundles/check-in/plugin.rb`):
 `chi.on` hooks, `ctx.card`, `ctx.steer`, `ctx.stop_turn` and one anytime
 command. It has no memory file.

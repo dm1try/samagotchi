@@ -718,6 +718,31 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
       expect(core_row.status).to eq(:up_to_date)
     end
 
+    it "keeps a recorded member when core drops it, updates it, and removes it with core" do
+      core = ship_core("0.1.0", %w[loop-guard check-in guardrails], members: %w[loop-guard check-in guardrails])
+      Samagotchi::MemoryBundle::Profile.install(core, shipped_dir: root)
+
+      manifest_path = File.join(root, "check-in", "manifest.yml")
+      manifest = YAML.load_file(manifest_path).merge("version" => "0.5.0")
+      File.write(manifest_path, YAML.dump(manifest))
+      ship_core("0.2.0", %w[loop-guard guardrails], members: %w[loop-guard check-in guardrails])
+
+      rows = described_class.plan(shipped_dir: root)
+      expect(rows.find { |row| row.name == "core" }).to have_attributes(status: :would_update, adds: [])
+      expect(rows.find { |row| row.name == "check-in" }).to have_attributes(status: :would_update)
+
+      applied = described_class.apply(rows)
+      expect(applied.find { |row| row.name == "core" }).to have_attributes(status: :updated)
+      expect(applied.find { |row| row.name == "check-in" }).to have_attributes(status: :updated)
+      expect(version_of("check-in")).to eq("0.5.0")
+      expect(installed).to include("check-in")
+      expect(Samagotchi::MemoryBundle::Provenance.new(name: "core").read[:includes]).to include("check-in")
+
+      result = Samagotchi::MemoryBundle::Profile.uninstall("core", shipped_dir: root)
+      expect(result.removed).to include("check-in")
+      expect(installed).not_to include("check-in", "core")
+    end
+
     # chi update's path (UpdateCommand#bundle_row adds the lines to the row's note).
     it "names a new member's memory file the user already had, left as theirs" do
       core = ship_core("0.1.0", %w[loop-guard], members: %w[loop-guard guardrails])

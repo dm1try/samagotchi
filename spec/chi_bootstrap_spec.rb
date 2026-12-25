@@ -114,11 +114,11 @@ RSpec.describe "chi bootstrap" do
     expect(server.requests.map(&:path)).to include("/props")
     expect(chat_bodies.last["tools"].map { |t| t.dig("function", "name") }).to eq(["read"])
     expect(out).to include("system bundle: v#{Samagotchi::VERSION} installed\n",
-                           "core bundles: installed loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap\n")
+                           "core bundles: installed loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap\n")
     expect(out).to match(/^ +chi bundle install dev +# more bundles \(known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop\)$/)
     expect(out).not_to include("optional bundles", "Also install dev")
     expect(Dir.children(bundles_dir).reject { |e| e.end_with?(".lock") }.sort)
-      .to eq(%w[agents-md check-in core cost-cap guardrails loop-guard samagotchi-system slow-commands work-cap])
+      .to eq(%w[agents-md core cost-cap guardrails loop-guard samagotchi-system slow-commands work-cap])
   end
 
   # A llama.cpp with one model, answering the chat API.
@@ -192,14 +192,14 @@ RSpec.describe "chi bootstrap" do
 
     bootstrap(target, "--no-test")
     installed_at = File.mtime(File.join(bundles_dir, "loop-guard", "manifest.json"))
-    FileUtils.rm_rf(File.join(bundles_dir, "check-in"))
+    FileUtils.rm_rf(File.join(bundles_dir, "slow-commands"))
     out, err, status = bootstrap(target, "--no-test")
 
     expect([err, status]).to eq(["", 0])
     expect(out).to include("already has this server", "system bundle: v#{Samagotchi::VERSION} up to date\n",
                            "core bundles: nothing new to install\n")
     expect(File.mtime(File.join(bundles_dir, "loop-guard", "manifest.json"))).to eq(installed_at)
-    expect(Dir.exist?(File.join(bundles_dir, "check-in"))).to be(false)
+    expect(Dir.exist?(File.join(bundles_dir, "slow-commands"))).to be(false)
   end
 
   it "only says what it would install on a dry run" do
@@ -209,7 +209,7 @@ RSpec.describe "chi bootstrap" do
 
     expect([err, status]).to eq(["", 0])
     expect(out).to include("dry run: would write", "system bundle: would install v#{Samagotchi::VERSION}\n",
-                           "core bundles: would install loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap\n")
+                           "core bundles: would install loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap\n")
     expect(File.exist?(config)).to be(false)
     expect(Dir.glob(File.join(bundles_dir, "*", "manifest.json"))).to eq([])
   end
@@ -610,11 +610,11 @@ RSpec.describe "chi bootstrap" do
       code, out, err = run_command("y\nn\n", target, "--no-test")
 
       expect([code, err]).to eq([0, ""])
-      expect(out).to include("core bundles: installed loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap\n",
+      expect(out).to include("core bundles: installed loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap\n",
                              "Also install dev (known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop)? [y/N] ",
                              "dev bundles: installed known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop\n")
       expect(out).to match(/^ +chi bundle list +# the installed bundles$/)
-      expect(installed).to eq(%w[agents-md btw check-in claude-peer codex-peer coordinator core cost-cap decision-card desktop dev github-pr guardrails inline-widgets knowledge known-names loop-guard mcp model-notes ruby samagotchi-system skills slow-commands source-links work-cap])
+      expect(installed).to eq(%w[agents-md btw claude-peer codex-peer coordinator core cost-cap decision-card desktop dev github-pr guardrails inline-widgets knowledge known-names loop-guard mcp model-notes ruby samagotchi-system skills slow-commands source-links work-cap])
 
       _, again, = run_command("", target, "--no-test")
       expect(again).not_to include("Also install dev")
@@ -628,7 +628,7 @@ RSpec.describe "chi bootstrap" do
       expect(code).to eq(0)
       expect(out).to include("Also install dev", "chi bundle install dev", "Render answers as Markdown in chi web? [Y/n] ")
       expect(written).not_to have_key("web")
-      expect(installed).to eq(%w[agents-md check-in core cost-cap guardrails loop-guard samagotchi-system slow-commands work-cap])
+      expect(installed).to eq(%w[agents-md core cost-cap guardrails loop-guard samagotchi-system slow-commands work-cap])
     end
 
     it "exits 1 when a member fails, and still writes the config" do
@@ -640,7 +640,7 @@ RSpec.describe "chi bootstrap" do
         def install(name, dry_run: false)
           Samagotchi::MemoryBundle::Profile::InstallResult.new(name: name, version: "0.1.0", installed: %w[loop-guard], already: [],
                                                                skipped: { "guardrails" => "it requires chi >= 9" },
-                                                               failed: { "check-in" => "boom" },
+                                                               failed: { "slow-commands" => "boom" },
                                                                kept_own: { "loop-guard" => %w[loop_guard.md] })
         end
       end
@@ -648,7 +648,7 @@ RSpec.describe "chi bootstrap" do
       code, out, = run_command("", target, "--no-test", bundles: failing.new)
 
       expect(code).to eq(1)
-      expect(out).to include("core bundles: installed loop-guard; skipped guardrails (it requires chi >= 9); check-in failed (boom)\n  " \
+      expect(out).to include("core bundles: installed loop-guard; skipped guardrails (it requires chi >= 9); slow-commands failed (boom)\n  " \
                              "#{Samagotchi::MemoryBundle::Profile.kept_own_line("loop-guard", "loop_guard.md")}\n")
       expect(written.dig("default", "model")).to eq("local:m")
     end

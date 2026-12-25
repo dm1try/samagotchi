@@ -110,7 +110,7 @@ chi bootstrap                            # try localhost 8080, 11434, 1234, 8000
   or with anchors gets the lines printed to paste instead. `--dry-run` shows
   what it would write.
 - **The bundles.** Unless writing the config failed, it installs the system
-  bundle and the `core` profile (loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap), one line
+  bundle and the `core` profile (loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap), one line
   each; on a terminal it then asks `Also install dev (known-names, mcp, btw,
   skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes)? [y/N]`. Run again, it installs nothing new: a bundle
   you uninstalled stays out ([Bundle profiles](memory.md#bundle-profiles-core-and-dev)).
@@ -2627,7 +2627,7 @@ Behavior notes:
   answer (an older worker) reports `limit` (exit 1) with how to continue it: `chi send ID -m '/continue yes'`
   (not under `guardrails.parent_answers: hard`, config.yml's or the session's own: a parent agent's `/continue yes`, sent with `chi send` or typed into a
   piped `chi --attach`, is held to it as `chi answer --option Continue` is, and refused there).
-- The check-in bundle is off unless its `bundles: check-in:` section turns it on
-  ([docs/bundles.md](bundles.md#the-check-in-bundle)). When enabled, its card closes as the turn ends, before the
+- After `chi bundle install check-in` (it is in no profile), the check-in bundle is off unless its
+  `bundles: check-in:` section turns it on ([docs/bundles.md](bundles.md#the-check-in-bundle)). When enabled, its card closes as the turn ends, before the
   step-limit question opens, so the two never stand together; with `after: 50` and the limit of 300 a long turn shows
   check-in cards (at 50, 100, …) well before it.

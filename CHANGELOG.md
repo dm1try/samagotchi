@@ -14,7 +14,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
-- check-in 0.4.0 is off by default: with no `bundles: check-in:` section (or an empty one), there are no cards, nudges, notices or System 1 questions. Turn it on with a section such as `check-in: {after: 50}`, or run `/checkin 30` / `/checkin on` for the current session. After adding the section to config.yml, restart a running session; `/reload` keeps the settings read at the worker's start.
+- check-in 0.4.0 is off by default and is not in the core profile: install it with `chi bundle install check-in`; with no `bundles: check-in:` section (or an empty one), there are no cards, nudges, notices or System 1 questions. Turn it on with a section such as `check-in: {after: 50}`, or run `/checkin 30` / `/checkin on` for the current session. After adding the section to config.yml, restart a running session; `/reload` keeps the settings read at the worker's start.
 - `chi web`: with an empty field, no image and no armed choice, the desktop delivery line shows only where a message goes in (and any cutting-off reason). Typing, attaching an image or arming a choice reveals its clock, size and cut details; focus alone does not.
 
 ### Fixed

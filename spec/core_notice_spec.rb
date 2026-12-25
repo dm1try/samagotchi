@@ -30,7 +30,7 @@ RSpec.describe Samagotchi::CoreNotice do
   end
 
   it "does not print or stamp when any core member has an install record" do
-    %w[loop-guard check-in guardrails slow-commands agents-md cost-cap work-cap].each do |name|
+    %w[loop-guard guardrails slow-commands agents-md cost-cap work-cap].each do |name|
       record(name)
       expect(described_class.show(env: env, io: io)).to be_nil
       FileUtils.rm_rf(File.join(env.fetch("XDG_CONFIG_HOME"), "samagotchi", "memories", ".bundles", name))
