@@ -29,4 +29,10 @@ RSpec.describe Samagotchi::Pages::TextForm do
       expect(described_class.cell(1234.5, nil)).to eq("1234.5")
     end
   end
+
+  it "says a block's type is one this chi doesn't print, in the summary and in the lines" do
+    block = { "type" => "list", "items" => [] }
+    expect(described_class.summary(block)).to eq(["- list (this chi doesn't print it)"])
+    expect(described_class.block_lines(block)).to eq(["(a list block this chi doesn't print)"])
+  end
 end

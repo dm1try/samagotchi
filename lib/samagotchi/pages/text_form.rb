@@ -137,7 +137,7 @@ module Samagotchi
       # @return [Array<String>]
       def summary(block)
         type = TYPES[block["type"]]
-        type ? type.summary(block) : ["- #{block["type"]}"]
+        type ? type.summary(block) : ["- #{block["type"]} (this chi doesn't print it)"]
       end
 
       # A block in full, without its header (`--format lines`).
@@ -145,8 +145,11 @@ module Samagotchi
       # @return [Array<String>]
       def block_lines(block)
         type = TYPES[block["type"]]
-        type ? type.lines(block) : []
+        type ? type.lines(block) : [unknown(block)]
       end
+
+      # A block of a type this chi doesn't know (a newer chi's), in one line.
+      def unknown(block) = "(a #{block["type"]} block this chi doesn't print)"
 
       # The stored page as lines, uncut (`--format lines`): what a model reads
       # in parts (a tool's saved output, by start_line) where the one-line
