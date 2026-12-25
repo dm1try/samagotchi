@@ -19,6 +19,8 @@ module Samagotchi
   class SessionManager
     # How long a turn waits for the Bridge of a worker a resume just spawned.
     TURN_BRIDGE_WAIT = 5.0
+    # How long a held participant delivery waits for its worker before refusing.
+    HOLDER_WAIT = 4.0
 
     # What #deliver_turn did with a message.
     # +status+ :accepted; :refused (the Bridge refused it, or a queue would
@@ -215,12 +217,44 @@ module Samagotchi
                        bridge: nil, enqueued_id: nil)
         raise ArgumentError, "deliver_turn needs the sender's client_id" if client_id.to_s.empty?
 
-        follow_guard(session_id, state_dir, follow, InboxDelivery::WakePolicy.for_sender(client_id)) do
+        enqueued_id ||= SessionInbox.new_enqueued_id
+        policy = InboxDelivery::WakePolicy.for_sender(client_id)
+        try_delivery = lambda do
           deliver_turn_now(session_id, prompt: prompt, client_id: client_id, images: images, delivery: delivery,
                                        no_interrupt: no_interrupt, author: author, pending_limit: pending_limit,
                                        anchors: anchors, state_dir: state_dir, manager: manager, bridge: bridge,
                                        enqueued_id: enqueued_id)
         end
+        follow_guard(session_id, state_dir, follow, policy) do
+          result = try_delivery.call
+          next result unless result == :held
+
+          outcome = await_holder(session_id, state_dir)
+          if retry_held_delivery?(outcome)
+            result = try_delivery.call
+            next result unless result == :held
+          end
+          worker_held_refusal(session_id, outcome, policy)
+        end
+      end
+
+      # Wait once for a worker that held a participant's delivery back. A
+      # migrating holder is waited for; a deleter is not a worker starting.
+      private def await_holder(session_id, state_dir)
+        dir = Session.session_dir(session_id, state_dir: state_dir || Session.default_state_dir)
+        give_up = lambda do |outcome|
+          outcome.is_a?(WorkerLink::None) || outcome.is_a?(WorkerLink::Stale) ||
+            outcome.is_a?(WorkerLink::Skew) ||
+            (outcome.is_a?(WorkerLink::Starting) && (outcome.stuck || outcome.owner&.deleting?))
+        end
+        WorkerLink.await(session_id, session_dir: dir, timeout: HOLDER_WAIT, unlink: false, give_up: give_up)
+      end
+
+      # The second try is safe only when its own first check can decide the
+      # delivery: a Live worker, no worker, a one-turn run, or a deleter.
+      private def retry_held_delivery?(outcome)
+        outcome.live? || outcome.is_a?(WorkerLink::None) || outcome.is_a?(WorkerLink::Stale) ||
+          (outcome.is_a?(WorkerLink::Starting) && outcome.owner&.deleting?)
       end
 
       # The delivery under the sender's row's transition hold
@@ -284,7 +318,9 @@ module Samagotchi
         return refused if refused
 
         enqueued_id ||= SessionInbox.new_enqueued_id
+        never_reached = true
         if (client = bridge.call)
+          never_reached = false
           if (missing = anchors.present.find { |anchor| !worker_has?(client, anchor.class::FEATURE) })
             return DeliverResult.new(status: :refused, code: 409, ack: missing.class::UNAVAILABLE)
           end
@@ -324,24 +360,30 @@ module Samagotchi
             if (400..499).cover?(reply.status) && reply.status != 413 && ack.is_a?(Hash) && ack["error"]
               return DeliverResult.new(status: :refused, via: :bridge, code: reply.status, ack: ack)
             end
+          rescue Errno::ECONNREFUSED
+            never_reached = true
+            nil # no worker read the turn: a held delivery can retry it
           rescue Errno::ETIMEDOUT
             # The Bridge drops a turn it reads after the request's deadline
             # (BridgeClient#post_turn), so a worker that wakes later won't run
             # it; a file would.
             return turn_timeout
           rescue SystemCallError, IOError
-            nil # the worker closed its Bridge on the way out: queue the file
+            nil # an uncertain post: only the owner's file fallback is safe
           end
         end
         # A participant's file only for a worker started after it: a worker
-        # still holding the session with its Bridge gone (exiting) may be an
-        # older one, which would run it without the pair boundary.
+        # still holding the session with its Bridge gone may be an older one,
+        # which would run it without the pair boundary. A post that may have
+        # reached the Bridge is not retried or written as a file.
         # (A one-turn chi run holding it is refused as for anyone, below.)
         # So is another session's question (ask_session: an older worker runs
         # it with no header).
         if (Speaker.participant_author?(author) || ClientId.session?(client_id)) &&
            (holder = delivery_presence(manager, session_id, state_dir)).owned? && !holder.tui_owned?
-          return exiting_refused
+          return :held if never_reached
+
+          return turn_timeout
         end
 
         # A vouched anchor's file (an ask's reply_for: TurnAnchors::Rule) only
@@ -486,6 +528,30 @@ module Samagotchi
         DeliverResult.new(status: :timeout, via: :file,
                           ack: { "error" => "worker_timeout",
                                  "detail" => "the session's worker is exiting, so the message was not sent; send it again" })
+      end
+
+      # The final refusal after the one bounded holder wait and, when safe,
+      # one complete second delivery try.
+      private def worker_held_refusal(session_id, outcome, policy)
+        state = if outcome.is_a?(WorkerLink::Leaving)
+                  "leaving"
+                elsif outcome.is_a?(WorkerLink::Starting)
+                  "starting"
+                else
+                  "other"
+                end
+        Log.info(:worker, "send_held_refused", sid: session_id[0, 8], kind: policy.kind, state: state)
+        return exiting_refused if outcome.is_a?(WorkerLink::Leaving)
+        return starting_refused if outcome.is_a?(WorkerLink::Starting)
+
+        turn_timeout
+      end
+
+      private def starting_refused
+        DeliverResult.new(status: :timeout, via: :file,
+                          ack: { "error" => "worker_timeout",
+                                 "detail" => "the session's worker is still starting, so the message was not sent; " \
+                                             "send it again in a moment" })
       end
 
       # Whether the worker whose sidecar is in +session_dir+ names

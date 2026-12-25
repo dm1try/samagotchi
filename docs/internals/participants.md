@@ -359,7 +359,8 @@ gets the checks their queued turn gets at its start (below: the link, the cap), 
 would be, never merged; a participant's `/word` or `!line` is refused by the Bridge (403)
 and dropped from the worker's file path. A participant's turn goes only to a worker that names the `pair_turns`
 feature (409 `pair_unavailable` otherwise: it would run it read-only; restart it), and never as a file while a worker
-that may be older holds the session (504 `worker_timeout`: send again). Before a queued participant turn starts, the
+that may be older holds the session. The delivery waits briefly for that worker and retries the whole send; if the worker
+is still starting or leaving, it refuses 504 `worker_timeout` with the matching words (send again). Before a queued participant turn starts, the
 worker checks their link (`participants.json`: revoked, expired, an older chi's) and their cap again: either way the
 turn is dequeued (`:turn_dequeued`) and audited (`revoked`, `cap_reached`) instead of run, so a revoke also stops what they
 had queued; its settled record (`TurnCheckpoint.record_refused`: canceled, `cancel_reason` the reason) ends their
