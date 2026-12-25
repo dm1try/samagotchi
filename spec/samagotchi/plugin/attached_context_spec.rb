@@ -319,6 +319,30 @@ RSpec.describe Samagotchi::Plugin::AttachedContext do
       expect(rows.find { |row| row[:name] == "old-pr" }[:text]).to eq("old text")
     end
 
+    it "does not read the original's context for a copy with a claimed id" do
+      original = File.join(tmpdir, "original-notes")
+      copy = File.join(tmpdir, "copied-notes")
+      project_id = "copy-context-1a2b3c4d"
+      [original, copy].each do |dir|
+        FileUtils.mkdir_p(File.join(dir, ".chi"))
+        File.write(File.join(dir, ".chi", "project.yml"), "id: #{project_id}\n")
+      end
+      original_session = saved_in(original)
+      with_text(Samagotchi::ContextSources.session_location(original_session.id, state_dir: state_dir), "original-pr", "original text")
+      copy_session = saved_in(copy)
+      with_text(Samagotchi::ContextSources.session_location(copy_session.id, state_dir: state_dir), "copy-pr", "copy text")
+      memories = Samagotchi::MemoryPaths.scope_dir("project", cwd: original)
+      FileUtils.mkdir_p(memories)
+      File.write(File.join(memories, ".root"), "#{original}\n")
+      host.cwd = -> { copy }
+
+      project = Samagotchi::Plugin::Project.for(copy)
+      rows = Samagotchi::Plugin::Context.new(bundle: "k", label: "k", settings: {}, host: host).context.snapshots
+      expect(project.key).to be_nil
+      expect(rows.map { |row| row[:name] }).to include("copy-pr")
+      expect(rows.map { |row| row[:name] }).not_to include("original-pr")
+    end
+
     it "reads the sessions in no project's for a folder in none" do
       loose = saved_in(tmpdir)
       with_text(Samagotchi::ContextSources.session_location(loose.id, state_dir: state_dir), "notes", "loose notes")

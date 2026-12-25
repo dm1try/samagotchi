@@ -1910,15 +1910,14 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   reads the project's; one in no project the `system` one; `catalog: NAME` (`daily-review`) any of the four tools
   reads a **named** catalog instead, shared across projects, made at its first `knowledge_add`, with no default
   sources. One catalog per call.
-- **Moved marked projects:** a project catalog follows its folder's move on search, list and add: folder sources and
-  the note-only docs root move with it, hits use the new paths, and old sessions and attached context stay available
-  by the project id. Indexed rows and `listed_at` are kept; an old real folder is not replaced. Named catalogs keep
-  their project boundary.
+- **Moved projects:** after a project folder moves, its knowledge sources and results move with it, and old sessions
+  and attached context stay available by its memories key. Existing knowledge stays searchable; an old real folder is
+  not replaced. Named catalogs keep their project boundary.
 - **Freshness:** nothing runs between searches. A search refreshes its stale sources within `refresh_budget_ms`
   (1500); past that it answers from the index as it is (`refreshing now (results may be older)`) and the refresh
   finishes in the background. A failed refresh keeps the old rows and shows `(failed … : why)`. A selected folder
-  whose location is not a directory also produces one warning per worker; participants get none, and `/knowledge`
-  already shows the path and error.
+  whose location is not a directory also produces one warning per worker, with its path, results date and what to do
+  next; participants get none, and `/knowledge` already shows the path and error.
 - **Long distance:** memories (handoffs, decisions), folders and repositories reach back without limit. Past sessions
   reach only as far as session retention (14 days / 500 by default, `SAMAGOTCHI_SESSION_RETENTION_DAYS`): a pruned
   session's rows go with it.

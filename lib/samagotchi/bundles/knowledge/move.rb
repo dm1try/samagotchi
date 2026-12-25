@@ -83,19 +83,19 @@ class Plugin
       end
       next unless first
 
-      date = if source["refreshed_at"]
-               " as of #{Time.at(source["refreshed_at"].to_i).strftime("%Y-%m-%d")}"
-             else
-               ""
-             end
+      progress = if source["refreshed_at"]
+                   "results are from #{Time.at(source["refreshed_at"].to_i).strftime("%d %b %Y")}."
+                 else
+                   "nothing from it is indexed."
+                 end
       declared = ctx.respond_to?(:declared_tools) ? ctx.declared_tools : []
-      action = if declared.include?(REMOVE)
-                 "Remove it with knowledge_remove."
-               else
-                 "To remove it, run /toolkit add knowledge_remove."
-               end
-      ctx.notify("knowledge: #{source["name"]} at #{source["location"]} is not a directory#{date}; " \
-                 "last refresh failed: #{source["last_error"]}. #{action}", level: :warn)
+      tools = if declared.include?(REMOVE)
+                ""
+              else
+                " (chi needs its tools for that: /toolkit add knowledge_remove knowledge_add)"
+              end
+      ctx.notify("source #{source["name"]}: folder #{source["location"]} is gone, #{progress} " \
+                 "Ask chi to remove it, and to add the new path if it moved.#{tools}", level: :warn)
     end
   end
 

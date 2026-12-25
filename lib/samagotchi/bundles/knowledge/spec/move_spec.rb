@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "json"
+require "time"
 require "samagotchi/testing/rspec"
 
 # Project catalogs follow a marked folder's move without deleting its index.
@@ -45,16 +46,25 @@ RSpec.describe "The knowledge bundle after a project moves", :bundle do
   def search(query) = bundle.tool("knowledge_search", query: query)
   def log_lines = File.readlines(File.join(catalog.dir, "queries.jsonl")).map { |line| JSON.parse(line) }
 
-  def make_missing
+  def script_sessions(saved)
+    bundle.sessions.on(:list) do |changed_since:|
+      saved.map { |id, session| { id: id, title: session[:title], updated_at: session[:updated_at], archived: false } }
+           .select { |row| changed_since.nil? || Time.iso8601(row[:updated_at]) > changed_since }
+    end
+    bundle.sessions.on(:present_ids) { saved.keys }
+    bundle.sessions.on(:read) { |id| { id: id, messages: saved.fetch(id)[:messages] } }
+  end
+
+  def make_missing(refreshed_at: nil)
     add_folder(File.join(old, "docs"), "docs-folder")
     catalog.update do |data|
       source = data["sources"].find { |entry| entry["name"] == "docs-folder" }
-      source.merge!("last_error" => "missing folder", "refreshed_at" => nil)
+      source.merge!("last_error" => "missing folder", "refreshed_at" => refreshed_at)
     end
     FileUtils.rm_rf(File.join(old, "docs"))
   end
 
-  def warnings = bundle.notices.select { |notice| notice.text.start_with?("knowledge:") }
+  def warnings = bundle.notices.select { |notice| notice.text.start_with?("source ") }
 
   it "follows a moved folder source on search and rewrites hit paths and pointers" do
     add_folder(File.join(old, "docs"), "docs-folder")
@@ -162,7 +172,69 @@ RSpec.describe "The knowledge bundle after a project moves", :bundle do
     expect(catalog.source("sibling-folder")["location"]).to eq("#{old}2/docs")
   end
 
-  it "warns once per worker for a missing folder, with no date when never refreshed" do
+  it "refreshes a moved project's sessions source and keeps the old session's rows" do
+    old_id = "aaaaaaaa-0000-4000-8000-000000000001"
+    new_id = "bbbbbbbb-0000-4000-8000-000000000002"
+    saved = {
+      old_id => { title: "old", updated_at: "2026-11-20T10:00:00.000Z",
+                  messages: [{ role: "user", content: "old zebra" }] },
+      new_id => { title: "new", updated_at: "2026-11-20T10:00:00.000Z",
+                  messages: [{ role: "user", content: "new giraffe" }] }
+    }
+    script_sessions(saved)
+    bundle.tool("knowledge_add", kind: "chi", location: "sessions", max_age: "1h")
+    expect(store.sigs("chi-sessions")).to have_key(old_id)
+    move_folder
+    saved[new_id][:updated_at] = (Time.now + 60).utc.iso8601(3)
+    saved[new_id][:messages] = [{ role: "user", content: "new giraffe after move" }]
+    catalog.update do |data|
+      data["sources"].find { |source| source["name"] == "chi-sessions" }["refreshed_at"] = 0
+    end
+
+    out = search("after move")
+
+    expect(bundle.sessions.calls_to(:list).size).to be > 1
+    expect(store.sigs("chi-sessions").keys).to include(old_id, new_id)
+    expect(out).to include("new giraffe")
+  end
+
+  it "refreshes a moved project's context source and keeps the old session's rows" do
+    old_id = "aaaaaaaa-0000-4000-8000-000000000001"
+    new_id = "bbbbbbbb-0000-4000-8000-000000000002"
+    rows = [{ name: "old", scope: "session", session_id: old_id, hint: nil,
+              revision: "1", fetched_at: nil, text: "old zebra" }]
+    allow(bundle.ctx.context).to receive(:snapshots) { rows }
+    bundle.tool("knowledge_add", kind: "chi", location: "context", max_age: "1h")
+    expect(store.sigs("chi-context")).to have_key("session:#{old_id}/old")
+    move_folder
+    rows = [rows.first, { name: "new", scope: "session", session_id: new_id, hint: nil,
+                          revision: "1", fetched_at: nil, text: "new giraffe after move" }]
+    catalog.update do |data|
+      data["sources"].find { |source| source["name"] == "chi-context" }["refreshed_at"] = 0
+    end
+
+    out = search("after move")
+
+    expect(store.sigs("chi-context").keys).to include("session:#{old_id}/old", "session:#{new_id}/new")
+    expect(out).to include("new giraffe")
+  end
+
+  it "does not follow a new location that is a symlink outside the project" do
+    add_folder(File.join(old, "docs"), "docs-folder")
+    move_folder
+    outside = File.join(root, "outside")
+    FileUtils.mkdir_p(outside)
+    File.write(File.join(outside, "outside.md"), "zebra outside\n")
+    FileUtils.rm_rf(File.join(new, "docs"))
+    File.symlink(outside, File.join(new, "docs"))
+
+    bundle.command("/knowledge")
+
+    expect(catalog.source("docs-folder")["location"]).to eq(File.join(old, "docs"))
+    expect(catalog.load["root"]).to eq(new)
+  end
+
+  it "warns once per worker for a missing folder that was never refreshed" do
     make_missing
     bundle.set(declared_tools: [])
 
@@ -170,8 +242,11 @@ RSpec.describe "The knowledge bundle after a project moves", :bundle do
 
     expect(warnings.size).to eq(1)
     expect(warnings.first.level).to eq(:warn)
-    expect(warnings.first.text).to include(File.join(old, "docs"), "/toolkit add knowledge_remove")
-    expect(warnings.first.text).not_to include(" as of ")
+    expect(warnings.first.text).to eq(
+      "source docs-folder: folder #{File.join(old, "docs")} is gone, nothing from it is indexed. " \
+      "Ask chi to remove it, and to add the new path if it moved. " \
+      "(chi needs its tools for that: /toolkit add knowledge_remove knowledge_add)"
+    )
   end
 
   it "does not warn on a participant's turn" do
@@ -183,14 +258,17 @@ RSpec.describe "The knowledge bundle after a project moves", :bundle do
     expect(warnings).to be_empty
   end
 
-  it "does not ask to declare a remove tool that is already declared" do
-    make_missing
+  it "uses the results date and omits toolkit help when knowledge_remove is declared" do
+    make_missing(refreshed_at: Time.utc(2026, 12, 12, 12).to_i)
     bundle.set(declared_tools: ["knowledge_remove"])
 
     search("zebra")
 
     expect(warnings.size).to eq(1)
-    expect(warnings.first.text).to include("Remove it with knowledge_remove")
-    expect(warnings.first.text).not_to include("/toolkit add knowledge_remove")
+    expect(warnings.first.text).to eq(
+      "source docs-folder: folder #{File.join(old, "docs")} is gone, results are from 12 Dec 2026. " \
+      "Ask chi to remove it, and to add the new path if it moved."
+    )
+    expect(warnings.first.text).not_to include("missing folder", "last refresh")
   end
 end

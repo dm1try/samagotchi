@@ -177,7 +177,7 @@ module Samagotchi
       #   revision:, fetched_at:, text:} (session_id nil for a project's)
       def snapshots
         project = @project ? @project.call : Project.for(@host.cwd.call || Dir.pwd)
-        project_id = project.respond_to?(:project_id) ? project.project_id : nil
+        project_id = project.kind == :marker ? project.key : nil
         rows = []
         rows.concat(texts(ContextSources.project_location(project.key, state_dir: state_dir), nil)) if project.key
         dir = File.join(ContextSources.root(state_dir: state_dir), "sessions")

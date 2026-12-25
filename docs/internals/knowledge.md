@@ -134,8 +134,9 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   makes its own chunks (a session's: `line` = the message index).
 - **Failures** stay on the source (`last_error`, its time) and show in the age line; old rows stay searchable. After a
   search refresh, a selected folder source whose location is not a directory produces one warning per worker per
-  catalog/source/location, with its path, error and refresh date when present; participants get none. The warning says
-  to use `/toolkit add knowledge_remove` when that tool is not declared. `/knowledge` keeps showing the path and error.
+  catalog/source/location. It says the folder is gone, gives the results date when refreshed (or says nothing is
+  indexed), and asks chi to remove it and add a new path if it moved. If `knowledge_remove` is not declared, it also
+  names `/toolkit add knowledge_remove knowledge_add`. Participants get none. `/knowledge` keeps showing the path and error.
 - A participant's search refreshes only the sources it selected (never a chi one).
 
 ## Adapters

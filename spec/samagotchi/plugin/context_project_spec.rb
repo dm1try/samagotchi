@@ -67,8 +67,8 @@ RSpec.describe Samagotchi::Plugin::Context, "#project" do
     File.write(File.join(marked, ".chi", "project.yml"), "id: notes-1a2b3c4d\n")
 
     project = ctx_in(marked).first.project
-    expect([project.kind, project.root, project.project_id, project.key])
-      .to eq([:marker, marked, "notes-1a2b3c4d", "notes-1a2b3c4d"])
+    expect([project.kind, project.root, project.key])
+      .to eq([:marker, marked, "notes-1a2b3c4d"])
     expect(project.memories_dir).to eq(File.join(memories, "projects", "notes-1a2b3c4d"))
   end
 

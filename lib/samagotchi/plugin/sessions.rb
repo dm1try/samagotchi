@@ -169,8 +169,8 @@ module Samagotchi
           running: running, messages: without_system_head(sent) }
       end
 
-      # This project's saved sessions (ctx.project's root and id; a session in no
-      # project lists the sessions in none), newest updated first, archived
+      # This project's saved sessions (ctx.project's root and, for a marked
+      # project, its memories key; a session in no project lists the sessions in none), newest updated first, archived
       # ones included, no test_run or scratch session (SessionStats.summaries:
       # the listing reflect's counts read too). Each file is parsed, so call
       # it from a background part; +changed_since+ (a Time) parses only the
@@ -179,7 +179,7 @@ module Samagotchi
       def list(changed_since: nil)
         require_relative "../session_stats"
         current = project
-        project_id = current.respond_to?(:project_id) ? current.project_id : nil
+        project_id = current.kind == :marker ? current.key : nil
         SessionStats.summaries(project: current.root || :none, project_id: project_id,
                                changed_since: changed_since, state_dir: state_dir).map do |summary|
           { id: summary.id, title: summary.display_title, updated_at: summary.updated_at,

@@ -361,6 +361,26 @@ RSpec.describe Samagotchi::Plugin::Sessions do
       expect(sessions.list.map { |row| row[:id] }).not_to include(other.id)
     end
 
+    it "does not list the original's sessions for a copy with a claimed id" do
+      original = File.join(tmpdir, "original-notes")
+      copy = File.join(tmpdir, "copied-notes")
+      project_id = "copy-sessions-1a2b3c4d"
+      [original, copy].each do |dir|
+        FileUtils.mkdir_p(File.join(dir, ".chi"))
+        File.write(File.join(dir, ".chi", "project.yml"), "id: #{project_id}\n")
+      end
+      original_session = saved(original)
+      copy_session = saved(copy)
+      memories = Samagotchi::MemoryPaths.scope_dir("project", cwd: original)
+      FileUtils.mkdir_p(memories)
+      File.write(File.join(memories, ".root"), "#{original}\n")
+      host.cwd = -> { copy }
+
+      expect(Samagotchi::Plugin::Project.for(copy).key).to be_nil
+      expect(sessions.list.map { |row| row[:id] }).to eq([copy_session.id])
+      expect(sessions.list.map { |row| row[:id] }).not_to include(original_session.id)
+    end
+
     it "passes changed_since: through to SessionStats.summaries" do
       parent
       expect(Samagotchi::SessionStats).to receive(:summaries)
