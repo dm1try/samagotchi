@@ -18,7 +18,8 @@ The user side is [pages.md](../pages.md). This is how a run happens and what it 
 | `pages/bundled.rb` | `Bundled`: the pages installed bundles ship (a manifest's `pages:`), `Page#refusal` |
 | `pages/launch.rb` | `Launch.run(name, timeout:, cancelled:, launch_dir:, params: {}, strict: true)`: the one launch path; sets `CHI_PAGE_LAUNCH_DIR` (`Pages::LAUNCH_DIR_KEY`, defined in `pages.rb` so the runner never loads this file) |
 | `pages/text_form.rb` | `TextForm`: a stored page as text (`lines`, the whole page; `summary(block)`, a run's few lines; `tree` and `opened(page, n)`, what `chi page show` prints, from a `node` per block; `cell`, `params_line`, `stderr_tail`), one module per block type in `TYPES` (`Text`, `Table`, `Walk`). Requires nothing but `pages.rb` |
-| `page_command.rb` | `chi page run | show | list | rm`: the command line; it prints what `TextForm` returns. `show` reads with `Store.read`: no run, no lock, nothing written |
+| `pages/expect.rb` | `Expect` (`chi page expect`): `start`, `stop`, `sessions(name)`, `push(name)`, `choices(page)`; below, "A session that expects a choice" |
+| `page_command.rb` | `chi page run | show | list | rm | expect`: the command line; it prints what `TextForm` returns. `show` reads with `Store.read`: no run, no lock, nothing written |
 
 `pages.rb` requires json, digest, time, `inline_widgets`, `paths` and `atomic_file`, and autoloads its parts. Nothing
 it reaches at load requires the engine, the config, the web, the plugins, `ChildEnv` or `ProcessGroup`: the runner
@@ -198,7 +199,8 @@ all the `pages` action, only the owner's role's: a participant's token gets 403 
 | `DELETE /api/pages/NAME` | `Store.remove`: `{removed: NAME}`; 409 `page_busy`, 409 `page_bundled` (a bundle's page, `FromBundle`), 404 `page_missing` |
 
 The page: `{name, title, state, ran_at, duration_ms, changed, bundle, changed_after_failure, script_changed_at, error:
-{message, line, at} | null, blocks, params}` (`params`: `Stored#params`, the last good run's). `bundle` (`Stored#bundle`) makes `page_view.js` leave out `⋯` and its Delete;
+{message, line, at} | null, blocks, params, expecting}` (`params`: `Stored#params`, the last good run's; `expecting`:
+`[{id, title}]`, `Expect.sessions`). `bundle` (`Stored#bundle`) makes `page_view.js` leave out `⋯` and its Delete;
 an older cached app.js still offers it, and the 409's message shows in its toast. `changed` is `Stored#changed?`; `changed_after_failure` says the script differs
 from the one that failed (so the page needs no sha); `script_changed_at` is the script's mtime. A text block carries
 `html`, the `MarkdownRenderer`'s sanitised render, when rendering is available (`web.markdown`), else `text` only.
@@ -260,6 +262,28 @@ count, opened rows closed, a walk from its start). A good result keeps the scrol
 to its top at once, where the failure line is (a Refresh or a choice that fails keeps the place). Its answer is dropped when the page closed, a run of this view
 started, or it is older than the page on screen. A page deleted elsewhere has no row, so no line; one deleted between
 the line and the tap leaves as a Refresh does. Times are whole seconds: two runs ending in one second count as one.
+
+## A session that expects a choice
+
+`chi page expect NAME` (`Pages::Expect`) keeps no record of its own: it is a pushed source `page-NAME` in the session's
+context folder (a name over 40 characters is cut and ends with 8 digits of its sha256) with one more field, `expects`:
+`{page, text, serial}`, the page's full name, the choices it showed (the starting text) and the snapshot's serial then.
+How such a source is delivered: [attached-context.md](attached-context.md#a-held-source).
+
+- **The text is the choices only** (`Expect.choices`), a line per param by its labels. No data and no `ran_at`: a run
+  with the same choices is the same text, so the same revision, so nothing.
+- **chi web pushes** (`PageRoutes#choice_pressed`), after a good run of its own only, and not when a value posted isn't
+  the one used (the lenient run took the default). `Expect.push` finds the sessions with one glob over
+  `context/sessions/*/page-NAME.json` and leaves out an archived one (a continued one is), one whose `created_at` is
+  over 24 h ago, a muted one and one that doesn't read. It reads the stored page again and pushes through
+  `SessionAccess::Local#context_push`, all under one mutex, so two quick runs end with the newer choices. Whatever goes
+  wrong there (`:continued`, `:busy`, an exception) is a log line (`page_choice_not_pushed`,
+  `page_choice_push_failed`, `page_choice_failed`), never the run's answer.
+- **A run elsewhere pushes nothing**, but the text is what the page shows: after `chi page run usage days=30` in a
+  terminal, a Refresh in chi web pushes "30 days".
+- **The page's line** (`page_view.js` `expectingTemplate`) is drawn from `expecting` when the page has params: read
+  with the page and with a run's answer, so a page already open when chi starts to expect shows it at its next read.
+- The note starts no turn.
 
 ## chi's side: the skill
 

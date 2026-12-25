@@ -91,6 +91,30 @@ test("what a script wrote is text, never markup; the server's html is the one ma
   assert.equal(h.text(".pg-unknown"), "A future block this chi web doesn't draw.");
 });
 
+test("under the choices, a line links the sessions that expect one; none without them, or without choices", async () => {
+  const params = [{ name: "days", label: "Period", value: "7", choices: [{ value: "7", label: "7 days" }] }];
+  const [a, b] = ["aaaaaaaa-1111-4111-8111-111111111111", "bbbbbbbb-1111-4111-8111-111111111111"];
+  const drawn = async (fields) => {
+    const h = harness({ "GET /api/pages/usage": page(fields) });
+    h.view.open("usage");
+    await tick();
+    return h;
+  };
+  const one = await drawn({ params, expecting: [{ id: a, title: "<b>Usage</b> up" }] });
+  assert.equal(one.text(".pg-expecting"), "chi sees your choice here: <b>Usage</b> up");
+  assert.equal(one.$(".pg-expecting a").getAttribute("href"), `#/s/${a}`);
+  assert.ok(one.$(".pg-params").nextElementSibling === one.$(".pg-expecting"));
+
+  const two = await drawn({ params, expecting: [{ id: a, title: "Usage up" }, { id: b, title: "" }] });
+  assert.equal(two.text(".pg-expecting"), "chi sees your choice here: Usage up, bbbbbbbb");
+  assert.equal(two.root.querySelectorAll(".pg-expecting a").length, 2);
+
+  for (const fields of [{ params, expecting: [] }, { params }, { params: [], expecting: [{ id: a, title: "x" }] }]) {
+    const none = await drawn(fields);
+    assert.ok(none.$(".pg-expecting") === null);
+  }
+});
+
 test("a failed run keeps the last result, dimmed, under the line naming the script's line; Copy the error", async () => {
   const failed = page({ state: "failed", ran_at: "2026-11-21T14:02:00", error: { message: "undefined method 'fetch' for nil", line: 9, at: ago(1) } });
   const h = harness({ "GET /api/pages/usage": failed });

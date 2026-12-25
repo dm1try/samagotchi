@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect } from "./support/fixtures.js";
-import { chiCli, seedSession, usePage } from "./support/env.js";
+import { chiCli, seedSession, usePage, useScript } from "./support/env.js";
 
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../fixtures/pages");
 const USAGE_RB = fs.readFileSync(path.join(FIXTURES, "usage.rb"), "utf8");
@@ -183,6 +183,47 @@ end
     await expect(link).toHaveCount(0);
     await view.locator("button.pg-row-main").click();
     await opensAndReturns();
+  } finally {
+    remove();
+    seeded.remove();
+  }
+});
+
+// chi page expect (its rules are pages_expect_spec's): the page names the
+// session, a press in the browser reaches it, and the next message has one
+// note about it, whatever was pressed on the way.
+test("chi expects a choice: the page links the session, and what was pressed is one note before the next message", async ({ page, chi }) => {
+  let remove = () => {};
+  const seeded = await seedSession(chi, { turns: [{ prompt: "Make me a usage page.", answer: "Pick the period, then ask me.", at: new Date(Date.now() - 60_000) }] });
+  try {
+    useScript(chi, "plain");
+    remove = usePage(chi, "periods", PERIODS_RB);
+    chiCli(chi, ["page", "run", "periods"]);
+    const said = chiCli(chi, ["page", "expect", "periods"], { extraEnv: { SAMAGOTCHI_PARENT_SESSION: seeded.id } });
+    expect(said).toContain("(now Period: 7 days)");
+
+    await page.goto(`${chi.baseURL}/#/p/periods`);
+    const view = page.locator("#pageView");
+    const line = view.locator(".pg-expecting");
+    await expect(line).toHaveText("chi sees your choice here: Make me a usage page.");
+    const pressed = view.locator('.pg-choice[aria-pressed="true"]');
+    for (const choice of ["30 days", "7 days", "30 days"]) {
+      await view.getByRole("button", { name: choice }).click();
+      await expect(pressed).toHaveText(choice);
+    }
+
+    await line.getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`#/s/${seeded.id}$`));
+    await expect(page.locator('.ctx-chip[data-name="page-periods"]')).toBeVisible();
+    await page.locator("#prompt").fill("Why is this so high?");
+    await page.locator("#prompt").press("Enter");
+    const notes = async () => {
+      const show = await (await page.request.get(`${chi.baseURL}/api/sessions/${seeded.id}`)).json();
+      return show.messages.map((m) => JSON.stringify(m)).filter((m) => m.includes("page-periods"));
+    };
+    await expect(page.locator("#history .bubble.output")).toHaveCount(2);
+    await expect.poll(async () => (await notes()).length).toBe(1);
+    expect((await notes())[0]).toContain("> Period: 30 days");
   } finally {
     remove();
     seeded.remove();

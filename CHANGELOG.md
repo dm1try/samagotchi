@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Pages: when chi asks you to press a choice on a page, it can now see what you pressed. The page says so under the choices ("chi sees your choice here", with a link to the session), and right before your next message chi gets one note, such as `Period: 30 days`. chi switches this on for one page and one session, for 24 hours, with `chi page expect NAME`; pressing starts no turn ([docs/pages.md](docs/pages.md#chi-expects-a-choice)).
+
 ## [0.225.0] - 2026-12-25
 
 ### Added

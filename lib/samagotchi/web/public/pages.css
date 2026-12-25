@@ -42,6 +42,10 @@ body.pages-list :is(#center,#topStrip,#stripGrip,#allView,#sessionTitleRow){disp
 .pg-choice.pending{border-color:var(--accent);border-style:dashed;color:var(--text);opacity:1}
 .pg-choice:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.pg-choice{transition:none}}
+/* The sessions that expect a choice here (page_view.js expectingTemplate). */
+.pg-expecting{font-size:12px;line-height:1.5;color:var(--text-muted);overflow-wrap:anywhere}
+.pg-expecting a{color:var(--accent);border-radius:4px}
+.pg-expecting a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pg-line{border:1px solid var(--warn-border);background:var(--warn-bg);color:var(--warn-text);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
 .pg-line code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 .pg-line .pg-copy{margin-left:6px;padding:3px 9px;font-size:12px;border:1px solid var(--border-strong)}

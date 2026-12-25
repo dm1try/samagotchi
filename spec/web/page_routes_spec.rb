@@ -216,6 +216,43 @@ RSpec.describe Samagotchi::Web::App, "pages" do
       expect(store.read("periods").state).to eq(:never_ran)
     end
 
+    # chi page expect (Pages::Expect; its own spec has the note's rules).
+    describe "with a session that expects a choice" do
+      let(:sessions_dir) { File.join(tmp, "sessions") }
+      let!(:session) do
+        periods
+        run_with("")
+        Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: tmp).tap do |s|
+          s.title = "Why is usage up"
+          s.save(state_dir: sessions_dir)
+          pages::Expect.start("periods", session_id: s.id, state_dir: sessions_dir)
+        end
+      end
+      let(:text) { -> { Samagotchi::ContextSources.session_location(session.id, state_dir: sessions_dir).snapshot("page-periods").text } }
+      let(:expecting) { [{ "id" => session.id, "title" => "Why is usage up" }] }
+
+      def press(days) = run_with(JSON.generate("params" => { "days" => days }))
+
+      it "names it in the page and in the run's answer, and pushes the choice pressed" do
+        expect(call("/api/pages/periods").last["expecting"]).to eq(expecting)
+        expect(press("30").last["expecting"]).to eq(expecting)
+        expect(text.call).to eq("Period: 30 days")
+      end
+
+      it "pushes nothing for a choice that is gone, a failed run or a run in a terminal" do
+        press("90")
+        pages::Launch.run("periods", params: { "days" => "14" })
+        script("periods", "raise 'boom'\n")
+        press("30")
+        expect(text.call).to eq("Period: 7 days")
+      end
+
+      it "answers the run when the push fails" do
+        allow(pages::Expect).to receive(:push).and_raise(Errno::EACCES)
+        expect(press("30")).to match([200, include("state" => "ok")])
+      end
+    end
+
     # The values go into one argv JSON: a huge body would fail the spawn
     # (E2BIG) with a 500, so the route refuses what a script could declare
     # anyway (Pages::MAX_PARAMS, MAX_CHOICE) with a plain 400.

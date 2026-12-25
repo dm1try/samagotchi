@@ -2,6 +2,7 @@
 
 require "time"
 require_relative "../pages"
+require_relative "../pages/expect"
 require_relative "../pages/launch"
 
 module Samagotchi
@@ -64,6 +65,7 @@ module Samagotchi
                                          params: params, strict: false)
         return error_response(503, "server_stopping", "chi web is stopping; Refresh again") unless running.call
 
+        choice_pressed(result, params)
         json = page_json(result.page)
         json[:stderr] = tail(result.stderr) unless result.ok?
         json_response(200, json)
@@ -71,6 +73,21 @@ module Samagotchi
         error_response(404, "page_missing", e.message)
       rescue Pages::Busy => e
         error_response(409, "page_busy", e.message)
+      end
+
+      # Tells the sessions that expect a choice on this page (chi page
+      # expect) what it shows after a good run. Not when a choice asked for
+      # is gone: the page's own toast says what ran instead. Never fails the
+      # run's answer.
+      def choice_pressed(result, asked)
+        return unless result.ok?
+
+        used = result.page.to_h.fetch(:params).to_h { |param| param.values_at("name", "value") }
+        return unless asked.all? { |name, value| used[name] == value }
+
+        Pages::Expect.push(result.page.name, access: session_access, state_dir: default_state_dir)
+      rescue StandardError => e
+        Log.exception(:web, "page_choice_failed", e)
       end
 
       # DELETE /api/pages/NAME: the script and its result. {removed: NAME};
@@ -118,7 +135,9 @@ module Samagotchi
       # the script file's mtime. +bundle+: the bundle whose page it is (the
       # view offers no Delete), nil for the owner's own. +params+: the last
       # good run's parameters (Stored#params, [] for none; read through to_h:
-      # no_body_params_spec takes any ".params" for Rack's body parse). A text block carries
+      # no_body_params_spec takes any ".params" for Rack's body parse).
+      # +expecting+: the sessions that expect a choice on it, {id, title}
+      # (Pages::Expect). A text block carries
       # +html+ (sanitised) when Markdown rendering is available.
       def page_json(page)
         error = page.error
@@ -128,6 +147,7 @@ module Samagotchi
             error.script_sha != page.current_sha,
           script_changed_at: script_mtime(page.name),
           error: error && { message: error.message, line: error.line, at: error.at }, params: page.to_h.fetch(:params),
+          expecting: Pages::Expect.sessions(page.name, state_dir: default_state_dir).map(&:to_h),
           blocks: page.blocks.map { |block| with_html(block) } }
       end
 
