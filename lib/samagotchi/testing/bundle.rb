@@ -50,6 +50,12 @@ module Samagotchi
     Init = Data.define(:label, :plugin_label, :provides_tools, :quiet, :timeout, :failed, :block)
     # A chi.replace_tools set, staged as chi stages it for the turn thread.
     StagedTools = Data.define(:specs, :context)
+    # What Bundle#after_turn's hooks made of the answer, as chi stores it:
+    # +shown+ the text a UI shows (nil: as the model wrote it), +refs+ its refs.
+    Answer = Data.define(:shown, :refs)
+    # What Bundle#toolkit_tools finds: the tool names a turn declares, and
+    # the ones the toolkit leaves out (its prompt may name them).
+    ToolkitTools = Data.define(:declared, :left_out)
 
     # One bundle loaded for a test through chi's own seams: its plugin
     # through Plugin::Loader.register_file (Plugin::Api, a real
@@ -233,6 +239,24 @@ module Samagotchi
       end
       private :known_keys!
 
+      # Fire :after_turn as a finished turn does, with chi's own
+      # event[:present] and event[:refs] on the conversation's last message
+      # (AnswerDisplay, AnswerRefs: their checks and caps; a file ref under
+      # +cwd+, default the session's folder). #fire leaves both out.
+      # @param messages [Array<Hash>] the conversation, the answer last
+      # @return [Answer]
+      def after_turn(messages, status: "completed", cwd: nil)
+        # Here, not at the kit's load (sandbox_spec's file budget).
+        require_relative "../answer_display"
+        display = AnswerDisplay.new(messages)
+        refs = AnswerRefs.new(messages, cwd: cwd || @recorder[:cwd])
+        answer = display.target && display.target[:content]
+        event = Hooks::Payloads.after_turn(status: status, messages: messages, answer: answer, present: display, refs: refs)
+        failing { hooks.fire(:after_turn, event) }
+        refs.close!
+        Answer.new(shown: display.changed? ? display.text : nil, refs: refs.to_a)
+      end
+
       # Fire :question_asked as chi's two seams do (QuestionAsked.fire): a
       # question (+kind+ "question") or an approval ("approval") asked by a
       # step whose text is +text+, with the question's +question+ fields.
@@ -273,8 +297,9 @@ module Samagotchi
 
       # One tool call through a real Guardrails::Gate: the before_tool_call
       # hooks vote on a Testing::Verdict (pass +verdict+ to start from one,
-      # another voter's deny in it), with the context and targets the Gate
-      # computes for the call (cwd: the session's by default).
+      # another voter's deny in it), then the bundle's own guardrails/*.yml
+      # rules (in config.yml's guardrails.mode), with the context and targets
+      # the Gate computes for the call (cwd: the session's by default).
       # @param call [Hash] the parsed call ({name:, content:/path:/args:})
       # @param context [Guardrails::Context, nil]
       # @return [Verdict]
@@ -282,11 +307,30 @@ module Samagotchi
         context ||= Guardrails::Context.new(cwd: cwd || @recorder[:cwd], session_id: @recorder[:session_id],
                                             interface: @recorder[:frontend])
         gate = Guardrails::Gate.new(hooks: hooks, tools: tools, context_for: ->(_turn) { context },
-                                    checks_for: ->(_turn) { [] })
+                                    checks_for: ->(_turn) { [guardrail_rules].compact })
         verdict ||= Verdict.new(call: call)
         params ||= "#{call[:name]} #{call[:content] || call[:path]}".strip
         failing { gate.evaluate(call, context: TurnContext.none, iteration: iteration, params: params, verdict: verdict) }
       end
+
+      # The bundle's guardrails/*.yml, read as chi reads an installed
+      # bundle's (GuardrailWiring#bundle_rules).
+      # @return [Guardrails::Rules, nil] nil without any
+      # @raise [Guardrails::Rules::ParseError] a file chi would refuse
+      def guardrail_rules
+        files = Dir.glob(File.join(@dir, "guardrails", "*.yml"))
+        return if files.empty?
+
+        require_relative "../guardrails/rules"
+        rules = files.sort.flat_map do |file|
+          doc = YAML.safe_load_file(file)
+          raise Guardrails::Rules::ParseError, "#{file}: expected a mapping with rules:" unless doc.is_a?(Hash)
+
+          Guardrails::Rules.parse(doc["rules"], source: "bundle #{@name}")
+        end
+        Guardrails::Rules.new(rules, mode: Config.get("guardrails.mode") || "auto")
+      end
+      private :guardrail_rules
 
       # Run a command line ("/name args") as chi does: the first matching
       # command, given the text after its name. Returns the handler's value
@@ -371,6 +415,22 @@ module Samagotchi
       def hooks = @registries.hooks
       # @return [Array<Toolkit::Kit>]
       def toolkits = @registries.toolkits.to_a
+
+      # What a session on toolkit +name+ (chi's, or one the bundle declares)
+      # sees of chi's and the bundle's tools; +add+: the session's own on top
+      # (--tool), or what another bundle's kit adds.
+      # @raise [ArgumentError] no such toolkit
+      # @return [ToolkitTools]
+      def toolkit_tools(name, add: [])
+        # Here, not at the kit's load (sandbox_spec's file budget).
+        require_relative "../tools/tool_surface"
+        toolkit = Toolkit.new(name: name, add: add).resolve(Toolkit.kits(plugins: toolkits))
+        raise ArgumentError, toolkit.fallback if toolkit.fallback
+
+        surface = Tools::ToolSurface.for(tools, toolkit: toolkit)
+        ToolkitTools.new(declared: surface.declared_names, left_out: surface.left_out.keys | surface.removed | surface.stranded)
+      end
+
       # @return [Tools::ToolIndex]
       def tool_index = @registries.tool_index
       # @return [PeerRegistry] the peers it declared (chi.peer)

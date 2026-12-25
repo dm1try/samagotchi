@@ -2509,8 +2509,7 @@ an installed bundle the same scan warns only for a name this chi no longer has
 bundle that needs one should ask for an API instead):
 
 - `Samagotchi::Tools::MemoryRead.memories_dir` and `Samagotchi::MemoryPaths.scope_dir`.
-- `Samagotchi::Ref` / `Samagotchi::RefAction` constants and
-  `Samagotchi::TokenUsage::CHARS_PER_TOKEN`.
+- `Samagotchi::TokenUsage::CHARS_PER_TOKEN`.
 - `Samagotchi::ProcessGroup.stop`, `Samagotchi::ProjectEnv`, `Samagotchi::Guardrails::ShellLex` and
   `Samagotchi::Guardrails::GitInfo`.
 - `Samagotchi::Tools::Execute.const_get` reflection.
@@ -2527,6 +2526,8 @@ require "samagotchi/testing"
 bundle = Samagotchi::Testing::Bundle.load("path/to/my-bundle", settings: { "every" => 3 },
                                           host: { session_id: "s1", cwd: Dir.pwd })
 bundle.fire(:after_turn, status: "completed")            # → the event, after the hooks; a key chi never sends in it raises
+answer = bundle.after_turn([{ role: "model", content: "See JIRA-1" }])   # with chi's own event[:present] and event[:refs]
+answer.shown                                             # the text a UI shows (nil: unchanged); answer.refs: the checked refs
 bundle.question_asked("Fix JIRA-1?", question: { question: "Go?" })   # → the refs, as chi's seams fire it
 event = bundle.before_tool_call_event({ name: "read", path: "a.txt" }, params: "read a.txt")
 bundle.command("/mine stop")                             # → what the command returned
@@ -2541,6 +2542,7 @@ bundle.tool("my_tool", path: "a.txt")                    # → the text the mode
 bundle.tools["my_tool"].participant                      # what the pair boundary reads (:allow, :deny; a privilege: tool reads :deny)
 verdict = bundle.tool_call({ name: "execute", content: "rm -rf /" })
 verdict.deny?                                            # a real Guardrails::Verdict (votes: verdict.votes)
+bundle.toolkit_tools("my-kit").declared                  # the tools a session on that toolkit declares (.left_out: the rest); add: as --tool
 bundle.notices.map(&:text)                               # also cards, steers, stops, generation_stops, questions
 bundle.questions.last.effects                            # an ask_user's tags as given: { "Continue" => :spend }
 bundle.answer({ selected: "yes" })                       # the next ask_user's answer
@@ -2575,7 +2577,8 @@ bundle.shutdown
 - **Real seams.** The plugin loads through `Plugin::Loader.register_file` (the real `chi` API and a real `ctx`),
   into registries that already hold chi's own
   commands and tools: a name chi has fails the load as it would in chi. `tool_call` runs a real
-  `Guardrails::Gate` (context and targets computed for the call; `verdict:` starts from one with a vote in it).
+  `Guardrails::Gate` (context and targets computed for the call; `verdict:` starts from one with a vote in it): the
+  bundle's hooks vote, then its own `guardrails/*.yml` rules, in config.yml's `guardrails.mode`.
   Only the edges are recorded: the session (`Testing::Host`), the hook helpers (`Testing::Runtime`),
   `ctx.sessions`, `chi.init` tasks (`bundle.run_inits`) and `chi.replace_tools` sets
   (`bundle.apply_staged_tools!`). No sha256 or `requires_chi` check: it loads the source as it is.
