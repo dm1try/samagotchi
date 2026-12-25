@@ -15,17 +15,12 @@ RSpec.describe "The claude-peer plugin", :bundle do
   let(:tmpdir) { Dir.mktmpdir("cp", "/tmp") }
   # The sandbox's state home: ctx.data_dir and the sessions are under it.
   let(:state_home) { File.dirname(sandbox.state_dir) }
-  let(:state_dir) { File.join(state_home, "samagotchi", "sessions").tap { |d| FileUtils.mkdir_p(d) } }
-  let(:session) do
-    Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-                       .tap { |s| s.save(state_dir: state_dir) }
-  end
-  let(:session_id) { session.id }
-  let(:short) { session.id[0, 8] }
+  let(:session_id) { sandbox.save_session(cwd: tmpdir) }
+  let(:short) { session_id[0, 8] }
   let(:messages) { [] }
   # The plugin as chi loads it, for this session.
   let(:bundle) do
-    load_bundle(shipped, host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
+    load_bundle(shipped, host: { session_id: session_id, cwd: tmpdir, messages: messages })
   end
   let(:socket) { File.join(tmpdir, "inbox.sock") }
   let(:data_dir) { File.join(state_home, "samagotchi", "plugins", "claude-peer") }
@@ -124,7 +119,7 @@ RSpec.describe "The claude-peer plugin", :bundle do
     expect(header).to eq("chi #{short} · context · The whole plan, r3!")
     expect(ref_line).to eq(ref("context", "The whole plan, r3!", text))
     path = payload[/\Apayload: (\S+) \(301 lines, #{text.length} chars\)\z/, 1]
-    expect(path).to match(%r{\A#{Regexp.escape(File.join(data_dir, "sessions", session.id))}/\d{6}-the-whole-plan-r3\.md\z})
+    expect(path).to match(%r{\A#{Regexp.escape(File.join(data_dir, "sessions", session_id))}/\d{6}-the-whole-plan-r3\.md\z})
     expect(File.read(path)).to eq(text)
     expect(File.stat(path).mode & 0o777).to eq(0o600)
     expect(result).to include("(the text in #{path})", "Claude takes it in")
@@ -135,14 +130,14 @@ RSpec.describe "The claude-peer plugin", :bundle do
     text = "x" * 5000
     2.times { received_lines(kind: "context", title: "same", text: text) }
 
-    expect(Dir.children(File.join(data_dir, "sessions", session.id)).grep(/\.md\z/).size).to eq(2)
+    expect(Dir.children(File.join(data_dir, "sessions", session_id)).grep(/\.md\z/).size).to eq(2)
   end
 
   it "records the last send for the /claude card" do
     pair
     received_lines(kind: "question", title: "why  this\nname?", text: "why?")
 
-    last = JSON.parse(File.read(File.join(data_dir, "sessions", session.id, "last-send.json")))
+    last = JSON.parse(File.read(File.join(data_dir, "sessions", session_id, "last-send.json")))
     expect(last).to include("kind" => "question", "title" => "why this name?", "chars" => 4, "payload" => nil)
   end
 
@@ -537,7 +532,7 @@ RSpec.describe "The claude-peer plugin", :bundle do
   # tmpdir.
   describe "codex-peer's start hook (hooks.json)" do
     let(:codex) do
-      load_bundle(File.expand_path("../../codex-peer", __dir__), host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
+      load_bundle(File.expand_path("../../codex-peer", __dir__), host: { session_id: session_id, cwd: tmpdir, messages: messages })
     end
     let(:codex_dir) { File.join(tmpdir, "codex-home") }
     let(:hooks) { File.join(codex_dir, "hooks.json") }

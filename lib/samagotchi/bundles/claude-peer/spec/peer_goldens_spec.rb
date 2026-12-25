@@ -40,17 +40,12 @@ RSpec.describe "Peer bundle goldens", :bundle do
   let(:tmpdir) { Dir.mktmpdir("pg", "/tmp") }
   let(:home) { File.join(tmpdir, "home").tap { |d| FileUtils.mkdir_p(d) } }
   let(:state_home) { File.join(home, "state") }
-  let(:state_dir) { File.join(state_home, "samagotchi", "sessions").tap { |d| FileUtils.mkdir_p(d) } }
-  let(:session) do
-    Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-                       .tap { |s| s.save(state_dir: state_dir) }
-  end
-  let(:session_id) { session.id }
+  let(:session_id) { sandbox.save_session(cwd: tmpdir) }
   let(:messages) { [] }
   let(:shipped) { File.expand_path("../../#{peer}-peer", __dir__) }
   # The plugin as chi loads it, for this session.
   let(:bundle) do
-    load_bundle(shipped, host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
+    load_bundle(shipped, host: { session_id: session_id, cwd: tmpdir, messages: messages })
   end
   let(:plugin_class) { bundle.namespace::Plugin }
   let(:out) { +"" }
@@ -91,8 +86,8 @@ RSpec.describe "Peer bundle goldens", :bundle do
 
   def normalize(text)
     # The checkout's own path: a worktree's differs from main's and CI's.
-    text.to_s.gsub(File.expand_path("../../../../..", __dir__), "<REPO>").gsub(File.realpath(tmpdir), "<TMP>").gsub(tmpdir, "<TMP>").gsub(session.id, "<ID>")
-        .gsub(session.id[0, 8], "<SHORT>").gsub(%r{/\d{6}-}, "/HHMMSS-")
+    text.to_s.gsub(File.expand_path("../../../../..", __dir__), "<REPO>").gsub(File.realpath(tmpdir), "<TMP>").gsub(tmpdir, "<TMP>").gsub(session_id, "<ID>")
+        .gsub(session_id[0, 8], "<SHORT>").gsub(%r{/\d{6}-}, "/HHMMSS-")
   end
 
   def section(title, value)
@@ -100,7 +95,7 @@ RSpec.describe "Peer bundle goldens", :bundle do
     out << "=== #{title}\n#{normalize(text)}\n"
   end
 
-  def pair(address = good_hint, session_id: session.id) = bundle.pair_peer(peer, address: address, session_id: session_id)
+  def pair(address = good_hint) = bundle.pair_peer(peer, address: address)
 
   # A message from the peer (its answer), as chi peer say writes it.
   def answer(summary) = bundle.peer_says(peer, "answer", summary: summary)
@@ -126,7 +121,7 @@ RSpec.describe "Peer bundle goldens", :bundle do
   end
 
   def last_send
-    path = File.join(state_home, "samagotchi", "plugins", "#{peer}-peer", "sessions", session.id, "last-send.json")
+    path = File.join(state_home, "samagotchi", "plugins", "#{peer}-peer", "sessions", session_id, "last-send.json")
     File.exist?(path) ? JSON.parse(File.read(path)).merge("at" => "<AT>") : nil
   end
 

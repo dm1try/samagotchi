@@ -13,17 +13,12 @@ RSpec.describe "The codex-peer plugin", :bundle do
   let(:tmpdir) { File.realpath(Dir.mktmpdir("codex-peer")) }
   # The sandbox's state home: ctx.data_dir and the sessions are under it.
   let(:state_home) { File.dirname(sandbox.state_dir) }
-  let(:state_dir) { File.join(state_home, "samagotchi", "sessions").tap { |d| FileUtils.mkdir_p(d) } }
-  let(:session) do
-    Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-                       .tap { |s| s.save(state_dir: state_dir) }
-  end
-  let(:session_id) { session.id }
-  let(:short) { session.id[0, 8] }
+  let(:session_id) { sandbox.save_session(cwd: tmpdir) }
+  let(:short) { session_id[0, 8] }
   let(:messages) { [] }
   # The plugin as chi loads it, for this session.
   let(:bundle) do
-    load_bundle(shipped, host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
+    load_bundle(shipped, host: { session_id: session_id, cwd: tmpdir, messages: messages })
   end
   let(:plugin_class) { bundle.namespace::Plugin }
   let(:thread_id) { "019a1b2c-3d4e-7f80-9abc-def012345678" }
@@ -109,7 +104,7 @@ RSpec.describe "The codex-peer plugin", :bundle do
     expect(header).to eq("chi #{short} · context · The whole plan, r3!")
     expect(ref_line).to eq(ref("context", "The whole plan, r3!", text))
     path = payload[/\Apayload: (\S+) \(301 lines, #{text.length} chars\)\z/, 1]
-    expect(path).to match(%r{\A#{Regexp.escape(File.join(data_dir, "sessions", session.id))}/\d{6}-the-whole-plan-r3\.md\z})
+    expect(path).to match(%r{\A#{Regexp.escape(File.join(data_dir, "sessions", session_id))}/\d{6}-the-whole-plan-r3\.md\z})
     expect(File.read(path)).to eq(text)
     expect(File.stat(path).mode & 0o777).to eq(0o600)
     expect(result).to include("(the text in #{path})", "Codex takes it in")
@@ -119,7 +114,7 @@ RSpec.describe "The codex-peer plugin", :bundle do
     pair
     send_part(kind: "question", title: "why  this\nname?", text: "why?")
 
-    last = JSON.parse(File.read(File.join(data_dir, "sessions", session.id, "last-send.json")))
+    last = JSON.parse(File.read(File.join(data_dir, "sessions", session_id, "last-send.json")))
     expect(last).to include("kind" => "question", "title" => "why this name?", "chars" => 4, "payload" => nil)
   end
 
@@ -179,7 +174,7 @@ RSpec.describe "The codex-peer plugin", :bundle do
 
       expect(send_part(kind: "validate", title: "t", text: "x"))
         .to eq("Error: codex queue failed (exit 3): boom: the daemon is down")
-      expect(File.exist?(File.join(data_dir, "sessions", session.id, "last-send.json"))).to be(false)
+      expect(File.exist?(File.join(data_dir, "sessions", session_id, "last-send.json"))).to be(false)
     end
 
     it "kills a codex queue that hangs, its children too, and says so" do
