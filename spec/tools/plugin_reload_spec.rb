@@ -3,7 +3,6 @@
 require "spec_helper"
 require "samagotchi/tools/builtins"
 require "samagotchi/tools/builtin_calls"
-require "samagotchi/kernel_loop"
 
 # Plan D1: the plugin_reload built-in is thin: its arguments go to the
 # session's Plugin::AgentSwitch (Services#plugin_switch).
@@ -20,8 +19,8 @@ RSpec.describe Samagotchi::Tools::PluginReload do
     turn = Object.new
     allow(seat).to receive(:call).and_return("approved")
     services = Samagotchi::ToolHost::Services.none(plugin_switch: seat)
-    kernel = Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), services: services)
-    kctx = Samagotchi::ToolHost::ToolContext.new(kernel.tool_host, turn)
+    tool_host = Samagotchi::ToolHost.new(client: instance_double(Samagotchi::Client), services: services)
+    kctx = Samagotchi::ToolHost::ToolContext.new(tool_host, turn)
     handler = Samagotchi::Tools::Builtins::HANDLERS.fetch("plugin_reload")
 
     expect(handler.call(call, kctx)).to eq("approved")

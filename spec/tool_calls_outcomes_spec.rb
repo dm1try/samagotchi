@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "tmpdir"
-require "samagotchi/kernel_loop"
 require "samagotchi/reminder_store"
 require "samagotchi/tool_call_parser"
 require "samagotchi/llm/openai_chat"
@@ -34,11 +33,11 @@ RSpec.describe "Tool call outcomes per model format" do
   let(:dir) { Dir.mktmpdir("tool-call-outcomes") }
   let(:file) { File.join(dir, "a.txt").tap { |path| File.write(path, "keep x</old>y me\n") } }
   let(:store) { Samagotchi::ReminderStore.new }
-  let(:kernel) { Samagotchi::KernelLoop.new(client: nil, services: Samagotchi::ToolHost::Services.none(reminder_store: store)) }
+  let(:tool_host) { Samagotchi::ToolHost.new(client: nil, services: Samagotchi::ToolHost::Services.none(reminder_store: store)) }
 
   after { FileUtils.rm_rf(dir) }
 
-  def run(call) = kernel.tool_host.dispatch_tool_call(call)[:output].sub(dir, "DIR")
+  def run(call) = tool_host.dispatch_tool_call(call)[:output].sub(dir, "DIR")
 
   # [format, output, file after]
   {

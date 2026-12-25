@@ -8,7 +8,7 @@ require "tempfile"
 require "tmpdir"
 require "fileutils"
 require "support/task_dirs"
-require_relative "../support/test_kernel"
+require_relative "../support/test_backend"
 
 RSpec.describe Samagotchi::Tools::Execute do
   around do |example|

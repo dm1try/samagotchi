@@ -4,7 +4,7 @@ require "samagotchi/tool_runner"
 require "samagotchi/tool_response"
 require "samagotchi/message_parts"
 require "samagotchi/hooks"
-require "support/test_kernel"
+require "support/test_backend"
 
 # A long output's web preview on tool_call_completed (ToolRunner) is the text
 # a reload's row has (MessageParts#tool_part) from the saved entry: through

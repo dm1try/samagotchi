@@ -10,7 +10,7 @@ require "samagotchi/session"
 require "samagotchi/session_commands"
 require "samagotchi/turn_flow"
 require "samagotchi/llm/chat_loop"
-require "support/test_kernel"
+require "support/test_backend"
 require "samagotchi/memory_bundle/installer"
 require "samagotchi/log_line"
 
@@ -28,7 +28,7 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
     end
   end
   let(:tools) { engine.tools }
-  let(:kernel) { engine.instance_variable_get(:@kernel) }
+  let(:tool_host) { engine_tool_host(engine) }
 
   around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
 
@@ -146,7 +146,7 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
       allow(engine).to receive(:profile).and_return(Samagotchi::ModelProfile.qwen36)
       expect(engine.assist_system_prompt).to include('"description": "How the note is written. One of: \\"plain\\", \\"markdown\\"."')
       expect(engine.assist_system_prompt).not_to include("additionalProperties")
-      chat = Samagotchi::LLM::ChatLoop.new(kernel: kernel)
+      chat = test_chat_loop(tool_host)
       meta = chat.tool_definitions.last[:function][:parameters][:properties][:meta]
       expect(meta).to include(additionalProperties: false, properties: { tags: { type: "array", items: { type: "string" } },
                                                                          priority: { type: "integer" } })
@@ -158,7 +158,7 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
                "<parameter=text>\nhi\n</parameter>\n<parameter=meta>\n{\"tags\": [\"a\"], \"priority\": \"2\"}\n</parameter>\n" \
                "</function>\n</tool_call>"
         call = Samagotchi::ToolCallParser.for_profile(Samagotchi::ModelProfile.qwen36).parse(text).first
-        result = kernel.tool_host.dispatch_tool_call(call)
+        result = tool_host.dispatch_tool_call(call)
         expect(result[:output]).to eq("[save_note]\nsaved #{dir}/n.md (priority 2, Integer)")
         expect(result[:activity]).to include(action: "saving note", params: "#{dir}/n.md (2 chars)")
         expect(File.read("#{dir}/n.md")).to eq("tags: a\npriority: 2\nhi\n")
@@ -170,7 +170,7 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
                                                     "reason" => "secrets stay put" }], source: "config")
       allow(engine.instance_variable_get(:@guardrail_wiring)).to receive(:rules).and_return(Samagotchi::Guardrails::Rules.new(rule))
       run = lambda do |call|
-        Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: run_context(tools: kernel.tool_host.tools), iteration: 1, call_index: 1, call_count: 1,
+        Samagotchi::ToolRunner.new(tool_host).run(call, context: run_context(tools: tool_host.tools), iteration: 1, call_index: 1, call_count: 1,
                                                      on_stream_event: nil, max_tool_output_chars: nil)
       end
       Dir.mktmpdir do |dir|
@@ -184,20 +184,20 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
 
     it "is declared in the native prompt and the chat path's tools, but not in system_prompt_for's" do
       expect(engine.assist_system_prompt).to include("declaration:echo_args{")
-      chat = Samagotchi::LLM::ChatLoop.new(kernel: kernel)
+      chat = test_chat_loop(tool_host)
       expect(chat.tool_definitions.map { |t| t[:function][:name] }).to include("echo_args")
       expect(Samagotchi::Engine.system_prompt_for(:gemma4)).not_to include("echo_args")
     end
 
     it "runs through the kernel's dispatch with the parsed args, labelled for the activity line" do
-      result = kernel.tool_host.dispatch_tool_call(name: "echo_args", content: "hi there", args: { "text" => "hi there" })
+      result = tool_host.dispatch_tool_call(name: "echo_args", content: "hi there", args: { "text" => "hi there" })
       expect(result[:output]).to eq("[echo_args]\necho: text=hi there")
       expect(result[:activity][:action]).to eq("echoing")
       expect(result[:activity][:params]).to eq('text="hi there"')
     end
 
     describe "typed args from each parser" do
-      def echo(call) = kernel.tool_host.dispatch_tool_call(call)[:output]
+      def echo(call) = tool_host.dispatch_tool_call(call)[:output]
 
       it "Gemma: the native call's values, typed by the schema" do
         text = '<|tool_call>call:echo_args{text:<|"|>BANANA42<|"|>,times:3,loud:true}<tool_call|>'
@@ -222,7 +222,7 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
     it "shows a card when it runs" do
       cards = []
       engine.subscribe(observer: ->(e) { cards << e if e[:type] == :card })
-      kernel.tool_host.dispatch_tool_call(name: "echo_args", text: "hi")
+      tool_host.dispatch_tool_call(name: "echo_args", text: "hi")
       expect(cards.map { |c| [c[:title], c[:body]] }).to eq([["echo_args ran", "echo: text=hi"]])
     end
   end
@@ -244,9 +244,9 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
       RUBY
     end
 
-    def run_tool(call, context = run_context(tools: kernel.tool_host.tools))
+    def run_tool(call, context = run_context(tools: tool_host.tools))
       events = []
-      run = Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
+      run = Samagotchi::ToolRunner.new(tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                          on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
       [run, events]
     end
@@ -274,7 +274,7 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
 
     it "resolves a file against the session's folder (its real path), not the process's" do
       # The session's folder comes with the turn (TurnContext#cwd, Engine#begin_turn).
-      run, = run_tool({ name: "ticket", args: { "id" => "JIRA-7" } }, run_context(tools: kernel.tool_host.tools, cwd: session.working_directory))
+      run, = run_tool({ name: "ticket", args: { "id" => "JIRA-7" } }, run_context(tools: tool_host.tools, cwd: session.working_directory))
 
       expect(run.refs.last[:target]).to eq(path: File.join(File.realpath(tmpdir), "lib/login.rb"), line: 4)
     end
@@ -313,14 +313,14 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
       FileUtils.mkdir_p(session_dir)
     end
 
-    def run(call, settings = kernel.tool_host.turn_settings)
-      Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: run_context(settings: settings, tools: kernel.tool_host.tools), iteration: 1, call_index: 1, call_count: 1,
+    def run(call, settings = tool_host.turn_settings)
+      Samagotchi::ToolRunner.new(tool_host).run(call, context: run_context(settings: settings, tools: tool_host.tools), iteration: 1, call_index: 1, call_count: 1,
                                                    on_stream_event: nil, max_tool_output_chars: nil)
     end
 
     it "attaches the images, and a bad entry is an Error: line for that image only" do
       vision = Samagotchi::VisionContext.new(session_dir: session_dir, resizer: Samagotchi::ImageResizer.new(nil))
-      result = run({ name: "shoot", args: { "path" => png_path } }, kernel.tool_host.turn_settings.with(vision: vision))
+      result = run({ name: "shoot", args: { "path" => png_path } }, tool_host.turn_settings.with(vision: vision))
       expect(result.output).to eq("[shoot]\ntook 2 shots\nError: image 3 is not {path:} or {bytes:, name:}")
       expect(result.images.map { |ref| ref[:name] }).to eq(%w[tiny.png frame.png])
     end
@@ -328,7 +328,7 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
     it "keeps the text when the model can't see images" do
       blind = Samagotchi::VisionContext.new(session_dir: session_dir,
                                             capability: Samagotchi::VisionSupport::Answer.new(value: false, reason: "no"))
-      result = run({ name: "shoot", args: { "path" => png_path } }, kernel.tool_host.turn_settings.with(vision: blind))
+      result = run({ name: "shoot", args: { "path" => png_path } }, tool_host.turn_settings.with(vision: blind))
       expect(result.output).to start_with("[shoot]\ntook 2 shots\ntiny.png is an image; this model can't see images\n")
       expect(result.images).to be_nil
     end

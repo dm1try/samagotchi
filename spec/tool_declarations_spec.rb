@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "samagotchi/tool_declarations"
-require "samagotchi/kernel_loop"
 require "samagotchi/toolkit"
 
 # The rendered texts are pinned byte-for-byte by prompt_snapshot_spec; this
@@ -18,7 +17,7 @@ RSpec.describe Samagotchi::ToolDeclarations do
   it "is the built-in registry's schemas, in order, and declares every built-in tool class" do
     expect(Samagotchi::Tools::ToolSurface.for(Samagotchi::Tools::Builtins.default).schemas).to eq(described_class::TOOL_SCHEMAS)
     expect(described_class::TOOL_SCHEMAS.map { |s| s[:name] })
-      .to match_array(Samagotchi::KernelLoop::TOOLS.map { |t| t::NAME })
+      .to match_array(Samagotchi::Tools::Builtins::CLASSES.map { |t| t::NAME })
   end
 
   it "keeps execute's description byte-identical when both task tools are declared" do

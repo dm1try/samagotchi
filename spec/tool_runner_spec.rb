@@ -6,9 +6,8 @@ require "samagotchi/tools/builtins"
 require "samagotchi/tools/edit"
 require "samagotchi/tools/write"
 require "tmpdir"
-require "samagotchi/kernel_loop"
 require "samagotchi/toolkit"
-require "support/test_kernel"
+require "support/test_backend"
 require "samagotchi/session_metrics"
 
 # ToolRunner's per-call contract around the before_tool_call veto. The loop
@@ -1122,7 +1121,7 @@ RSpec.describe Samagotchi::ToolRunner do
         asked << verdict.call[:name]
         verdict.settle!(:allow)
       end
-      test_kernel(hooks: hooks, tools: tools, gate: Samagotchi::Guardrails::Gate.new(hooks: hooks, approver: approver)).tool_host
+      test_tool_host(hooks: hooks, tools: tools, gate: Samagotchi::Guardrails::Gate.new(hooks: hooks, approver: approver))
     end
 
     before do
