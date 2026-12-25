@@ -2,9 +2,7 @@
 
 require "samagotchi/testing/rspec"
 
-# The check-in plugin on its own, through the bundle test kit (docs/plugins.md,
-# "Testing a bundle"); spec/samagotchi/plugin/check_in_bundle_spec.rb installs it
-# and runs real turns.
+# The check-in plugin on its own, through chi's bundle test kit.
 RSpec.describe "The check-in plugin", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
 
@@ -358,7 +356,7 @@ RSpec.describe "The check-in plugin", :bundle do
     end
   end
 
-  # docs/system-one.md, Bundles' judgments: the ask at each check-in and the
+  # The judgment: the ask at each check-in and the
   # labels of what the user then did, on the kit's fake System 1.
   describe "the progress judgment" do
     # chi's default is no mode at all (off); the kit needs the mode and an answer.
@@ -367,7 +365,7 @@ RSpec.describe "The check-in plugin", :bundle do
       p.judgments.answer("progress", noul: 0.4)
     end
 
-    # A tool call as chi's ToolRunner fires it (docs/hooks.md, Hook Events):
+    # A tool call as chi's ToolRunner fires it:
     # the flat call Tools::BuiltinCalls builds, its main argument in content:.
     def tool_call(p, tool, content: "", result: "ok")
       fire(p, :after_tool_call, tool: tool, output: result, status: "ok", iteration: 1, elapsed_ms: 4,

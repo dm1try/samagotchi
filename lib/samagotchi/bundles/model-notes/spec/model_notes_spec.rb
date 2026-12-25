@@ -3,7 +3,7 @@
 require "yaml"
 require "samagotchi/testing/rspec"
 
-# The model-notes bundle (lib/samagotchi/bundles/model-notes): its notes
+# The model-notes bundle: its notes
 # install cleanly, keep the shape a shipped note needs, and load for exactly
 # the model ids spec/model_ids.yml names, matched as chi matches them.
 RSpec.describe "The model-notes bundle", :bundle do

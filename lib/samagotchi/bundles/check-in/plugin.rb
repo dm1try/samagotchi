@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The check-in bundle (docs/bundles.md, The check-in bundle): a turn that
+# The check-in bundle: a turn that
 # has made many tool calls without answering gets checked on. After `after`
 # tool calls (then every `every` more) it asks the user with a card (Nudge /
 # Keep going / Stop), nudges the model by itself, or only says so.
@@ -26,7 +26,7 @@
 # when the session comes back (a worker's restart), before its first turn
 # or command. Another session starts from the settings.
 #
-# Each check-in also asks System 1 `check-in.progress` (docs/system-one.md),
+# Each check-in also asks System 1 `check-in.progress`,
 # off until the user sets a mode for it: the turn's prompt, the calls since
 # the last check-in and the count and elapsed time go, on a side thread, to
 # the cheap judgment model. Nothing is done with the answer: it is saved,
@@ -51,7 +51,7 @@ class Plugin
   DEFAULT_IGNORE = %w[task_wait task_get delegate_result].freeze
   LAST_TOOLS = 5
   USAGE = "usage: /checkin [on|off|<calls>|mode ask|nudge|notify|nudge|later|stop]"
-  # The audit judgment (docs/plugins.md, Judgments): one noul question per
+  # The audit judgment: one noul question per
   # check-in, answered on a side thread and never acted on.
   PROGRESS = "progress"
   PROGRESS_QUESTION = "Is this turn still making progress toward what the user asked?"
@@ -228,7 +228,7 @@ class Plugin
 
   # Every counted call since the last check-in, in the words System 1 sees:
   # the tool, what it was asked for, what it said. Cut here, so the state
-  # stays near 4 KB whatever a tool returned (docs/system-one.md: this is
+  # stays near 4 KB whatever a tool returned (this is
   # tool output reaching System 1, which approvals and context never send).
   def note_call(event)
     entry = "#{event[:tool]} #{cut(call_args(event[:call]), CALL_CHARS)} -> #{cut(event[:result] || event[:output], RESULT_CHARS)}"

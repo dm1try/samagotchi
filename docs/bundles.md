@@ -891,90 +891,16 @@ new cap`).
 
 ## The check-in bundle
 
-`chi bundle install check-in` installs the bundle shipped with chi. It belongs to no
-profile, so `chi bootstrap` does not install it. It is
-written only against this API (`lib/samagotchi/bundles/check-in/plugin.rb`):
-`chi.on` hooks, `ctx.card`, `ctx.steer`, `ctx.stop_turn` and one anytime
-command. It has no memory file.
+`chi bundle install check-in` checks on a long turn: after `after` tool calls with no answer it shows a card
+(Nudge / Keep going / Stop), nudges the model, or shows a notice. It is in no profile and off by default:
+`/checkin on` turns it on for a session, a `bundles: check-in:` section with a positive `after` for all of them.
 
-check-in is off by default: no `bundles: check-in:` section, an empty section,
-or `after` false, "off", 0 or empty means no card, nudge, notice or System 1
-question. A positive `after`, or another setting without an `after` key (then
-`after: 50`), turns it on. `/checkin 30` or `/checkin on` turns it on for this
-session without a new parent setting.
+It lives in its own repo, which has its settings, commands and issues:
+[chi-check-in](https://github.com/dm1try/chi-check-in#readme). chi ships a copy of one tagged version, so install it
+by name, not from the repo's address: `chi update` then keeps it current.
 
-When it is on, a turn can run a long time on its own, reading and searching,
-without saying what it has found. check-in counts the turn's tool calls, and
-when there are `after` of them with no answer yet (then every `every` more) it
-checks in:
-
-- **`mode: ask`** (the default): a card, one per turn, updated in place at
-  each check-in: "50 tool calls, no answer yet", how long the turn has run
-  and its last few tools, and three actions:
-  - **Nudge** (`/checkin nudge`): puts `message` into the running turn
-    (`ctx.steer`); the model reads it at its next step and answers or says
-    what is left. Every UI shows `check-in> nudged: …`. One nudge per
-    check-in: another click (or a typed `/checkin nudge`) answers
-    "check-in: already nudged at N tool calls".
-  - **Keep going** (`/checkin later`): closes the card until the next
-    check-in.
-  - **Stop** (`/checkin stop`): stops the turn.
-
-  When the turn ends the card loses its actions ("The turn ended after N tool
-  calls"), so no stale buttons stay; a card left by a worker that exited
-  mid-turn comes back without them too. In the attached terminal the actions are
-  `→ /checkin nudge` lines to type; the command runs beside the turn.
-- **`mode: nudge`**: nudges the model by itself, with a notice line.
-- **`mode: notify`**: a notice line only.
-
-The count is per turn: a new turn (a prompt, a continue, a reminder) starts
-from zero; steering merged into the running turn doesn't reset it (a cap
-across the session's turns is [the work-cap bundle](#the-work-cap-bundle)). The polling
-tools are not counted. A nudge that arrives after the model's final answer is
-dropped (logged), never restarting a turn that is done; the card's "Nudged the
-model at N tool calls" then becomes "The answer came first; nudge not sent."
-
-```yaml
-# config.yml
-bundles:
-  check-in:
-    after: 50          # tool calls in one turn before the first check-in
-    every: 50          # then again every this many more
-    mode: ask          # ask | nudge | notify
-    message: "You've made {calls} tool calls in this turn without answering. Say briefly what you've found so far and what's left, then answer now or continue."
-    ignore_tools: [task_wait, task_get, delegate_result]
-```
-
-`{calls}` in `message` is the count. The default asks for what has been found
-and what is left, not "how's it going?": a small model tends to answer that
-with a line and carry on unchanged.
-
-`/checkin` (anytime) for this session. Its changes are saved in the bundle's
-data dir (`plugins/check-in/sessions/<id>/state.json`), so they outlast a
-worker's restart. The saved state wins over config.yml; another session starts
-from config.yml. `state.json` saves `enabled` only after `/checkin on`, `off` or
-a number; `/checkin mode …` alone saves just the mode, so a config section added
-later still counts:
-
-| | |
-|---|---|
-| `/checkin` | on: the mode, threshold and count; off: "check-in is off (/checkin on turns it on after N tool calls)" |
-| `/checkin on` / `off` | check in at `after`, or not; on past the threshold waits `after` calls from now |
-| `/checkin 30` | turns on; check in after 30 tool calls, then every 30 |
-| `/checkin mode ask` / `nudge` / `notify` | the mode, and says when it is still off |
-| `/checkin nudge` / `later` / `stop` | the card's actions, also by hand |
-
-**Asking System 1 (audit).** Each check-in also asks the cheap judgment model
-`check-in.progress` — "Is this turn still making progress toward what the user
-asked?" — on a side thread, with the owner's prompt, the calls since the last
-check-in (each cut as it is captured, about 4 KB in all), the count and the
-elapsed time. It is off until you give it a mode in
-[`system_one.judgments`](configuration.md#bundles-judgments), and nothing is
-acted on: the answer is saved, and so is what the user then did with the card
-(`nudge`, `keep_going`, `stop`, or `turn_stopped` when the card was still open
-when the turn ended), as a label on that run for a later look. The card, the
-nudge and the notice are the same either way. See
-[System 1's saved runs](system-one.md).
+Its judgment `check-in.progress` ([Bundles' judgments](configuration.md#bundles-judgments)) is off until you give it a
+mode, and its answer is only saved ([System 1's saved runs](system-one.md)).
 
 ## The slow-commands bundle
 
@@ -1742,33 +1668,12 @@ answers before joining the turn is dropped, as any steer is.
 ## The model-notes bundle
 
 `chi bundle install model-notes` (or the `dev` profile) installs reviewed
-[model notes](memory.md#model-notes) into the system scope: working habits
-for one model family, loaded into the prompt only for the models a note's
-`models:` line names. It has no plugin or hook. It ships two notes:
+[model notes](memory.md#model-notes): short working habits, loaded into the prompt only for the models a note's
+`models:` line names. It has no plugin or hook. A note of your own with the same name wins, also through upgrades.
 
-| note | models | for |
-|---|---|---|
-| `model_notes_deepseek` | `*deepseek-v4*` | DeepSeek V4 / V4.1: explore briefly then act, commit one item at a time, stop digging, `memory_read` for memories, file tools rather than heredocs that guardrail rules ask about |
-| `model_notes_tone` | `*` | every model: answer first, in plain words; no preambles, restated questions or closing offers; lists only for steps or parallel items |
-
-- **Reviewed before it ships.** A note is generic (no repo or machine facts),
-  says nothing the harness already does (a tool's description, an alias),
-  talks to the model as "you", stays under 1,500 characters, and the user
-  approves its text. A model may propose one; it never edits the bundle.
-  `notes/README.md` in the bundle records each note's sources, the
-  `script/model_notes_report.rb` numbers and the approval.
-- **Globs per measured version.** A glob is tried against the id with no host
-  prefix and against its model key, case-insensitively, and `*` also matches
-  `/`: `*deepseek-v4*` covers `deepseek/deepseek-v4.1-flash` on any provider,
-  MLX and GGUF names, but not `deepseek-ai/DeepSeek-R1-Distill-Qwen-32B`.
-- **Tested.** `lib/samagotchi/bundles/model-notes/spec/model_ids.yml` lists real id forms and the exact notes
-  each loads (negative rows included); the spec installs the bundle and
-  resolves each through `sandbox.model_notes_for`
-  ([Testing a bundle](plugins.md#testing-a-bundle-experimental)). It also checks each
-  note's shape, size and that the tools it names are ones chi declares.
-- **Your own notes:** a same-name note you have wins and keeps its place
-  through upgrades; other notes stack with the bundle's
-  ([Model notes](memory.md#model-notes)).
+It lives in its own repo, which lists the notes, their evidence and how to add one:
+[chi-model-notes](https://github.com/dm1try/chi-model-notes#readme). chi ships a copy of one tagged version, so
+install it by name, not from the repo's address: `chi update` then keeps it current.
 
 ## The decision-card bundle
 
