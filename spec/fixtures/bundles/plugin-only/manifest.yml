@@ -1,0 +1,10 @@
+---
+# A small plugin-only bundle for core specs that need some plugin bundle.
+name: plugin-only
+version: 1.0.0
+scope: system
+description: A plugin-only fixture for install and update specs
+trust_level: reviewed
+plugin:
+  file: plugin.rb
+  sha256: sha256:f1e91097a51f0ca152ca40dc52b404183b05278d4c52ca3b3d7ddfbe170c0470

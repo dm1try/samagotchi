@@ -15,12 +15,12 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   let(:tmp) { Dir.mktmpdir("shipped-update") }
   let(:system_dir) { Samagotchi::MemoryPaths.system_dir }
   let(:shipped) { Samagotchi::MemoryBundle::SourceNormalizer::SHIPPED_DIR }
-  # A temp shipped dir with the fixture bundle answer-note (a memory and a
-  # plugin) and chi's own check-in.
+  let(:plugin_fixture) { File.expand_path("../../fixtures/bundles/plugin-only", __dir__) }
+  # A temp shipped dir with the fixture bundles answer-note and plugin-only.
   let(:noted) do
     File.join(tmp, "noted-gem", "lib", "samagotchi", "bundles").tap do |root|
       FileUtils.mkdir_p(root)
-      FileUtils.cp_r([File.expand_path("../../fixtures/bundles/answer-note", __dir__), File.join(shipped, "check-in")], root)
+      FileUtils.cp_r([File.expand_path("../../fixtures/bundles/answer-note", __dir__), plugin_fixture], root)
     end
   end
 
@@ -48,6 +48,10 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
     end
     File.write(File.join(dest, "manifest.yml"), YAML.dump(data.merge(manifest)))
     dest
+  end
+
+  def old_plugin_copy(from: File.dirname(plugin_fixture), **options)
+    old_copy("plugin-only", from: from, **options)
   end
 
   def install(source, name, force: false)
@@ -80,7 +84,11 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   end
 
   def version_of(name) = Samagotchi::MemoryBundle::Provenance.new(name: name).read[:version]
-  def shipped_version(dir) = YAML.load_file(File.join(shipped, dir, "manifest.yml"))["version"]
+
+  def shipped_version(dir)
+    root = dir == "plugin-only" ? File.dirname(plugin_fixture) : shipped
+    YAML.load_file(File.join(root, dir, "manifest.yml"))["version"]
+  end
 
   def plugin_loads?(name)
     record = Samagotchi::MemoryBundle::Provenance.new(name: name).record
@@ -94,20 +102,20 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   end
 
   it "updates an older bundle installed from chi; the plugin loads, and a second pass changes nothing" do
-    install(old_copy("check-in"), "check-in")
+    install(old_plugin_copy(from: noted), "plugin-only")
 
-    rows = described_class.plan
-    expect(rows.map { |r| [r.name, r.from, r.to, r.status] }).to eq([["check-in", "0.0.1", shipped_version("check-in"), :would_update]])
+    rows = described_class.plan(shipped_dir: noted)
+    expect(rows.map { |r| [r.name, r.from, r.to, r.status] }).to eq([["plugin-only", "0.0.1", shipped_version("plugin-only"), :would_update]])
 
     applied = described_class.apply(rows)
     expect(applied.first).to have_attributes(status: :updated, kept: [])
-    expect(version_of("check-in")).to eq(shipped_version("check-in"))
-    expect(Samagotchi::MemoryBundle::Provenance.new(name: "check-in").read[:source]).to eq(File.join(shipped, "check-in"))
-    expect(plugin_loads?("check-in")).to be(true)
+    expect(version_of("plugin-only")).to eq(shipped_version("plugin-only"))
+    expect(Samagotchi::MemoryBundle::Provenance.new(name: "plugin-only").read[:source]).to eq(File.join(noted, "plugin-only"))
+    expect(plugin_loads?("plugin-only")).to be(true)
 
     before = mtimes
-    again = described_class.apply(described_class.plan)
-    expect(again.map { |r| [r.name, r.status] }).to eq([["check-in", :up_to_date]])
+    again = described_class.apply(described_class.plan(shipped_dir: noted))
+    expect(again.map { |r| [r.name, r.status] }).to eq([["plugin-only", :up_to_date]])
     expect(mtimes).to eq(before)
   end
 
@@ -208,35 +216,35 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   end
 
   describe "a shipped bundle an older chi installed at this version, without its manifest.yml" do
-    let(:bundle_dir) { File.join(Samagotchi::InstalledBundles.dir, "check-in") }
+    let(:bundle_dir) { File.join(Samagotchi::InstalledBundles.dir, "plugin-only") }
     let(:kept) { File.join(bundle_dir, "manifest.yml") }
 
     def record = JSON.parse(File.read(File.join(bundle_dir, "manifest.json")))
 
     # Installed from the shipped dir, then as a chi before the kept manifest left it.
     def install_legacy(keep_file: false)
-      install(File.join(shipped, "check-in"), "check-in")
+      install(File.join(noted, "plugin-only"), "plugin-only")
       File.write(File.join(bundle_dir, "manifest.json"), JSON.generate(record.except("manifest_sha", "installed_by")))
-      keep_file ? File.write(kept, "name: check-in\nversion: 0.0.1\n") : FileUtils.rm_f(kept)
+      keep_file ? File.write(kept, "name: plugin-only\nversion: 0.0.1\n") : FileUtils.rm_f(kept)
     end
 
     it "keeps it on apply, the plan writing nothing, and touches nothing else of the record" do
       install_legacy
       before = record
-      rows = described_class.plan
-      expect(rows.map { |r| [r.name, r.status] }).to eq([["check-in", :up_to_date]])
+      rows = described_class.plan(shipped_dir: noted)
+      expect(rows.map { |r| [r.name, r.status] }).to eq([["plugin-only", :up_to_date]])
       expect(File.exist?(kept)).to be(false)
 
       described_class.apply(rows)
-      expect(File.read(kept)).to eq(File.read(File.join(shipped, "check-in", "manifest.yml")))
+      expect(File.read(kept)).to eq(File.read(File.join(noted, "plugin-only", "manifest.yml")))
       expect(record).to eq(before.merge("manifest_sha" => "sha256:#{Digest::SHA256.file(kept).hexdigest}"))
     end
 
     it "keeps it again over a stale file" do
       install_legacy(keep_file: true)
-      described_class.apply(described_class.plan)
-      expect(File.read(kept)).to eq(File.read(File.join(shipped, "check-in", "manifest.yml")))
-      expect(Samagotchi::MemoryBundle::Provenance.new(name: "check-in").record.manifest.origin).to eq(:kept)
+      described_class.apply(described_class.plan(shipped_dir: noted))
+      expect(File.read(kept)).to eq(File.read(File.join(noted, "plugin-only", "manifest.yml")))
+      expect(Samagotchi::MemoryBundle::Provenance.new(name: "plugin-only").record.manifest.origin).to eq(:kept)
     end
   end
 
@@ -376,7 +384,7 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   it "fails only that row, in the plan and through apply, on an edited file it can't read at a newer version" do
     skip "root reads anything" if Process.uid.zero?
     install(old_copy("answer-note", from: noted, md: "old words\n"), "answer-note")
-    install(old_copy("check-in", from: noted, md: "old words\n"), "check-in")
+    install(old_plugin_copy(from: noted, md: "old words\n"), "plugin-only")
     live = File.join(system_dir, "answer_note.md")
     File.write(live, "mine\n")
     File.chmod(0o000, live)
@@ -387,7 +395,7 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
       expect(row.note).to include("Permission denied", "nothing was lost")
       applied = described_class.apply(rows)
       expect(applied.find { |candidate| candidate.name == "answer-note" }.status).to eq(:failed)
-      expect(applied.find { |candidate| candidate.name == "check-in" }.status).to eq(:updated)
+      expect(applied.find { |candidate| candidate.name == "plugin-only" }.status).to eq(:updated)
     ensure
       File.chmod(0o644, live)
     end
@@ -551,9 +559,9 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   end
 
   it "reports an edited plugin as replaced" do
-    install(old_copy("check-in"), "check-in")
-    File.write(Samagotchi::MemoryBundle::Provenance.new(name: "check-in").plugin_path, "# mine\n")
-    expect(described_class.plan.first.replaced).to eq(["plugin/plugin.rb"])
+    install(old_plugin_copy(from: noted), "plugin-only")
+    File.write(Samagotchi::MemoryBundle::Provenance.new(name: "plugin-only").plugin_path, "# mine\n")
+    expect(described_class.plan(shipped_dir: noted).first.replaced).to eq(["plugin/plugin.rb"])
   end
 
   describe "a plugin in parts (plugin: parts:)" do
@@ -613,46 +621,46 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   end
 
   it "skips a same-named bundle that wasn't installed from chi" do
-    zipped = File.join(tmp, "unpacked-check-in")
-    FileUtils.cp_r(old_copy("check-in"), zipped)
-    install(zipped, "check-in", force: true) # a shipped name from elsewhere takes --force
-    expect(described_class.plan.first).to have_attributes(status: :skipped, note: "not from chi", to: nil)
+    zipped = File.join(tmp, "unpacked-plugin-only")
+    FileUtils.cp_r(old_plugin_copy(from: noted), zipped)
+    install(zipped, "plugin-only", force: true) # a shipped name from elsewhere takes --force
+    expect(described_class.plan(shipped_dir: noted).first).to have_attributes(status: :skipped, note: "not from chi", to: nil)
   end
 
   it "skips a user bundle chi doesn't ship" do
-    install(old_copy("check-in", manifest: { "name" => "mine" }), "mine")
-    expect(described_class.plan.first).to have_attributes(name: "mine", status: :skipped, note: "not from chi")
+    install(old_plugin_copy(from: noted, manifest: { "name" => "mine" }), "mine")
+    expect(described_class.plan(shipped_dir: noted).first).to have_attributes(name: "mine", status: :skipped, note: "not from chi")
   end
 
   it "leaves an installed version newer than the shipped one" do
-    install(old_copy("check-in", version: "99.0.0"), "check-in")
-    expect(described_class.plan.first).to have_attributes(status: :skipped, note: "newer than shipped: left")
+    install(old_plugin_copy(from: noted, version: "99.0.0"), "plugin-only")
+    expect(described_class.plan(shipped_dir: noted).first).to have_attributes(status: :skipped, note: "newer than shipped: left")
   end
 
   it "skips a shipped bundle this chi can't load" do
-    install(old_copy("check-in"), "check-in")
+    install(old_plugin_copy(from: noted), "plugin-only")
     newer = File.join(tmp, "new")
     root = File.join(newer, "lib", "samagotchi", "bundles")
     FileUtils.mkdir_p(root)
-    FileUtils.cp_r(File.join(shipped, "check-in"), root)
-    data = YAML.load_file(File.join(root, "check-in", "manifest.yml")).merge("version" => "0.9.0", "requires_chi" => ">= 99.0")
-    File.write(File.join(root, "check-in", "manifest.yml"), YAML.dump(data))
+    FileUtils.cp_r(plugin_fixture, root)
+    data = YAML.load_file(File.join(root, "plugin-only", "manifest.yml")).merge("version" => "0.9.0", "requires_chi" => ">= 99.0")
+    File.write(File.join(root, "plugin-only", "manifest.yml"), YAML.dump(data))
 
     row = described_class.plan(shipped_dir: root).first
     expect(row).to have_attributes(status: :skipped, note: "needs chi >= 99.0", to: "0.9.0")
     expect(described_class.apply([row]).first.status).to eq(:skipped)
-    expect(version_of("check-in")).to eq("0.0.1")
+    expect(version_of("plugin-only")).to eq("0.0.1")
   end
 
   it "skips a bundle whose provenance names a scope this chi doesn't know" do
-    install(old_copy("check-in"), "check-in")
-    mjson = File.join(system_dir, ".bundles", "check-in", "manifest.json")
+    install(old_plugin_copy(from: noted), "plugin-only")
+    mjson = File.join(system_dir, ".bundles", "plugin-only", "manifest.json")
     File.write(mjson, JSON.generate(JSON.parse(File.read(mjson)).merge("scope" => "team")))
 
-    row = described_class.plan.first
+    row = described_class.plan(shipped_dir: noted).first
     expect(row).to have_attributes(status: :skipped, note: "unknown scope team: upgrade chi or reinstall", to: nil)
     expect(described_class.apply([row]).first.status).to eq(:skipped)
-    expect(version_of("check-in")).to eq("0.0.1")
+    expect(version_of("plugin-only")).to eq("0.0.1")
   end
 
   it "skips a bundle whose provenance manifest.json doesn't parse" do
@@ -668,15 +676,15 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
 
   it "leaves the system bundle to SystemBundle and lists shipped bundles that aren't installed, grouped under their profile (one in no profile by its own name)" do
     install(old_copy("system"), "samagotchi-system")
-    install(old_copy("check-in"), "check-in")
-    expect(described_class.plan.map(&:name)).to eq(["check-in"])
-    expect(described_class.not_installed.map(&:name)).not_to include("check-in", "samagotchi-system")
-    expect(described_class.not_installed.map(&:name)).to eq(%w[core dev participants reflect schedules vibe-peer web-search])
+    install(old_copy("participants"), "participants")
+    expect(described_class.plan.map(&:name)).to eq(["participants"])
+    expect(described_class.not_installed.map(&:name)).not_to include("participants", "samagotchi-system")
+    expect(described_class.not_installed.map(&:name)).to eq(%w[check-in core dev reflect schedules vibe-peer web-search])
     expect(described_class.not_installed.find { |s| s.name == "core" }.includes).to eq(%w[loop-guard guardrails slow-commands agents-md cost-cap work-cap])
   end
 
   it "fails one row without stopping the rest" do
-    install(old_copy("check-in", from: noted), "check-in")
+    install(old_plugin_copy(from: noted), "plugin-only")
     install(old_copy("answer-note", from: noted), "answer-note")
     rows = described_class.plan(shipped_dir: noted)
     rows.first.source_dir = File.join(tmp, "gone")
@@ -689,10 +697,13 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
   describe "a profile (meta bundle)" do
     let(:root) { File.join(tmp, "new", "lib", "samagotchi", "bundles") }
 
-    # A shipped dir with copies of some real bundles and a core at +version+.
-    def ship_core(version, includes, members: %w[loop-guard check-in guardrails cost-cap])
+    # A shipped dir with copies of some real bundles, the plugin-only fixture, and a core at +version+.
+    def ship_core(version, includes, members: %w[loop-guard plugin-only guardrails cost-cap])
       FileUtils.mkdir_p(root)
-      members.each { |m| FileUtils.cp_r(File.join(shipped, m), root) unless File.exist?(File.join(root, m)) }
+      members.each do |member|
+        source = member == "plugin-only" ? plugin_fixture : File.join(shipped, member)
+        FileUtils.cp_r(source, root) unless File.exist?(File.join(root, member))
+      end
       FileUtils.mkdir_p(File.join(root, "core"))
       File.write(File.join(root, "core", "manifest.yml"),
                  YAML.dump("name" => "core", "version" => version, "scope" => "system", "includes" => includes))
@@ -703,12 +714,12 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
     def installed = Samagotchi::InstalledBundles.each.map { |name, _| name }
 
     it "installs only a bundle new to the profile, never one the user uninstalled" do
-      core = ship_core("0.1.0", %w[loop-guard check-in guardrails])
+      core = ship_core("0.1.0", %w[loop-guard plugin-only guardrails])
       Samagotchi::MemoryBundle::Profile.install(core, shipped_dir: root)
-      Samagotchi::MemoryBundle::Uninstaller.new(name: "check-in").run
+      Samagotchi::MemoryBundle::Uninstaller.new(name: "plugin-only").run
       expect(core_row).to have_attributes(status: :up_to_date, to: nil)
 
-      ship_core("0.2.0", %w[loop-guard check-in guardrails cost-cap])
+      ship_core("0.2.0", %w[loop-guard plugin-only guardrails cost-cap])
       expect(core_row).to have_attributes(from: "0.1.0", to: "0.2.0", status: :would_update, adds: %w[cost-cap])
 
       applied = described_class.apply(described_class.plan(shipped_dir: root))
@@ -719,28 +730,28 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
     end
 
     it "keeps a recorded member when core drops it, updates it, and removes it with core" do
-      core = ship_core("0.1.0", %w[loop-guard check-in guardrails], members: %w[loop-guard check-in guardrails])
+      core = ship_core("0.1.0", %w[loop-guard plugin-only guardrails], members: %w[loop-guard plugin-only guardrails])
       Samagotchi::MemoryBundle::Profile.install(core, shipped_dir: root)
 
-      manifest_path = File.join(root, "check-in", "manifest.yml")
-      manifest = YAML.load_file(manifest_path).merge("version" => "0.5.0")
+      manifest_path = File.join(root, "plugin-only", "manifest.yml")
+      manifest = YAML.load_file(manifest_path).merge("version" => "2.0.0")
       File.write(manifest_path, YAML.dump(manifest))
-      ship_core("0.2.0", %w[loop-guard guardrails], members: %w[loop-guard check-in guardrails])
+      ship_core("0.2.0", %w[loop-guard guardrails], members: %w[loop-guard plugin-only guardrails])
 
       rows = described_class.plan(shipped_dir: root)
       expect(rows.find { |row| row.name == "core" }).to have_attributes(status: :would_update, adds: [])
-      expect(rows.find { |row| row.name == "check-in" }).to have_attributes(status: :would_update)
+      expect(rows.find { |row| row.name == "plugin-only" }).to have_attributes(status: :would_update)
 
       applied = described_class.apply(rows)
       expect(applied.find { |row| row.name == "core" }).to have_attributes(status: :updated)
-      expect(applied.find { |row| row.name == "check-in" }).to have_attributes(status: :updated)
-      expect(version_of("check-in")).to eq("0.5.0")
-      expect(installed).to include("check-in")
-      expect(Samagotchi::MemoryBundle::Provenance.new(name: "core").read[:includes]).to include("check-in")
+      expect(applied.find { |row| row.name == "plugin-only" }).to have_attributes(status: :updated)
+      expect(version_of("plugin-only")).to eq("2.0.0")
+      expect(installed).to include("plugin-only")
+      expect(Samagotchi::MemoryBundle::Provenance.new(name: "core").read[:includes]).to include("plugin-only")
 
       result = Samagotchi::MemoryBundle::Profile.uninstall("core", shipped_dir: root)
-      expect(result.removed).to include("check-in")
-      expect(installed).not_to include("check-in", "core")
+      expect(result.removed).to include("plugin-only")
+      expect(installed).not_to include("plugin-only", "core")
     end
 
     # chi update's path (UpdateCommand#bundle_row adds the lines to the row's note).

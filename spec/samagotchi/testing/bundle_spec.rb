@@ -662,7 +662,7 @@ RSpec.describe Samagotchi::Testing::Bundle do
   end
 
   it "loads a shipped bundle by name" do
-    bundle = described_class.shipped("check-in").tap { |b| loaded << b }
-    expect(bundle.bundle_commands.map(&:name)).to eq(["/checkin"])
+    bundle = described_class.shipped("btw").tap { |b| loaded << b }
+    expect(bundle.bundle_commands.map(&:name)).to eq(["/btw"])
   end
 end

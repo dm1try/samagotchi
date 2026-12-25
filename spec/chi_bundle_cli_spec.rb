@@ -234,8 +234,8 @@ RSpec.describe "chi bundle (CLI)" do
   def plugin_line(name) = "Plugin: plugin.rb (loads at the next chi start, or with /reload #{name} in a running session)\n"
 
   context "with a fresh sandbox per example" do
-    # The core profile's version: a release raises it (release:bump).
-    def check_in_version = YAML.safe_load_file(File.expand_path("../lib/samagotchi/bundles/check-in/manifest.yml", __dir__))["version"]
+    # Shipped bundle versions: a release raises them (release:bump).
+    def loop_guard_version = YAML.safe_load_file(File.expand_path("../lib/samagotchi/bundles/loop-guard/manifest.yml", __dir__))["version"]
     def core_version = YAML.safe_load_file(File.expand_path("../lib/samagotchi/bundles/core/manifest.yml", __dir__))["version"]
 
     before { @root = self.class.sandbox }
@@ -608,13 +608,13 @@ RSpec.describe "chi bundle (CLI)" do
     end
 
     it "upgrades a shipped bundle by name from chi's own copy, not from its record" do
-      expect(chi("install", "check-in")).to eq(["check-in #{check_in_version}\nInstalled: plugin.rb\n#{plugin_line("check-in")}#{provenance_line("check-in")}", "", 0])
+      expect(chi("install", "loop-guard")).to eq(["loop-guard #{loop_guard_version}\nInstalled: plugin.rb\n#{plugin_line("loop-guard")}#{provenance_line("loop-guard")}", "", 0])
 
-      out, err, code = chi("upgrade", "check-in")
+      out, err, code = chi("upgrade", "loop-guard")
       expect([err, code]).to eq(["", 0])
-      expect(out).to eq("check-in #{check_in_version} (already current)\n#{plugin_line("check-in")}#{provenance_line("check-in")}")
-      record = JSON.parse(File.read(File.join(memories, ".bundles", "check-in", "manifest.json")))
-      expect(record["source"]).to eq(File.expand_path("../lib/samagotchi/bundles/check-in", __dir__))
+      expect(out).to eq("loop-guard #{loop_guard_version} (already current)\n#{plugin_line("loop-guard")}#{provenance_line("loop-guard")}")
+      record = JSON.parse(File.read(File.join(memories, ".bundles", "loop-guard", "manifest.json")))
+      expect(record["source"]).to eq(File.expand_path("../lib/samagotchi/bundles/loop-guard", __dir__))
     end
 
     # A record whose source no longer exists (or was never recorded as one):
@@ -814,14 +814,14 @@ Removed: hooks/guardrails.rb\n\z})
       expect(out).to match(/^  core +v\S+  .*\(loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap\)$/)
       expect(out).to match(/^  dev +v\S+  .*\(known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop\)$/)
 
-      out, err, code = chi("install", "check-in")
+      out, err, code = chi("install", "participants")
       expect([err, code]).to eq(["", 0])
-      expect(out).to end_with(provenance_line("check-in"))
+      expect(out).to end_with(provenance_line("participants"))
 
       out, err, code = chi("list")
       expect([err, code]).to eq(["", 0])
-      expect(out).to match(/\AInstalled:\n  check-in +v\S+ +scope=system  files=\d+  installed=\S+\n\nAvailable/)
-      expect(out).not_to match(%r{^  check-in +v\S+  /})
+      expect(out).to match(/\AInstalled:\n  participants +v\S+ +scope=system  files=\d+  installed=\S+\n\nAvailable/)
+      expect(out).not_to match(%r{^  participants +v\S+  /})
     end
 
     it "installs the core profile's bundles, records them, and keeps one the user uninstalled out" do
