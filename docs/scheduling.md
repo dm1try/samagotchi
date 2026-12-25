@@ -241,7 +241,7 @@ files; the next tick's walk reaches the new link. A continue that ended between 
 tick's listing and that look (its successor saved, its intent gone) is no failure
 either: the firing walks again on a fresh listing, checks the new link as the tick
 would, and queues its turn there. A stale intent (no continue holds
-its lock: a crash) is not in flight: a tick with something due repairs it first, before
+its lock: a crash) is not in flight: a tick with something due repairs it first, and `run-now` does too, before
 it reads any session or takes `schedules.lock` (`SessionContinue.repair_interrupted`),
 so the firing finds its target back. A `--dry-run`, or a target whose repair is backed off
 or whose continue crashed after that look, still says `archived`.
