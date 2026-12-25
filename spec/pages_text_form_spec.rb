@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require "spec_helper"
 require "samagotchi/pages"
 
@@ -13,6 +14,19 @@ RSpec.describe Samagotchi::Pages::TextForm do
       expect(described_class.cell(3_400_000, "count")).to eq("3.4M")
       expect(described_class.cell(nil, "money")).to eq("—")
       expect(described_class.cell("n/a", "money")).to eq("n/a")
+    end
+
+    # The cases chi web prints the same (spec/web/public/page_table.test.js).
+    JSON.parse(File.read(File.expand_path("fixtures/page_cell_cases.json", __dir__)))["cases"].each do |example|
+      it "prints #{example["value"].inspect} (#{example["format"] || "no format"}) as #{example["text"]}, as chi web does" do
+        expect(described_class.cell(example["value"], example["format"])).to eq(example["text"])
+      end
+    end
+
+    it "prints a negative zero as 0, and a number with no whole value as it is" do
+      expect(described_class.cell(-0.0, nil)).to eq("0")
+      expect(described_class.cell(-0.0, "money")).to eq("$0.0000")
+      expect(described_class.cell(1234.5, nil)).to eq("1234.5")
     end
   end
 end

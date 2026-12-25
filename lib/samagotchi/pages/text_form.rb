@@ -90,24 +90,40 @@ module Samagotchi
       module_function
 
       # The summary's form of a cell: :money as $0.0000, :count as 1.2k / 3.4M,
-      # nil as —, anything else as it is.
+      # nil as —, anything else as it is. A number rounds halves up in whole
+      # units, the arithmetic of page_table_model.js, so both print the same
+      # text (spec/fixtures/page_cell_cases.json runs on both).
       def cell(value, format)
         return BLANK if value.nil?
         return value.to_s unless value.is_a?(Numeric)
 
         case format
-        when "money" then Kernel.format("$%.4f", value)
+        when "money" then money(value)
         when "count" then count(value)
-        else value.to_s
+        else plain(value)
         end
       end
 
+      def money(value)
+        whole, rest = (value.abs * 10_000).round.divmod(10_000)
+        "$#{"-" if value.negative?}#{whole}.#{rest.to_s.rjust(4, "0")}"
+      end
+
+      # The float divisors matter: an Integer divided by 100 loses the half.
       def count(value)
         size = value.abs
-        return value.to_s if size < 1000
+        return plain(value) if size < 1000
 
-        text, unit = size < 1_000_000 ? [value / 1000.0, "k"] : [value / 1_000_000.0, "M"]
-        "#{Kernel.format("%.1f", text).delete_suffix(".0")}#{unit}"
+        tenths, unit = size < 1_000_000 ? [(size / 100.0).round, "k"] : [(size / 100_000.0).round, "M"]
+        whole, tenth = tenths.divmod(10)
+        "#{"-" if value.negative?}#{whole}#{".#{tenth}" unless tenth.zero?}#{unit}"
+      end
+
+      # A number with no format: a whole Float without its .0, as JS prints it.
+      def plain(value)
+        return value.to_s if value.is_a?(Integer) || !value.finite? || value != value.floor
+
+        value.to_i.to_s
       end
 
       # A cell as `--format lines` prints it: one line, `\` and `|` escaped,
