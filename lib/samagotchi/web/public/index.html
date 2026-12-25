@@ -873,6 +873,9 @@ body.has-session #history{padding-bottom:calc(var(--dock-h,160px) + 16px + var(-
 #deliveryLine .short{display:none}
 #deliveryLine .delivery-links{flex:none;display:flex;align-items:center;gap:6px;white-space:nowrap}
 #deliveryLine .delivery-sep{color:var(--text-faint)}
+/* With an empty field, no image and nothing armed, the desktop row is quiet: only the destination shows.
+   Typed text, an image or an armed choice reveals the details; focus alone does not. The links and row stay. */
+#composer:not(:has(#prompt:not(:placeholder-shown),#chips:not([hidden]),#deliveryLine[data-armed="1"])) #deliveryLine .long .detail{display:none}
 #deliveryLine .delivery-link{background:transparent;border:0;padding:0 2px;min-height:0;height:18px;font:inherit;line-height:18px;color:var(--accent);cursor:pointer;border-radius:4px}
 #deliveryLine .delivery-link:hover:not(:disabled):not(.armed){text-decoration:underline;filter:none}
 #deliveryLine .delivery-link:focus-visible{outline:2px solid var(--accent-ring);outline-offset:1px}

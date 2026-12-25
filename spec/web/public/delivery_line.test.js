@@ -127,6 +127,50 @@ test("the view: the where text, then the links; a disabled cut keeps its reason 
   assert.equal(div.querySelectorAll(".delivery-link").length, 0);
 });
 
+test("parts and detail spans keep the full text and hover title, including tools, cut off and armed choices", () => {
+  const div = document.createElement("div");
+  const draw = (line) => {
+    render(deliveryLineTemplate(line), div);
+    assert.equal(div.querySelector(".delivery-where .long").textContent, line.text);
+    assert.equal(div.querySelector(".delivery-where").getAttribute("title"), line.text);
+    return [...div.querySelectorAll(".long .detail")].map((el) => el.textContent);
+  };
+
+  const thinking = deliveryLine({ phase: "thinking", gen: thinkingGen(8), cutAfter: 20, now: NOW });
+  assert.deepEqual(thinking.parts, [
+    { text: "\u21B3 goes in after this thinking step", detail: false },
+    { text: " · 0:08", detail: true },
+    { text: " · 31k chars", detail: true },
+    { text: " · cuts at about 0:20 if you choose cut in now", detail: true },
+  ]);
+  assert.deepEqual(draw(thinking), [" · 0:08", " · 31k chars", " · cuts at about 0:20 if you choose cut in now"]);
+
+  const tool = deliveryLine({ phase: "running a tool", tool: { name: "execute", startedAt: NOW - 12_000 }, cutAfter: 25, now: NOW });
+  assert.deepEqual(tool.parts, [
+    { text: "\u21B3 goes in after this tool call (execute", detail: false },
+    { text: " · 0:12", detail: true },
+    { text: ")", detail: false },
+  ]);
+  assert.deepEqual(draw(tool), [" · 0:12"]);
+
+  const joined = deliveryLine({ phase: "running a tool", tool: { name: "read" }, cutAfter: 25, now: NOW });
+  assert.deepEqual(joined.parts, [{ text: "\u21B3 goes in after this tool call (read)", detail: false }]);
+  assert.deepEqual(draw(joined), []);
+
+  const off = deliveryLine({ phase: "thinking", gen: thinkingGen(30), cutAfter: 0, model: "splash:test", now: NOW });
+  assert.deepEqual(off.parts[0], { text: "\u21B3 cutting is off for splash:test · goes in after this thinking step", detail: false });
+  assert.ok(off.parts.slice(1).every((part) => part.detail));
+  assert.deepEqual(draw(off), [" · 0:30", " · 31k chars"]);
+
+  const armed = deliveryLine({ phase: "thinking", gen: thinkingGen(60), cutAfter: 25, now: NOW, armed: "cut" });
+  assert.deepEqual(armed.parts.at(-1), { text: " · Enter sends", detail: true });
+  assert.deepEqual(draw(armed), [" · 1:00", " · 31k chars", " · Enter sends"]);
+
+  const participant = deliveryLine({ phase: "thinking", gen: thinkingGen(60), cutAfter: 25, now: NOW, participantTurn: true });
+  assert.ok(participant.parts.every((part) => !part.detail));
+  assert.deepEqual(draw(participant), []);
+});
+
 function control({ empty = true, inputs = {}, note } = {}) {
   const el = document.createElement("div");
   el.hidden = true;

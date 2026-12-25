@@ -1477,7 +1477,11 @@ The prompt stays open while a turn runs in an attached terminal:
   turn held; otherwise the bar keeps them), where a message sent now goes in (`↳ goes in after this
   thinking step · 0:42 · 3k chars`, `… after this tool call (execute · 0:12)`,
   `… after this answer; the turn may go on`, `… once the card above is
-  answered`), then two links. **Enter** (or Send) is the next step;
+  answered`), then two links. With an empty field, no image and no armed choice,
+  the desktop row shows only the quiet destination (and a cutting-off reason);
+  typed text, an attached image or an armed choice reveals the clock, size,
+  cut wait and Enter hint. Focus alone does not reveal them; the links and row stay.
+  **Enter** (or Send) is the next step;
   **Alt+Enter** (Option+Enter) or `queue for after the turn` queues it, like
   `/queue TEXT`, and the bubble is dashed (`after this turn`), below the
   running turn's card with the commands queued for its end, until its turn
