@@ -74,7 +74,7 @@ class FakeProviderServer
   # +tools+ ([[id, name, arguments], ...], arguments a Hash) in the next, then
   # the finish reason, +usage+ and the end. +finish_reason+ nil: only the
   # deltas (a stream to hold open or drop).
-  def self.chat_events(text = "", reasoning: nil, tools: [], usage: nil, finish_reason: tools.empty? ? "stop" : "tool_calls")
+  def self.chat_events(text = nil, reasoning: nil, tools: [], usage: nil, finish_reason: tools.empty? ? "stop" : "tool_calls")
     calls = tools.each_with_index.map do |(id, name, arguments), index|
       { index: index, id: id, type: "function", function: { name: name, arguments: JSON.generate(arguments) } }
     end
@@ -152,7 +152,7 @@ class FakeProviderServer
   def answer(text, hold: false, drop: false, **) = default(CHAT_PATH, sse: self.class.chat_events(text, **), hold: hold, drop: drop)
 
   # Queue one chat completion (#answer's options).
-  def enqueue_chat(text = "", hold: false, drop: false, **) = enqueue(CHAT_PATH, sse: self.class.chat_events(text, **), hold: hold, drop: drop)
+  def enqueue_chat(text = nil, hold: false, drop: false, **) = enqueue(CHAT_PATH, sse: self.class.chat_events(text, **), hold: hold, drop: drop)
 
   # Queue one response for +path+.
   # @param sse [String, Enumerable<String>, nil] an SSE body (split into

@@ -2,7 +2,7 @@
 
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "support/fake_chat_adapter"
 
 # The turn's cross-thread state as other threads see it: the turn flag,
@@ -13,8 +13,8 @@ RSpec.describe Samagotchi::Engine, "turn state" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
 
   before do
@@ -22,7 +22,7 @@ RSpec.describe Samagotchi::Engine, "turn state" do
     allow(Samagotchi::Log).to receive(:info).and_call_original
   end
 
-  def kernel_result(output = "done")
+  def loop_result(output = "done")
     Samagotchi::LLM::ModelResult.new(text: output, conversation: [{ role: "model", content: output }], exhausted: false,
                                      pending_tool_calls: false, tool_activity: [], canceled: false)
   end
@@ -34,12 +34,12 @@ RSpec.describe Samagotchi::Engine, "turn state" do
   end
 
   describe "the turn flag and the cancel controller" do
-    it "are set while the kernel runs and cleared after a completed turn" do
+    it "are set while the loop runs and cleared after a completed turn" do
       seen = nil
-      allow(kernel).to receive(:run) do |_messages, cancel_controller:, **|
+      allow(backend).to receive(:complete) do |cancel_controller:, **|
         seen = [engine.turn_running?, engine.active_cancel_controller]
         expect(seen.last).to equal(cancel_controller)
-        kernel_result
+        loop_result
       end
 
       engine.run_turn(session, "hi")
@@ -50,7 +50,7 @@ RSpec.describe Samagotchi::Engine, "turn state" do
     end
 
     it "are cleared after a failed turn" do
-      allow(kernel).to receive(:run) { raise "boom" }
+      allow(backend).to receive(:complete) { raise "boom" }
 
       expect { engine.run_turn(session, "hi") }.to raise_error(RuntimeError, "boom")
 
@@ -58,7 +58,7 @@ RSpec.describe Samagotchi::Engine, "turn state" do
     end
 
     it "are cleared after an Interrupt, and a steer left is logged as dropped" do
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         engine.steer("too late", source: "check-in")
         raise Interrupt
       end
@@ -78,11 +78,11 @@ RSpec.describe Samagotchi::Engine, "turn state" do
     it "asks the probe inside the turn and is false outside it and for a turn given none" do
       waiting = true
       seen = []
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         seen << Samagotchi::Engine::PeerView.new(engine).input_waiting? # what a tool sees
         waiting = false
         seen << engine.input_waiting?
-        kernel_result
+        loop_result
       end
 
       expect(engine.input_waiting?).to be(false)
@@ -98,9 +98,9 @@ RSpec.describe Samagotchi::Engine, "turn state" do
     it "is false when the probe raises, warned once a turn" do
       allow(Samagotchi::Log).to receive(:warn).and_call_original
       seen = []
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         2.times { seen << engine.input_waiting? }
-        kernel_result
+        loop_result
       end
       probe = -> { raise Errno::EACCES, "input" }
 
@@ -112,7 +112,7 @@ RSpec.describe Samagotchi::Engine, "turn state" do
   end
 
   it "record_activity advances activity_seq at the turn's release" do
-    allow(kernel).to receive(:run) { kernel_result }
+    allow(backend).to receive(:complete) { loop_result }
     before_seq = engine.activity_seq
     before_at = engine.last_activity_at
 
@@ -124,10 +124,10 @@ RSpec.describe Samagotchi::Engine, "turn state" do
 
   it "a card and a hook notice shown in the turn reach the turn's sink" do
     sunk = []
-    allow(kernel).to receive(:run) do
+    allow(backend).to receive(:complete) do
       engine.show_card(source: "spec", title: "Card")
       engine.send(:hook_notify, "heads up", :info, "spec-hook")
-      kernel_result
+      loop_result
     end
 
     engine.run_turn(session, "hi", on_event: ->(event) { sunk << event })
@@ -146,7 +146,7 @@ RSpec.describe Samagotchi::Engine, "turn state" do
       dropped << fields[:source] if args == [:turn, "steer_dropped"]
       original.call(*args, **fields)
     end
-    allow(kernel).to receive(:run) do |_messages, pending_input:, **|
+    allow(backend).to receive(:complete) do |pending_input:, **|
       threads = Array.new(4) do |t|
         Thread.new do
           50.times do |i|
@@ -160,7 +160,7 @@ RSpec.describe Samagotchi::Engine, "turn state" do
       # Half drained now, the rest left for the turn's end.
       drained.concat(pending_input.call(at_answer: false))
       4.times { |t| engine.steer("s", source: "late-#{t}") && (accepted << "late-#{t}") }
-      kernel_result
+      loop_result
     end
 
     engine.run_turn(session, "hi")
@@ -183,7 +183,7 @@ RSpec.describe Samagotchi::Engine, "turn state" do
         entered << true
         release.pop
       end
-      allow(kernel).to receive(:run) { kernel_result }
+      allow(backend).to receive(:complete) { loop_result }
 
       turn = Thread.new { engine.run_turn(session, "hi") }
       entered.pop
@@ -215,37 +215,39 @@ RSpec.describe Samagotchi::Engine, "turn state" do
   # The running turn's conversation as its loop builds it (TurnCheckpoint
   # copies it at the boundaries).
   describe "#live_conversation" do
-    it "is nil before and after a turn, though the kernel still holds the last turn's conversation" do
-      allow(client).to receive(:complete).and_return("done")
+    let(:adapter) { FakeChatAdapter.new }
+    let(:engine) { chat_engine(adapter, client: client) }
+
+    it "is nil before and after a turn, though the tool host still holds the last turn's conversation" do
+      adapter.enqueue(FakeChatAdapter.text("done"))
       expect(engine.live_conversation).to be_nil
 
       engine.run_turn(session, "hi")
 
-      expect(kernel.tool_host.llm_context_turn&.conversation).to be_an(Array)
+      expect(engine_tool_host(engine).llm_context_turn&.conversation).to be_an(Array)
       expect(engine.live_conversation).to be_nil
     end
 
-    it "is the native loop's own array mid-turn, with the prompt" do
+    it "is the loop's own array mid-turn, with the prompt" do
       seen = []
-      allow(client).to receive(:complete) do |*|
+      adapter.enqueue(lambda { |**|
         seen << engine.live_conversation
-        "done"
-      end
+        FakeChatAdapter.text("done")
+      })
 
-      engine.run_turn(session, "hi native")
+      engine.run_turn(session, "hi there")
 
-      expect(seen.first).to equal(kernel.tool_host.llm_context_turn.conversation)
-      expect(seen.first.map { |m| m[:content] }).to include("hi native")
+      expect(seen.first).to equal(engine_tool_host(engine).llm_context_turn.conversation)
+      expect(seen.first.map { |m| m[:content] }).to include("hi there")
     end
 
     it "is the chat loop's own array mid-turn, with the tool results so far" do
       seen = []
-      adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "no_such_tool", {}]),
-                                    lambda { |**|
-                                      seen << engine.live_conversation.dup
-                                      FakeChatAdapter.text("done")
-                                    })
-      allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
+      adapter.enqueue(FakeChatAdapter.tools(["c1", "no_such_tool", {}]),
+                      lambda { |**|
+                        seen << engine.live_conversation.dup
+                        FakeChatAdapter.text("done")
+                      })
 
       engine.run_turn(session, "hi chat")
 

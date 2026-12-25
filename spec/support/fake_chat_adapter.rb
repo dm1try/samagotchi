@@ -6,9 +6,15 @@ require "samagotchi/thinking"
 # Stands in for LLM::OpenAIChat in chat-loop specs: answers #chat with queued
 # steps (a ChatResponse, an exception to raise, or a proc called with
 # cancel_controller:, on_delta:, on_retry: that returns either), streaming each
-# response's reasoning and text as one delta. The last step repeats. Records
-# every request.
+# response's reasoning and text as one delta. The last step repeats, until
+# #enqueue adds more. Records every request (#message_text and #tool_names
+# read one).
+#
+# It stands in for a host's adapter too (test_backend's chat_engine): it
+# lists no models, so nothing of a model is known from the host.
 class FakeChatAdapter
+  include Samagotchi::LLM::ModelListing
+
   attr_reader :requests
 
   def self.text(text, reasoning: "", usage: Samagotchi::LLM::Usage.none)
@@ -25,7 +31,27 @@ class FakeChatAdapter
   def initialize(*steps)
     @steps = steps
     @requests = []
+    init_model_listing(Float::INFINITY)
   end
+
+  # More steps, after those not answered yet (a repeated last step makes way).
+  def enqueue(*steps)
+    @steps.clear if @repeating
+    @repeating = false
+    @steps.concat(steps)
+  end
+
+  # A request's messages as text (a parts list's text parts), the system
+  # prompt first; the last request's by default.
+  def message_text(request = requests.last)
+    request[:messages].flat_map { |message| message[:content].is_a?(Array) ? message[:content].map { |part| part[:text] } : message[:content] }
+                      .compact.join("\n\n")
+  end
+
+  # The names of the tools a request declares.
+  def tool_names(request = requests.last) = request[:tools].map { |tool| tool.dig(:function, :name) }
+
+  def list_models(**) = []
 
   def base_url = "http://fake.test/v1"
 
@@ -55,7 +81,8 @@ class FakeChatAdapter
   def chat(messages:, model:, tools: [], cancel_controller: nil, on_delta: nil, on_retry: nil, options: {},
            session_id: nil)
     @requests << { messages: messages, model: model, tools: tools, options: options, session_id: session_id }
-    step = @steps.length > 1 ? @steps.shift : @steps.first
+    @repeating = @steps.length == 1
+    step = @repeating ? @steps.first : @steps.shift
     step = step.call(cancel_controller: cancel_controller, on_delta: on_delta, on_retry: on_retry) if step.respond_to?(:call)
     raise step if step.is_a?(Exception)
 

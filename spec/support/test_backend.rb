@@ -19,6 +19,10 @@ require "samagotchi/tools/tool_surface"
 #   let(:engine) { test_engine(backend, client: client) }
 #   before { allow(backend).to receive(:complete) { |messages:, **| ... } }
 #
+# A spec that runs real turns takes a chat_engine: an Engine on an api: openai
+# host whose answers are a FakeChatAdapter's steps (its own ChatLoop, prompt
+# and tools). A TerminalUI takes that host as host_registry: chat_registry(adapter).
+#
 # A spec whose Engine runs no turn needs no backend:
 # Engine.new(client: test_client). One that runs tools without an Engine
 # takes a test_tool_host; a chat loop over it is
@@ -54,6 +58,29 @@ module TestBackend
   # Engine a TerminalUI built, or one a spec already has).
   def run_on(engine, backend)
     allow(engine).to receive(:backend_for).and_return(backend)
+  end
+
+  # A HostRegistry with one host, `default`, on api: openai, that asks
+  # +adapter+ (a FakeChatAdapter) for every answer.
+  # @param host [Hash] more of its entry (HostConfig's fields: sampling:, models:…)
+  # @return [Samagotchi::HostRegistry]
+  def chat_registry(adapter, **host)
+    registry = Samagotchi::HostRegistry.new(hosts_config: { "default" => { host: "localhost", port: 8080, api: :openai, models: {}, **host } })
+    allow(registry).to receive(:adapter_for).and_return(adapter)
+    registry
+  end
+
+  # A HostRegistry with one host, `default`, on api: openai at +server+ (a
+  # FakeProviderServer), for a spec about the real adapter's stream.
+  def server_registry(server, **host)
+    Samagotchi::HostRegistry.new(hosts_config: { "default" => { host: "127.0.0.1", port: server.port, api: :openai, models: {}, **host } })
+  end
+
+  # An Engine on a chat_registry: its turns run its own ChatLoop.
+  # @param options [Hash] Engine.new's
+  # @return [Samagotchi::Engine]
+  def chat_engine(adapter, client: test_client, **)
+    Samagotchi::Engine.new(client: client, host_registry: chat_registry(adapter), **)
   end
 
   # The host +engine+'s tools run on.

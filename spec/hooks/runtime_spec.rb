@@ -2,10 +2,10 @@
 
 require "samagotchi/engine"
 require "samagotchi/hooks"
-require "samagotchi/kernel_loop"
 require "samagotchi/session"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # What a hook's event[:notify], event[:ask_user] and event[:stop_turn] do
 # once the Engine's runtime is behind them.
@@ -15,13 +15,13 @@ RSpec.describe "The hook runtime through the Engine" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run).and_return(
+    allow(backend).to receive(:complete).and_return(
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [{ role: "model", content: "ok" }], exhausted: false,
                                        pending_tool_calls: false, tool_activity: [])
     )
@@ -181,18 +181,9 @@ RSpec.describe "The hook runtime through the Engine" do
   end
 
   describe "stop_turn" do
-    let(:engine) { Samagotchi::Engine.new(client: client) }
-    let(:batch) do
-      %(<|tool_call>call:execute{command: "echo one"}<tool_call|>\n<|tool_call>call:execute{command: "echo two"}<tool_call|>)
-    end
-
-    before do
-      allow(client).to receive(:complete) do |_prompt, **kwargs|
-        ctrl = kwargs[:cancel_controller]
-        raise Samagotchi::Client::RequestCancelled, ctrl.reason if ctrl&.cancelled?
-
-        batch
-      end
+    let(:engine) do
+      chat_engine(FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "execute", { "command" => "echo one" }],
+                                                            ["c2", "execute", { "command" => "echo two" }])), client: client)
     end
 
     it "from before_tool_call denies that call and the rest of the batch, and the turn ends cancelled (hook)" do
@@ -226,9 +217,7 @@ RSpec.describe "The hook runtime through the Engine" do
   end
 
   describe "stop_generation" do
-    let(:engine) { Samagotchi::Engine.new(client: client) }
-
-    before { allow(client).to receive(:complete).and_return("done") }
+    let(:engine) { chat_engine(FakeChatAdapter.new(FakeChatAdapter.text("done")), client: client) }
 
     it "is false outside a streaming generation, and from after_turn" do
       results = {}
@@ -246,11 +235,9 @@ RSpec.describe "The hook runtime through the Engine" do
   end
 
   describe "steer" do
-    let(:engine) { Samagotchi::Engine.new(client: client) }
-
-    before do
-      replies = [%(<|tool_call>call:execute{command: "true"}<tool_call|>), "done"]
-      allow(client).to receive(:complete) { replies.shift || "done" }
+    let(:engine) do
+      chat_engine(FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "execute", { "command" => "true" }]), FakeChatAdapter.text("done")),
+                  client: client)
     end
 
     it "from after_tool_call puts the text into the turn as its own user message, source the hook" do

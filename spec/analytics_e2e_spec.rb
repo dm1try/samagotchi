@@ -1,33 +1,34 @@
 # frozen_string_literal: true
 
+require "json"
 require "tmpdir"
 require "samagotchi/engine"
 require "samagotchi/session"
 require "spec_helper"
+require "support/fake_provider_server"
+require "support/test_backend"
 
-# A minimal client double that replays a realistic two-chunk generation: each
-# chunk carries a server timings payload (as llama.cpp streams), exercising the
-# real KernelLoop -> Engine#run_turn -> SessionObserver -> SessionMetrics path
-# rather than hand-fed events.
-class AnalyticsChunkClient
-  def complete(_prompt, **kwargs)
-    on_chunk = kwargs[:on_chunk]
-    on_chunk&.call(
-      content: "hello",
-      payload: { "content" => "hello", "timings" => { "prompt_n" => 42, "predicted_n" => 7 } }
-    )
-    on_chunk&.call(
-      content: " world",
-      payload: { "content" => " world", "timings" => { "prompt_n" => 42, "predicted_n" => 9 } }
-    )
-    "hello world"
+# A realistic two-chunk generation, each chunk with the server's counts so far
+# (as vLLM's continuous usage streams them), through the real ChatLoop ->
+# Engine#run_turn -> SessionObserver -> SessionMetrics path rather than
+# hand-fed events.
+RSpec.describe "SessionMetrics end-to-end (real ChatLoop flow)" do
+  let(:server) do
+    FakeProviderServer.start.tap do |server|
+      chunks = [["hello", 7], [" world", 9]].map do |text, tokens|
+        { choices: [{ index: 0, delta: { content: text } }], usage: { prompt_tokens: 42, completion_tokens: tokens } }
+      end
+      server.default(FakeProviderServer::CHAT_PATH, sse: [*chunks.map { |chunk| FakeProviderServer.sse_event(JSON.generate(chunk)) },
+                                                          FakeProviderServer.sse_event("[DONE]")])
+    end
   end
 
-  # Engine drops the cached window before each turn.
-  def invalidate_context_window! = nil
-end
+  around { |example| FakeProviderServer.without_webmock { example.run } }
 
-RSpec.describe "SessionMetrics end-to-end (real KernelLoop flow)" do
+  after { server.stop }
+
+  def new_engine = Samagotchi::Engine.new(host_registry: server_registry(server), model_name: "gemma4")
+
   around do |example|
     @xdg = Dir.mktmpdir
     original_xdg = ENV["XDG_STATE_HOME"]
@@ -40,21 +41,21 @@ RSpec.describe "SessionMetrics end-to-end (real KernelLoop flow)" do
   end
 
   it "captures server-reported tokens through a full run_turn" do
-    engine = Samagotchi::Engine.new(client: AnalyticsChunkClient.new, model_name: "gemma4")
+    engine = new_engine
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: Dir.pwd)
 
     engine.run_turn(session, "hi")
 
     snap = engine.metrics.snapshot
-    # Single generation: the per-generation MAX of prompt_n (42) and of
-    # predicted_n (9).
+    # Single generation: the per-generation MAX of prompt_tokens (42) and of
+    # completion_tokens (9).
     expect(snap[:turns]).to eq(1)
     expect(snap[:tokens]).to include(prompt_sum: 42, completion_sum: 9, source: "server")
     expect(snap[:tool_calls_total]).to eq(0)
   end
 
   it "persists the analytics summary next to the session file" do
-    engine = Samagotchi::Engine.new(client: AnalyticsChunkClient.new, model_name: "gemma4")
+    engine = new_engine
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: Dir.pwd)
 
     engine.run_turn(session, "hi")
@@ -73,9 +74,9 @@ RSpec.describe "SessionMetrics end-to-end (real KernelLoop flow)" do
   # line's ctx comes from the saved context.
   it "gives a new engine's status line the saved context before its first turn" do
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: Dir.pwd)
-    Samagotchi::Engine.new(client: AnalyticsChunkClient.new, model_name: "gemma4").run_turn(session, "hi")
+    new_engine.run_turn(session, "hi")
 
-    woken = Samagotchi::Engine.new(client: AnalyticsChunkClient.new, model_name: "gemma4")
+    woken = new_engine
     expect(woken.session_state_snapshot[:context_status]).to be_nil
     woken.session = session
 
@@ -86,7 +87,7 @@ RSpec.describe "SessionMetrics end-to-end (real KernelLoop flow)" do
   end
 
   it "persists into the engine's session state dir, not the default one" do
-    engine = Samagotchi::Engine.new(client: AnalyticsChunkClient.new, model_name: "gemma4")
+    engine = new_engine
     engine.session_state_dir = state_dir = File.join(@xdg, "elsewhere")
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: Dir.pwd)
 
