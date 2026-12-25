@@ -63,9 +63,12 @@ the script adds them, at most 20.
     many.
   - `columns:` (required) a Hash `key => label` in the order to show, or a list of keys (the label is the key). At most
     12.
-  - `format:` `key => :money` (`$14.2210`) or `:count` (`1.2k`, `3.4M`). Nothing else: format other columns as text
-    yourself. A number rounds halves up (`1250` is `1.3k`), the same in the terminal and in chi web. The stored cell
+  - `format:` `key => :money` (`$14.2210`), `:count` (`1.2k`, `3.4M`) or `:session` (below). Nothing else: format
+    other columns as text yourself. A number rounds halves up (`1250` is `1.3k`), the same in the terminal and in chi web. The stored cell
     stays the number, so the column still sorts as numbers.
+  - `:session`: the cell is a **full** session id (36 characters). It shows as its first 8 characters. Any other
+    cell in the column, a short id too, shows as its text.
+    `chi page run --format json` has the full id.
   - `key:` the columns a phone shows before a row is opened, besides the first column, which always shows. Without it:
     the first two columns whose cells are all numbers or empty.
   - `total:` a Hash by column key, shown as a last row.
@@ -76,7 +79,7 @@ the script adds them, at most 20.
   refuses fails the run with its reason.
 
 A rule broken fails the run with a message naming the block and the limit: `table 2: column "cost" has format
-:percent (use :money or :count)`, `table 1 has 13 columns (at most 12)`.
+:percent (use :money, :count or :session)`, `table 1 has 13 columns (at most 12)`.
 
 ## Parameters: choices on the page
 

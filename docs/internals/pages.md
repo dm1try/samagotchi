@@ -222,7 +222,8 @@ dropped, `latest.js`), `page_model.js` (the words: meta, the failed and changed 
 `page_newer.js` (whether the list's row has a newer run than the page on screen, and the line's words; pure),
 `page_params.js` (the stored params, the values shown, the words naming what a run asked for), `page_blocks.js`
 (text, walk in a widget host with `drawWalk`, an unknown type as one muted line), `page_table.js` and
-`page_table_model.js` (cells, sort, the phone's rows), `page_links.js` (the
+`page_table_model.js` (cells, sort, the phone's rows), `page_session_cell.js` (which cells of a `:session` column name a
+session, the rule of `Pages::SESSION_ID`), `page_links.js` (the
 delegated click on the turn roots and the page view for `#/p/` anchors), `pages.css`. What a script wrote reaches the
 page as text or attributes, never as markup, except the server's sanitised `html`.
 

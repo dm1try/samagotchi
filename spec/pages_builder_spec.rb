@@ -94,7 +94,15 @@ RSpec.describe Samagotchi::Pages::Builder do
     it "names the block and the format it refuses" do
       ui.text("first")
       expect { ui.table([{ "cost" => 1 }], columns: ["cost"], format: { "cost" => :percent }) }
-        .to raise_error(Samagotchi::Pages::Refused, 'table 2: column "cost" has format :percent (use :money or :count)')
+        .to raise_error(Samagotchi::Pages::Refused, 'table 2: column "cost" has format :percent (use :money, :count or :session)')
+    end
+
+    it "keeps a session column's cell as the full id, and takes it as no number for a phone" do
+      id = "97511b16-3f0a-4c21-9d5e-0a1b2c3d4e5f"
+      ui.table([{ "a" => "x", "session" => id, "n" => 1 }], columns: %w[a session n], format: { "session" => :session })
+      expect(blocks[0]["columns"]).to eq([{ "key" => "a", "label" => "a" }, { "key" => "session", "label" => "session", "format" => "session" },
+                                          { "key" => "n", "label" => "n", "key_column" => true }])
+      expect(blocks[0]["rows"]).to eq([["x", id, 1]])
     end
 
     it "refuses a format, a key or a total naming no column" do

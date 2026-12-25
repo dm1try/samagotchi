@@ -34,7 +34,8 @@ module Samagotchi
 
       # A table of +rows+ (Hashes, string or symbol keys). +columns+ is a
       # Hash key => label (its order kept) or an Array of keys; +format+ key
-      # => :money or :count; +key+ the columns a phone shows before a row is
+      # => :money, :count or :session (the cell is a full session id: shown
+      # short, a link in chi web); +key+ the columns a phone shows before a row is
       # opened (default: the first two after the first whose cells are all
       # numbers or nil); +total+ one more row, by column key.
       def table(rows, columns:, format: {}, key: nil, total: nil)
@@ -126,13 +127,13 @@ module Samagotchi
       end
 
       def formats(format, keys)
-        raise Refused, "#{@where}: format: must be a Hash of column => :money or :count" unless format.is_a?(Hash)
+        raise Refused, "#{@where}: format: must be a Hash of column => :money, :count or :session" unless format.is_a?(Hash)
 
         format.to_h do |k, value|
           k = Builder.text_of(k)
           raise Refused, "#{@where}: format names #{k.inspect}, which is no column" unless keys.include?(k)
           unless value.is_a?(Symbol) && FORMATS.include?(value)
-            raise Refused, "#{@where}: column #{k.inspect} has format #{value.inspect} (use :money or :count)"
+            raise Refused, "#{@where}: column #{k.inspect} has format #{value.inspect} (use :money, :count or :session)"
           end
 
           [k, value.to_s]

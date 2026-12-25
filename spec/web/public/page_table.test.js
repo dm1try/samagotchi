@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
 import { cellText, countText, nextSort, numericColumn, phoneColumns, sortRows } from "../../../lib/samagotchi/web/public/page_table_model.js";
+import { cellSessionId } from "../../../lib/samagotchi/web/public/page_session_cell.js";
 import { tableTemplate } from "../../../lib/samagotchi/web/public/page_table.js";
 
 // The usage fixture's table as Build 1 stores it (spec/fixtures/pages/usage.rb).
@@ -103,4 +104,37 @@ test("phone: a table with only key columns has no rows to open", () => {
   const block = { ...USAGE, columns: USAGE.columns.map((c, i) => (i === 2 ? { ...c, key_column: true } : c)) };
   const root = drawn(block, { phone: true });
   assert.ok(root.querySelector(".pg-row button") === null);
+});
+
+// A table with a `session` column in the middle and one more, hidden on a
+// phone: the first row's cells are full ids, the second's are a short id and
+// text, the third's a script's link.
+const SID = "97511b16-3f0a-4c21-9d5e-0a1b2c3d4e5f";
+const SID2 = "0a1b2c3d-1111-2222-3333-444455556666";
+const LINKS = {
+  type: "table",
+  columns: [{ key: "session", label: "Session", format: "session" }, { key: "what", label: "What", key_column: true },
+            { key: "why", label: "Why" }, { key: "next", label: "Next", format: "session" }],
+  rows: [[SID, "fired", "due", SID2], ["97511b16", "skipped", "busy", null], ["javascript:alert(1)", "fired", "due", "#/s/x"]],
+  dropped: 0,
+};
+
+test("a session column's cell names a session only as a full lowercase id", () => {
+  assert.equal(cellSessionId(SID, "session"), SID);
+  for (const other of [SID.slice(0, 8), SID.toUpperCase(), ` ${SID}`, `${SID}\n`, `${SID}/..`, 7, null, undefined, true]) {
+    assert.equal(cellSessionId(other, "session"), null, String(other));
+  }
+  assert.equal(cellSessionId(SID, undefined), null);
+  assert.equal(cellSessionId(SID, "count"), null);
+});
+
+test("a session column is text: no number's alignment, A to Z first", () => {
+  assert.equal(numericColumn(LINKS, 0), false);
+  assert.equal(numericColumn(LINKS, 3), false);
+  assert.equal(numericColumn({ columns: [{ format: "money" }], rows: [] }, 0), true);
+  const sorts = [];
+  const root = drawn(LINKS, { onSort: (i, numeric) => sorts.push([i, numeric]) });
+  assert.equal(root.querySelector("tbody td:nth-child(4)").className, "");
+  root.querySelectorAll(".pg-sort")[3].click();
+  assert.deepEqual(sorts, [[3, false]]);
 });
