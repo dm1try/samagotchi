@@ -42,6 +42,7 @@ module Samagotchi
       end
 
       # The chi a hook line runs: the chi home's shim (ChiShim), shell-quoted.
+      # Bundles call it (docs/plugins.md, Stable for bundles).
       def hook_chi = Shellwords.escape(ChiShim.path)
 
       # The peer's user file the hook goes in (claude-peer: settings.json

@@ -2108,7 +2108,7 @@ ctx.user_typed?                  # this command was typed or tapped by a person 
 ```
 
 For a peer collected by hooks, `outbox_add` refuses when 20 messages wait or the whole hand-over exceeds
-`Plugin::Peer::MAX_CHARS`. Unpair clears the outbox; a continue copies unconfirmed messages as waiting.
+`Plugin::Peer::MAX_CHARS`: it raises `ArgumentError`, whose message is the reason. Unpair clears the outbox; a continue copies unconfirmed messages as waiting.
 
 What a peer bundle reads of its peer's side of the session (the mailbox,
 [peers.md](peers.md)): the pairing (`address` nil: the peer answers only) and
@@ -2461,6 +2461,8 @@ that calls it, or for a real external bundle that does. No method on the chance 
    send's `id`; the peer's answer names it (`chi peer say --re`).
    Successful sends and transport failures are recorded in the session's peer exchange log; the answers are the
    mailbox's messages. The log does not enter the model's context.
+   A subclass that writes a hook for the other program puts `hook_chi` in it: the chi to run there, as a full path
+   quoted for the shell. The file may be missing until a session's worker has started.
    See the [claude-peer](bundles.md#the-claude-peer-bundle) and
    [codex-peer](bundles.md#the-codex-peer-bundle) bundles.
 3. `Samagotchi::Tools::ToolIndex::Tool` and `Samagotchi::Tools::ToolIndex::Group`
@@ -2474,6 +2476,15 @@ that calls it, or for a real external bundle that does. No method on the chance 
    `Samagotchi::VERSION`, `Samagotchi::CancellationController` (`new`, `cancel!`: what `cancel:` takes) and
    `Samagotchi::GitEnv::UNSET` (a spawn env: a bundle's own git, or gh, asks about the folder it names, not the repo
    a hook's or `rebase --exec`'s environment names).
+   For a command your bundle starts and stops itself:
+   - `Samagotchi::ProjectEnv.spawn_env` (require `samagotchi/project_env`): the Hash to lay over the env of a command you
+     start for the session, as `execute`'s commands get it: the project's env, without chi's own Ruby and Bundler
+     settings. A nil value unsets the key. Outside a session's worker there is no project env, only the second part.
+   - `Samagotchi::ProcessGroup.stop(pgid, grace:, poll:, stopped:, wait:)` (require `samagotchi/process_group`) stops a
+     command you started with `pgroup: true`, with the process groups it started: TERM, up to `grace` seconds, then KILL.
+     It asks `stopped` (default: the process is gone) every `poll` seconds and waits with `wait` (default: a sleep). True:
+     it stopped without the KILL. A group that is gone is no error; a `pgid` that isn't an Integer above 1 raises
+     `ArgumentError`. `kill_wait:` is how long it waits after the KILL (1 s); `walk: false` leaves the other groups alone.
 7. **The manifest schema**: the manifest's keys and shapes, as [A bundle with a plugin](#a-bundle-with-a-plugin)
    and [bundles.md](bundles.md) document them — `name`, `version`, `scope`, `description`, `files`, `hooks`,
    `trust_level`, `plugin`, `requires_chi`, `requires_chi_next` (shipped bundles only: the release tooling
@@ -2509,9 +2520,7 @@ an installed bundle the same scan warns only for a name this chi no longer has
 bundle that needs one should ask for an API instead):
 
 - `Samagotchi::Tools::MemoryRead.memories_dir` and `Samagotchi::MemoryPaths.scope_dir`.
-- `Samagotchi::TokenUsage::CHARS_PER_TOKEN`.
-- `Samagotchi::ProcessGroup.stop`, `Samagotchi::ProjectEnv`, `Samagotchi::Guardrails::ShellLex` and
-  `Samagotchi::Guardrails::GitInfo`.
+- `Samagotchi::Guardrails::ShellLex` and `Samagotchi::Guardrails::GitInfo`.
 - `Samagotchi::Tools::Execute.const_get` reflection.
 
 ## Testing a bundle (experimental)

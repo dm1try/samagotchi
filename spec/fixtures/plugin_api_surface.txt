@@ -565,6 +565,16 @@ name Samagotchi::Plugin::Secrets::Unavailable experimental
 name Samagotchi::Plugin::Service::Stopped
 name Samagotchi::Plugin::Sessions::Error
 name Samagotchi::Plugin::ToolResult
+name Samagotchi::ProcessGroup.stop
+name Samagotchi::ProcessGroup.stop(**)
+name Samagotchi::ProcessGroup.stop(arg 1) required
+name Samagotchi::ProcessGroup.stop(grace:) required
+name Samagotchi::ProcessGroup.stop(kill_wait:)
+name Samagotchi::ProcessGroup.stop(poll:) required
+name Samagotchi::ProcessGroup.stop(stopped:)
+name Samagotchi::ProcessGroup.stop(wait:)
+name Samagotchi::ProcessGroup.stop(walk:)
+name Samagotchi::ProjectEnv.spawn_env
 name Samagotchi::TaskFiles::EXIT_CODE_FILENAME
 name Samagotchi::TaskFiles::TASKS_DIR
 name Samagotchi::Testing experimental
@@ -589,6 +599,7 @@ peer.deliver(kind:) required
 peer.deliver(salt:)
 peer.deliver(text:) required
 peer.deliver(title:) required
+peer.hook_chi
 peer.link_gone?
 peer.link_gone?(arg 1) required
 peer.paired_lines

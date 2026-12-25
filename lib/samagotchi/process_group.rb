@@ -7,8 +7,9 @@ module Samagotchi
   # started too: TERM the group, a grace, then KILL it. Execute, TaskRuntime
   # and ContextFetch spawn and stop their commands here, each with its own
   # grace and its own "has it stopped?" check (the leader gone, the pipes
-  # closed, the pid reaped). The mcp bundle's client stops its server here
-  # too (after closing its stdin), so it requires chi >= 0.33.0.
+  # closed, the pid reaped). Bundles call #stop too (docs/plugins.md, Stable
+  # for bundles): the mcp bundle's client stops its server here (after
+  # closing its stdin).
   module ProcessGroup
     # A group that is gone, or one that isn't ours to signal.
     QUIET = [Errno::ESRCH, Errno::EPERM].freeze

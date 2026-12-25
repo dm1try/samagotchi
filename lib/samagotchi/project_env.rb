@@ -120,7 +120,8 @@ module Samagotchi
     # (SpawnEnv.sanitized_spawn_env: chi's own RUBYOPT without
     # bundler/setup, no RUBYLIB or Bundler variables), then #tools_env. One
     # env for every command, so a worker run from a checkout under `bundle
-    # exec` hands none of them its Gemfile.
+    # exec` hands none of them its Gemfile. Bundles call it (docs/plugins.md,
+    # Stable for bundles).
     # @return [Hash{String=>String, nil}]
     def spawn_env
       # Lazily: bin/chi loads this file for #take_orig!, and spawn_env's

@@ -15,7 +15,7 @@ require "samagotchi/this_chi"
 # (api_surface_spec compares the two). A new public method, keyword, event
 # key or manifest key is in the list by itself; the lists here are only what
 # is left out (INTERNAL) and what the code can't say (EXPERIMENTAL,
-# PEER_DEFINES, PEER_SEND_ID).
+# PEER_DEFINES, PEER_HELPERS, PEER_SEND_ID).
 #
 # Only names, argument positions and flags: nothing a Ruby version or a
 # machine prints in its own way.
@@ -53,6 +53,8 @@ module ApiSurface
 
   # The private methods a Plugin::Peer subclass defines (docs/plugins.md, Stable for bundles).
   PEER_DEFINES = %i[post check_hint! paired_lines transport_line peer_dir setup_paragraph skill_substitutions skill_installed].freeze
+  # The private method a subclass may call (the same list).
+  PEER_HELPERS = %i[hook_chi].freeze
   # The one method of the class itself which that list names.
   PEER_SEND_ID = "Samagotchi::Plugin::Peer.send_id"
 
@@ -111,7 +113,7 @@ module ApiSurface
   # subclass defines, and the constants it reads from one.
   def peer
     base = Samagotchi::Plugin::Peer
-    defines = PEER_DEFINES.flat_map { |name| signature("peer.#{name}", base.instance_method(name).parameters) }
+    defines = (PEER_DEFINES + PEER_HELPERS).flat_map { |name| signature("peer.#{name}", base.instance_method(name).parameters) }
     public_calls("peer", "Plugin::Peer") + defines + peer_constants(base).map { |name| "peer::#{name}" }
   end
 
