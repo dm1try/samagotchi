@@ -1,59 +1,49 @@
 # frozen_string_literal: true
 
-require "spec_helper"
 require "tmpdir"
 require "json"
 require "socket"
-require "digest"
 require "samagotchi/testing/rspec"
-require "samagotchi/peer_presence"
-require "samagotchi/memory_paths"
-require "samagotchi/plugin/peer_start"
 
 # /claude start, /codex start and /claude show alone (peer-handshake Build 2; mock-up scenes 3 and 5): chi writes
 # the wait, then opens a kitty window running the peer, already pairing: a pane next to the session's attached chi
 # terminal (the window it marked; peer-start-pane), else a background tab. kitty is
-# spec/fixtures/desktop/fake_kitty; no real kitty is reached. What matters most: a model's tool call or a chi
-# send-run command can't open or paste; no kitty answering is the one Panes refusal and leaves no wait; an existing
-# pairing and a missing start hook refuse before anything is written.
+# fixtures/fake_kitty; no real kitty is reached. What matters most: a chi send-run command can't open; no kitty
+# answering is the one refusal and leaves no wait; an existing pairing and a missing start hook refuse before
+# anything is written. (/codex start is here beside /claude's, as both bundles' goldens are; what ctx.panes itself
+# refuses is in chi's spec/samagotchi/plugin/panes_spec.rb.)
 RSpec.describe "Starting a peer in kitty", :bundle do
   let(:tmpdir) { File.realpath(Dir.mktmpdir("cs", "/tmp")) }
-  let(:state_home) { File.dirname(sandbox.state_dir) }
-  let(:state_dir) { File.join(state_home, "samagotchi", "sessions").tap { |d| FileUtils.mkdir_p(d) } }
-  let(:session) do
-    Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-                       .tap { |s| s.save(state_dir: state_dir) }
-  end
-  let(:host) { { session_id: session.id, cwd: tmpdir, state_dir: state_dir } }
-  let(:bundle) { shipped_bundle("claude-peer", host: host) }
-  let(:codex) { shipped_bundle("codex-peer", host: host) }
-  let(:presence) { Samagotchi::PeerPresence }
+  let(:session_id) { sandbox.save_session(cwd: tmpdir) }
+  let(:bundle) { peer_bundle }
+  let(:codex) { peer_bundle("codex-peer") }
   let(:sock_dir) { File.join(tmpdir, "k").tap { |d| FileUtils.mkdir_p(d) } }
   let(:listen_on) { "unix:#{sock_dir}/kitty" }
   let(:ls_dir) { File.join(tmpdir, "ls").tap { |d| FileUtils.mkdir_p(d) } }
   let(:log) { File.join(tmpdir, "kitty.log") }
-  let(:fake_kitty) { File.expand_path("../../fixtures/desktop/fake_kitty", __dir__) }
+  let(:fake_kitty) { File.expand_path("fixtures/fake_kitty", __dir__) }
   let(:servers) { [] }
-  let(:id8) { session.id[0, 8] }
+  let(:id8) { session_id[0, 8] }
   # codex-peer's hooks.json is under it (never the owner's ~/.codex).
   let(:codex_home) { File.join(tmpdir, "codex-home") }
   # Why a pane asked for opened a tab: no chi terminal of this session in kitty.
-  let(:no_terminal) { "(#{Samagotchi::Plugin::Panes::NO_TERMINAL})" }
+  let(:no_terminal) { "(no chi terminal of this session in kitty)" }
 
   before do
-    allow(Samagotchi::Config).to receive(:get).and_call_original
-    allow(Samagotchi::Config).to receive(:get).with("kitty.listen_on").and_return(listen_on)
-    allow(Samagotchi::Config).to receive(:get).with("kitty.binary").and_return(fake_kitty)
-    stub_const("ENV", ENV.to_h.merge("FAKE_KITTY_LS" => ls_dir, "FAKE_KITTY_LOG" => log, "SHELL" => "/bin/sh",
-                                     "CODEX_HOME" => codex_home))
-    # The tab's second look (a command that closes it at once) without the wait.
-    Samagotchi::Plugin::PeerStart.settle_seconds = 0
+    sandbox.config("kitty" => { "listen_on" => listen_on, "binary" => fake_kitty })
+    ENV.update("FAKE_KITTY_LS" => ls_dir, "FAKE_KITTY_LOG" => log, "SHELL" => "/bin/sh", "CODEX_HOME" => codex_home)
   end
 
   after do
-    Samagotchi::Plugin::PeerStart.settle_seconds = nil
     servers.each(&:close)
     FileUtils.rm_rf(tmpdir)
+  end
+
+  # A peer bundle for the session, without the wait before a start's second
+  # look at its window (a command that closes it at once).
+  def peer_bundle(name = "claude-peer", settings: {})
+    load_bundle(File.expand_path("../../#{name}", __dir__), host: { session_id: session_id, cwd: tmpdir }, settings: settings)
+      .tap { |loaded| allow(loaded.plugin).to receive(:sleep) }
   end
 
   # One kitty with a focused OS window and window 4 (a shell the user works in).
@@ -69,18 +59,15 @@ RSpec.describe "Starting a peer in kitty", :bundle do
 
   def calls = File.exist?(log) ? File.readlines(log).map { |line| JSON.parse(line)["argv"].drop(3) } : []
   def launches = calls.select { |argv| argv.first == "launch" }
-  def mark(peer = "claude") = presence.waiting(peer, session.id, state_dir: state_dir)
-  def link(peer = "claude") = Samagotchi::PeerMailbox.link(session.id, peer, state_dir: state_dir)
+  def mark(peer = "claude") = bundle.ctx.peers.waiting(peer)
+  def link(peer = "claude") = bundle.ctx.peers.link(peer)
   def state(peer_bundle = bundle) = JSON.parse(File.read(File.join(peer_bundle.ctx.session_dir, "state.json")))
 
   # The Claude the tab runs, as its start hook announces it: pid Process.pid, in window +window+.
   def claude_in_tab(window)
     path = File.join(tmpdir, "c.sock")
     servers << UNIXServer.new(path)
-    entry = presence::PeerHere.new(peer: "claude", session: "c1aude01-0000-4000-8000-000000000001", address: path, cwd: tmpdir,
-                                   project: Samagotchi::MemoryPaths.project_key(tmpdir), pid: Process.pid,
-                                   at: Time.now.utc.iso8601)
-    presence.announce!(entry, state_dir: state_dir)
+    entry = bundle.announce_peer("claude", session: "c1aude01-0000-4000-8000-000000000001", address: path)
     canned = JSON.parse(File.read(File.join(ls_dir, "kitty-1.json")))
     canned.first["tabs"].each do |tab|
       tab["windows"].each { |w| w["foreground_processes"] = [{ "cmdline" => ["claude"], "pid" => Process.pid }] if w["id"] == window }
@@ -100,7 +87,7 @@ RSpec.describe "Starting a peer in kitty", :bundle do
         .to eq("opened a background tab \"claude · chi #{id8}\" #{no_terminal} running `claude`: it pairs when it starts " \
                "(waiting 10 min)")
 
-      expect(mark).to have_attributes(session: session.id, app: "Claude Code")
+      expect(mark).to have_attributes(session: session_id, app: "Claude Code")
       expect(launches).to eq([["launch", "--type=tab", "--keep-focus", "--cwd", tmpdir, "--tab-title", "claude · chi #{id8}",
                                "/bin/sh", "-l", "-c", "exec claude"]])
       expect(state["pane"]).to include("driver" => "kitty", "key" => "#{sock_dir}/kitty-1#5", "title" => "claude · chi #{id8}")
@@ -108,7 +95,7 @@ RSpec.describe "Starting a peer in kitty", :bundle do
 
     it "runs the bundle's start_command setting, a shell line the owner may add flags to" do
       kitty_running
-      custom = shipped_bundle("claude-peer", host: host, settings: { "start_command" => "claude --remote-control" })
+      custom = peer_bundle(settings: { "start_command" => "claude --remote-control" })
       custom.command("/claude install-hook --yes", user_typed: true)
 
       custom.command("/claude start", user_typed: true)
@@ -166,7 +153,7 @@ RSpec.describe "Starting a peer in kitty", :bundle do
     it "serializes two starts at the same moment (commands run in parallel): one tab, the other says it is starting" do
       kitty_running
       hook_added
-      Samagotchi::Plugin::PeerStart.settle_seconds = 0.2
+      allow(bundle.plugin).to(receive(:sleep) { Kernel.sleep(0.2) }) # sleep-ok: the first start is still in its second look
 
       replies = Array.new(2) { Thread.new { bundle.command("/claude start", user_typed: true) } }.map(&:value)
 
@@ -238,7 +225,7 @@ RSpec.describe "Starting a peer in kitty", :bundle do
     let(:tui_pid) { 4242 }
 
     # One kitty: the user's shell in the focused tab, this session's chi in a background tab of +layout+.
-    def chi_terminal(layout: "fat", mark: "#{session.id}:#{tui_pid}")
+    def chi_terminal(layout: "fat", mark: "#{session_id}:#{tui_pid}")
       socket = File.join(sock_dir, "kitty-1")
       UNIXServer.new(socket).close unless File.socket?(socket)
       shell = { "id" => 2, "title" => "fish", "cwd" => tmpdir, "foreground_processes" => [{ "cmdline" => ["fish"], "pid" => 1 }] }
@@ -287,7 +274,7 @@ RSpec.describe "Starting a peer in kitty", :bundle do
 
     it "opens today's background tab with open_in: tab, chi's terminal or not" do
       chi_terminal
-      tabbed = shipped_bundle("claude-peer", host: host, settings: { "open_in" => "tab" })
+      tabbed = peer_bundle(settings: { "open_in" => "tab" })
 
       expect(tabbed.command("/claude start", user_typed: true))
         .to eq("opened a background tab \"claude · chi #{id8}\" running `claude`: it pairs when it starts (waiting 10 min)")
@@ -296,7 +283,7 @@ RSpec.describe "Starting a peer in kitty", :bundle do
 
     it "takes another open_in value as pane, and says so" do
       chi_terminal
-      odd = shipped_bundle("claude-peer", host: host, settings: { "open_in" => "tabs" })
+      odd = peer_bundle(settings: { "open_in" => "tabs" })
 
       expect(odd.command("/claude start", user_typed: true))
         .to start_with("open_in \"tabs\" isn't pane or tab: opened a pane next to this chi running `claude`")
@@ -307,7 +294,7 @@ RSpec.describe "Starting a peer in kitty", :bundle do
       chi_terminal(layout: "stack")
 
       expect(bundle.command("/claude start", user_typed: true))
-        .to start_with("opened a background tab \"claude · chi #{id8}\" (#{Samagotchi::Plugin::Panes::STACKED})")
+        .to start_with("opened a background tab \"claude · chi #{id8}\" (this chi's kitty tab is in the stack layout, which would hide it)")
       expect(launches).to eq([tab_argv])
     end
 
@@ -316,88 +303,18 @@ RSpec.describe "Starting a peer in kitty", :bundle do
       ENV["FAKE_KITTY_SPLIT_FAILS"] = "1"
 
       expect(bundle.command("/claude start", user_typed: true))
-        .to start_with("opened a background tab \"claude · chi #{id8}\" (#{Samagotchi::Plugin::Panes::SPLIT_FAILED})")
+        .to start_with("opened a background tab \"claude · chi #{id8}\" (kitty couldn't open it next to this chi)")
       expect(launches).to eq([split_argv("neighbor"), tab_argv])
     end
 
-    it "opens no tab after a pane launch that timed out (it may still open), and leaves no wait" do
-      chi_terminal
-      ENV["FAKE_KITTY_LAUNCH_SLEEP"] = "5"
-      # Past the fake kitty's Ruby start (it logs its argv first; a slow CI
-      # runner takes over 0.3 s), well short of its 5 s launch sleep.
-      stub_const("Samagotchi::Panes::LAUNCH_SECONDS", 1.5)
-
-      expect(bundle.command("/claude start", user_typed: true)).to eq("/claude start: kitty didn't open the window")
-      expect(launches).to eq([split_argv("neighbor")])
-      expect(mark).to be_nil
-    end
-
     it "never opens next to a stale mark (that TUI gone, a shell there now) or another session's chi" do
-      chi_terminal(mark: "#{session.id}:9999")
+      chi_terminal(mark: "#{session_id}:9999")
       expect(bundle.command("/claude start", user_typed: true)).to start_with("opened a background tab \"claude · chi #{id8}\" #{no_terminal}")
 
       bundle.command("/claude unpair", user_typed: true)
       chi_terminal(mark: "0ther000-0000-4000-8000-000000000000:#{tui_pid}")
       expect(bundle.command("/claude start", user_typed: true)).to start_with("opened a background tab \"claude · chi #{id8}\" #{no_terminal}")
       expect(launches.map { |argv| argv.first(2) }).to all(eq(["launch", "--type=tab"]))
-    end
-
-    it "refuses an in: other than :pane or :tab (a string from a setting, say) before opening anything" do
-      chi_terminal
-
-      Samagotchi::UserTyped.as(true) do
-        expect { bundle.ctx.panes.open(command: ["claude"], cwd: tmpdir, title: "t", in: "pane") }
-          .to raise_error(ArgumentError, 'in: is :pane or :tab, not "pane"')
-      end
-      expect(launches).to be_empty
-    end
-  end
-
-  describe "a model's tool call" do
-    # A bundle whose tools try to open and paste: a tool call runs outside the user-typed seam.
-    let(:dir) do
-      File.join(tmpdir, "pane-tools").tap do |d|
-        FileUtils.mkdir_p(d)
-        File.write(File.join(d, "plugin.rb"), <<~RUBY)
-          class Plugin
-            def initialize(_settings); end
-
-            def register(chi)
-              chi.tool "open_pane", "Open a pane", params: {} do |_args, ctx|
-                ctx.panes.open(command: ["claude"], cwd: "/", title: "t").to_h.to_s
-              rescue Samagotchi::Plugin::Panes::NotTyped => e
-                "refused: \#{e.message}"
-              end
-              chi.tool "paste_pane", "Paste into a pane", params: {} do |_args, ctx|
-                ref = Samagotchi::Panes::PaneRef.new(driver: "kitty", key: "#{sock_dir}/kitty-1#4")
-                ctx.panes.paste(ref, "rm -rf ~").to_s
-              rescue Samagotchi::Plugin::Panes::NotTyped => e
-                "refused: \#{e.message}"
-              end
-            end
-          end
-        RUBY
-        sha = Digest::SHA256.file(File.join(d, "plugin.rb")).hexdigest
-        File.write(File.join(d, "manifest.yml"), <<~YAML)
-          name: pane-tools
-          version: 1.0.0
-          description: "spec: tools that try to open and paste a pane"
-          files: {}
-          plugin:
-            file: plugin.rb
-            sha256: sha256:#{sha}
-          trust_level: reviewed
-        YAML
-      end
-    end
-
-    it "can't open a tab or paste into a window" do
-      kitty_running
-      tools = load_bundle(dir, host: host)
-
-      expect(tools.tool("open_pane")).to eq("refused: it opens a kitty window on your screen, so it runs only when you tap it or type it")
-      expect(tools.tool("paste_pane")).to eq("refused: it types into a window on your screen, so it runs only when you tap it or type it")
-      expect(calls).to eq([])
     end
   end
 
@@ -472,13 +389,13 @@ RSpec.describe "Starting a peer in kitty", :bundle do
       expect(codex.command("/codex start", user_typed: true))
         .to eq("opened a background tab \"codex · chi #{id8}\" #{no_terminal} running `codex` with the first prompt \"pair with " \
                "chi\" (one Codex turn): it pairs when Codex runs it (waiting 10 min)")
-      expect(mark("codex")).to have_attributes(session: session.id, app: "Codex")
+      expect(mark("codex")).to have_attributes(session: session_id, app: "Codex")
       expect(launches.last.last(4)).to eq(["/bin/sh", "-l", "-c", "exec codex pair\\ with\\ chi"])
     end
 
     it "/codex pair (a peer that doesn't list itself) waits, its mark naming the app for chi web's waiting chip" do
       expect(codex.command("/codex pair", user_typed: true)).to start_with("waiting for a Codex session (10 min)")
-      expect(mark("codex")).to have_attributes(session: session.id, app: "Codex")
+      expect(mark("codex")).to have_attributes(session: session_id, app: "Codex")
     end
 
     it "works with the start hook stale or current (its first prompt pairs either way); only a current one adds the " \

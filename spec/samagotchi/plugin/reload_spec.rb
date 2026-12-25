@@ -125,21 +125,32 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(engine.peer_registry.declared?("probeb")).to be(true)
     end
 
-    it "reloads the shipped claude-peer bundle and keeps claude declared" do
-      shipped = File.expand_path("../../../lib/samagotchi/bundles/claude-peer", __dir__)
-      source = File.join(tmpdir, "claude-peer")
-      FileUtils.cp_r(shipped, source)
-      Samagotchi::MemoryBundle::Installer.new(source: source, name: "claude-peer", scope: "system",
-                                              strict: true, dev: true, shipped_dir: File.dirname(source)).run
-      engine = build_engine
-      expect(engine.peer_registry.declared?("claude")).to be(true)
+    it "reloads a bundle built on Plugin::Peer and keeps its peer declared" do
+      source = <<~RUBY
+        require "samagotchi/plugin/peer"
 
-      File.open(File.join(source, "plugin.rb"), "a") { |file| file.puts "# reload edit" }
-      answer = reload(engine, "claude-peer")
+        class Plugin < Samagotchi::Plugin::Peer
+          PEER = "tess"
+          BUNDLE = "tess-peer"
+          NAME = "Tess"
+          APP = "Tess Code"
+          COMMAND = "/tess"
+          TOOL = "tess_send"
+          READ_TOOL = "tess_read"
+          TOOL_DESCRIPTION = "Send to Tess."
+          TOOL_PARAMS = { text: { type: "string" } }.freeze
+        end
+      RUBY
+      src = install("tess-peer", source)
+      engine = build_engine
+      expect(engine.peer_registry.declared?("tess")).to be(true)
+
+      edit(src, "#{source}# reload edit\n")
+      answer = reload(engine, "tess-peer")
 
       expect(answer[:status]).to eq(:ok)
-      expect(answer[:output]).to include("claude-peer reloaded")
-      expect(engine.peer_registry.declared?("claude")).to be(true)
+      expect(answer[:output]).to include("tess-peer reloaded")
+      expect(engine.peer_registry.declared?("tess")).to be(true)
     end
 
     it "refuses a peer name another bundle owns and leaves the running declaration unchanged" do
