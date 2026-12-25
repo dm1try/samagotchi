@@ -29,6 +29,11 @@ AllCops:
     # Test data: fixture bundles carry recorded sha256s, some code is broken
     # on purpose.
     - spec/fixtures/**/*
+    # Copies of bundles from their own repos (docs/releasing.md): a change here
+    # would break their pin. RuboCop runs this file through ERB.
+<% ((YAML.safe_load_file("bundles.lock.yml") || {})["bundles"] || {}).each_key do |name| %>
+    - lib/samagotchi/bundles/<%= name %>/**/*
+<% end %>
 
 # -- The house style ---------------------------------------------------------
 
