@@ -223,19 +223,6 @@ RSpec.describe "Plugin judgments reload" do
     expect(registry).to be_declared("thing.progress")
   end
 
-  it "reloads an edited copy of the shipped check-in bundle" do
-    source = File.expand_path("../../../lib/samagotchi/bundles/check-in", __dir__)
-    dir = File.join(tmpdir, "check-in")
-    FileUtils.cp_r(source, dir)
-    Samagotchi::MemoryBundle::Installer.new(source: dir, name: "check-in", scope: "system", strict: false, force: true, dev: true).run
-    build_engine
-    path = File.join(dir, "plugin.rb")
-    text = File.read(path).sub("Is this turn still making progress toward what the user asked?", "Is this turn going anywhere useful?")
-    File.write(path, text)
-    expect(reload("check-in")[1]).to eq(:ok)
-    expect(declaration("check-in.progress").questions.map(&:instructions)).to include("Is this turn going anywhere useful?")
-  end
-
   it "loads a judgment bundle installed after the Engine started" do
     build_engine
     install("thing", plugin_source(judgment("new")))

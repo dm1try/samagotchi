@@ -140,7 +140,7 @@ RSpec.describe AffectedSpecs::Picker do
     files.merge!(contract.to_h { |path| [path, ""] })
     required = ->(path) { paths(pick(path).ruby.select(&:required)) & contract }
 
-    %w[commands/params.rb plugin/peer.rb session_metrics/cost.rb bundles/check-in/plugin.rb].each do |file|
+    %w[commands/params.rb plugin/peer.rb session_metrics/cost.rb bundles/btw/plugin.rb].each do |file|
       expect(required.call("lib/samagotchi/#{file}")).to match_array(contract), file
     end
     # What api_surface_spec reads besides the classes.
@@ -480,8 +480,8 @@ RSpec.describe AffectedSpecs::Picker do
 
   it "picks every bundle's own specs for a change in the test kit or chi's plugin and hook seams, saying why" do
     files.merge!("lib/samagotchi/bundles/loop-guard/spec/loop_guard_spec.rb" => "",
-                 "lib/samagotchi/bundles/check-in/spec/check_in_spec.rb" => "")
-    bundle_specs = %w[lib/samagotchi/bundles/check-in/spec/check_in_spec.rb lib/samagotchi/bundles/loop-guard/spec/loop_guard_spec.rb]
+                 "lib/samagotchi/bundles/btw/spec/btw_spec.rb" => "")
+    bundle_specs = %w[lib/samagotchi/bundles/btw/spec/btw_spec.rb lib/samagotchi/bundles/loop-guard/spec/loop_guard_spec.rb]
     %w[lib/samagotchi/testing/bundle.rb lib/samagotchi/testing.rb lib/samagotchi/plugin/context.rb
        lib/samagotchi/hooks/loader.rb lib/samagotchi/guardrails/gate.rb].each do |changed|
       picks = pick(changed).ruby.select { |p| p.path.include?("/bundles/") }
@@ -495,12 +495,12 @@ RSpec.describe AffectedSpecs::Picker do
   it "picks a bundle's own specs for any change in the bundle, its specs' fixtures included" do
     files.merge!("lib/samagotchi/bundles/loop-guard/spec/loop_guard_spec.rb" => "",
                  "lib/samagotchi/bundles/loop-guard/spec/fixtures/cycle.txt" => "",
-                 "lib/samagotchi/bundles/check-in/spec/check_in_spec.rb" => "")
+                 "lib/samagotchi/bundles/btw/spec/btw_spec.rb" => "")
     %w[lib/samagotchi/bundles/loop-guard/plugin.rb lib/samagotchi/bundles/loop-guard/manifest.yml
        lib/samagotchi/bundles/loop-guard/spec/fixtures/cycle.txt].each do |changed|
       picks = pick(changed).ruby
       expect(paths(picks)).to include("lib/samagotchi/bundles/loop-guard/spec/loop_guard_spec.rb")
-      expect(paths(picks)).not_to include("lib/samagotchi/bundles/check-in/spec/check_in_spec.rb")
+      expect(paths(picks)).not_to include("lib/samagotchi/bundles/btw/spec/btw_spec.rb")
       expect(picks.find { |p| p.path.include?("loop_guard_spec") }.reason).to eq("the loop-guard bundle's own spec (#{changed})")
     end
   end

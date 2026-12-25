@@ -41,6 +41,7 @@ module Samagotchi
         @on_ask.call(messages, tools)
         answer = @answers[@used] or @unscripted.call(@used + 1, @answers.size)
         @used += 1
+        answer = answer.call if answer.respond_to?(:call)
         text = answer[:text].to_s
         thinking = answer[:thinking].to_s
         on_delta&.call(content: text, reasoning: thinking, payload: {})

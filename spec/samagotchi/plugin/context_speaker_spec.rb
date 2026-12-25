@@ -7,7 +7,7 @@ require "support/speaker_fixtures"
 # ctx.speaker(message): who wrote a message of ctx.messages or
 # ctx.sessions.read (Speaker.of), through a test kit's real Plugin::Context.
 RSpec.describe "ctx.speaker", :bundle do
-  let(:ctx) { shipped_bundle("check-in").ctx }
+  let(:ctx) { shipped_bundle("loop-guard").ctx }
 
   {
     "owner prompt" => :owner, "participant prompt" => :participant, "participant input" => :participant,

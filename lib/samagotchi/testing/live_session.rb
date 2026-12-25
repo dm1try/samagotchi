@@ -7,6 +7,8 @@ require_relative "../engine"
 require_relative "../memory_bundle/installer"
 require_relative "../paths"
 require_relative "../session"
+require_relative "../session_commands"
+require_relative "../turn_flow"
 require_relative "bundle"
 require_relative "fake_http"
 require_relative "recorder"
@@ -64,6 +66,9 @@ module Samagotchi
 
       ANSWER_KEYS = [%i[text thinking], %i[tool args]].freeze
       private_constant :ANSWER_KEYS
+
+      # How long #command waits for a command's thread before saying it hung.
+      COMMAND_TIMEOUT = 10
 
       # @param dir [String] the bundle's folder (its manifest.yml)
       # @param settings [Hash] config.yml `bundles: <name>:`, added to what
@@ -123,6 +128,51 @@ module Samagotchi
         result.text
       end
 
+      # A line the user types, between turns or from a callable answer while a
+      # turn runs: chi's own command road (SessionCommands) on a thread of its
+      # own, as a worker runs an anytime command. It returns when the command did.
+      # @return [String, Plugin::Reply, nil] what the user is told
+      # @raise [ArgumentError] not the bundle's command, or one a turn holds back
+      # @raise [RuntimeError] the command failed: chi's own words
+      # @raise [Unscripted] the command asked the user; between turns it is drained,
+      # mid-turn it remains for turn/close
+      def command(line)
+        raise ArgumentError, "the session is closed" unless @engine
+
+        entry = @engine.command_registry.lookup(line)
+        raise ArgumentError, "no bundle command matches #{line.inspect}" if entry.nil? || entry.source == "core"
+        if @controller && !entry.private_command && entry.mid_turn_for(line) != :anytime
+          raise ArgumentError, "#{entry.name} is no anytime command: chi doesn't run it while a turn runs"
+        end
+
+        run_command = lambda do
+          thread = if entry.private_command
+                     # A worker runs private commands on spawn_private, a turn running or not.
+                     @engine.spawn_private(limit: 1, deliver: ->(result) { result }) do
+                       @engine.running_anytime { @commands.run(line, confirm: false) }
+                     end
+                   else
+                     @engine.spawn_anytime(entry.name) do
+                       @engine.running_anytime { @commands.run(line, confirm: false) }
+                     end
+                   end
+          raise "#{entry.name} is already running" unless thread
+          raise "#{entry.name} did not finish within #{COMMAND_TIMEOUT} seconds" unless thread.join(COMMAND_TIMEOUT)
+
+          result = thread.value
+          # Between turns, report and drain the question once. Mid-turn, leave it
+          # recorded for turn/close, even if the callable rescued this error and
+          # supplied the final answer.
+          raise_asked!(drain: @controller.nil?)
+          raise result.output if result.status == :error
+
+          result.reply || result.output
+        end
+        # The turn already runs in the session's folder; a between-turns call
+        # needs the same folder for its handler.
+        @controller ? run_command.call : in_folder { run_command.call }
+      end
+
       # The conversation, in chi's message shape.
       # @return [Array<Hash>]
       def messages = @session.messages
@@ -169,7 +219,8 @@ module Samagotchi
         config = (YAML.safe_load_file(path) if File.file?(path)) || {}
         bundles = config["bundles"] || {}
         @sandbox.config(config.merge("bundles" => bundles.merge(name => (bundles[name] || {}).merge(settings)))) unless settings.empty?
-        MemoryBundle::Installer.new(source: dir, name: name, scope: "system", refuse_mismatch: true).run
+        MemoryBundle::Installer.new(source: dir, name: name, scope: "system", refuse_mismatch: true,
+                                    shipped_dir: File.dirname(File.realpath(dir))).run
       end
 
       # As a worker starts: the Engine, its session, the events of the load,
@@ -188,6 +239,10 @@ module Samagotchi
         @engine.set_question_sync_handler { |question| nobody_to_ask(question) }
         @engine.subscribe(observer: ->(event) { note(event) })
         @engine.session = @session
+        turn_flow = TurnFlow.new(engine: @engine)
+        @commands = SessionCommands.new(engine: @engine, turn_flow: turn_flow, default_model: ScriptedModel::NAME,
+                                        registry: @engine.command_registry,
+                                        save: ->(session) { session.save(state_dir: @engine.session_state_dir) })
         save
         @engine.announce_load_events!
         @engine.start_init_tasks!
@@ -229,8 +284,8 @@ module Samagotchi
         nil
       end
 
-      def raise_asked!
-        asked = @mutex.synchronize { @asked.slice!(0..) }
+      def raise_asked!(drain: true)
+        asked = @mutex.synchronize { drain ? @asked.slice!(0..) : @asked.dup }
         raise Unscripted, "the bundle or the model asked the user, and a test has nobody to answer: #{asked.join("; ")}" if asked.any?
       end
 
@@ -239,8 +294,14 @@ module Samagotchi
         raise Unscripted, "the model was asked a #{ask}#{ordinal} time in this turn, and answers: has #{answers}"
       end
 
-      def answer_of(answer)
+      def answer_of(answer, from_callable: false)
         return { text: answer } if answer.is_a?(String)
+
+        if answer.respond_to?(:call)
+          raise ArgumentError, "an answer callable returned a callable" if from_callable
+
+          return -> { answer_of(answer.call, from_callable: true) }
+        end
         return answer if answer.is_a?(Hash) && answer.any? && ANSWER_KEYS.any? { |keys| answer.key?(keys.first) && (answer.keys - keys).empty? }
 
         raise ArgumentError, "an answer is \"text\", { text:, thinking: } or { tool:, args: }, not #{answer.inspect}"
