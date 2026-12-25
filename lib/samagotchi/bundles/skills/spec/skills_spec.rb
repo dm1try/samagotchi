@@ -4,8 +4,7 @@ require "date"
 require "samagotchi/testing/rspec"
 
 # The skills plugin on its own, through the bundle test kit (docs/plugins.md,
-# "Testing a bundle"); spec/samagotchi/plugin/skills_bundle_spec.rb installs it
-# and runs real turns.
+# "Testing a bundle"), and in whole turns at the end.
 RSpec.describe "The skills plugin", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:tmpdir) { Dir.mktmpdir("skills-") }
@@ -21,8 +20,8 @@ RSpec.describe "The skills plugin", :bundle do
 
   # The plugin as chi loads it, for session sess-1. Each call is a new load
   # in the same sandbox (one data dir); what they all did is read together.
-  def plugin(settings = {})
-    load_bundle(bundle_dir, settings: settings, host: { session_id: "sess-1" }).tap do |bundle|
+  def plugin(cwd: Dir.pwd, **settings)
+    load_bundle(bundle_dir, settings: settings, host: { session_id: "sess-1", cwd: cwd }).tap do |bundle|
       bundle.sessions.on(:send) do |id, _text, delivery:|
         raise Samagotchi::Plugin::Sessions::Error, @send_error if @send_error
 
@@ -447,6 +446,103 @@ RSpec.describe "The skills plugin", :bundle do
       reply = skill(plugin, "save release")
       expect(reply).to start_with("/skill save: #{@send_error}. " \
                                   "Send this yourself:\n\nSave what we just did as skill `skill_release`")
+    end
+  end
+
+  it "keeps versions and lists skills in a session folder reached through a symlink, outside any project" do
+    folder = File.join(File.realpath(tmpdir), "plain").tap { |dir| FileUtils.mkdir_p(dir) }
+    link = File.join(tmpdir, "link").tap { |path| File.symlink(folder, path) }
+    path = sandbox.write_memory("skill_release", "one\n", scope: "project", cwd: folder)
+
+    p = plugin(cwd: link)
+    write_call(p, "edit", path, "two\n")
+
+    expect(notices).to eq([["skill release updated (+1 −1): two · /skill diff release", :info]])
+    expect(skill(p, "list")).to include("release · project")
+    expect(skill(p, "diff release")).to include("-one\n+two")
+  end
+
+  it "says how to get out of a project id that another project holds" do
+    folders = %w[one two].map { |name| File.join(File.realpath(tmpdir), name) }
+    folders.each do |dir|
+      FileUtils.mkdir_p(File.join(dir, ".chi"))
+      File.write(File.join(dir, ".chi", "project.yml"), "id: notes-1a2b3c4d\n")
+    end
+    File.write(File.join(sandbox.memory_dir("project", cwd: folders.first), ".root"), "#{folders.first}\n")
+
+    expect { skill(plugin(cwd: folders.last), "list") }
+      .to raise_error("project memory folder of #{folders.last} is already in use; run `chi project init --new-id` " \
+                      "to give this project its own id")
+  end
+
+  it "installs cleanly, with no memory, as an anytime command" do
+    installed = plugin.install
+
+    expect([installed.warnings, installed.plugin_failures, installed.hook_failures]).to all(be_empty)
+    expect(installed.registered.commands.map { |command| [command.name, command.anytime] }).to eq([["/skill", true]])
+    index = File.join(system_dir, "index.md")
+    expect(File.exist?(index) ? File.read(index) : "").not_to include("skills")
+  end
+
+  describe "in a whole turn" do
+    let(:session) { start_session(bundle_dir) }
+
+    def tool(name, **args) = { tool: name, args: args }
+
+    def lines = session.notices.map(&:text)
+
+    # The kept versions of the skill release: [its folder under history/, text].
+    def kept
+      dir = File.join(sandbox.data_dir("skills"), "history")
+      Dir.glob("*/release/*.md", base: dir).map { |path| [path.split("/").first, File.read(File.join(dir, path))] }
+    end
+
+    it "keeps the old version and shows the change when the model rewrites a skill" do
+      session.turn("save it, then fix it", answers: [
+        tool("memory_write", name: "skill_release", scope: "system", content: "# Skill: release\n1. check\n", description: "Release this repo"),
+        tool("memory_write", name: "skill_release", scope: "system", content: "# Skill: release\n1. verify\n"),
+        "done"
+      ])
+
+      expect(File.read(File.join(system_dir, "skill_release.md"))).to eq("# Skill: release\n1. verify\n")
+      expect(lines).to eq(["skill release saved (system, 2 lines)",
+                           "skill release updated (+1 −1): 1. verify · /skill diff release"])
+      expect(kept).to eq([["system", "# Skill: release\n1. check\n"]])
+    end
+
+    it "nudges the model when a step of a skill it read fails" do
+      File.write(File.join(system_dir, "skill_release.md"), "# Skill: release\n1. Run `false`; stop if it fails.\n")
+
+      session.turn("release please", answers: [tool("memory_read", name: "skill_release"), tool("execute", command: "false"), "skipped it"])
+
+      expect(session.steers.map { |steer| [steer.text, steer.hook] })
+        .to contain_exactly([a_string_starting_with("A step of skill release failed."), "skills"])
+      expect(lines).to eq(["skill release was followed, a step failed, the skill wasn't updated"])
+    end
+
+    it "doesn't nudge when a step of a skill it read is a grep that found nothing" do
+      File.write(File.join(system_dir, "skill_release.md"), "# Skill: release\n1. Check `grep zzz /dev/null` finds nothing.\n")
+
+      session.turn("release please", answers: [tool("memory_read", name: "skill_release"), tool("execute", command: "grep zzz_nothing /dev/null"),
+                                               "nothing there"])
+
+      expect([session.steers, lines]).to eq([[], []])
+    end
+
+    it "goes with the project when chi project init runs in the session's folder" do
+      sandbox.chi_executable
+      session.turn("read, init, save, fix", answers: [
+        tool("memory_read", name: "skill_release"),
+        tool("execute", command: "chi project init"),
+        tool("memory_write", name: "skill_release", scope: "project", content: "one\n"),
+        tool("memory_write", name: "skill_release", scope: "project", content: "two\n"),
+        "done"
+      ])
+
+      id = File.read(File.join(sandbox.work_dir, ".chi", "project.yml"))[/^id: (\S+)$/, 1]
+      expect(lines).to eq(["skill release saved (project, 1 lines)", "skill release updated (+1 −1): two · /skill diff release"])
+      expect(kept).to eq([["project-#{id}", "one\n"]])
+      expect(skill(plugin(cwd: sandbox.work_dir), "diff release")).to include("-one\n+two")
     end
   end
 end
