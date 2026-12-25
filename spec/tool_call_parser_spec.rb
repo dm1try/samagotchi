@@ -25,6 +25,16 @@ RSpec.describe Samagotchi::ToolCallParser do
     end
   end
 
+  # The shape the known-names bundle's spec takes an edit in.
+  it "parses an edit's path, old and new text in the Gemma format" do
+    parser = described_class::Gemma.new(Samagotchi::ModelProfile.normalize(:gemma4))
+    d = '<|"|>'
+    call = parser.parse("<|tool_call>call:edit{path:#{d}/home/johndeo/a.txt#{d},old_text:#{d}johndeo#{d}," \
+                        "new_text:#{d}johndeo!#{d}}<tool_call|>").first
+    expect(call).to eq(name: "edit", content: "", path: "/home/johndeo/a.txt", scope: nil, old_text: "johndeo", new_text: "johndeo!",
+                       start_line: nil, end_line: nil)
+  end
+
   describe "send_note and list_sessions" do
     it "parses them in the Gemma format" do
       parser = described_class::Gemma.new(Samagotchi::ModelProfile.normalize(:gemma4))

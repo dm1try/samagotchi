@@ -9,10 +9,8 @@ require "yaml"
 
 # The source-links bundle on :after_turn, through the bundle test kit: its
 # hook announces the source refs (JIRA tickets, GitHub issues, …) the model's
-# answer mentions as one line after the turn. Its links and refs on the answer,
-# which need chi's own event[:present] and event[:refs], are in chi's
-# spec/samagotchi/bundles/source_links_spec.rb; :question_asked is
-# source_links_spec.rb's.
+# answer mentions as one line after the turn. Its links and refs on the answer
+# are answer_spec.rb's; :question_asked is source_links_spec.rb's.
 RSpec.describe "The source-links bundle", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:manifest) { YAML.safe_load_file(File.join(bundle_dir, "manifest.yml")) }

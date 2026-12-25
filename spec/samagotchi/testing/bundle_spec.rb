@@ -208,6 +208,66 @@ RSpec.describe Samagotchi::Testing::Bundle do
     expect(bundle.lenient { bundle.question_asked("x") }).to eq([])
   end
 
+  it "fires :after_turn as a finished turn does: the answer in, the display and the checked refs out" do
+    write_bundle(plugin: plugin_with(<<~RUBY))
+      chi.on(:after_turn) do |event|
+        event[:present].call { |text| text.sub("A-1", "**A-1**") } if event[:answer].to_s.include?("A-1")
+        event[:refs].call(match: "A-1", kind: "issue", target: { id: "A-1" })
+        event[:refs].call(match: "a.rb", kind: "file", target: { path: "a.rb" })
+        event[:refs].call(match: "B-1", kind: "Not A Kind", target: { id: "B-1" })
+      end
+    RUBY
+    bundle = load(host: { cwd: dir })
+    File.write(File.join(dir, "a.rb"), "")
+
+    answer = nil
+    expect { answer = bundle.after_turn([{ role: "user", content: "q" }, { role: "model", content: "see A-1" }]) }
+      .to output(/kind is a short lowercase word/).to_stderr
+    expect(answer.shown).to eq("see **A-1**")
+    expect(answer.refs).to eq([{ match: "A-1", kind: "issue", target: { id: "A-1" }, actions: [] },
+                               { match: "a.rb", kind: "file", target: { path: File.join(File.realpath(dir), "a.rb") }, actions: [] }])
+    # A turn with no answer has nothing to show it on.
+    expect(bundle.after_turn([{ role: "user", content: "q" }], status: "canceled").to_h).to eq(shown: nil, refs: [])
+  end
+
+  it "runs the bundle's own guardrails/*.yml rules on a tool call, in the config's mode, and refuses a bad file" do
+    write_bundle
+    FileUtils.mkdir_p(File.join(dir, "guardrails"))
+    rules = File.join(dir, "guardrails", "rules.yml")
+    File.write(rules, <<~YAML)
+      rules:
+        - { id: no-push, tool: shell, command: 'git push', verdict: deny, reason: no pushing }
+        - { id: strict-only, tool: shell, command: 'git pull', modes: strict, verdict: ask }
+    YAML
+    push, pull = ["git push", "git pull"].map { |command| { name: "execute", content: command } }
+    Samagotchi::Testing::Sandbox.with do |sandbox|
+      bundle = load
+      verdict = bundle.tool_call(push)
+      expect([verdict.decision, verdict.rule, verdict.source, verdict.reason]).to eq([:deny, "no-push", "bundle kit-test", "no pushing"])
+      expect(bundle.tool_call(pull)).to be_allow
+      sandbox.config("guardrails" => { "mode" => "strict" })
+      expect(bundle.tool_call(pull)).to be_ask
+      File.write(rules, "rules: [{ id: x, colour: red }]")
+      expect { bundle.tool_call(pull) }.to raise_error(Samagotchi::Guardrails::Rules::ParseError, /colour/)
+    end
+  end
+
+  it "says what a toolkit declares and leaves out of chi's and the bundle's tools" do
+    write_bundle(plugin: plugin_with(<<~RUBY))
+      chi.toolkit "small", base: "lean", add: %w[delegate shout missing], remove: %w[edit]
+      chi.tool("shout", "shouts", declare: :kit) { "HI" }
+    RUBY
+    bundle = load
+
+    kit = bundle.toolkit_tools("small")
+    expect(kit.declared).to include("read", "delegate", "shout")
+    expect(kit.declared + kit.left_out).not_to include("missing")
+    expect(kit.left_out).to include("edit", "ask_session")
+    expect(bundle.toolkit_tools("lean").declared).not_to include("shout")
+    expect(bundle.toolkit_tools("lean", add: ["shout"]).declared).to include("shout")
+    expect { bundle.toolkit_tools("nope") }.to raise_error(ArgumentError, /nope/)
+  end
+
   it "fails to load a plugin whose command clashes with chi's own, as chi would" do
     write_bundle(plugin: "class Plugin; def register(chi) = chi.command('/model', 'x') { nil }; end")
     expect { load }.to raise_error(ArgumentError, "command /model is already registered (core)")

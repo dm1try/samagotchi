@@ -93,6 +93,11 @@ RSpec.describe "The claude-peer plugin", :bundle do
     expect(tool.schema[:description]).not_to include("claude-outbox", "claude-inbox")
   end
 
+  it "is declared on a toolkit that adds claude_send, as the coordinator bundle's does, and not on lean" do
+    expect(bundle.toolkit_tools("lean", add: ["claude_send"]).declared).to include("claude_send")
+    expect(bundle.toolkit_tools("lean").declared).not_to include("claude_send")
+  end
+
   it "writes one JSON line to the inbox: the header, then a short text inline" do
     pair
 

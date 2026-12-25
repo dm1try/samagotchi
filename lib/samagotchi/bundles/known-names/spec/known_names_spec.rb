@@ -8,8 +8,7 @@ require "yaml"
 
 # The known-names plugin through the bundle test kit: a near miss of a
 # protected name in a tool call's command or paths is rejected with the right
-# spelling (or corrected, or asked about). The call as a model's own format
-# gives it is in chi's spec/guardrails/shipped_known_names_spec.rb.
+# spelling (or corrected, or asked about).
 RSpec.describe "The known-names bundle", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:manifest) { YAML.safe_load_file(File.join(bundle_dir, "manifest.yml")) }
@@ -265,6 +264,15 @@ RSpec.describe "The known-names bundle", :bundle do
       expect(verdict_for({ name: "edit", path: "/home/johndeo/a.txt", content: "x" }).call[:path]).to eq("/home/johndoe/a.txt")
       v = verdict_for({ name: "execute", content: "ls", cwd: "/home/johndeo" })
       expect(v.call[:cwd]).to eq("/home/johndoe")
+    end
+
+    it "leaves an edit's old and new text and a write's content as they are" do
+      # As chi's parsers give an edit (its spec/tool_call_parser_spec.rb).
+      edit = { name: "edit", content: "", path: "/home/johndeo/a.txt", scope: nil, old_text: "johndeo", new_text: "johndeo!",
+               start_line: nil, end_line: nil }
+      expect(verdict_for(edit).call).to include(path: "/home/johndoe/a.txt", old_text: "johndeo", new_text: "johndeo!")
+      write = { name: "write", path: "/home/johndeo/a.txt", content: "johndeo" }
+      expect(verdict_for(write).call).to include(path: "/home/johndoe/a.txt", content: "johndeo")
     end
   end
 

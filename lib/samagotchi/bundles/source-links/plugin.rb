@@ -2,8 +2,8 @@
 
 # Loaded through module_eval: it requires what it uses.
 require "open3"
+require "uri"
 require "samagotchi/git_env"
-require "samagotchi/ref"
 
 # An after_turn (and question_asked) hook that links the source refs the
 # model's answer mentions — a JIRA ticket, a GitHub issue, an internal wiki page. In the
@@ -98,6 +98,12 @@ class SourceLinks
   BUILTIN_PLACEHOLDERS = %w[match repo host].freeze
   # A source's refs' kind, unless its `kind:` says another.
   DEFAULT_KIND = "issue"
+  # What event[:refs] takes (chi's docs/hooks.md, "Refs on the answer"): a
+  # ref over a limit is refused whole, so ours are made to fit.
+  REF_KIND = /\A[a-z][a-z0-9_-]{0,31}\z/
+  MAX_REF_LABEL = 200
+  MAX_ACTION_LABEL = 100
+  MAX_ACTION_URL = 2_000
   # `git remote get-url` output: a URL with a scheme, `[user[:pw]@]host[:port]/path`.
   REMOTE_URL = %r{\A(?:https?|ssh|git)://(?:[^/]*@)?(\[[^\]]*\]|[^/:@]+)(?::[^/]*)?(/.*)?\z}i
   # scp-like `[user@]host:path`: a colon before any slash; a leading `/` or
@@ -208,13 +214,23 @@ class SourceLinks
 
       pos = hit[:finish]
       key = [hit[:ref], hit[:url]]
-      next if seen.key?(key) || !Samagotchi::RefAction.http_url?(hit[:url])
+      next if seen.key?(key) || !action_url?(hit[:url])
 
       seen[key] = true
       refs.call(match: hit[:ref], kind: hit[:kind], target: { id: hit[:ref] },
-                label: fit("#{hit[:name]} #{hit[:ref]}", Samagotchi::Ref::MAX_LABEL),
-                actions: [{ id: "open", label: fit("Open in #{hit[:name]}", Samagotchi::RefAction::MAX_LABEL), url: hit[:url] }])
+                label: fit("#{hit[:name]} #{hit[:ref]}", MAX_REF_LABEL),
+                actions: [{ id: "open", label: fit("Open in #{hit[:name]}", MAX_ACTION_LABEL), url: hit[:url] }])
     end
+  end
+
+  # Whether a ref's action may open +url+: http(s) with a host, no userinfo.
+  def action_url?(url)
+    return false if url.length > MAX_ACTION_URL
+
+    uri = URI.parse(url)
+    uri.is_a?(URI::HTTP) && !uri.host.to_s.empty? && uri.userinfo.nil?
+  rescue URI::InvalidURIError
+    false
   end
 
   # +text+ cut to +max+ characters with a "…", so a long source name can't
@@ -513,7 +529,7 @@ class SourceLinks
     return DEFAULT_KIND if raw.nil? || raw.to_s.strip.empty?
 
     kind = raw.to_s.strip
-    return kind if Samagotchi::Ref::KIND.match?(kind) && kind != Samagotchi::Ref::FILE
+    return kind if REF_KIND.match?(kind) && kind != "file"
 
     Samagotchi::Log.warn(:hooks, "source_links_invalid_kind",
                          echo: "[samagotchi:hooks] source-links: #{name}: kind #{kind.inspect} is not a short " \

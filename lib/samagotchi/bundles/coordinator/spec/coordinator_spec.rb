@@ -214,6 +214,13 @@ RSpec.describe "The coordinator plugin", :bundle do
                                                                                                          ["coding", "child", [], [], "- Be concise in your responses\n- Show file paths clearly when working with files"]])
     end
 
+    # claude-peer's and codex-peer's own specs check that a kit with this add declares their tool.
+    it "declares the tools that run children, and names claude_send and codex_send nowhere while no bundle has them" do
+      kit = bundle.toolkit_tools("coordinator")
+      expect(kit.declared).to include("delegate", "delegate_result", "list_sessions", "send_note")
+      expect(kit.declared + kit.left_out).not_to include("claude_send", "codex_send")
+    end
+
     it "puts the session on the coordinator toolkit before it asks the model" do
       expect(run("/coordinate", "do x")).to eq("asked chi to coordinate it; a running turn gets it at its next step")
       expect(bundle.toolkit_uses).to eq(["coordinator"])

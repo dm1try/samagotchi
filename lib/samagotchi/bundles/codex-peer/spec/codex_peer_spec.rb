@@ -83,6 +83,11 @@ RSpec.describe "The codex-peer plugin", :bundle do
     expect(tool.schema[:description]).not_to include("codex-outbox", "codex-inbox")
   end
 
+  it "is declared on a toolkit that adds codex_send, as the coordinator bundle's does, and not on lean" do
+    expect(bundle.toolkit_tools("lean", add: ["codex_send"]).declared).to include("codex_send")
+    expect(bundle.toolkit_tools("lean").declared).not_to include("codex_send")
+  end
+
   it "runs codex queue for the paired thread: the header, then a short text inline" do
     pair
 
