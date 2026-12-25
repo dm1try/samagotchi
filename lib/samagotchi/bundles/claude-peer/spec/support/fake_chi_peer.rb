@@ -2,19 +2,19 @@
 
 require "json"
 require "fileutils"
-require_relative "fake_executables"
+require "samagotchi/testing"
 
-# A fake `chi` for the peer bundles' scripts/pair: `chi peer pair NAME ID
-# [--address ADDR] [--from TEXT]` (or `NAME --here …`, which "finds"
+# A fake `chi` for scripts/pair (codex-peer's spec has a copy): `chi peer pair
+# NAME ID [--address ADDR] [--from TEXT]` (or `NAME --here …`, which "finds"
 # FAKE_CHI_HERE_ID, default 3f2a9c1e), every call logged with the CHI_REMOTE
-# it saw; it prints chi's line, the id's first 8 then "paired with". It boots no Ruby, so the script's variants (refusals, remote routing,
-# odd cwds) cost a shell each; each pair spec keeps a real chi for the
-# mechanism.
+# it saw; it prints chi's line, the id's first 8 then "paired with". It boots
+# no Ruby, so the script's variants (refusals, remote routing, odd cwds) cost
+# a shell each; the pair spec keeps a real chi for the mechanism.
 #
 # A `--remote NAME` / `--remote=NAME` word is logged, not obeyed.
 # FAKE_CHI_FAIL in the environment makes every call print it on stderr and
 # exit 1 (chi's refusal, passed through).
-class FakeChiPeer
+class ClaudePairFakeChi
   SEP = "\x1f"
 
   BODY = <<~'SH'
@@ -46,7 +46,7 @@ class FakeChiPeer
   def initialize(bin, name = "fake-chi")
     @dir = File.join(bin, "#{name}.d")
     FileUtils.mkdir_p(File.join(@dir, "pairs"))
-    @path = FakeExecutables.fake_executable(bin, name, BODY.sub("__DIR__", "'#{@dir}'"))
+    @path = Samagotchi::Testing::FakeExecutable.write(bin, name, BODY.sub("__DIR__", "'#{@dir}'"))
   end
 
   # Every call so far: [CHI_REMOTE as chi saw it, argv].

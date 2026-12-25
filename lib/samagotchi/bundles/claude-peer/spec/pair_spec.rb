@@ -1,29 +1,24 @@
 # frozen_string_literal: true
 
-require "spec_helper"
 require "tmpdir"
 require "open3"
-require "rbconfig"
-require "samagotchi/peer_mailbox"
-require "samagotchi/peer_presence"
-require "samagotchi/memory_paths"
-require_relative "../../support/fake_executables"
-require_relative "../../support/fake_chi_peer"
+require "samagotchi/testing/rspec"
+require_relative "support/fake_chi_peer"
 
 # The claude-peer bundle's scripts/pair, as Claude runs it: one `chi peer
 # pair claude <id> --address <socket>`. No socket is opened: pairing only
 # records its path.
 #
-# The mechanism runs this checkout's chi (isolated state): "with real chi".
+# The mechanism runs the chi under test (the sandbox's state): "with real chi".
 # The variants (shells, refusals, remote routing, odd cwds) run on a fake chi
-# (spec/support/fake_chi_peer.rb) and check what the script asked chi to do;
+# (support/fake_chi_peer.rb) and check what the script asked chi to do;
 # chi peer has its own specs.
-RSpec.describe "The claude-peer pair script" do
-  let(:pair) { File.expand_path("../../../lib/samagotchi/bundles/claude-peer/scripts/pair", __dir__) }
+RSpec.describe "The claude-peer pair script", :bundle do
+  let(:pair) { File.expand_path("../scripts/pair", __dir__) }
   let(:tmpdir) { File.realpath(Dir.mktmpdir("claude-peer-pair")) }
   let(:bin) { File.join(tmpdir, "bin").tap { |d| FileUtils.mkdir_p(d) } }
   let(:id) { "0f1e2d3c-4b5a-4968-8776-655443322110" }
-  let(:fake) { FakeChiPeer.new(bin) }
+  let(:fake) { ClaudePairFakeChi.new(bin) }
   # CLAUDE_CODE_SESSION_ID off unless an example sets it: a Claude running this spec has one.
   let(:env) { { "CHI" => fake.path, "CHI_REMOTE" => nil, "CLAUDE_CODE_SESSION_ID" => nil } }
   let(:usage) { "usage: pair [--inbox-socket PATH] [<chi session id or URL (http://127.0.0.1:4567/#/s/<id>)>]\n" }
@@ -35,46 +30,35 @@ RSpec.describe "The claude-peer pair script" do
   end
 
   context "with real chi" do
-    let(:chi_bin) { File.expand_path("../../../bin/chi", __dir__) }
-    let(:state_home) { File.join(tmpdir, "state") }
-    let(:state_dir) { File.join(state_home, "samagotchi", "sessions").tap { |d| FileUtils.mkdir_p(d) } }
-    let(:session) do
-      Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-                         .tap { |s| s.save(state_dir: state_dir) }
-    end
-    let(:env) do
-      { "XDG_STATE_HOME" => state_home, "XDG_CONFIG_HOME" => File.join(tmpdir, "config"), "CHI_REMOTE" => nil,
-        "CLAUDE_CODE_SESSION_ID" => nil,
-        "CHI" => FakeExecutables.fake_executable(bin, "chi", "exec #{RbConfig.ruby} #{chi_bin} \"$@\"") }
-    end
+    let(:session_id) { sandbox.save_session(cwd: tmpdir) }
+    let(:bundle) { load_bundle(File.expand_path("..", __dir__), host: { session_id: session_id, cwd: tmpdir }) }
+    let(:env) { { "CHI" => sandbox.chi_executable, "CHI_REMOTE" => nil, "CLAUDE_CODE_SESSION_ID" => nil } }
 
-    def link = Samagotchi::PeerMailbox.link(session.id, "claude", state_dir: state_dir)
+    def link = bundle.ctx.peers.link("claude")
 
     it "pairs from a chi web URL, and a re-pair by id prefix refreshes the socket and keeps Claude's messages" do
-      out, err, status = run_pair("http://127.0.0.1:4567/#/s/#{session.id}", socket: "/tmp/claude-a.sock")
+      out, err, status = run_pair("http://127.0.0.1:4567/#/s/#{session_id}", socket: "/tmp/claude-a.sock")
 
       expect([status.exitstatus, err]).to eq([0, ""])
-      expect(out).to eq("paired with chi #{session.id} (socket /tmp/claude-a.sock)\n")
+      expect(out).to eq("paired with chi #{session_id} (socket /tmp/claude-a.sock)\n")
       expect(link).to have_attributes(peer: "claude", address: "/tmp/claude-a.sock", from: "Claude Code in #{tmpdir}")
 
-      Samagotchi::PeerMailbox.post(session.id, "claude", text: "VERDICT: OK", summary: "ok", wake: true, re: nil,
-                                                         state_dir: state_dir)
-      _, err, status = run_pair(session.id[0, 8], socket: "/tmp/claude-b.sock")
+      bundle.peer_says("claude", "VERDICT: OK", summary: "ok")
+      _, err, status = run_pair(session_id[0, 8], socket: "/tmp/claude-b.sock")
 
       expect([status.exitstatus, err]).to eq([0, ""])
       expect(link.address).to eq("/tmp/claude-b.sock")
-      expect(Samagotchi::PeerMailbox.message(session.id, "claude", 1, state_dir: state_dir).text).to eq("VERDICT: OK")
+      expect(bundle.ctx.peers.message("claude", 1).text).to eq("VERDICT: OK")
     end
 
     it "with no id pairs the session that waits in this folder's project, naming this Claude's session" do
-      Samagotchi::PeerPresence.wait!("claude", session: session.id, project: Samagotchi::MemoryPaths.project_key(tmpdir),
-                                               state_dir: state_dir)
+      bundle.command("/claude pair")
       claude = "c1aude00-0000-4000-8000-000000000001"
 
       out, err, status = run_pair(socket: "/tmp/claude-a.sock", extra: { "CLAUDE_CODE_SESSION_ID" => claude })
 
       expect([status.exitstatus, err]).to eq([0, ""])
-      expect(out).to eq("paired with chi #{session.id[0, 8]} (socket /tmp/claude-a.sock)\n")
+      expect(out).to eq("paired with chi #{session_id[0, 8]} (socket /tmp/claude-a.sock)\n")
       expect(link).to have_attributes(address: "/tmp/claude-a.sock", peer_session: claude)
     end
 
