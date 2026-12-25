@@ -23,7 +23,7 @@ module Samagotchi
 
       # How much of a failed run's stderr the answer carries (its tail).
       STDERR_BYTES = 2048
-      BAD_PARAMS = 'the body must be {"params": {name: value}}, every name and value text; a run takes at most ' \
+      BAD_PARAMS = 'the body must be {"params": {name: value}, "pressed": true or false}, every name and value text; a run takes at most ' \
                    "#{Pages::MAX_PARAMS} params, each value at most #{Pages::MAX_CHOICE} characters"
 
       private
@@ -49,7 +49,8 @@ module Samagotchi
       # POST /api/pages/NAME/run: the page as after the run, with +stderr+
       # (its last STDERR_BYTES) when it failed. An optional body
       # {"params": {"days": "30"}} asks for values; no body asks for none
-      # (an older cached app.js posts none). The run is lenient: a value or
+      # (an older cached app.js posts none). "pressed": true says the user
+      # pressed a choice (#choice_pressed); a Refresh sends none. The run is lenient: a value or
       # name the script no longer has takes the default (Pages::Params).
       # 400 bad_params, 409 page_busy, 404 page_missing, 503 server_stopping
       # (chi web's stop ends the run: Launch's cancelled:, "the run was
@@ -57,7 +58,7 @@ module Samagotchi
       def handle_page_run(req, name)
         return page_missing(name) unless Pages.valid_name?(name)
 
-        params = run_params(request_body(req))
+        params, pressed = run_request(request_body(req))
         return error_response(400, "bad_params", BAD_PARAMS) unless params
 
         running = @server_running
@@ -65,7 +66,7 @@ module Samagotchi
                                          params: params, strict: false)
         return error_response(503, "server_stopping", "chi web is stopping; Refresh again") unless running.call
 
-        choice_pressed(result, params)
+        choice_pressed(result, params) if pressed
         json = page_json(result.page)
         json[:stderr] = tail(result.stderr) unless result.ok?
         json_response(200, json)
@@ -76,7 +77,7 @@ module Samagotchi
       end
 
       # Tells the sessions that expect a choice on this page (chi page
-      # expect) what it shows after a good run. Not when a choice asked for
+      # expect) what it shows after a press's good run. Not when a choice asked for
       # is gone: the page's own toast says what ran instead. Never fails the
       # run's answer.
       def choice_pressed(result, asked)
@@ -106,25 +107,29 @@ module Samagotchi
         error_response(409, "page_bundled", e.message)
       end
 
-      # A run's values from its raw body: {} for an empty one; nil (400) for
-      # one that isn't a JSON object, or whose +params+ (when there) isn't a
+      # A run's values and whether a press asked for it, from its raw body:
+      # [{}, false] for an empty one; nil (400) for one that isn't a JSON
+      # object, whose +pressed+ isn't a boolean, or whose +params+ (when there) isn't a
       # Hash of String => String within the caps a script could declare
       # anyway (Pages::MAX_PARAMS, MAX_CHOICE): the values go into one argv
       # JSON (Pages::Launch#command), and a huge body would fail the spawn
       # (E2BIG) with a 500. The raw body, not parse_json: that answers nil
       # for an empty body and malformed JSON alike.
-      def run_params(raw)
-        return {} if raw.strip.empty?
+      def run_request(raw)
+        return [{}, false] if raw.strip.empty?
 
         body = parse_json(raw)
         return nil unless body.is_a?(Hash)
+
+        pressed = body.fetch("pressed", false)
+        return nil unless [true, false].include?(pressed)
 
         params = body.fetch("params", {})
         return nil unless params.is_a?(Hash) && params.all? { |key, value| value.is_a?(String) && key.is_a?(String) }
         return nil if params.size > Pages::MAX_PARAMS
         return nil if params.any? { |_name, value| value.size > Pages::MAX_CHOICE }
 
-        params
+        [params, pressed]
       end
 
       def page_missing(name) = error_response(404, "page_missing", Pages::Missing.new(name).message)

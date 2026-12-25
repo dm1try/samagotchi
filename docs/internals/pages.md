@@ -195,7 +195,7 @@ all the `pages` action, only the owner's role's: a participant's token gets 403 
 |---|---|
 | `GET /api/pages` | `{pages: [{name, title, state, ran_at, failed_at, changed, error_line, bundle}]}`, by name (`Store.list`) |
 | `GET /api/pages/NAME` | the page (below); 404 `page_missing` with no script. Runs nothing |
-| `POST /api/pages/NAME/run` | `Launch.run(name, timeout: 30, cancelled: -> { !@server_running.call }, params:, strict: false)` inside the request; the page as after the run, with `stderr` (its last 2 KB) when it failed. An optional body `{"params": {"days": "30"}}` (no body: no values, as an older cached app.js posts); the raw body is read, since `parse_json` answers nil for an empty body and bad JSON alike: one that isn't an object, or whose `params` isn't a Hash of String => String, is 400 `bad_params`, as are more than `Pages::MAX_PARAMS` params or a value over `Pages::MAX_CHOICE` characters (the values go into one argv JSON, `Launch#command`: a huge body would fail the spawn, E2BIG, a 500; the caps are what a script could declare anyway). 409 `page_busy`, 404 `page_missing`, 503 `server_stopping` (chi web's stop ended it: "the run was stopped") |
+| `POST /api/pages/NAME/run` | `Launch.run(name, timeout: 30, cancelled: -> { !@server_running.call }, params:, strict: false)` inside the request; the page as after the run, with `stderr` (its last 2 KB) when it failed. An optional body `{"params": {"days": "30"}}` (no body: no values, as an older cached app.js posts); the raw body is read, since `parse_json` answers nil for an empty body and bad JSON alike: one that isn't an object, whose `pressed` (true from a tapped choice, below) isn't a boolean, or whose `params` isn't a Hash of String => String, is 400 `bad_params`, as are more than `Pages::MAX_PARAMS` params or a value over `Pages::MAX_CHOICE` characters (the values go into one argv JSON, `Launch#command`: a huge body would fail the spawn, E2BIG, a 500; the caps are what a script could declare anyway). 409 `page_busy`, 404 `page_missing`, 503 `server_stopping` (chi web's stop ended it: "the run was stopped") |
 | `DELETE /api/pages/NAME` | `Store.remove`: `{removed: NAME}`; 409 `page_busy`, 409 `page_bundled` (a bundle's page, `FromBundle`), 404 `page_missing` |
 
 The page: `{name, title, state, ran_at, duration_ms, changed, bundle, changed_after_failure, script_changed_at, error:
@@ -272,15 +272,14 @@ How such a source is delivered: [attached-context.md](attached-context.md#a-held
 
 - **The text is the choices only** (`Expect.choices`), a line per param by its labels. No data and no `ran_at`: a run
   with the same choices is the same text, so the same revision, so nothing.
-- **chi web pushes** (`PageRoutes#choice_pressed`), after a good run of its own only, and not when a value posted isn't
-  the one used (the lenient run took the default). `Expect.push` finds the sessions with one glob over
-  `context/sessions/*/page-NAME.json` and leaves out an archived one (a continued one is), one whose `created_at` is
-  over 24 h ago, a muted one and one that doesn't read. It reads the stored page again and pushes through
-  `SessionAccess::Local#context_push`, all under one mutex, so two quick runs end with the newer choices. Whatever goes
-  wrong there (`:continued`, `:busy`, an exception) is a log line (`page_choice_not_pushed`,
-  `page_choice_push_failed`, `page_choice_failed`), never the run's answer.
-- **A run elsewhere pushes nothing**, but the text is what the page shows: after `chi page run usage days=30` in a
-  terminal, a Refresh in chi web pushes "30 days".
+- **chi web pushes** (`PageRoutes#choice_pressed`), after a good run that a press asked for only: `choose()` posts
+  `"pressed": true` beside the params, a Refresh (and an older cached app.js) doesn't, so a page a terminal or chi put
+  on another choice is never told as the user's press. Not when a value posted isn't the one used (the lenient run took
+  the default). `Expect.push` finds the sessions with one glob over `context/sessions/*/page-NAME.json` and leaves out
+  an archived one (a continued one is), one whose `created_at` is over 24 h ago, a muted one and one that doesn't read.
+  It reads the stored page again and pushes through `SessionAccess::Local#context_push`, all under one mutex, so two
+  quick runs end with the newer choices. Whatever goes wrong there (`:continued`, `:busy`, an exception) is a log line
+  (`page_choice_not_pushed`, `page_choice_push_failed`, `page_choice_failed`), never the run's answer.
 - **The page's line** (`page_view.js` `expectingTemplate`) is drawn from `expecting` when the page has params: read
   with the page and with a run's answer, so a page already open when chi starts to expect shows it at its next read.
 - The note starts no turn.

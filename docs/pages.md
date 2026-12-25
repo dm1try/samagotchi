@@ -394,9 +394,9 @@ switches this on itself, for that page and that session, with `chi page expect N
   > Period: 30 days
   This is background, not a task: don't act on it unless your user asks you to. Run `chi page show usage` when your user's request is about the page.
   ```
-- There is no note when the choices are the ones chi knows already: you pressed nothing, went back to where you were,
-  or only refreshed. A run that failed or a run outside chi web (a terminal, chi, a schedule) sends none, and so does a
-  choice the script no longer has.
+- There is no note when the choices are the ones chi knows already: you pressed nothing, or went back to where you
+  were. Refresh sends none, whatever the page shows, and neither does a run that failed, a run outside chi web (a
+  terminal, chi, a schedule) or a choice the script no longer has.
 - A press while chi is answering waits for your next message.
 - Your message is one from chi web, the terminal or your own `chi send`. A turn someone or something else starts (a
   participant, a schedule, a delegate's report, a peer, another agent's `chi send`) gets no such note: it stays for you.

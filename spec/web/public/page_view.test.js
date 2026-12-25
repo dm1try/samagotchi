@@ -359,7 +359,7 @@ test("a tap runs the page with every shown value, that one changed; the answer p
   await tick();
   choices(h, 0)[2].click();
   assert.deepEqual(posts(h), [["POST /api/pages/usage/run",
-    { method: "POST", body: JSON.stringify({ params: { days: "30", group: "model" } }) }]]);
+    { method: "POST", body: JSON.stringify({ params: { days: "30", group: "model" }, pressed: true }) }]]);
   assert.equal(h.text(".pg-refresh"), "Running…");
   h.pending.get("POST /api/pages/usage/run").resolve(withParams({ params: [{ ...PERIOD, value: "30" }, GROUP] }));
   await tick();
@@ -385,7 +385,7 @@ test("a tapped choice the script no longer has: the run takes the default and a 
   await tick();
   choices(h, 0)[3].click();
   assert.deepEqual(posts(h), [["POST /api/pages/usage/run",
-    { method: "POST", body: JSON.stringify({ params: { days: "90", group: "model" } }) }]]);
+    { method: "POST", body: JSON.stringify({ params: { days: "90", group: "model" }, pressed: true }) }]]);
   // The answer's script only has 7/14/30: the run took the default (7).
   h.pending.get("POST /api/pages/usage/run").resolve(withParams());
   await tick();
