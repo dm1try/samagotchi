@@ -2709,7 +2709,8 @@ docs/testing.md). **Minitest:** `require "samagotchi/testing/minitest"` and subc
     one on `PATH` (`sandbox.fake_executable`). A command still running after 120 s goes on as a task, as in chi, and
     may outlive the test.
   - `messages` (the conversation, in chi's message shape), `steers`, `cards` (as `bundle.cards`, with `:in_turn`:
-    false for one shown between turns; `wait_for("the card") { session.cards.any? }`), `requests` (what the model was
+    false for one shown between turns; `wait_for("the card") { session.cards.any? }`), `notices` (as `bundle.notices`:
+    `text`, `level`, `hook`, `fallback_for`; chi's own lines are among them, with another `hook`), `requests` (what the model was
     sent each time: `messages`, each `{ role:, content:, tool_calls: }` with the content as plain text, and `tools`,
     their names), `model_answers` and `model_requests` (`ctx.ask_model`), `http` and `sessions` (the doubles
     `ctx.http` and `ctx.sessions` reach, as a loaded bundle's).

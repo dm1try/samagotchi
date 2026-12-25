@@ -91,6 +91,7 @@ module Samagotchi
         @http = FakeHttp.new
         @sessions = Sessions.new
         @cards = []
+        @notices = []
         @requests = []
         @asked = []
         @mutex = Mutex.new
@@ -136,6 +137,11 @@ module Samagotchi
       # Every card shown, as Bundle#cards, with :in_turn (false: between turns).
       # @return [Array<Hash>]
       def cards = @mutex.synchronize { @cards.dup }
+
+      # Every line shown to the user (ctx.notify), as Bundle#notices: chi's
+      # own lines too, whose #hook isn't the bundle's.
+      # @return [Array<Notice>]
+      def notices = @mutex.synchronize { @notices.dup }
 
       # What the model was sent, one per ask, over all turns.
       # @return [Array<Request>]
@@ -207,9 +213,12 @@ module Samagotchi
       def save = @session.save(state_dir: @engine.session_state_dir)
 
       def note(event)
-        return unless event[:type] == :card
-
-        @mutex.synchronize { @cards << event.except(:type, :event_seq).freeze }
+        case event[:type]
+        when :card then @mutex.synchronize { @cards << event.except(:type, :event_seq).freeze }
+        when :hook_notice
+          notice = Notice.new(**Notice.members.to_h { |member| [member, event[member]] })
+          @mutex.synchronize { @notices << notice }
+        end
       end
 
       # A question's or an approval's answer (Engine#set_question_sync_handler):
