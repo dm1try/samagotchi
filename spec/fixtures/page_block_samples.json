@@ -1,0 +1,24 @@
+{
+  "text": {"type": "text", "text": "Stored cost per **model**.\n\nThe last 30 days."},
+  "table": {
+    "type": "table",
+    "columns": [
+      {"key": "model", "label": "Model"},
+      {"key": "cost", "label": "Stored", "format": "money", "key_column": true}
+    ],
+    "rows": [["claude:sonnet-5-5", 14.221], ["openrouter:deepseek-v4", 3.9042]],
+    "total": ["Total", 18.1252],
+    "dropped": 0
+  },
+  "walk": {
+    "type": "walk",
+    "data": {
+      "title": "Release",
+      "actors": ["developer", "CI"],
+      "steps": [
+        {"id": "s1", "actor": "developer", "does": "tags the release", "sees": "the tag on GitHub"},
+        {"id": "s2", "actor": "CI", "does": "publishes", "sees": "the gem", "cases": [{"when": "red", "goto": "s1"}]}
+      ]
+    }
+  }
+}

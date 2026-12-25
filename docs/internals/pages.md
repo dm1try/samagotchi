@@ -17,7 +17,8 @@ The user side is [pages.md](../pages.md). This is how a run happens and what it 
 | `follow_ups.rb` (core) | `FollowUps.read`: the end of each answer and the start of the owner's next message (`Result`, `Pair`, `LeftOut`), redacted, then cut. `.owner?` says whose message it is |
 | `pages/bundled.rb` | `Bundled`: the pages installed bundles ship (a manifest's `pages:`), `Page#refusal` |
 | `pages/launch.rb` | `Launch.run(name, timeout:, cancelled:, launch_dir:, params: {}, strict: true)`: the one launch path; sets `CHI_PAGE_LAUNCH_DIR` (`Pages::LAUNCH_DIR_KEY`, defined in `pages.rb` so the runner never loads this file) |
-| `page_command.rb` | `chi page run | list | rm` |
+| `pages/text_form.rb` | `TextForm`: a stored page as text (`lines`, the whole page; `summary(block)`, a run's few lines; `cell`, `params_line`, `stderr_tail`), one module per block type in `TYPES` (`Text`, `Table`, `Walk`). Requires nothing but `pages.rb` |
+| `page_command.rb` | `chi page run | list | rm`: the command line; it prints what `TextForm` returns |
 
 `pages.rb` requires json, digest, time, `inline_widgets`, `paths` and `atomic_file`, and autoloads its parts. Nothing
 it reaches at load requires the engine, the config, the web, the plugins, `ChildEnv` or `ProcessGroup`: the runner

@@ -168,7 +168,7 @@ RSpec.describe "The pages skill" do
 
   it "names only ui calls the builder has, with its keyword names" do
     calls = text.scan(/`ui\.(\w+)\(([^)]*)\)`/)
-    expect(calls.map(&:first)).to match_array(%w[text table walk])
+    expect(calls.map(&:first)).to match_array(Samagotchi::Pages::TextForm::TYPES.keys)
     builder = Samagotchi::Pages::Builder.instance_method(:table).parameters.map { |param| param.last.to_s }
     calls.to_h["table"].scan(/(\w+):/).flatten.each { |kw| expect(builder).to include(kw) }
     walk_keys = calls.to_h["walk"].scan(/(\w+):/).flatten
@@ -226,7 +226,7 @@ RSpec.describe "The pages skill" do
     expect(text[/(\d+) columns, /, 1].to_i).to eq(Samagotchi::Pages::MAX_COLUMNS)
     expect(text[/(\d+) blocks, /, 1].to_i).to eq(Samagotchi::Pages::MAX_BLOCKS)
     expect(text[/blocks, (\d+) s\./, 1].to_i).to eq(Samagotchi::Pages::TIMEOUT_SECONDS)
-    expect(text[/its first (\d+) rows/, 1].to_i).to eq(Samagotchi::PageCommand::TABLE_ROWS)
+    expect(text[/its first (\d+) rows/, 1].to_i).to eq(Samagotchi::Pages::TextForm::TABLE_ROWS)
     expect(text).to include(*Samagotchi::Pages::FORMATS.map { |f| "`:#{f}`" })
   end
 end
