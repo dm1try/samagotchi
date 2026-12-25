@@ -184,8 +184,8 @@ page "Schedules" do |ui|
   ui.text "Recent runs#{"\n\nThe last #{RUN_ROWS} of #{runs.size}; `chi schedule show ID` has each one's." if runs.size > RUN_ROWS}"
   ui.table shown.map { |schedule, run|
              { "when" => clock(run.at), "schedule" => schedule.name, "what" => run.status, "why" => run.detail,
-               "session" => run.session_id&.slice(0, 8) }
+               "session" => run.session_id }
            },
            columns: { "when" => "When", "schedule" => "Schedule", "what" => "What", "why" => "Why", "session" => "Session" },
-           key: %w[schedule what]
+           key: %w[schedule what], format: { "session" => :session }
 end

@@ -226,7 +226,8 @@
       },
       {
         "key": "session",
-        "label": "Session"
+        "label": "Session",
+        "format": "session"
       }
     ],
     "rows": [
@@ -235,35 +236,35 @@
         "Heartbeat",
         "fired",
         "continued as 11111111",
-        "11111111"
+        "11111111-aaaa-4aaa-8aaa-000000000002"
       ],
       [
         "2026-11-25 10:00",
         "Inbox",
         "fired",
         "continued as aaaaaaaa",
-        "aaaaaaaa"
+        "aaaaaaaa-dddd-4ddd-8ddd-000000000002"
       ],
       [
         "2026-11-25 10:00",
         "Heartbeat",
         "skipped",
         "busy",
-        "11111111"
+        "11111111-aaaa-4aaa-8aaa-000000000001"
       ],
       [
         "2026-11-25 08:00",
         "Pod logs",
         "skipped",
         "disabled: busy",
-        "33333333"
+        "33333333-cccc-4ccc-8ccc-000000000001"
       ],
       [
         "2026-11-25 07:30",
         "Pod logs",
         "skipped",
         "busy",
-        "33333333"
+        "33333333-cccc-4ccc-8ccc-000000000001"
       ],
       [
         "2026-11-24 12:00",
@@ -277,35 +278,35 @@
         "\"Write the weekly recap of the …\"",
         "fired",
         "queued",
-        "22222222"
+        "22222222-bbbb-4bbb-8bbb-000000000001"
       ],
       [
         "2026-11-24 02:00",
         "Nightly build",
         "failed",
         "disabled: the session is archived",
-        "44444444"
+        "44444444-dddd-4ddd-8ddd-000000000001"
       ],
       [
         "2026-11-23 15:01",
         "Release notes",
         "fired",
         "turn completed",
-        "55555555"
+        "55555555-eeee-4eee-8eee-000000000001"
       ],
       [
         "2026-11-22 10:40",
         "Demo prep",
         "failed",
         "no outcome",
-        "66666666"
+        "66666666-ffff-4fff-8fff-000000000001"
       ],
       [
         "2026-11-21 08:00",
         "Dentist",
         "missed",
         "past its time",
-        "77777777"
+        "77777777-aaaa-4aaa-8aaa-000000000001"
       ],
       [
         "2026-11-19 09:00",
@@ -319,7 +320,7 @@
         "Quarterly",
         "fired",
         "continued as 88888888",
-        "88888888"
+        "88888888-bbbb-4bbb-8bbb-000000000002"
       ]
     ],
     "dropped": 0

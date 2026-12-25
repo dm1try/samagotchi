@@ -587,7 +587,7 @@ that turns it back on (for a spent one-off, which has no next time, a `chi sched
 edit ID --date …` first); each entry of `schedules.json` that can't be read with the
 `chi schedule cancel ID` that removes it; a table of every schedule (its If column the `--if` command; on and firing
 first by next due, those with none last, then off; times in this machine's zone) and the recent runs, newest
-first. It is read-only: ask chi, or use `chi schedule`, to change one. What it shows is
+first, each with a link to the session it ran in. It is read-only: ask chi, or use `chi schedule`, to change one. What it shows is
 as of its last run: Refresh to update. A `schedules.json` that isn't JSON fails the
 run with the store's own words, and the last good result stays.
 

@@ -116,7 +116,8 @@ class Blocks
     lines = @list.flat_map do |kind, data, options|
       next data.split("\n", -1) if kind == :text
 
-      cells = ->(row) { options[:columns].keys.map { |key| cell(row[key]) }.join(" | ") }
+      formats = options.fetch(:format, {})
+      cells = ->(row) { options[:columns].keys.map { |key| cell(row[key], formats[key]) }.join(" | ") }
       [options[:columns].values.join(" | "), *data.map(&cells), *(cells.call(options[:total]) if options[:total])]
     end
     lines += @list.map { "== block 00: table" }
@@ -131,7 +132,9 @@ class Blocks
 
   private
 
-  def cell(value)
+  def cell(value, column_format)
+    return value.to_s[0, 8] if column_format == :session # a full id, printed as its first 8
+
     case value
     when nil then "—"
     when Float then format("$%.4f", value)
@@ -192,7 +195,7 @@ end
 
 def failing_rows(result, names)
   result.excerpts.flat_map do |excerpt|
-    base = { "session" => excerpt.session_id.to_s[0, 8], "turn" => excerpt.turn_id.to_s[0, 8], "when" => clock(excerpt.started_at) }
+    base = { "session" => excerpt.session_id, "turn" => excerpt.turn_id.to_s[0, 8], "when" => clock(excerpt.started_at) }
     calls = excerpt.calls.map do |call|
       tool = call.target ? "#{names.show(call.tool)} → #{call.target}" : names.show(call.tool)
       base.merge("tool" => tool, "status" => excerpt.paired ? call.status : "#{call.status} (unpaired)",
@@ -386,7 +389,7 @@ page title do |ui|
   blocks.table rows, columns: { "session" => "Worst session", "failed" => "Failed", "you" => "Canceled by you",
                                 "errors" => "Tool errors", "cost" => "Cost", "turns" => "Turns", "model" => "Model",
                                 "updated" => "Updated", "context" => "Context, max" },
-                     format: { "cost" => :money, "context" => :count }, key: %w[failed errors]
+                     format: { "session" => :session, "cost" => :money, "context" => :count }, key: %w[failed errors]
 
   # 11-12. The worst turns' failing calls (and, with include_text, their text).
   # Kept apart until the budget check: they are the part that can grow.
@@ -403,7 +406,7 @@ page title do |ui|
     unless rows.empty?
       part.table rows, columns: { "session" => "Failing call: session", "turn" => "Turn", "when" => "When", "tool" => "Tool",
                                   "status" => "Status", "args" => "Args", "result" => "Result" },
-                       key: %w[tool status]
+                       key: %w[tool status], format: { "session" => :session }
     end
     notes = []
     notes << "#{plural(result.left_out, "call")} left out (the ~4k-token cap)." if result.left_out.positive?
@@ -414,21 +417,20 @@ page title do |ui|
     part.text notes.join("\n") unless notes.empty?
     if include_text && !result.excerpts.empty?
       part.table result.excerpts.map { |x|
-                   { "session" => x.session_id.to_s[0, 8], "turn" => x.turn_id.to_s[0, 8], "prompt" => x.prompt, "answer" => x.answer }
+                   { "session" => x.session_id, "turn" => x.turn_id.to_s[0, 8], "prompt" => x.prompt, "answer" => x.answer }
                  },
                  columns: { "session" => "Turn text: session", "turn" => "Turn", "prompt" => "Prompt", "answer" => "Answer" },
-                 key: %w[turn prompt]
+                 key: %w[turn prompt], format: { "session" => :session }
     end
     part
   end
 
-  # 13. The cost line and the worst sessions' links.
+  # 13. The cost line.
   turn_cost = turns.sum { |t| t.counts.cost.to_f }
   side = sessions.sum { |s| s.side_cost.to_f }
   older = sessions.any? { |s| (at = time_of(s.created_at)) && at < since }
-  cost = ["Cost: turns #{format("$%.4f", turn_cost)} (exact for the window), side requests #{format("$%.4f", side)}, " \
-          "total #{format("$%.4f", turn_cost + side)}.#{" Side cost is a session total and includes requests before the window." if older}"]
-  cost += ["", "The worst sessions:", *worst.map { |s, *| "- #/s/#{s.id}" }] unless worst.empty?
+  cost = "Cost: turns #{format("$%.4f", turn_cost)} (exact for the window), side requests #{format("$%.4f", side)}, " \
+         "total #{format("$%.4f", turn_cost + side)}.#{" Side cost is a session total and includes requests before the window." if older}"
 
   pairs = worst_turns(turns, recent_since).map { |t| [t.session.id, t.counts.id] }
   asked = pairs.size
@@ -440,6 +442,6 @@ page title do |ui|
     part = tail.call(pairs, asked)
   end
   blocks.list.concat(part.list)
-  blocks.text cost.join("\n")
+  blocks.text cost
   blocks.draw(ui)
 end

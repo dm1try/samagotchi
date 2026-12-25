@@ -481,7 +481,7 @@ schedules). It is read-only and runs no model: the script reads `runtime.session
   - Tool: the tools with errors, last seen and clean since (that tool's calls after its last error);
   - Approval rule (a participant's approvals count with yours), then the blocked and System 1 counts;
   - Plugin: hook notices, steers and the turns a hook cancelled, by bundle;
-  - Day, Model and Worst session (the full id; the last text block has them as `#/s/<id>` lines);
+  - Day, Model and Worst session (a session's id is a link here and in the tables below: a click opens it);
   - Failing call: the worst turns' failing calls (up to 12 turns: the last day's failed turns, the most tool errors,
     your cancels, the other failed turns), each with its arguments and error result, redacted and cut. This is text
     from your sessions, local-model ones included.

@@ -557,7 +557,8 @@
     "columns": [
       {
         "key": "session",
-        "label": "Worst session"
+        "label": "Worst session",
+        "format": "session"
       },
       {
         "key": "failed",
@@ -649,7 +650,8 @@
     "columns": [
       {
         "key": "session",
-        "label": "Failing call: session"
+        "label": "Failing call: session",
+        "format": "session"
       },
       {
         "key": "turn",
@@ -680,7 +682,7 @@
     ],
     "rows": [
       [
-        "33333333",
+        "33333333-aaaa-4aaa-8aaa-000000000002",
         "h1",
         "DATE",
         "call_tool → github/search_issues",
@@ -689,7 +691,7 @@
         "[call_tool] Error: rate limited"
       ],
       [
-        "33333333",
+        "33333333-aaaa-4aaa-8aaa-000000000003",
         "d1",
         "DATE",
         "edit",
@@ -698,7 +700,7 @@
         null
       ],
       [
-        "33333333",
+        "33333333-aaaa-4aaa-8aaa-000000000001",
         "t1",
         "DATE",
         "execute",
@@ -707,7 +709,7 @@
         "[execute] exit: 1 boom"
       ],
       [
-        "33333333",
+        "33333333-aaaa-4aaa-8aaa-000000000001",
         "t2",
         "DATE",
         "turn failed",
@@ -724,6 +726,6 @@
   },
   {
     "type": "text",
-    "text": "Cost: turns $0.0620 (exact for the window), side requests $0.0000, total $0.0620.\n\nThe worst sessions:\n- #/s/33333333-aaaa-4aaa-8aaa-000000000001\n- #/s/33333333-aaaa-4aaa-8aaa-000000000002\n- #/s/33333333-aaaa-4aaa-8aaa-000000000003\n- #/s/33333333-aaaa-4aaa-8aaa-000000000004"
+    "text": "Cost: turns $0.0620 (exact for the window), side requests $0.0000, total $0.0620."
   }
 ]
