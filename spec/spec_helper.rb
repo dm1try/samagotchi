@@ -40,6 +40,7 @@ require_relative "support/git_repo"
 require_relative "support/lock_holder"
 require_relative "support/chi_cli"
 require_relative "support/session_manager_spawn"
+require_relative "support/quiet_native_loop_notice"
 # Reads SAMAGOTCHI_INTEGRATION_* now, before the clear below.
 require_relative "support/integration_server"
 

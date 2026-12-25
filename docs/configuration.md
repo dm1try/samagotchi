@@ -24,23 +24,22 @@ minimal one):
 ```yaml
 default:
   model: Qwen3-14B-Instruct
-server:                 # the model server when there is no hosts: map below
-  host: 192.0.2.10
-  port: 8081
 thinking:
   level: default        # off | minimal | low | medium | high | xhigh | max | default; see "Thinking"
 
-# Multi-host (optional): aggregated /models and per-model routing.
+# The model servers: aggregated /models and per-model routing.
 # A bare default.model uses the default host; host:model pins to a host.
-# A host talks llama.cpp's own API (api: llama_cpp, the default); api: openai
-# makes it use the OpenAI chat API instead of chi's raw prompt.
+# api: openai is any OpenAI-compatible server, llama.cpp's llama-server
+# included; api: anthropic is Anthropic's Messages API.
 hosts:
   main:
     host: localhost
     port: 8080
+    api: openai
   small-box:
     host: 192.0.2.20
     port: 8080
+    api: openai
 
 # Idle recap: on by default, written with the session's own model and host
 # (on a paid remote host that is one small request per idle window).
@@ -273,15 +272,28 @@ variable that set it.
 
 ## Model Server API
 
-Chi talks to a model server over HTTP in one of two ways, set by the host's `api:`:
+Chi talks to a model server over HTTP, the way the host's `api:` says:
 
-- `llama_cpp` (the default): chi's own raw-prompt loop on llama.cpp's native `/completion`,
-  `/models` and `/props` endpoints;
-- `openai`: the OpenAI chat API at `http://HOST:PORT/v1`, or at `url:` (see below);
+- `openai`: the OpenAI chat API at `http://HOST:PORT/v1`, or at `url:` (see below). llama.cpp's
+  `llama-server`, Splash, oMLX, vLLM, Ollama, hosted providers;
 - `anthropic`: the Messages API, see [Anthropic Messages hosts](#anthropic-messages-hosts).
 
-Without `api:` a host (and the `server.host`/`server.port` one when there is no `hosts:` map)
-uses the raw-prompt loop. There is no transport setting: `server.transport`, a host's
+A host without `api:` (or with `api: llama_cpp`, and the `server.host`/`server.port` one when there
+is no `hosts:` map) still uses the native loop, chi's old way to talk to llama.cpp, which a later release removes.
+
+**Moving a llama.cpp host.** Each session on such a host says once what to write in config.yml:
+
+- under its `hosts:` entry, `api: openai`. An entry with `url:` needs the `/v1` at its end;
+- a `server:` section has no `api:`: write its host and port as `hosts: default:` with `api: openai`;
+- behind `https` or a public name, `control_tokens: escape` too ([below](#control-tokens-in-text-control_tokens)).
+
+Then `chi sessions restart ID` for the sessions that run. What changes: the server's own chat template writes the
+prompt, so a model file whose template has no tools may work badly, and an old llama.cpp needs `--jinja`; `profile:`
+does nothing; the first turn reads the conversation again, and the next answers may start a little later (in our test
+about 0.3 s instead of 0.1 s). Works worse for you? Tell us at <https://github.com/dm1try/samagotchi/issues>.
+To go back, remove the lines; the model then no longer sees the tool calls a session made in between.
+
+There is no transport setting: `server.transport`, a host's
 `transport:` and `SAMAGOTCHI_SERVER_TRANSPORT` were removed with the `mlx` and `omlx`
 transports. Still set to `llama_cpp`, each warns at start and changes nothing (remove it);
 set to `mlx` or `omlx`, chi stops with the line below. The loop follows the
@@ -306,9 +318,8 @@ Name the model exactly as the server's `/v1/models` lists it (oMLX: e.g. `mlx-co
 a short name 404s): `chi models` and the `/model` picker show them. Tool calls come back as the chat API's own
 `tool_calls`, and the model's reasoning as thinking.
 
-For an OpenAI Chat Completions server such as [Splash](https://github.com/incoai/splash)
-(a fast inference engine for Macs that works well for a local setup alongside
-llama.cpp), give its host `api: openai`:
+An example with [Splash](https://github.com/incoai/splash), a fast inference engine for Macs that works well for a
+local setup alongside llama.cpp:
 
 ```yaml
 default:
@@ -341,8 +352,7 @@ Keychain (`(keychain)`).
 
 Every host with `api_key_env:` sends `Authorization: Bearer <key>` on each request (`api: anthropic`:
 `x-api-key: <key>`, see [Anthropic Messages hosts](#anthropic-messages-hosts)),
-chat or raw-prompt alike, so a llama.cpp started with `--api-key` works as a native
-host too (`chi bootstrap --key-env VAR` writes such an entry). An unset variable
+so a llama.cpp started with `--api-key` works too (`chi bootstrap --key-env VAR` writes such an entry). An unset variable
 fails the turn before any request (`set VAR`); a 401/403 names the variable to
 check, or, on a host without `api_key_env:`, suggests adding it:
 
@@ -351,6 +361,7 @@ hosts:
   box:
     host: 192.0.2.20
     port: 8080
+    api: openai
     api_key_env: BOX_LLAMA_KEY
 ```
 
@@ -364,8 +375,8 @@ or ending in `localhost`, `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`,
 or `.ts.net` (Tailscale) is local: chi doesn't look names up. A remote
 host keeps its model list for 10 minutes, gets a 120-second first-token limit
 and a 120-second stream-idle limit, and isn't asked for llama.cpp's `/props` (its context window and served model
-come from its model list and each turn). A local `api: openai` host has no
-`/props`, so `chi self` GETs its `/models` with the same short probe timeouts
+come from its model list and each turn). For a local `api: openai` host
+`chi self` GETs its `/models` with the same short probe timeouts
 and reports up/down with the ids it serves. `remote: true` or `remote: false` on a
 host decides it instead, e.g. for a llama.cpp behind an https proxy on the LAN:
 
@@ -393,10 +404,8 @@ hosts:
 For models on that host, chi uses the chat loop (its own OpenAI chat adapter): it
 takes the OpenAI base (`url:`, else `http://HOST:PORT/v1`) and streams messages plus
 function schemas from `/v1/chat/completions`; the model's reasoning (`reasoning_content`)
-shows as thinking. This works with Splash and with llama.cpp servers that
-expose the OpenAI-compatible chat endpoint. Workers, `--non-interactive` one-shots and resumed
-sessions all use the loop of the model's host. Hosts without
-a chat `api:` keep using llama.cpp's native `/completion`.
+shows as thinking. Workers, `--non-interactive` one-shots and resumed
+sessions all use the loop of the model's host.
 
 ### Control tokens in text (`control_tokens`)
 
@@ -1066,7 +1075,7 @@ same model on another host is the switch's prefill, not a re-prefill); recap and
 To explicitly route requests to a named model in llama.cpp, set:
 
 - `default.model` (required; env `SAMAGOTCHI_DEFAULT_MODEL`, `--model` per run): model name/id sent as the `model`
-  field on `/completion` requests.
+  field of each request.
 
 When `default.model` is unset or blank, Samagotchi fails fast with a clear startup/configuration error.
 

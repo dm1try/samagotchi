@@ -50,9 +50,10 @@ module Samagotchi
     MAX_DAYS = 366
     MAX_SESSIONS = 2000
     DAY_SECONDS = 86_400
-    # chi's own bare-word notice hooks (ModelSwitchMark::HOOK, ThinkingNotices):
+    # chi's own bare-word notice hooks (ModelSwitchMark::HOOK, ThinkingNotices,
+    # NativeLoopNotice and the worker's restart line):
     # not a plugin's, never counted as one.
-    CHI_OWN_HOOKS = %w[model thinking].freeze
+    CHI_OWN_HOOKS = %w[model thinking config].freeze
 
     # A failed turn's kind: by its error_kind (the code SessionMetrics keeps
     # beside the line, KIND_FAILURES) when that names one kind for sure,

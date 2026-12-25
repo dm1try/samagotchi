@@ -65,6 +65,14 @@ module Samagotchi
       []
     end
 
+    # Whether config.yml's hosts: has an entry +name+; the "default" host
+    # made from server.host/port has none.
+    def self.written?(name, env: ENV, path: ConfigFile.global_path(env: env))
+      data = ConfigFile.read_yaml(env: env, path: path)
+      raw = data[ConfigFile::HOSTS_KEY] if data.is_a?(Hash)
+      raw.is_a?(Hash) && raw.any? { |key, _| key.to_s.strip.casecmp?(name.to_s) }
+    end
+
     # +raw+ parsed against config.yml's hosts (or +hosts+) and aliases.
     # @return [ModelRef]
     def self.model_ref(raw, env: ENV, path: ConfigFile.global_path(env: env), hosts: nil)

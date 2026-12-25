@@ -535,8 +535,7 @@ them, and what doesn't fit goes into the description in words:
 - `additionalProperties` and deeper nesting are dropped.
 
 The chat path (`api: openai` hosts) gets the full schema, nesting and all.
-Either way the call's `args` are typed by the full schema. Keep deeply
-nested schemas for tools that mostly run on chat hosts.
+Either way the call's `args` are typed by the full schema.
 
 #### Guardrails
 

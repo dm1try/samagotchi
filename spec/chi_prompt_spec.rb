@@ -71,7 +71,8 @@ RSpec.describe "chi -p --non-interactive" do
 
     expect(status.exitstatus).to eq(0), err
     expect(out).to eq("PONG\n")
-    expect(err).to eq("Session: #{kept.first}\n")
+    # Then the native loop's own line (NativeLoopNotice): one-shot shows it too.
+    expect(err).to match(/\ASession: #{kept.first}\nconfig> warning: a later release removes chi's old way [^\n]+\n\z/)
   ensure
     server&.stop
   end

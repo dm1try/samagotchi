@@ -25,6 +25,7 @@ require_relative "effective_model"
 require_relative "session_setting"
 require_relative "session_model_settings"
 require_relative "thinking_notices"
+require_relative "native_loop_notice"
 require_relative "cancellation_controller"
 require_relative "context_window"
 require_relative "kernel_loop"
@@ -304,6 +305,9 @@ module Samagotchi
       # The notices a turn's thinking level leads to (once per session and host).
       @thinking_notices = ThinkingNotices.new(session: -> { @session }, profile: -> { self.profile },
                                               notify: ->(text, level, source) { hook_notify(text, level, source) })
+      # The line a session on the native loop gets, once per host.
+      @native_loop_notice = NativeLoopNotice.new(session: -> { @session },
+                                                 notify: ->(text, level, source) { hook_notify(text, level, source) })
       @lifecycle_mutex = Mutex.new
       @shut_down = false
       # The built-ins, the commands, and the plugins that add to them.

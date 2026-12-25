@@ -2,7 +2,6 @@
 
 require "rbconfig"
 require_relative "config"
-require_relative "model_profile"
 require_relative "host_address"
 require_relative "host_registry"
 require_relative "host_keys"
@@ -19,7 +18,7 @@ require_relative "redacted_inspect"
 
 module Samagotchi
   # `chi bootstrap [TARGET]`: the first setup. It names a model server, works
-  # out what it is (llama.cpp's native API, an OpenAI-compatible one or
+  # out what it is (llama.cpp, another OpenAI-compatible server or
   # Anthropic's Messages API, Bootstrap::Probe), picks the model, sends one
   # test request and writes config.yml: a fresh file, or a hosts: entry
   # added to an existing one. Then it installs the
@@ -308,8 +307,6 @@ module Samagotchi
       props = @probe.model_props(result.candidate, model, key_env: key_env) || result.props
       n_ctx = props.dig("default_generation_settings", "n_ctx")
       @stdout.puts("context: #{n_ctx} tokens") if n_ctx.is_a?(Integer) && n_ctx.positive?
-      profile, evidence = ModelProfile.fingerprint(props)
-      @stdout.puts("profile: #{profile} (chat template: #{evidence})") if profile
     end
 
     def test(result, model, key_env)
@@ -321,15 +318,24 @@ module Samagotchi
                   end
                 end
       seconds = @probe.test_turn(result.candidate, model, key_env: key_env, api: result.anthropic? ? :anthropic : :openai,
-                                                          dialect: result.dialect, auth: result.auth)
+                                                          dialect: result.dialect, auth: result.auth,
+                                                          tools: result.native?)
       @stdout.puts(format("test: answered in %.1f s", seconds))
       true
     rescue StandardError => e
-      @stdout.puts("test: failed: #{e.message}#{messages_hint(result, e)}")
+      @stdout.puts("test: failed: #{e.message}#{tools_hint(result, e) || messages_hint(result, e)}")
       false
     ensure
       done&.push(true)
       waiting&.join
+    end
+
+    # A llama.cpp that refused the test's tool: its chat template engine is
+    # off ("tools param requires --jinja flag").
+    def tools_hint(result, error)
+      return unless result.native? && error.is_a?(Bootstrap::Probe::TestFailed) && error.message.match?(/jinja|\btools?\b/i)
+
+      " (chi can't work without tools: start llama-server with --jinja, or update llama.cpp)"
     end
 
     # A detected OpenAI server whose model list worked but whose
@@ -360,7 +366,7 @@ module Samagotchi
         @exit = usage_error(e.message)
         return nil
       end
-      outcome = writer.write(name: name, fields: fields, model: model, dry_run: options[:dry_run])
+      outcome = writer.write(name: name, fields: fields, model: model, llama_cpp: result.native?, dry_run: options[:dry_run])
       explain_name(base, name, reason) unless outcome.kind == :exists
       code = report(outcome, model)
       return code unless INSTALLS_BUNDLES.include?(outcome.kind)
@@ -504,11 +510,11 @@ module Samagotchi
       !result.failed?
     end
 
-    # The hosts entry: host/port for a plain http server (api: openai when it
-    # isn't llama.cpp), url for https or a URL with its own path (an
+    # The hosts entry: host/port for a plain http server, url for https or a URL with its own path (an
     # Anthropic one without /v1: the API root, as the hand-written claude
     # host has it). Then api, dialect, auth (Bearer only when the dialect's
-    # own header isn't), api_key_env.
+    # own header isn't), api_key_env. A llama.cpp that counts as remote isn't
+    # asked who it is (LLM::LlamaServer), so its control_tokens is written.
     def host_fields(result, key_env)
       candidate = result.candidate
       fields = if candidate.url || candidate.scheme == "https"
@@ -520,18 +526,16 @@ module Samagotchi
         fields["api"] = "anthropic"
         fields["dialect"] = result.dialect if result.dialect
         fields["auth"] = result.auth.to_s if result.auth && result.auth != LLM::Dialect.for(result.dialect).auth
-      elsif !result.native?
+      else
         fields["api"] = "openai"
+        fields["control_tokens"] = "escape" if result.native? && HostAddress.remote_address?(candidate.scheme, candidate.host)
       end
       fields["api_key_env"] = key_env if key_env
       fields
     end
 
     def url_field(result)
-      return result.candidate.root if result.native?
-      return Bootstrap::Probe.api_root(result.candidate) if result.anthropic?
-
-      result.candidate.base
+      result.anthropic? ? Bootstrap::Probe.api_root(result.candidate) : result.candidate.base
     end
 
     def report(outcome, model)

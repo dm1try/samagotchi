@@ -202,6 +202,9 @@ or a Ctrl-C, and `turn.messages` only when the turn ended before the loop.
 
 ### KernelLoop (the native, raw-prompt loop)
 
+On its way out: `chi bootstrap` writes `api: openai` for a llama.cpp, and a session on this loop says once per host what to
+write in config.yml (`NativeLoopNotice`, `native_loop_notice.rb`). No new features here.
+
 Runs models whose server takes a raw prompt (llama.cpp `/completion`). chi formats the prompt itself per model
 profile (Gemma 4, Qwen 3.6) and parses tool calls out of the generated text. `KernelLoop#run` → `start_turn`
 (`prepare_conversation`: a copy, old model messages without their thought blocks, except a resumed run's,
