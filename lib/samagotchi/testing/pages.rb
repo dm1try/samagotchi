@@ -3,7 +3,6 @@
 require "json"
 require_relative "../bundle_manifest"
 require_relative "../memory_bundle/installer"
-require_relative "../page_command"
 require_relative "../pages"
 require_relative "../pages/launch"
 require_relative "sandbox"
@@ -54,7 +53,7 @@ module Samagotchi
           result = Samagotchi::Pages::Launch.run(name, launch_dir: launch_dir, params: params.to_h { |key, value| [key.to_s, value.to_s] })
           page = result.page
           Run.new(ok: result.ok?, title: page.title, blocks: page.blocks, error: page.error&.message, stderr: result.stderr,
-                  lines: PageCommand.lines(page, stderr: (result.stderr unless result.ok?)), json: JSON.generate(page.to_json_hash))
+                  lines: Samagotchi::Pages::TextForm.lines(page, stderr: (result.stderr unless result.ok?)), json: JSON.generate(page.to_json_hash))
         end
       end
 

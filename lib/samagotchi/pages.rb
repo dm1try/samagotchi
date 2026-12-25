@@ -27,6 +27,7 @@ module Samagotchi
     autoload :Runtime, File.expand_path("pages/runtime", __dir__)
     autoload :Bundled, File.expand_path("pages/bundled", __dir__)
     autoload :Params, File.expand_path("pages/params", __dir__)
+    autoload :TextForm, File.expand_path("pages/text_form", __dir__)
 
     # A page's name: lowercase letters, digits and hyphens, a letter or a
     # digit first, at most 40.

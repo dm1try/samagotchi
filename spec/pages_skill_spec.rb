@@ -226,7 +226,7 @@ RSpec.describe "The pages skill" do
     expect(text[/(\d+) columns, /, 1].to_i).to eq(Samagotchi::Pages::MAX_COLUMNS)
     expect(text[/(\d+) blocks, /, 1].to_i).to eq(Samagotchi::Pages::MAX_BLOCKS)
     expect(text[/blocks, (\d+) s\./, 1].to_i).to eq(Samagotchi::Pages::TIMEOUT_SECONDS)
-    expect(text[/its first (\d+) rows/, 1].to_i).to eq(Samagotchi::PageCommand::TABLE_ROWS)
+    expect(text[/its first (\d+) rows/, 1].to_i).to eq(Samagotchi::Pages::TextForm::TABLE_ROWS)
     expect(text).to include(*Samagotchi::Pages::FORMATS.map { |f| "`:#{f}`" })
   end
 end
