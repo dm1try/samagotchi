@@ -375,7 +375,8 @@ module Samagotchi
         # A participant's file only for a worker started after it: a worker
         # still holding the session with its Bridge gone may be an older one,
         # which would run it without the pair boundary. A post that may have
-        # reached the Bridge is not retried or written as a file.
+        # reached the Bridge is not retried or written as a file while a worker
+        # still holds the lock; once nobody does, the file is written as before.
         # (A one-turn chi run holding it is refused as for anyone, below.)
         # So is another session's question (ask_session: an older worker runs
         # it with no header).

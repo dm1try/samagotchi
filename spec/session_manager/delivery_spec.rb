@@ -598,6 +598,28 @@ RSpec.describe Samagotchi::SessionManager do
         expect(described_class).to have_received(:resume_session).twice
       end
 
+      it "stops waiting as soon as nobody holds the session" do
+        stub_const("Samagotchi::SessionManager::HOLDER_WAIT", 3.0)
+        own("worker")
+        locks.last.mark_leaving(wait: 5)
+        allow(described_class).to receive(:resume_session)
+        releaser = Thread.new do
+          sleep 0.05 # sleep-ok: the first held check runs before the lock lets go
+          locks.last.release
+        end
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        begin
+          result = participant_delivery(bridge: -> {})
+        ensure
+          join!(releaser, "the leaving worker's release")
+        end
+        elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+        expect(result).to have_attributes(status: :accepted, via: :file)
+        expect(elapsed).to be < 1.5
+        expect(input_files.size).to eq(1)
+      end
+
       it "refuses with the exiting words and writes nothing when a leaving worker stays held" do
         own("worker")
         locks.last.mark_leaving(wait: 5)
