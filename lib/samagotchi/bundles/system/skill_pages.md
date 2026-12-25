@@ -25,6 +25,14 @@ question at hand: that stays in your answer.
    Markdown is off by default, and then the link is plain text. Never put the link in backticks: a code span can't be clicked.
 7. To change a page: edit the script, run it again (steps 3-4). To remove one: `chi page rm NAME`.
 
+## Reading a page
+To see what a page shows now, run `chi page show NAME`: it prints the stored result and runs nothing. First the
+title and when it ran, a line per `param` (its choices, the pressed one in brackets), a line per block, and the
+`chi page run` line for these choices. `chi page show NAME N` prints block N in full: a text's lines, a table's
+rows, a walk's steps. `chi page show NAME --format json` has the raw numbers.
+To press a choice as the user would, run that `chi page run` line with one value changed: a param left out goes
+back to its first choice.
+
 ## Never
 - Never `cd` into the pages folder, and never run a shell command that names it (a loop, a heredoc, `rm`,
   `ruby <the script>`): those ask the user, and an unattended turn stops there. Try a data command from the

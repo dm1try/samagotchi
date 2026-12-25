@@ -79,9 +79,9 @@
   (`--out` takes it out). The plugin API: `docs/plugins.md`; what each shipped bundle does: `docs/bundles.md`. Writing one: read
   `docs/bundle-authoring.md` in my source dir first.
 
-- Pages: `chi page run|list|rm` runs, lists and removes pages, Ruby scripts in the `pages/` folder beside the
-  config file (or a bundle's, as the schedules bundle's) whose stored result chi web shows at `#/p/NAME`; how I make
-  one is the `skill_pages` memory (`docs/pages.md`).
+- Pages: `chi page run|show|list|rm` runs, shows, lists and removes pages, Ruby scripts in the `pages/` folder
+  beside the config file (or a bundle's, as the schedules bundle's) whose stored result chi web shows at `#/p/NAME`;
+  how I make one is the `skill_pages` memory (`docs/pages.md`).
 - Numbers about sessions: `runtime.sessions` in a page script, `chi sessions stats ID` for one session.
 
 An MCP host or a script can drive me: `docs/mcp-server.md`, `docs/thin-clients.md`.

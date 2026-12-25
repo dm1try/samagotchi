@@ -279,7 +279,8 @@ and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-k
   `--format lines` prints the stored page in full, uncut: the name and title, `ran_at:` (and `error:` after a failed
   run, which exits 1 as json does, followed by the last lines of the script's stderr, indented), then `== block N:
   TYPE` before each block, a text's lines as they are, a table's labels and one row a line (cells formatted as in the
-  summary, `|` between, a newline in a cell as a space) and its total, a walk's title and one step a line. In a cell a
+  summary, `|` between, a newline in a cell as a space) and its total, a walk's title, an `actors:` line and one step a
+  line (`s1 | user | does: presses Save | next: end`: the id, the actor, then each field it has by name). In a cell a
   `\` prints as `\\` and a `|` as `\|` (`grep x | head` is `grep x \| head`), so a cell never reads as two; a block's
   line that starts with `== block ` gets a `\` before it, so no block forges another's header. It is the form a model
   reads in parts: one JSON line is cut at a tool result's limit, while `execute` saves long output whole and names the
@@ -289,6 +290,25 @@ and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-k
   left out takes its default. The summary prints `params: days=30 (7, 14, 30)` after its head line (one entry per
   param, the choices in brackets), `--format lines` the same line after `ran_at:`, and `--format json` carries
   `params`.
+- `chi page show NAME` prints what the page shows now, from the stored result: it runs nothing, writes nothing and
+  answers while the page runs. The title and `ran_at:`; `error:` after a failed run and `changed:` when the script
+  changed since; a line per param with its choices, the one shown in brackets; a line per block (a table's second line
+  is its columns: key, label, format, `(key)` for a column a phone shows); then the `chi page run` line for these
+  choices, ready to paste. `chi page show NAME N` prints block N in full, as `--format lines` does; `--format json`
+  and `--format lines` print the whole page as `run` does (without N). A page that never ran, or whose last run
+  failed, still exits 0; no such page or block exits 1.
+
+  ```
+  $ chi page show demo
+  page demo: "Usage, last 30 days"
+  ran_at: 2026-12-25T01:25:01Z
+  param days = 30   Period: 7 "7 days" | 14 "14 days" | [30 "30 days"]
+  1 text   3 lines: "Stored cost per **model**."
+  2 table  3 rows, 3 columns, total
+           columns: name "Name" | turns "Turns" :count (key) | cost "Stored" :money (key)
+  run:  chi page run demo days=30
+  open: chi page show demo N
+  ```
 - A run that fails (the script raised, has a syntax error, called `exit`, broke a limit, or printed more than 256 KB of
   blocks) prints `error: line 9: undefined method 'fetch' for nil`, the last lines of what the script wrote to stderr,
   and exits 1. **The result of the last good run is kept**: a bad edit never blanks the page.
@@ -303,7 +323,7 @@ and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-k
   and the bundle a page comes with. `chi page rm NAME` removes the script and its result (a bundle's page can't be
   removed: [Pages from a bundle](#pages-from-a-bundle)).
 
-Exit codes: 0 ran, 1 failed (or no such page, or already running), 2 the command line itself (an unknown flag, a name
+Exit codes: 0 ran (or shown), 1 failed (or no such page or block, or already running), 2 the command line itself (an unknown flag, a name
 that breaks the rule). See [the CLI](cli.md#commands).
 
 ## In chi web

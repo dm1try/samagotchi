@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
+require "shellwords"
 require_relative "../pages"
 
 module Samagotchi
   module Pages
     # A stored page as text, for a terminal and a model: `chi page run`'s
-    # summary of each block and `--format lines`, the whole page. One module
-    # per block type (TYPES), each with #summary (a few lines) and #lines (all
-    # of it); a type a page can hold has one here
+    # summary of each block, `--format lines`, the whole page, and `chi page
+    # show`'s tree. One module per block type (TYPES), each with #summary (a
+    # few lines), #lines (all of it) and #node (its place in the tree, what it
+    # holds and not the content); a type a page can hold has one here
     # (spec/pages_block_types_spec.rb). It reads what it is given (a Stored, a
     # stored block) and prints nothing.
     module TextForm
@@ -19,6 +21,10 @@ module Samagotchi
       BLANK = "—"
       # What starts a block's header in `--format lines`.
       HEADER = "== block "
+      # How much of a text's first line its node shows, the ellipsis counted.
+      GIST_CHARS = 60
+      # A column key a node prints bare; any other goes through inspect.
+      BARE_KEY = /\A[A-Za-z0-9_.-]+\z/
 
       # A text block, its lines as the script wrote them.
       module Text
@@ -37,6 +43,13 @@ module Samagotchi
         end
 
         def lines(block) = block["text"].to_s.split("\n", -1)
+
+        def node(block, number)
+          lines = lines(block)
+          gist = TextForm.one_line(lines.find { |line| !line.strip.empty? })
+          gist = "#{gist[0, GIST_CHARS - 1]}…" if gist.size > GIST_CHARS
+          ["#{number} text   #{lines.size} #{lines.size == 1 ? "line" : "lines"}: #{gist.inspect}"]
+        end
       end
 
       # A table: its labels, a line per row, its total.
@@ -61,10 +74,27 @@ module Samagotchi
           [columns.map { |c| TextForm.line_cell(c["label"]) }.join(" | "), *Array(block["rows"]).map(&row),
            *("total: #{row.call(block["total"])}" if block["total"]), *("(#{dropped} rows dropped)" unless dropped.zero?)]
         end
+
+        def node(block, number)
+          columns = Array(block["columns"])
+          dropped = block["dropped"].to_i
+          ["#{number} table  #{Array(block["rows"]).size} rows, #{columns.size} columns" \
+           "#{", total" if block["total"]}#{", #{dropped} dropped" unless dropped.zero?}",
+           "         columns: #{columns.map { |c| column(c) }.join(" | ")}"]
+        end
+
+        def column(column)
+          key = column["key"].to_s
+          [BARE_KEY.match?(key) ? key : key.inspect, column["label"].to_s.inspect, *(":#{column["format"]}" if column["format"]),
+           *("(key)" if column["key_column"])].join(" ")
+        end
       end
 
       # A walk: its title, a line per step.
       module Walk
+        # A step's texts, in the order they print (InlineWidgets' walk step).
+        STEP_TEXTS = %w[does sees behind next].freeze
+
         module_function
 
         def summary(block)
@@ -73,14 +103,21 @@ module Samagotchi
 
         def lines(block)
           data = block["data"] || {}
-          steps = Array(data["steps"]).map do |step|
-            if step.is_a?(Hash)
-              step.values.map { |v| TextForm.line_cell(v.is_a?(String) ? v : JSON.generate(v)) }.join(" | ")
-            else
-              step.to_s
-            end
-          end
-          ["walk: #{data["title"]}", *steps]
+          steps = Array(data["steps"]).map { |step| step.is_a?(Hash) ? step_line(step) : step.to_s }
+          ["walk: #{data["title"]}", "actors: #{Array(data["actors"]).join(", ")}", *steps]
+        end
+
+        # A step: its id, its actor, then what it has, each under its name.
+        def step_line(step)
+          cases = Array(step["cases"]).map { |item| "when #{item["when"]} goto #{item["goto"]}" }
+          [step["id"], step["actor"], *STEP_TEXTS.filter_map { |name| "#{name}: #{step[name]}" if step[name] },
+           *("cases: #{cases.join("; ")}" unless cases.empty?)].map { |text| TextForm.line_cell(text) }.join(" | ")
+        end
+
+        def node(block, number)
+          data = block["data"] || {}
+          ["#{number} walk   #{data["title"].to_s.inspect}: #{Array(data["steps"]).size} steps, " \
+           "actors: #{TextForm.one_line(Array(data["actors"]).join(", "))}"]
         end
       end
 
@@ -137,7 +174,7 @@ module Samagotchi
       # @return [Array<String>]
       def summary(block)
         type = TYPES[block["type"]]
-        type ? type.summary(block) : ["- #{block["type"]}"]
+        type ? type.summary(block) : ["- #{block["type"]} (this chi doesn't print it)"]
       end
 
       # A block in full, without its header (`--format lines`).
@@ -145,8 +182,11 @@ module Samagotchi
       # @return [Array<String>]
       def block_lines(block)
         type = TYPES[block["type"]]
-        type ? type.lines(block) : []
+        type ? type.lines(block) : [unknown(block)]
       end
+
+      # A block of a type this chi doesn't know (a newer chi's), in one line.
+      def unknown(block) = "(a #{block["type"]} block this chi doesn't print)"
 
       # The stored page as lines, uncut (`--format lines`): what a model reads
       # in parts (a tool's saved output, by start_line) where the one-line
@@ -155,26 +195,96 @@ module Samagotchi
       # failed run's stderr), then `== block N: type` before each block: a
       # text's lines as they are; a table's labels, one row a line (cells as
       # the summary formats them, `|` between, a newline in a cell as a space,
-      # `\` and `|` in a cell as `\\` and `\|`) and the total; a walk's title
-      # and one step a line. A block's line that starts with `== block ` gets a
+      # `\` and `|` in a cell as `\\` and `\|`) and the total; a walk's title,
+      # its actors and one step a line, each part after the id and the actor
+      # under its field's name. A block's line that starts with `== block ` gets a
       # `\` before it, so no block forges a header.
       # @param page [Pages::Stored]
       # @param stderr [String, nil] a failed run's stderr (its tail follows the error)
       # @return [Array<String>]
       def lines(page, stderr: nil)
-        head = [%(page #{page.name}: #{page.title.to_s.inspect}), "ran_at: #{page.ran_at || "never"}"]
-        pline = params_line(page)
-        head << pline if pline
-        error = page.error
-        if error
-          head << "error: #{"line #{error.line}: " if error.line}#{error.message.to_s.gsub(/[\r\n]+/, " ")}"
-          head.concat(stderr_tail(stderr.to_s).map { |line| "  #{line}" })
-        end
+        failure = error_line(page)
+        head = [*title_lines(page), *params_line(page), *failure]
+        head.concat(stderr_tail(stderr.to_s).map { |line| "  #{line}" }) if failure
         blocks = Array(page.blocks).each_with_index.flat_map do |block, i|
-          ["#{HEADER}#{i + 1}: #{block["type"]}", *block_lines(block).map { |line| line.start_with?(HEADER) ? "\\#{line}" : line }]
+          ["#{HEADER}#{i + 1}: #{block["type"]}", *guarded_lines(block)]
         end
         head + blocks
       end
+
+      # A block's lines as they stand under its header, none reading as one.
+      def guarded_lines(block)
+        block_lines(block).map { |line| line.start_with?(HEADER) ? "\\#{line}" : line }
+      end
+
+      # The page's name and title, and when its blocks were made.
+      def title_lines(page)
+        [%(page #{page.name}: #{page.title.to_s.inspect}), "ran_at: #{page.ran_at || "never"}"]
+      end
+
+      # @return [String, nil] the last run's failure in one line, nil without one
+      def error_line(page)
+        error = page.error
+        return nil unless error
+
+        "error: #{"line #{error.line}: " if error.line}#{error.message.to_s.gsub(/[\r\n]+/, " ")}"
+      end
+
+      # What the stored page shows, without its content (`chi page show
+      # NAME`): the title and when it ran, the failure and the change since,
+      # each param with its choices (the pressed one in brackets), a node per
+      # block, the command that runs these choices and the one that opens a
+      # block.
+      # @param page [Pages::Stored]
+      # @return [Array<String>]
+      def tree(page)
+        blocks = Array(page.blocks)
+        [*title_lines(page), *error_line(page),
+         *("changed: the script changed since this result was made" if page.changed?),
+         *Array(page.params).map { |param| param_line(param) },
+         *blocks.each_with_index.flat_map { |block, i| node(block, i + 1) },
+         run_line(page), *("open: chi page show #{page.name} N" unless blocks.empty?)]
+      end
+
+      # Block +number+ in full under its node (`chi page show NAME N`).
+      # @param page [Pages::Stored]
+      # @param number [Integer] 1 to the page's number of blocks
+      # @return [Array<String>]
+      def opened(page, number)
+        block = page.blocks.fetch(number - 1)
+        [*title_lines(page), *error_line(page), *node(block, number), *guarded_lines(block)]
+      end
+
+      # A block in the tree: its number, type and what it holds.
+      # @param block [Hash] as stored
+      # @param number [Integer] its place on the page, 1 first
+      # @return [Array<String>]
+      def node(block, number)
+        type = TYPES[block["type"]]
+        type ? type.node(block, number) : ["#{number} #{block["type"]}   #{unknown(block)}"]
+      end
+
+      # A param in the tree: its value, then its label and its choices, the
+      # one that is the value in brackets.
+      def param_line(param)
+        choices = Array(param["choices"]).map do |choice|
+          value, label = choice.values_at("value", "label")
+          text = value == label ? value : "#{value} #{label.to_s.inspect}"
+          value == param["value"] ? "[#{text}]" : text
+        end
+        one_line("param #{param["name"]} = #{param["value"]}   #{param["label"]}: #{choices.join(" | ")}")
+      end
+
+      # The command that runs the page with its stored choices. Each value is
+      # escaped: it is any text a script wrote, and a shell reads this line.
+      def run_line(page)
+        params = Array(page.params).map { |param| " #{param["name"]}=#{Shellwords.escape(one_line(param["value"]))}" }
+        "run:  chi page run #{page.name}#{params.join}"
+      end
+
+      # +text+ with each control character as a space, so what a script wrote
+      # never starts a line of its own.
+      def one_line(text) = text.to_s.gsub(/[[:cntrl:]]/, " ")
 
       # The summary's params line, the same in `--format text` (after the head
       # line) and `--format lines` (after `ran_at:`): one `name=value` per

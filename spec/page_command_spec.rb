@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
 require "json"
+require "shellwords"
 require "stringio"
 require "tmpdir"
 require "spec_helper"
 require "samagotchi/page_command"
 require_relative "support/bundle_pages"
 
-# `chi page run | list | rm`: output and exit codes against a temp config
+# `chi page run | show | list | rm`: output and exit codes against a temp config
 # and state dir. run starts a real runner process.
 RSpec.describe Samagotchi::PageCommand do
   include BundlePages
@@ -40,18 +41,18 @@ RSpec.describe Samagotchi::PageCommand do
 
   it "prints its usage, and refuses an unknown subcommand, a format, a bad name or a stray argument" do
     expect(run).to eq(0)
-    expect(out.string).to start_with("Usage: chi page <run|list|rm>")
+    expect(out.string).to start_with("Usage: chi page <run|show|list|rm>")
     expect(run("--help")).to eq(0)
     expect(run("run", "--help")).to eq(0)
 
-    expect(run("show")).to eq(2)
+    expect(run("open")).to eq(2)
     expect(run("run")).to eq(2)
     expect(run("run", "a", "b")).to eq(2)
     expect(run("run", "Bad_Name")).to eq(2)
     expect(run("run", "usage", "--format", "yaml")).to eq(2)
     expect(run("list", "x")).to eq(2)
     expect(run("rm", "../x")).to eq(2)
-    expect(err.string).to include("chi page: unknown subcommand show")
+    expect(err.string).to include("chi page: unknown subcommand open")
     expect(err.string).to include(%(chi page run: "Bad_Name" isn't a page name))
     expect(File.exist?(pages.state_dir)).to be(false)
   end
@@ -131,8 +132,8 @@ RSpec.describe Samagotchi::PageCommand do
       expect(lines[2..7]).to eq(["== block 1: text", "one", "two", "three", "four", "== block 2: table"])
       expect(lines[8..10]).to eq(["n | p | x", "1 | 1.5k | a b", "2 | 3k | —"])
       expect(lines[508]).to eq("500 | 750k | —")
-      expect(lines[509..]).to eq(["total: all | 3k | —", "(2 rows dropped)", "== block 3: walk", "walk: W",
-                                  "1 | a | x", "2 | b | y"])
+      expect(lines[509..]).to eq(["total: all | 3k | —", "(2 rows dropped)", "== block 3: walk", "walk: W", "actors: a, b",
+                                  "1 | a | does: x", "2 | b | sees: y"])
     end
 
     it "prints the kept page as lines after a failed run, with the failure, and exits 1" do
@@ -160,7 +161,7 @@ RSpec.describe Samagotchi::PageCommand do
       lines = out.string.lines.map(&:chomp)
       expect(lines[4]).to eq('grep x \\| head | C:\\\\dir \\| ok \\| ')
       expect(lines[4].split(/(?<!\\) \| /).map { |c| c.gsub(/\\(.)/, '\\1') }).to eq(["grep x | head", 'C:\\dir | ok | '])
-      expect(lines.last).to eq('1 | a | x \\| y')
+      expect(lines.last).to eq('1 | a | does: x \\| y')
     end
 
     it "puts a \\ before a block's line that starts like a block header" do
@@ -289,6 +290,148 @@ RSpec.describe Samagotchi::PageCommand do
       expect(JSON.parse(out.string)["params"]).to eq([{ "name" => "days", "label" => "Period", "value" => "30",
                                                         "choices" => [{ "value" => "7", "label" => "7" },
                                                                       { "value" => "30", "label" => "30" }] }])
+    end
+  end
+
+  describe "show" do
+    # The page of docs/pages.md's example, with a second param.
+    def demo_page
+      script("demo", <<~'RUBY')
+        days = param "days", { "7" => "7 days", "14" => "14 days", "30" => "30 days" }, label: "Period"
+        param "group", { "model" => "By model", "project" => "By project" }, label: "Group by"
+        page "Usage, last #{days} days" do |ui|
+          ui.text "Stored cost per **model**.\n\nAll projects."
+          ui.table [{ name: "claude:sonnet-5-5", turns: 411, cost: 14.221, note: "grep x | head" },
+                    { name: "openrouter:deepseek-v4", turns: 604, cost: 3.9042, note: nil },
+                    { name: "splash:glimmer-1.5", turns: 1750, cost: nil, note: "local" }],
+                   columns: { name: "Name", turns: "Turns", cost: "Stored", note: "Note" },
+                   format: { turns: :count, cost: :money }, total: { name: "Total", turns: 2765, cost: 18.1252 }
+          ui.walk title: "Release", actors: %w[developer CI],
+                  steps: [{ id: "s1", actor: "developer", does: "tags" }, { id: "s2", actor: "CI", does: "publishes" }]
+        end
+      RUBY
+    end
+
+    # What +argv+ prints, alone; its exit code is checked.
+    def shown(*argv, exit_code: 0)
+      out.truncate(0)
+      out.rewind
+      expect(run("show", *argv)).to eq(exit_code)
+      out.string.lines.map(&:chomp)
+    end
+
+    let(:table_node) do
+      ["2 table  3 rows, 4 columns, total",
+       '         columns: name "Name" | turns "Turns" :count (key) | cost "Stored" :money (key) | note "Note"']
+    end
+
+    it "prints the stored page as a tree: the choices with the pressed one, a node per block, the line that runs it" do
+      demo_page
+      expect(run("run", "demo", "days=30")).to eq(0)
+      ran_at = store.read("demo").ran_at
+      expect(shown("demo")).to eq(['page demo: "Usage, last 30 days"', "ran_at: #{ran_at}",
+                                   'param days = 30   Period: 7 "7 days" | 14 "14 days" | [30 "30 days"]',
+                                   'param group = model   Group by: [model "By model"] | project "By project"',
+                                   '1 text   3 lines: "Stored cost per **model**."', *table_node,
+                                   '3 walk   "Release": 2 steps, actors: developer, CI',
+                                   "run:  chi page run demo days=30 group=model", "open: chi page show demo N"])
+      expect(shown("demo", "--format", "text")).to eq(shown("demo"))
+    end
+
+    it "opens a block in full under its node" do
+      demo_page
+      run("run", "demo")
+      expect(shown("demo", "2")).to eq(['page demo: "Usage, last 7 days"', "ran_at: #{store.read("demo").ran_at}", *table_node,
+                                        "Name | Turns | Stored | Note", 'claude:sonnet-5-5 | 411 | $14.2210 | grep x \\| head',
+                                        "openrouter:deepseek-v4 | 604 | $3.9042 | —", "splash:glimmer-1.5 | 1.8k | — | local",
+                                        "total: Total | 2.8k | $18.1252 | —"])
+    end
+
+    it "prints in json and lines what run printed" do
+      demo_page
+      %w[json lines].each do |format|
+        out.truncate(0)
+        out.rewind
+        expect(run("run", "demo", "--format", format)).to eq(0)
+        printed = out.string.lines.map(&:chomp)
+        expect(shown("demo", "--format", format)).to eq(printed)
+      end
+    end
+
+    it "shows a page that never ran, exit 0" do
+      script("draft", "page('Draft') { }\n")
+      expect(shown("draft")).to eq(['page draft: ""', "ran_at: never", "run:  chi page run draft"])
+      expect(shown("draft", "1", exit_code: 1)).to eq([])
+      expect(err.string).to eq("chi page show: page draft has no blocks\n")
+    end
+
+    it "shows the kept result of a page whose last run failed, and that its script changed, exit 0" do
+      script("failing", "page('Fails later') { |ui| ui.text 'first good run' }\n")
+      run("run", "failing")
+      script("failing", "page('Fails later') do |ui|\n  ui.text 'x'\n  raise 'no data today'\nend\n")
+      expect(run("run", "failing")).to eq(1)
+      head = ['page failing: "Fails later"', "ran_at: #{store.read("failing").ran_at}", "error: line 3: no data today"]
+      expect(shown("failing")).to eq([*head, "changed: the script changed since this result was made",
+                                      '1 text   1 line: "first good run"', "run:  chi page run failing", "open: chi page show failing N"])
+      expect(shown("failing", "1")).to eq([*head, '1 text   1 line: "first good run"', "first good run"])
+    end
+
+    it "exits 1 for no such page and for a block past the end" do
+      script("one", "page('One') { |ui| ui.text 'x' }\n")
+      run("run", "one")
+      demo_page
+      run("run", "demo")
+      expect(shown("nope", exit_code: 1)).to eq([])
+      expect(shown("one", "2", exit_code: 1)).to eq([])
+      expect(shown("demo", "7", exit_code: 1)).to eq([])
+      expect(err.string.lines.map(&:chomp)).to eq(["chi page show: no page nope", "chi page show: page one has 1 block (no block 2)",
+                                                   "chi page show: page demo has 3 blocks (no block 7)"])
+    end
+
+    it "refuses no NAME, a third word, a number that isn't one, and N with json or lines, exit 2" do
+      shown(exit_code: 2)
+      shown("demo", "1", "2", exit_code: 2)
+      shown("demo", "0", exit_code: 2)
+      shown("demo", "two", exit_code: 2)
+      shown("Bad_Name", exit_code: 2)
+      shown("demo", "--format", "yaml", exit_code: 2)
+      %w[json lines].each { |format| shown("demo", "1", "--format", format, exit_code: 2) }
+      hint = " (see chi page show --help)"
+      expect(err.string.lines.map(&:chomp).values_at(0..3, 5..)).to eq(
+        ["chi page show: give the page's NAME#{hint}",
+         "chi page show: show takes NAME and a block number (unexpected 2)#{hint}",
+         "chi page show: show takes NAME and a block number (unexpected 0)#{hint}",
+         "chi page show: show takes NAME and a block number (unexpected two)#{hint}",
+         %(chi page show: unknown format "yaml": use --format text|json|lines#{hint}),
+         "chi page show: a block number goes with the tree: leave --format out#{hint}",
+         "chi page show: a block number goes with the tree: leave --format out#{hint}"]
+      )
+    end
+
+    it "writes nothing, and answers while the page is running" do
+      demo_page
+      run("run", "demo")
+      seen = -> { [store.file_id("demo"), File.mtime(store.output_path("demo")), Dir.children(pages.state_dir).sort] }
+      before = seen.call
+      store.locked("demo") do
+        expect(run("run", "demo")).to eq(1)
+        expect(shown("demo").first).to eq('page demo: "Usage, last 7 days"')
+        shown("demo", "1")
+        shown("demo", "--format", "json")
+      end
+      expect(seen.call).to eq(before)
+    end
+
+    it "prints a run line a shell reads back as the same choice" do
+      script("weeks", <<~RUBY)
+        param "days", ["this week", "last week", "x; echo $HOME"]
+        page("Weeks") { |ui| ui.text "x" }
+      RUBY
+      ["last week", "x; echo $HOME"].each do |value|
+        expect(run("run", "weeks", "days=#{value}")).to eq(0)
+        line = shown("weeks").find { |l| l.start_with?("run:") }
+        expect(line.delete_prefix("run:  ").shellsplit).to eq(["chi", "page", "run", "weeks", "days=#{value}"])
+      end
     end
   end
 
