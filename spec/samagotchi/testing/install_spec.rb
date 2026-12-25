@@ -96,13 +96,13 @@ RSpec.describe Samagotchi::Testing::Install do
     expect(result.warnings).to include(a_string_starting_with("Checksum mismatch for plugin plugin.rb"))
   end
 
-  it "raises what the Installer refuses (a name chi ships), and installs it with force:" do
+  it "installs a copy of a shipped name without force, and keeps force: available" do
     FileUtils.mkdir_p(dir)
     File.write(File.join(dir, "plugin.rb"), plugin)
     File.write(File.join(dir, "manifest.yml"),
                "name: btw\nversion: 0.1.0\nplugin:\n  file: plugin.rb\n  sha256: sha256:#{Digest::SHA256.hexdigest(plugin)}\n")
 
-    expect { described_class.run(dir) }.to raise_error(Samagotchi::MemoryBundle::Installer::InstallError, /btw/)
+    expect(described_class.run(dir).registered.commands).to eq([command("/hi")])
     expect(described_class.run(dir, force: true).registered.commands).to eq([command("/hi")])
   end
 

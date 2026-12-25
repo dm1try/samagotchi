@@ -169,7 +169,8 @@ module Samagotchi
         config = (YAML.safe_load_file(path) if File.file?(path)) || {}
         bundles = config["bundles"] || {}
         @sandbox.config(config.merge("bundles" => bundles.merge(name => (bundles[name] || {}).merge(settings)))) unless settings.empty?
-        MemoryBundle::Installer.new(source: dir, name: name, scope: "system", refuse_mismatch: true).run
+        MemoryBundle::Installer.new(source: dir, name: name, scope: "system", refuse_mismatch: true,
+                                    shipped_dir: File.dirname(File.realpath(dir))).run
       end
 
       # As a worker starts: the Engine, its session, the events of the load,

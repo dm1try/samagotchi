@@ -2673,7 +2673,7 @@ docs/testing.md). **Minitest:** `require "samagotchi/testing/minitest"` and subc
   `plugin_failures` / `hook_failures` (each with the `location` in your source, `plugin.rb:12`) and `registered`
   (commands, tools, hooks per event, inits, toolkits, tool sources, peers, prompt sections, audiences, services and
   judgments). A name chi ships raises
-  `MemoryBundle::Installer::InstallError` unless `force: true`.
+  `MemoryBundle::Installer::InstallError` when the source isn't its copy in the source folder's parent, unless `force: true`.
 - **A page** (the manifest's `pages:`): `Samagotchi::Testing::Pages.run(dir, name, params: {}, launch_dir: nil)`
   installs the bundle into the sandbox and runs the page as `chi page run` does, in a process of its own:
 

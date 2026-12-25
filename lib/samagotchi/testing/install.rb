@@ -64,7 +64,8 @@ module Samagotchi
         dir = File.expand_path(dir)
         name = BundleManifest.read(dir: dir).name
         sandbox.config("bundles" => { name => settings })
-        installer = MemoryBundle::Installer.new(source: dir, name: name, scope: "system", force: force)
+        installer = MemoryBundle::Installer.new(source: dir, name: name, scope: "system", force: force,
+                                                shipped_dir: File.dirname(File.realpath(dir)))
         installer.run
         load_installed(name, dir, installer.warnings, sandbox)
       end

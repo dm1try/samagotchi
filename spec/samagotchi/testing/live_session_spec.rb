@@ -6,6 +6,7 @@ require "fileutils"
 require "open3"
 require "rbconfig"
 require "tmpdir"
+require "yaml"
 require "samagotchi/testing/rspec"
 
 # Samagotchi::Testing::LiveSession: whole turns of a real Engine with a
@@ -35,6 +36,14 @@ RSpec.describe "The test kit's live session", :bundle do
   end
 
   def live(body, **) = start_session(write_bundle(body), **)
+
+  def copy_shipped(name)
+    source = File.join(Samagotchi::MemoryBundle::SourceNormalizer::SHIPPED_DIR, name)
+    dir = File.join(tmpdir, "copied", name)
+    FileUtils.mkdir_p(File.dirname(dir))
+    FileUtils.cp_r(source, dir)
+    dir
+  end
 
   def engine(session) = session.instance_variable_get(:@engine)
 
@@ -230,6 +239,38 @@ RSpec.describe "The test kit's live session", :bundle do
       expect { leave_sandbox }.to raise_error(unscripted, /Late\?/)
       expect(Samagotchi::Testing::Sandbox.current).to be_nil
       expect(leave_sandbox).to eq([])
+    end
+  end
+
+  describe "a shipped bundle copied out of chi's folder" do
+    it "runs a whole turn, even with unrelated folders beside it" do
+      dir = copy_shipped("loop-guard")
+      FileUtils.mkdir_p(File.join(tmpdir, "unrelated"))
+      File.write(File.join(tmpdir, "unrelated", "manifest.yml"), "name: unrelated\nversion: 1.0.0\n")
+
+      expect(start_session(dir).turn("go", answers: ["done"])).to eq("done")
+    end
+
+    it "still refuses a wrong sha256" do
+      dir = copy_shipped("loop-guard")
+      plugin = File.join(dir, "plugin.rb")
+      File.write(plugin, "#{File.read(plugin)}\n# changed\n")
+
+      expect { start_session(dir) }
+        .to raise_error(Samagotchi::MemoryBundle::Installer::InstallError, /Checksum mismatch for plugin plugin\.rb/)
+    end
+
+    it "still refuses a requires_chi this chi doesn't meet" do
+      dir = copy_shipped("loop-guard")
+      path = File.join(dir, "manifest.yml")
+      manifest = YAML.safe_load_file(path)
+      manifest["requires_chi"] = ">= 99.0"
+      File.write(path, YAML.dump(manifest))
+
+      expect { start_session(dir) }
+        .to raise_error(Samagotchi::MemoryBundle::Installer::InstallError,
+                        "loop-guard can't be installed: it requires chi >= 99.0 (this is chi #{Samagotchi::VERSION}) " \
+                        "(chi update, or --force to install it anyway)")
     end
   end
 
