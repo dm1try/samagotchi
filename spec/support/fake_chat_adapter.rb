@@ -13,8 +13,6 @@ require "samagotchi/thinking"
 # It stands in for a host's adapter too (test_backend's chat_engine): it
 # lists no models, so nothing of a model is known from the host.
 class FakeChatAdapter
-  include Samagotchi::LLM::ModelListing
-
   attr_reader :requests
 
   def self.text(text, reasoning: "", usage: Samagotchi::LLM::Usage.none)
@@ -31,7 +29,6 @@ class FakeChatAdapter
   def initialize(*steps)
     @steps = steps
     @requests = []
-    init_model_listing(Float::INFINITY)
   end
 
   # More steps, after those not answered yet (a repeated last step makes way).
@@ -51,7 +48,12 @@ class FakeChatAdapter
   # The names of the tools a request declares.
   def tool_names(request = requests.last) = request[:tools].map { |tool| tool.dig(:function, :name) }
 
+  # What LLM::ModelListing answers for an empty list.
   def list_models(**) = []
+  def models_if_fresh = []
+  def context_window(model:) = nil
+  def image_input(model:) = nil
+  def settled_efforts(_model) = nil
 
   def base_url = "http://fake.test/v1"
 
