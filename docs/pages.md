@@ -279,7 +279,8 @@ and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-k
   `--format lines` prints the stored page in full, uncut: the name and title, `ran_at:` (and `error:` after a failed
   run, which exits 1 as json does, followed by the last lines of the script's stderr, indented), then `== block N:
   TYPE` before each block, a text's lines as they are, a table's labels and one row a line (cells formatted as in the
-  summary, `|` between, a newline in a cell as a space) and its total, a walk's title and one step a line. In a cell a
+  summary, `|` between, a newline in a cell as a space) and its total, a walk's title, an `actors:` line and one step a
+  line (`s1 | user | does: presses Save | next: end`: the id, the actor, then each field it has by name). In a cell a
   `\` prints as `\\` and a `|` as `\|` (`grep x | head` is `grep x \| head`), so a cell never reads as two; a block's
   line that starts with `== block ` gets a `\` before it, so no block forges another's header. It is the form a model
   reads in parts: one JSON line is cut at a tool result's limit, while `execute` saves long output whole and names the

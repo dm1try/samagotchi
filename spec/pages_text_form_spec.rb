@@ -36,6 +36,34 @@ RSpec.describe Samagotchi::Pages::TextForm do
     expect(described_class.block_lines(block)).to eq(["(a list block this chi doesn't print)"])
   end
 
+  describe "a walk's lines" do
+    def walk(title, actors, steps)
+      result = Samagotchi::InlineWidgets.check("walk", { title: title, actors: actors, steps: steps })
+      expect(result.error).to be_nil
+      described_class.block_lines({ "type" => "walk", "data" => result.data })
+    end
+
+    it "print the actors and each step's fields by name, only those it has" do
+      expect(walk("Save a form", %w[user server],
+                  [{ id: "s1", actor: "user", does: "presses Save" }, { id: "s2", actor: "user", sees: "the saved form", next: "end" },
+                   { id: "s3", actor: "server", does: "stores it", behind: "writes the row" }]))
+        .to eq(["walk: Save a form", "actors: user, server", "s1 | user | does: presses Save",
+                "s2 | user | sees: the saved form | next: end", "s3 | server | does: stores it | behind: writes the row"])
+    end
+
+    it "print a step's cases last" do
+      cases = [{ when: "red", goto: "s1" }, { when: "a | b", goto: "s1" }]
+      expect(walk("Release", %w[dev CI], [{ id: "s1", actor: "dev", does: "tags" },
+                                          { id: "s2", actor: "CI", does: "publishes", sees: "the gem", cases: cases }]).last)
+        .to eq('s2 | CI | does: publishes | sees: the gem | cases: when red goto s1; when a \\| b goto s1')
+    end
+
+    it "print a step that isn't a mapping as its text" do
+      expect(described_class.block_lines({ "type" => "walk", "data" => { "title" => "W", "actors" => ["a"], "steps" => ["x"] } }))
+        .to eq(["walk: W", "actors: a", "x"])
+    end
+  end
+
   describe ".node" do
     it "says a text's line count and its first line that isn't blank, cut" do
       node = ->(text) { described_class.node({ "type" => "text", "text" => text }, 1) }

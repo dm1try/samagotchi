@@ -92,6 +92,9 @@ module Samagotchi
 
       # A walk: its title, a line per step.
       module Walk
+        # A step's texts, in the order they print (InlineWidgets' walk step).
+        STEP_TEXTS = %w[does sees behind next].freeze
+
         module_function
 
         def summary(block)
@@ -100,14 +103,15 @@ module Samagotchi
 
         def lines(block)
           data = block["data"] || {}
-          steps = Array(data["steps"]).map do |step|
-            if step.is_a?(Hash)
-              step.values.map { |v| TextForm.line_cell(v.is_a?(String) ? v : JSON.generate(v)) }.join(" | ")
-            else
-              step.to_s
-            end
-          end
-          ["walk: #{data["title"]}", *steps]
+          steps = Array(data["steps"]).map { |step| step.is_a?(Hash) ? step_line(step) : step.to_s }
+          ["walk: #{data["title"]}", "actors: #{Array(data["actors"]).join(", ")}", *steps]
+        end
+
+        # A step: its id, its actor, then what it has, each under its name.
+        def step_line(step)
+          cases = Array(step["cases"]).map { |item| "when #{item["when"]} goto #{item["goto"]}" }
+          [step["id"], step["actor"], *STEP_TEXTS.filter_map { |name| "#{name}: #{step[name]}" if step[name] },
+           *("cases: #{cases.join("; ")}" unless cases.empty?)].map { |text| TextForm.line_cell(text) }.join(" | ")
         end
 
         def node(block, number)
@@ -191,8 +195,9 @@ module Samagotchi
       # failed run's stderr), then `== block N: type` before each block: a
       # text's lines as they are; a table's labels, one row a line (cells as
       # the summary formats them, `|` between, a newline in a cell as a space,
-      # `\` and `|` in a cell as `\\` and `\|`) and the total; a walk's title
-      # and one step a line. A block's line that starts with `== block ` gets a
+      # `\` and `|` in a cell as `\\` and `\|`) and the total; a walk's title,
+      # its actors and one step a line, each part after the id and the actor
+      # under its field's name. A block's line that starts with `== block ` gets a
       # `\` before it, so no block forges a header.
       # @param page [Pages::Stored]
       # @param stderr [String, nil] a failed run's stderr (its tail follows the error)

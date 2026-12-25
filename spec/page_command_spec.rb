@@ -132,8 +132,8 @@ RSpec.describe Samagotchi::PageCommand do
       expect(lines[2..7]).to eq(["== block 1: text", "one", "two", "three", "four", "== block 2: table"])
       expect(lines[8..10]).to eq(["n | p | x", "1 | 1.5k | a b", "2 | 3k | —"])
       expect(lines[508]).to eq("500 | 750k | —")
-      expect(lines[509..]).to eq(["total: all | 3k | —", "(2 rows dropped)", "== block 3: walk", "walk: W",
-                                  "1 | a | x", "2 | b | y"])
+      expect(lines[509..]).to eq(["total: all | 3k | —", "(2 rows dropped)", "== block 3: walk", "walk: W", "actors: a, b",
+                                  "1 | a | does: x", "2 | b | sees: y"])
     end
 
     it "prints the kept page as lines after a failed run, with the failure, and exits 1" do
@@ -161,7 +161,7 @@ RSpec.describe Samagotchi::PageCommand do
       lines = out.string.lines.map(&:chomp)
       expect(lines[4]).to eq('grep x \\| head | C:\\\\dir \\| ok \\| ')
       expect(lines[4].split(/(?<!\\) \| /).map { |c| c.gsub(/\\(.)/, '\\1') }).to eq(["grep x | head", 'C:\\dir | ok | '])
-      expect(lines.last).to eq('1 | a | x \\| y')
+      expect(lines.last).to eq('1 | a | does: x \\| y')
     end
 
     it "puts a \\ before a block's line that starts like a block header" do
