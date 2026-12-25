@@ -10,19 +10,18 @@ require "support/fake_provider_server"
 # to mute without a fixture. One run is a real bin/chi; the rest fork it
 # (ChiCli#fork_chi).
 RSpec.describe "chi --mute" do
-  # One --non-interactive turn against a fake llama.cpp, forked or with
+  # One --non-interactive turn against a fake provider, forked or with
   # +spawn+ a real process: [the prompt chi sent, stderr].
   def sent_prompt(*args, spawn: false)
     server = FakeProviderServer.start
-    server.default("/completion", sse: ["data: #{JSON.generate(content: "ok", stop: true)}\n\n"])
+    server.answer("ok")
     Dir.mktmpdir do |dir|
-      env = { "XDG_CONFIG_HOME" => File.join(dir, "config"), "XDG_STATE_HOME" => File.join(dir, "state"), "HOME" => dir,
-              "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_MODEL_PROFILE" => nil,
-              "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1", "SAMAGOTCHI_SERVER_PORT" => server.port.to_s }
+      write_chat_host(dir, server)
+      env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model")
       _out, err, status = run_or_fork_chi(*args, "--non-interactive", "-p", "hi", spawn: spawn, env: env, chdir: dir)
       raise "chi failed: #{err}" unless status.success?
 
-      [server.requests.find { |r| r.path == "/completion" }.json["prompt"], err]
+      [server.chat_requests.first.message_text, err]
     end
   ensure
     server&.stop

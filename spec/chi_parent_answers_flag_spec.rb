@@ -15,19 +15,14 @@ RSpec.describe "chi --parent-answers" do
     expect(out).not_to include("--guardrails-parent-answers")
   end
 
-  # One --non-interactive turn against a fake llama.cpp, forked or with
+  # One --non-interactive turn against a fake provider, forked or with
   # +spawn+ a real process: the session file it saved and stderr.
   def chi_turn(*args, config: nil, spawn: false)
     server = FakeProviderServer.start
-    server.default("/completion", sse: ["data: #{JSON.generate(content: "ok", stop: true)}\n\n"])
+    server.answer("ok")
     Dir.mktmpdir do |dir|
-      if config
-        FileUtils.mkdir_p(File.join(dir, "config", "samagotchi"))
-        File.write(File.join(dir, "config", "samagotchi", "config.yml"), config)
-      end
-      env = { "XDG_CONFIG_HOME" => File.join(dir, "config"), "XDG_STATE_HOME" => File.join(dir, "state"), "HOME" => dir,
-              "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_MODEL_PROFILE" => nil,
-              "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1", "SAMAGOTCHI_SERVER_PORT" => server.port.to_s }
+      write_chat_host(dir, server, config)
+      env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model")
       _out, err, status = run_or_fork_chi(*args, "--non-interactive", "-p", "hi", spawn: spawn, env: env, chdir: dir)
       raise "chi failed: #{err}" unless status.success?
 

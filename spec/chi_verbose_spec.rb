@@ -13,10 +13,10 @@ RSpec.describe "chi -v" do
 
   def chi_run(*args)
     server = FakeProviderServer.start
-    server.default("/completion", sse: ["data: #{JSON.generate(content: "PONG", stop: true)}\n\n"])
+    server.answer("PONG")
     Dir.mktmpdir do |dir|
-      env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1",
-                                  "SAMAGOTCHI_SERVER_PORT" => server.port.to_s)
+      write_chat_host(dir, server)
+      env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model")
       result = run_chi(*args, env: env, chdir: dir, timeout: 60)
       # chi -p detaches: end its worker before the dir goes.
       stop_detached_session(result.first, env: env, chdir: dir)

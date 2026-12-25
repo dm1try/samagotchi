@@ -14,8 +14,8 @@ require "support/fake_provider_server"
 RSpec.describe "chi -p --non-interactive" do
   # No server: a dead port (9), so the turn fails at once.
   def chi_env(dir, server)
-    isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1",
-                          "SAMAGOTCHI_SERVER_PORT" => (server&.port || 9).to_s, "SAMAGOTCHI_RETRY_MAX" => "0")
+    write_chat_host(dir, server)
+    isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_RETRY_MAX" => "0")
   end
 
   # chi *args in its own temp home, forked or with +spawn+ a real process:
@@ -27,10 +27,6 @@ RSpec.describe "chi -p --non-interactive" do
       kept = Dir.glob(File.join(sessions, "*.json")).map { |path| File.basename(path, ".json") }
       [out, err, status, kept]
     end
-  end
-
-  def answer(text)
-    ["data: #{JSON.generate(content: text, stop: true)}\n\n"]
   end
 
   it "refuses a known flag as the prompt value with a usage error" do
@@ -53,7 +49,7 @@ RSpec.describe "chi -p --non-interactive" do
 
   it "allows a prompt beginning with an unrecognized flag-like string" do
     server = FakeProviderServer.start
-    server.default("/completion", sse: answer("PONG"))
+    server.answer("PONG")
 
     out, err, status, = chi_p("-p", "--not-a-chi-flag", "--non-interactive", server: server)
 
@@ -65,21 +61,20 @@ RSpec.describe "chi -p --non-interactive" do
 
   it "prints the answer alone on stdout, and the session line on stderr first" do
     server = FakeProviderServer.start
-    server.default("/completion", sse: answer("PONG"))
+    server.answer("PONG")
 
     out, err, status, kept = chi_p("-p", "hi", "--non-interactive", server: server, spawn: true)
 
     expect(status.exitstatus).to eq(0), err
     expect(out).to eq("PONG\n")
-    # Then the native loop's own line (NativeLoopNotice): one-shot shows it too.
-    expect(err).to match(/\ASession: #{kept.first}\nconfig> warning: a later release removes chi's old way [^\n]+\n\z/)
+    expect(err).to eq("Session: #{kept.first}\n")
   ensure
     server&.stop
   end
 
   it "exits 1 with a line on stderr and nothing on stdout when the answer is empty" do
     server = FakeProviderServer.start
-    server.default("/completion", sse: answer(""))
+    server.answer("")
 
     out, err, status, = chi_p("-p", "hi", "--non-interactive", server: server)
 
@@ -94,7 +89,7 @@ RSpec.describe "chi -p --non-interactive" do
   # saved for --resume, no backtrace.
   it "exits 130 at a Ctrl-C and keeps the session with the prompt" do
     server = FakeProviderServer.start
-    server.default("/completion", sse: ["data: #{JSON.generate(content: "thinking about it", stop: false)}\n\n"], hold: true)
+    server.answer("thinking about it", finish_reason: nil, hold: true)
     Dir.mktmpdir do |dir|
       out_r, out_w = IO.pipe
       err_r, err_w = IO.pipe
@@ -102,7 +97,7 @@ RSpec.describe "chi -p --non-interactive" do
                           in: File::NULL, out: out_w, err: err_w, chdir: dir)
       out_w.close
       err_w.close
-      wait_for("the turn's /completion request", timeout: 15) { server.requests.any? { |r| r.path == "/completion" } }
+      wait_for("the turn's chat request", timeout: 15) { server.chat_requests.any? }
       Process.kill("INT", pid)
       _, status = Process.wait2(pid)
       out = out_r.read
@@ -126,7 +121,7 @@ RSpec.describe "chi -p --non-interactive" do
   # --resume line, exit 1 (retry.max 0: not asked again).
   it "fails a stalled stream with the stalled error and the --resume line" do
     server = FakeProviderServer.start
-    server.default("/completion", sse: ["data: #{JSON.generate(content: "half an ans", stop: false)}\n\n"], hold: true)
+    server.answer("half an ans", finish_reason: nil, hold: true)
     Dir.mktmpdir do |dir|
       env = chi_env(dir, server).merge("SAMAGOTCHI_SERVER_STREAM_IDLE_TIMEOUT" => "1")
       out, err, status = run_or_fork_chi("-p", "go on", "--non-interactive", spawn: false, env: env, chdir: dir)
@@ -138,7 +133,7 @@ RSpec.describe "chi -p --non-interactive" do
       expect(lines[1]).to start_with("Error: the model's stream stalled on host ")
       expect(lines[1]).to include("no output for 1s (stream_idle_timeout); try again later or pick another model (/model)")
       expect(lines.last).to eq("chi: the session is kept with your prompt; continue it with: chi --resume #{id}")
-      expect(server.requests.count { |r| r.path == "/completion" }).to eq(1)
+      expect(server.chat_requests.size).to eq(1)
     end
   ensure
     server&.stop
@@ -149,7 +144,7 @@ RSpec.describe "chi -p --non-interactive" do
   it "fails a served model's turn on a host listing several with the refusal and the --resume line" do
     server = FakeProviderServer.new
     server.start
-    server.default("/models", json: { "data" => [{ "id" => "a" }, { "id" => "b" }] })
+    server.default("/v1/models", json: { "data" => [{ "id" => "a" }, { "id" => "b" }] })
     Dir.mktmpdir do |dir|
       env = chi_env(dir, server).merge("SAMAGOTCHI_DEFAULT_MODEL" => "served")
       out, err, status = run_or_fork_chi("-p", "hi", "--non-interactive", spawn: false, env: env, chdir: dir)
@@ -159,7 +154,7 @@ RSpec.describe "chi -p --non-interactive" do
       lines = err.lines.map(&:chomp)
       expect(lines).to include("Error: host default lists 2 models (a, b); served needs exactly one: pick one with /model")
       expect(lines.last).to start_with("chi: the session is kept with your prompt")
-      expect(server.requests.map(&:path)).not_to include("/completion")
+      expect(server.chat_requests).to be_empty
     end
   ensure
     server&.stop
@@ -172,7 +167,8 @@ RSpec.describe "chi -p --non-interactive" do
     server.start
     server.default("/models", body: "not a model list")
     Dir.mktmpdir do |dir|
-      env = chi_env(dir, server).merge("SAMAGOTCHI_DEFAULT_MODEL" => "served")
+      env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "served", "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1",
+                                  "SAMAGOTCHI_SERVER_PORT" => server.port.to_s, "SAMAGOTCHI_RETRY_MAX" => "0")
       _out, err, status = run_or_fork_chi("-p", "hi", "--non-interactive", spawn: false, env: env, chdir: dir)
 
       expect(status.exitstatus).to eq(1), err

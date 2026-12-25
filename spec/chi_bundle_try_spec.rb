@@ -308,13 +308,8 @@ RSpec.describe Samagotchi::BundleCommand::Try::Sandbox do
     it "prints a trace and exits 1 when the child cannot reach its model server" do
       Dir.mktmpdir do |dir|
         source = bundle_at(File.join(dir, "source"))
-        env = isolated_chi_env(
-          dir,
-          "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model",
-          "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1",
-          "SAMAGOTCHI_SERVER_PORT" => "9",
-          "SAMAGOTCHI_RETRY_MAX" => "0"
-        )
+        write_chat_host(dir, nil)
+        env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_RETRY_MAX" => "0")
         out, err, status = try_here(source, "-p", "test failure", "--timeout", run_timeout, env: env)
 
         expect(status).to eq(1)
@@ -326,21 +321,14 @@ RSpec.describe Samagotchi::BundleCommand::Try::Sandbox do
     it "runs one prompt with the inherited model settings in the sandbox child" do
       kept_root = nil
       server = FakeProviderServer.start
-      server.default("/completion", sse: ["data: #{JSON.generate(content: "PONG", stop: true)}\n\n"])
+      server.answer("PONG")
       Dir.mktmpdir do |dir|
         source = bundle_at(File.join(dir, "source"))
-        env = isolated_chi_env(
-          dir,
-          "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model",
-          "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1",
-          "SAMAGOTCHI_SERVER_PORT" => server.port.to_s,
-          "SAMAGOTCHI_RETRY_MAX" => "0"
-        )
+        write_chat_host(dir, server, "bundles:\n  try-fixture:\n    private: true\nhooks:\n  session_start: [private]\n")
+        env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_RETRY_MAX" => "0")
         user_config = File.join(env.fetch("XDG_CONFIG_HOME"), "samagotchi", "config.yml")
         user_state = File.join(env.fetch("XDG_STATE_HOME"), "samagotchi", "sessions", "existing.json")
-        FileUtils.mkdir_p(File.dirname(user_config))
         FileUtils.mkdir_p(File.dirname(user_state))
-        File.write(user_config, "bundles:\n  try-fixture:\n    private: true\nhooks:\n  session_start: [private]\n")
         File.write(user_state, "preserve this session")
         original_config = File.read(user_config)
         original_state = File.read(user_state)
@@ -353,7 +341,7 @@ RSpec.describe Samagotchi::BundleCommand::Try::Sandbox do
         expect(out).to include("answer:\n  PONG\n")
         expect(err).to include("cost-cap> warning: the $1.00 cap can't be enforced")
         expect(err).not_to include("Session:")
-        expect(server.requests.map(&:path)).to include("/completion")
+        expect(server.chat_requests).not_to be_empty
         expect(File.read(user_config)).to eq(original_config)
         expect(File.read(user_state)).to eq(original_state)
 
@@ -385,11 +373,11 @@ RSpec.describe Samagotchi::BundleCommand::Try::Sandbox do
 
     it "reports a non-ASCII answer in --json as the child wrote it (UTF-8, not raw bytes)" do
       server = FakeProviderServer.start
-      server.default("/completion", sse: ["data: #{JSON.generate(content: "héllo ✓", stop: true)}\n\n"])
+      server.answer("héllo ✓")
       Dir.mktmpdir do |dir|
         source = bundle_at(File.join(dir, "source"))
-        env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1",
-                                    "SAMAGOTCHI_SERVER_PORT" => server.port.to_s, "SAMAGOTCHI_RETRY_MAX" => "0")
+        write_chat_host(dir, server)
+        env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_RETRY_MAX" => "0")
         json_out, json_err, json_status = try_here(source, "-p", "say it", "--json", "--timeout", run_timeout, env: env)
 
         expect(json_status).to eq(0), json_err

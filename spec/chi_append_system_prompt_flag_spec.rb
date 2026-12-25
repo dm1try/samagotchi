@@ -10,25 +10,22 @@ require "support/fake_provider_server"
 # file that can't be used stops chi before anything starts. One run is a
 # real bin/chi; the rest fork it (ChiCli#fork_chi).
 RSpec.describe "chi --append-system-prompt" do
-  # One --non-interactive turn against a fake llama.cpp, forked or with
+  # One --non-interactive turn against a fake provider, forked or with
   # +spawn+ a real process, in a temp home +yield+ fills first.
   def chi_turn(*args, config: nil, spawn: false)
     server = FakeProviderServer.start
-    server.default("/completion", sse: ["data: #{JSON.generate(content: "ok", stop: true)}\n\n"])
+    server.answer("ok")
     Dir.mktmpdir do |tmp|
       dir = File.realpath(tmp)
-      FileUtils.mkdir_p(File.join(dir, "config", "samagotchi"))
-      File.write(File.join(dir, "config", "samagotchi", "config.yml"), config) if config
+      write_chat_host(dir, server, config)
       yield dir if block_given?
-      env = { "XDG_CONFIG_HOME" => File.join(dir, "config"), "XDG_STATE_HOME" => File.join(dir, "state"), "HOME" => dir,
-              "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_MODEL_PROFILE" => nil,
-              "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1", "SAMAGOTCHI_SERVER_PORT" => server.port.to_s }
+      env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model")
       _out, err, status = run_or_fork_chi(*args, "--non-interactive", "-p", "hi", spawn: spawn, env: env,
                                                                                                    chdir: dir)
-      request = server.requests.find { |r| r.path == "/completion" }
+      request = server.chat_requests.first
       files = Dir.glob(File.join(dir, "state", "**", "*.json")).select { |path| File.basename(path, ".json").match?(/\A\h{8}-/) }
       saved = files.map { |path| JSON.parse(File.read(path)) }.find { |data| data.key?("appended_prompt_files") }
-      { dir: dir, status: status, err: err, prompt: request&.json&.fetch("prompt"), saved: saved }
+      { dir: dir, status: status, err: err, prompt: request&.message_text, saved: saved }
     end
   ensure
     server&.stop

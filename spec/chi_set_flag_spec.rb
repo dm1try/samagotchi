@@ -24,19 +24,18 @@ RSpec.describe "chi --set" do
                                                               "session_setting_types" => types))
   end
 
-  # chi with *args (and one --non-interactive turn against a fake llama.cpp
+  # chi with *args (and one --non-interactive turn against a fake provider
   # when +turn+), forked or with +spawn+ a real process: [stderr, exit
   # status, the saved session file or nil].
   def chi_set(*args, turn: true, spawn: false)
     server = FakeProviderServer.start
-    server.default("/completion", sse: ["data: #{JSON.generate(content: "ok", stop: true)}\n\n"])
+    server.answer("ok")
     Dir.mktmpdir do |dir|
       config = File.join(dir, "config")
       install_record(config, "cost-cap", ["cap"], { "cap" => "number" })
       install_record(config, "plain", [])
-      env = { "XDG_CONFIG_HOME" => config, "XDG_STATE_HOME" => File.join(dir, "state"), "HOME" => dir,
-              "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_MODEL_PROFILE" => nil,
-              "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1", "SAMAGOTCHI_SERVER_PORT" => server.port.to_s }
+      write_chat_host(dir, server)
+      env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model")
       extra = turn ? ["--non-interactive", "-p", "hi"] : []
       _out, err, status = run_or_fork_chi(*args, *extra, spawn: spawn, env: env, chdir: dir)
       file = Dir.glob(File.join(dir, "state", "**", "*.json")).find { |path| File.basename(path, ".json").match?(/\A\h{8}-/) }

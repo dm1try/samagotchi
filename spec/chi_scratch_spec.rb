@@ -16,8 +16,8 @@ RSpec.describe "chi scratch" do
   # come after chi exits).
   def chi_scratch(*args, server: nil, spawn: false, log_until: nil)
     Dir.mktmpdir do |dir|
-      env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_SERVER_HOST" => "127.0.0.1",
-                                  "SAMAGOTCHI_SERVER_PORT" => (server&.port || 9).to_s)
+      write_chat_host(dir, server)
+      env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model")
       out, err, status = run_or_fork_chi(*args, spawn: spawn, env: env, chdir: dir)
       log = File.join(dir, "state", "samagotchi", Samagotchi::LogPath::FILENAME)
       read_log = -> { File.exist?(log) ? File.read(log) : "" }
@@ -31,7 +31,7 @@ RSpec.describe "chi scratch" do
 
   it "runs a -p --non-interactive turn and leaves no session behind; no delegate, memories read as usual" do
     server = FakeProviderServer.start
-    server.default("/completion", sse: ["data: #{JSON.generate(content: "PONG", stop: true)}\n\n"])
+    server.answer("PONG")
 
     out, err, status, left = chi_scratch("scratch", "-p", "Reply with exactly: PONG", "--non-interactive",
                                          "--memory", "identity", server: server, spawn: true)
@@ -40,17 +40,19 @@ RSpec.describe "chi scratch" do
     expect(err).to start_with("Scratch session: nothing is kept, it is deleted when you leave.\n")
     expect(out).to eq("PONG\n")
     expect(left).to be_empty
-    prompt = server.requests.find { |r| r.path == "/completion" }.json["prompt"]
-    expect(prompt).to include("**identity**", "memory_write")
-    expect(prompt).not_to include("delegate_result")
-    expect(prompt).not_to match(/\bdelegate\b.*child session/i)
+    request = server.chat_requests.first
+    expect(request.message_text).to include("**identity**")
+    expect(request.tool_names).to include("memory_write")
+    expect(request.body).not_to include("delegate_result")
+    expect(request.tool_names).not_to include("delegate")
+    expect(request.message_text).not_to match(/\bdelegate\b.*child session/i)
   ensure
     server&.stop
   end
 
   it "runs attached without --non-interactive: a scratch worker answers, and the session and its worker go as it ends" do
     server = FakeProviderServer.start
-    server.default("/completion", sse: ["data: #{JSON.generate(content: "PONG", stop: true)}\n\n"])
+    server.answer("PONG")
 
     # stdin is empty: the attached TUI runs the -p turn, then leaves at the
     # input's end, as Ctrl-D does.
@@ -73,8 +75,9 @@ RSpec.describe "chi scratch" do
     # A worker ran the session, stopped and went with it.
     expect(log).to match(/worker .* start cwd=/).and include("stop reason=").and match(gone)
     # The worker's Engine is a scratch one: no delegate tool, memory_write refuses.
-    prompt = server.requests.find { |r| r.path == "/completion" }.json["prompt"]
-    expect(prompt).not_to match(/\bdelegate\b.*child session/i)
+    request = server.chat_requests.first
+    expect(request.tool_names).not_to include("delegate")
+    expect(request.message_text).not_to match(/\bdelegate\b.*child session/i)
   ensure
     server&.stop
   end
