@@ -612,13 +612,16 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       expect(messages).to eq([{ role: "user", content: "hi" }])
     end
 
-    it "goes on when a stream callback or the window lookup raises" do
+    it "logs a stream callback or the window lookup raising without breaking the turn" do
+      allow(Samagotchi::Log).to receive(:warn)
       backend.client = double("client")
       allow(backend.client).to receive(:context_window).and_raise(IOError, "window gone")
 
       result = run(on_stream_event: ->(_event) { raise IOError, "client gone" })
 
       expect(result.text).to eq("hello back")
+      expect(Samagotchi::Log).to have_received(:warn).with(:turn, "stream_event_callback_failed", hash_including(msg: "client gone"))
+      expect(Samagotchi::Log).to have_received(:warn).with(:model, "context_window_unresolved", hash_including(msg: "window gone"))
     end
 
     it "says so when the model returns an empty answer after its retry, and keeps both out of the conversation" do

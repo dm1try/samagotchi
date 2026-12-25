@@ -21,6 +21,7 @@ require_relative "../block_fix/stamp"
 require_relative "../cut"
 require_relative "../cut_policy"
 require_relative "../degrade"
+require_relative "../stream_event"
 require_relative "../context_status"
 require_relative "../context_window"
 require_relative "../context_note"
@@ -303,10 +304,10 @@ module Samagotchi
       # provider has no /props to probe. +run_settings+: the LLM::TurnSettings
       # whose window_setting counts (the turn's by default).
       def context_window(model, run_settings = settings)
-        client = @adapter.remote? ? nil : @client
-        ContextWindow.resolve(client: client, model: model, adapter: @adapter, setting: run_settings&.window_setting)
-      rescue StandardError
-        nil
+        Degrade.call(:model, "context_window_unresolved") do
+          client = @adapter.remote? ? nil : @client
+          ContextWindow.resolve(client: client, model: model, adapter: @adapter, setting: run_settings&.window_setting)
+        end
       end
 
       # The tool host's generation guard for the turn (ToolHost#guard_generation).
@@ -1038,9 +1039,7 @@ module Samagotchi
         end
 
         def emit(event)
-          @on_stream_event&.call(event)
-        rescue StandardError
-          nil
+          StreamEvent.emit(@on_stream_event, event, failure: "stream_event_callback_failed")
         end
       end
       private_constant :Run
