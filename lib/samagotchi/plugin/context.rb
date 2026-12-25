@@ -392,15 +392,10 @@ module Samagotchi
       # The project #cwd belongs to, as chi's memories find it: its kind,
       # root, memories key and dirs, chi's own dirs and the secret checks a
       # reader of files outside the session's folder needs (Plugin::Project).
-      # Looked up again when #cwd changes.
+      # Looked up on every call: #cwd can change, and `chi project init` can
+      # mark the folder while the session runs.
       # @return [Project]
-      def project
-        dir = cwd
-        cached = @project
-        return cached.last if cached&.first == dir
-
-        Project.for(dir, env: @env).tap { |found| @project = [dir, found] }
-      end
+      def project = Project.for(cwd, env: @env)
 
       # $XDG_STATE_HOME/samagotchi/plugins/<bundle>/ (Paths.plugin_data_dir),
       # created on first use.

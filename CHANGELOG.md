@@ -44,6 +44,7 @@ and commands may change between minor versions. How releases are made:
 
 - Pages: a number in a table now reads the same in `chi web` and in the terminal. Before, an exact half could differ: 1250 was `1.3k` on the page and `1.2k` from `chi page run`, and 12.0 was `12` and `12.0` ([docs/pages.md](docs/pages.md#what-ui-takes)).
 - `chi web`: the peers list now follows the cards and lines of any bundle built on `Samagotchi::Plugin::Peer`. Before, only chi's own three peer bundles refreshed it, so after a pair wait ran out another bundle's waiting chip could stay up to a minute ([docs/peers.md](docs/peers.md)).
+- After `chi project init` in the folder of a running session, `/coordinate resume` and the knowledge tools now use the new project at once. Before, a session that had used them already looked in the folder's old place until a restart, so `/coordinate resume` missed a handoff saved after the init. For bundle authors: `ctx.project` is looked up on every call, and its `memories_dir` is the memory tools' folder also when the session's folder is reached through a symlink ([docs/plugins.md](docs/plugins.md#the-context-ctx)).
 
 ### Security
 
