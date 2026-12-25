@@ -8,6 +8,8 @@ require "fileutils"
 require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/memory_bundle/installer"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 require_relative "../../support/fake_provider_server"
 
 # loop-guard's drop_repeats: on (messages-edit P5) in a real Engine and its
@@ -117,44 +119,29 @@ RSpec.describe "loop-guard drops a repeated call in an Engine" do
     end
   end
 
-  # The native loop (KernelLoop, a /completion host) with a step of two
-  # calls: each call's after_tool_call has its tool_id from the real
-  # ToolRunner, and the step that repeated both leaves the next prompt.
-  context "on the native loop" do
-    let(:client) { Samagotchi::Client.new(host: "127.0.0.1", port: server.port, sleeper: ->(_s) {}) }
-    let(:kernel) { Samagotchi::KernelLoop.new(client: client, profile: Samagotchi::ModelProfile.normalize("gemma4")) }
+  # A step of two calls (api: openai): each call's after_tool_call has its
+  # tool_id from the real ToolRunner, and the step that repeated both leaves
+  # the next request.
+  context "with a step of two calls" do
+    around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "gemma-4-e4b") { example.run } }
 
-    around do |example|
-      original = ENV.fetch("SAMAGOTCHI_DEFAULT_MODEL", nil)
-      ENV["SAMAGOTCHI_DEFAULT_MODEL"] = "gemma-4-e4b"
-      example.run
-    ensure
-      ENV["SAMAGOTCHI_DEFAULT_MODEL"] = original
-    end
+    def reads(*ids) = FakeChatAdapter.tools([ids[0], "read", { "path" => "a.txt" }], [ids[1], "read", { "path" => "b.txt" }])
 
-    def completion(*pieces)
-      events = pieces.map { |piece| "data: #{JSON.generate(content: piece)}\n\n" }
-      server.enqueue("/completion", sse: events + ["data: #{JSON.generate(content: "", stop: true)}\n\n"])
-    end
-
-    def reads = '<|tool_call>call:read{path:<|"|>a.txt<|"|>}<tool_call|><|tool_call>call:read{path:<|"|>b.txt<|"|>}<tool_call|>'
+    def call_ids(request) = request[:messages].flat_map { |message| Array(message[:tool_calls]).map { |call| call[:id] } }
 
     it "drops the repeated two-call step whole and keeps the first" do
-      engine = Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4")
+      adapter = FakeChatAdapter.new(reads("c1", "c2"), reads("c3", "c4"), FakeChatAdapter.text("Both files read."))
+      engine = chat_engine(adapter)
       session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma-4-e4b", working_directory: tmpdir)
       ids = []
       engine.register_hook(:after_tool_call) { |event| ids << event[:tool_id] }
-      completion(reads)
-      completion(reads)
-      completion("Both files read.")
 
       engine.run_turn(session, "read both")
 
-      prompts = server.requests.select { |r| r.path == "/completion" }.map { |r| r.json["prompt"].to_s }
       expect(ids).to eq(%w[t1 t2 t3 t4])
-      expect(prompts.size).to eq(3)
-      expect(prompts[1].scan("call:read").size).to eq(2)
-      expect(prompts[2].scan("call:read").size).to eq(2)
+      expect(adapter.requests.size).to eq(3)
+      expect(call_ids(adapter.requests[1])).to eq(%w[c1 c2])
+      expect(call_ids(adapter.requests[2])).to eq(%w[c1 c2])
       step = session.messages.find { |m| Array(m[:tool_ids]).include?("t3") }
       expect(Samagotchi::LLMContextEdit.on(step).values.map(&:by).uniq).to eq(["plugin:loop-guard"])
     end

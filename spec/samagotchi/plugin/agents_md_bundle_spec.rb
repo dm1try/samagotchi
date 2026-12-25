@@ -8,7 +8,8 @@ require "samagotchi/session"
 require "samagotchi/memory_paths"
 require "samagotchi/memory_bundle/installer"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # The agents-md bundle (lib/samagotchi/bundles/agents-md) installed and loaded by
 # an Engine, against a fixture repo (its plugin alone:
@@ -55,7 +56,8 @@ RSpec.describe "The agents-md bundle" do
   # real conversation, and a second turn re-steers nothing.
   describe "the shipped bundle" do
     let(:client) { test_client }
-    let(:engine) { Samagotchi::Engine.new(client: client) }
+    let(:adapter) { FakeChatAdapter.new }
+    let(:engine) { chat_engine(adapter, client: client) }
     let(:session) do
       Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)
     end
@@ -93,9 +95,8 @@ RSpec.describe "The agents-md bundle" do
     end
 
     it "steers the nested AGENTS.md on the first touch, and a second turn re-steers nothing" do
-      replies = [%(<|tool_call>call:read{path: "inner/data.txt"}<tool_call|>), "done",
-                 %(<|tool_call>call:read{path: "inner/more.txt"}<tool_call|>), "done"]
-      allow(client).to receive(:complete) { replies.shift || "done" }
+      adapter.enqueue(FakeChatAdapter.tools(["c1", "read", { "path" => "inner/data.txt" }]), FakeChatAdapter.text("done"),
+                      FakeChatAdapter.tools(["c2", "read", { "path" => "inner/more.txt" }]), FakeChatAdapter.text("done"))
 
       engine.run_turn(session, "go")
 

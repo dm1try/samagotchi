@@ -2,11 +2,11 @@
 
 require "spec_helper"
 require "samagotchi/engine"
-require "samagotchi/kernel_loop"
 require "samagotchi/session"
 require "samagotchi/plugin/context"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # What a ctx.http call without cancel: stops with (docs/plugins.md,
 # "Calling services"): Host#cancel_controller on a real Engine, and how
@@ -17,7 +17,8 @@ RSpec.describe "ctx.http's default cancel controller" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:engine) { Samagotchi::Engine.new(client: client) }
+  let(:adapter) { FakeChatAdapter.new }
+  let(:engine) { chat_engine(adapter, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:host) { engine.send(:plugin_host) }
   let(:ctx) { Samagotchi::Plugin::Context.new(bundle: "demo", label: "plugin.rb (bundle demo)", settings: {}, host: host) }
@@ -29,10 +30,10 @@ RSpec.describe "ctx.http's default cancel controller" do
   def lookup = ctx.send(:http_cancel_controller)
 
   def run_turn(&)
-    allow(client).to receive(:complete) do |*|
+    adapter.enqueue(lambda { |**|
       yield
-      "done"
-    end
+      FakeChatAdapter.text("done")
+    })
     engine.run_turn(session, "go", cancel_controller: turn_controller)
   end
 
@@ -114,10 +115,10 @@ RSpec.describe "ctx.http's default cancel controller" do
   end
 
   it "is nil in an after_turn hook of a stopped turn, though the turn's controller is still cancelled" do
-    allow(client).to receive(:complete) do |*|
+    adapter.enqueue(lambda { |**|
       turn_controller.cancel!(:manual)
-      raise Samagotchi::Client::RequestCancelled, :manual
-    end
+      raise Samagotchi::LLM::RequestCancelled, :manual
+    })
     during_hook = []
     engine.hooks.register_persistent(:after_turn, label: "demo") do |_event|
       during_hook << lookup << host.cancelled.call
@@ -132,7 +133,7 @@ RSpec.describe "ctx.http's default cancel controller" do
   it "is nil in a session_end hook of a completed turn" do
     seen = :unset
     engine.hooks.register_persistent(:session_end, label: "demo") { |_event| seen = lookup }
-    allow(client).to receive(:complete).and_return("done")
+    adapter.enqueue(FakeChatAdapter.text("done"))
 
     engine.run_turn(session, "go", cancel_controller: turn_controller)
 
@@ -141,14 +142,14 @@ RSpec.describe "ctx.http's default cancel controller" do
 
   it "is the turn's again for the next turn (the ended flag doesn't carry over)" do
     seen = nil
-    allow(client).to receive(:complete).and_return("done")
+    adapter.enqueue(FakeChatAdapter.text("done"))
     engine.run_turn(session, "one")
     next_controller = Samagotchi::CancellationController.new
 
-    allow(client).to receive(:complete) do |*|
+    adapter.enqueue(lambda { |**|
       seen = lookup
-      "done"
-    end
+      FakeChatAdapter.text("done")
+    })
     engine.run_turn(session, "two", cancel_controller: next_controller)
 
     expect(seen).to be(next_controller)

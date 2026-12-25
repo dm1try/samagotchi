@@ -3,7 +3,6 @@
 require "spec_helper"
 require "socket"
 require "samagotchi/engine"
-require "samagotchi/kernel_loop"
 require "samagotchi/session_commands"
 require "samagotchi/plugin/context"
 require "samagotchi/plugin/sign_in"
@@ -11,7 +10,8 @@ require "samagotchi/plugin/tool_spec"
 require "samagotchi/session"
 require "samagotchi/queued_command"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # ctx.sign_in's round trip (Plugin::SignIn, Engine::SignInPart): a loopback
 # listener on 127.0.0.1, the card with its button, /callback for a browser
@@ -207,8 +207,7 @@ RSpec.describe Samagotchi::Plugin::SignIn do
     around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
     let(:client) { test_client }
-    let(:kernel) { test_kernel(client: client) }
-    let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
+    let(:engine) { Samagotchi::Engine.new(client: client) }
     let(:seen) { [] }
     let(:host) { engine.send(:plugin_host) }
     let(:ctx) { Samagotchi::Plugin::Context.new(bundle: "fake", label: "fake", settings: {}, host: host) }
@@ -390,7 +389,10 @@ RSpec.describe Samagotchi::Plugin::SignIn do
     end
 
     let(:client) { test_client }
-    let(:engine) { Samagotchi::Engine.new(client: client) }
+    let(:adapter) do
+      FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "sign_in_now", {}]), FakeChatAdapter.text("done"))
+    end
+    let(:engine) { chat_engine(adapter, client: client) }
     let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
     let(:ctx) do
       Samagotchi::Plugin::Context.new(bundle: "demo", label: "plugin.rb (bundle demo)", settings: {},
@@ -411,13 +413,6 @@ RSpec.describe Samagotchi::Plugin::SignIn do
         flow.wait ? "signed in" : "sign-in #{flow.outcome}"
       end
       Samagotchi::Plugin::ToolSpec.apply(engine.tools, "demo", [tool], ctx)
-      replies = ["<|tool_call>call:sign_in_now{}<tool_call|>", "done"]
-      allow(client).to receive(:complete) do |_prompt, **kwargs|
-        ctrl = kwargs[:cancel_controller]
-        raise Samagotchi::Client::RequestCancelled, ctrl.reason if ctrl&.cancelled?
-
-        replies.shift || "done"
-      end
     end
 
     after { engine.shutdown(join_timeout: 0) }

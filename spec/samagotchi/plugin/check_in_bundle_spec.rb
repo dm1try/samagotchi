@@ -8,7 +8,8 @@ require "samagotchi/session"
 require "samagotchi/session_commands"
 require "samagotchi/turn_flow"
 require "samagotchi/memory_bundle/installer"
-require "support/test_kernel"
+require "support/fake_chat_adapter"
+require "support/test_backend"
 
 # The shipped check-in bundle installed as a user would and loaded by an Engine
 # that runs real turns (its plugin alone: lib/samagotchi/bundles/check-in/spec/).
@@ -19,14 +20,15 @@ RSpec.describe "The check-in bundle, installed" do
   let(:state_dir) { File.join(tmpdir, "sessions") }
   let(:client) { test_client }
   let(:settings) { { "after" => 2, "every" => 10 } }
-  let(:engine) { Samagotchi::Engine.new(client: client).tap { |e| e.session_state_dir = state_dir } }
+  let(:adapter) { FakeChatAdapter.new }
+  let(:engine) { chat_engine(adapter, client: client).tap { |e| e.session_state_dir = state_dir } }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir) }
   let(:commands) do
     Samagotchi::SessionCommands.new(engine: engine, turn_flow: Samagotchi::TurnFlow.new(engine: engine),
                                     default_model: "Gemma-4B-it", registry: engine.command_registry)
   end
   let(:events) { [] }
-  let(:tool_call) { %(<|tool_call>call:execute{command: "true"}<tool_call|>) }
+  let(:tool_call) { FakeChatAdapter.tools(["c1", "execute", { "command" => "true" }]) }
 
   around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
 
@@ -65,8 +67,7 @@ RSpec.describe "The check-in bundle, installed" do
   end
 
   it "asks System 1 nothing while check-in.progress has no mode, and behaves as it always did" do
-    replies = [tool_call, tool_call, "found it"]
-    allow(client).to receive(:complete) { replies.shift || "found it" }
+    adapter.enqueue(tool_call, tool_call, FakeChatAdapter.text("found it"))
 
     engine.run_turn(session, "look around")
 
@@ -78,13 +79,13 @@ RSpec.describe "The check-in bundle, installed" do
   end
 
   it "asks with a card mid-turn; its Nudge puts the message into the turn, and the card closes at the end" do
-    replies = [tool_call, tool_call, tool_call, "found it"]
-    nudged = nil
-    allow(client).to receive(:complete) do
-      # The user presses Nudge once the card is up (an anytime command).
-      nudged ||= engine.running_anytime { commands.run("/checkin nudge") } if cards.any?
-      replies.shift || "found it"
-    end
+    # The user presses Nudge once the card is up (an anytime command).
+    nudge = lambda { |**|
+      expect(cards).not_to be_empty
+      engine.running_anytime { commands.run("/checkin nudge") }
+      tool_call
+    }
+    adapter.enqueue(tool_call, tool_call, nudge, FakeChatAdapter.text("found it"))
 
     engine.run_turn(session, "look around")
 
@@ -99,12 +100,12 @@ RSpec.describe "The check-in bundle, installed" do
   end
 
   it "says the nudge wasn't sent when the model answered before the nudge could join" do
-    replies = [tool_call, tool_call, "found it"]
-    allow(client).to receive(:complete) do
-      # Nudge pressed while the model writes its final answer.
-      engine.running_anytime { commands.run("/checkin nudge") } if cards.any? && replies.size == 1
-      replies.shift || "found it"
-    end
+    # Nudge pressed while the model writes its final answer.
+    nudge = lambda { |**|
+      engine.running_anytime { commands.run("/checkin nudge") }
+      FakeChatAdapter.text("found it")
+    }
+    adapter.enqueue(tool_call, tool_call, nudge)
 
     engine.run_turn(session, "look around")
 
@@ -117,8 +118,7 @@ RSpec.describe "The check-in bundle, installed" do
     let(:settings) { { "after" => 2, "mode" => "nudge", "message" => "{calls} calls so far: answer now." } }
 
     it "nudges by itself; a --non-interactive turn (no caller drain) gets it too" do
-      replies = [tool_call, tool_call, "answered"]
-      allow(client).to receive(:complete) { replies.shift || "answered" }
+      adapter.enqueue(tool_call, tool_call, FakeChatAdapter.text("answered"))
 
       engine.run_turn(session, "go", pending_input: nil)
 
