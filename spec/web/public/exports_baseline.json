@@ -86,6 +86,9 @@
     "pairAnswerRefs",
     "setAnswerRefs"
   ],
+  "answer_turns.js": [
+    "answerTurns"
+  ],
   "answer_write.js": [
     "writeAnswer"
   ],
@@ -805,6 +808,19 @@
     "TIP_DISMISSED_KEY",
     "createMarkdownTip"
   ],
+  "message_action_key.js": [
+    "MESSAGE_ACTION"
+  ],
+  "message_actions.js": [
+    "FEATURE",
+    "MANY",
+    "actionChipTemplate",
+    "actionLine",
+    "actionRows",
+    "armedHint",
+    "createMessageActions",
+    "offReason"
+  ],
   "method_api.js": [
     "methodApi"
   ],
@@ -995,6 +1011,10 @@
     "openPageName",
     "pageHash",
     "pageNameFromHash"
+  ],
+  "page_session_cell.js": [
+    "cellSessionId",
+    "shortSessionId"
   ],
   "page_table.js": [
     "tableTemplate"
@@ -1346,6 +1366,9 @@
     "REACH",
     "createResyncReach",
     "readFailed"
+  ],
+  "revise_arm.js": [
+    "createReviseArm"
   ],
   "revise_stack.js": [
     "HIDDEN_CLASS",

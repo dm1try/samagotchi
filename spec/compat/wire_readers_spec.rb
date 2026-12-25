@@ -113,7 +113,7 @@ RSpec.describe "the recorded wire samples" do
                             "replay" => [], "queued" => [])
     expect(body["session"]).to include("id" => id, "status" => "idle")
     expect(texts(body["messages"])).to include(CompatWire::PROMPT, CompatWire::ANSWER)
-    expect(body["cards"]).to match([include("type" => "hook_notice", "hook" => "compat", "text" => "compatibility corpus")])
+    expect(corpus_cards(body)).to match([include("type" => "hook_notice", "hook" => "compat", "text" => "compatibility corpus")])
     expect(body["timing"]["turn_records"].map { |turn| turn["id"] }).to include(CompatWire::TURN_ID)
     expect(body["turn_drawings"].keys).to eq([CompatWire::TURN_ID])
 
@@ -131,6 +131,12 @@ RSpec.describe "the recorded wire samples" do
     expect(body["turn_drawings"].keys).to eq([CompatWire::TURN_ID])
   end
 
+  # The cards without NativeLoopNotice's line (hook "config"): the recording
+  # runs on the native loop, whose sessions get it since 0.225.0.
+  def corpus_cards(body)
+    body["cards"].reject { |card| card["type"] == "hook_notice" && card["hook"] == "config" }
+  end
+
   # (b) ?tail=1, from GET tail and from an older worker's snapshot; (c) ?timing=1 from GET state.
   def expect_light_reads(dir, idle)
     tail = show(app_on(dir), idle, "?tail=1&turn_id=#{CompatWire::TURN_ID}")
@@ -141,7 +147,7 @@ RSpec.describe "the recorded wire samples" do
 
     older = WireCorpusClient.new(dir, idle_routes.except("tail"))
     expect(texts(show(app_on(dir), older, "?tail=1")["messages"])).to eq([CompatWire::ANSWER])
-    expect(show(app_on(dir), idle, "?cards=1")["cards"]).to match([include("type" => "hook_notice", "text" => "compatibility corpus")])
+    expect(corpus_cards(show(app_on(dir), idle, "?cards=1"))).to match([include("type" => "hook_notice", "text" => "compatibility corpus")])
 
     timing = show(app_on(dir), idle, "?timing=1")["timing"]
     expect(timing["turn_records"].map { |turn| turn["id"] }).to eq([CompatWire::TURN_ID])

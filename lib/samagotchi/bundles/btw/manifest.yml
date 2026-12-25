@@ -7,9 +7,8 @@ trust_level: reviewed
 plugin:
   file: plugin.rb
   sha256: sha256:a556170ee4e2a970e788612d49540bd91f3838591a9c5d3e779f5f76c000c7fa
-requires_chi: ">= 0.143.0"
+requires_chi: ">= 0.225.0"
 # message_actions: and ctx.messages(through:) are new: release:bump raises requires_chi.
-requires_chi_next: true
 # config.yml bundles: btw: (another key warns; an older chi ignores this)
 settings: [max_tokens, timeout]
 # chi web's button on an answer (docs/plugins.md, Message actions).

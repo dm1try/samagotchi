@@ -5,8 +5,7 @@ scope: system
 description: "The macOS helper app (chi desktop): sends selected text or images from any app to a session"
 trust_level: reviewed
 # command: is new in the next chi (release:bump sets the floor)
-requires_chi: ">= 0.224.0"
-requires_chi_next: true
+requires_chi: ">= 0.225.0"
 scripts:
   desktop.rb: sha256:b497335c20f3021c593968a7db1c180d93a6626a6828bf110c52b2e515f1a614
   command.rb: sha256:8b266167d9374bf761b172a664658a7f93f4e3c36b5fdd2458a1f3778edb0324

@@ -1,34 +1,10 @@
 {
   "body": {
-    "answer": {
-      "content": "It says compat.",
-      "role": "model"
-    },
-    "cards": [
-      {
-        "calls": 1,
-        "current": false,
-        "hook": "compat",
-        "in_turn": true,
-        "iteration": 1,
-        "of_turn": "compat-turn",
-        "opening_id": "compat-turn",
-        "text": "compatibility corpus",
-        "turns_since": 0,
-        "type": "hook_notice"
-      }
-    ],
-    "event_id": "12-0c0ffee0",
-    "event_seq": 12,
-    "refs": {
-      "answer": "#4:db5c",
-      "opening": "#1:149e"
-    },
     "session_id": "compat-wire",
     "session_state_snapshot": {
       "context_status": null,
-      "event_id": "12-0c0ffee0",
-      "event_seq": 12,
+      "event_id": "13-0c0ffee0",
+      "event_seq": 13,
       "last_prompt": "compatibility corpus",
       "llm_context": {
         "apply": "payoff",
@@ -119,7 +95,7 @@
             "cached_tokens_last": null,
             "cached_tokens_sum": 0,
             "capped": 0,
-            "chi_version": "0.222.0",
+            "chi_version": "0.225.0",
             "completed_at": "2026-01-01T00:00:00Z",
             "completion_tokens": 6,
             "context_used_tokens": null,
@@ -385,9 +361,8 @@
       "title": null,
       "toolkit": null,
       "used_memory_names": []
-    },
-    "working_directory": "/compat-fixture"
+    }
   },
-  "route": "tail",
+  "route": "state",
   "status": 200
 }

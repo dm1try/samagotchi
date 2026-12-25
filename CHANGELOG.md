@@ -8,21 +8,16 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.225.0] - 2026-12-25
+
 ### Added
 
 - `chi web`: an **Ask aside** button under each finished answer, from the **btw** bundle (0.2.0). Tap it, type a question in the message box and press Send: a side answer about exactly that answer comes as a card at the end. The conversation doesn't change, and it works for an old answer and while chi is busy ([docs/bundles.md](docs/bundles.md#the-btw-bundle)).
 - `web.hidden_message_actions` hides such buttons: a bundle's (`btw`), one (`btw/aside`) or `all` ([docs/configuration.md](docs/configuration.md)).
 - For bundle authors: a bundle can add its own button to an answer with `message_actions:` in its manifest, no page code needed, and its command reads the conversation up to that answer with `ctx.messages(through:)` (experimental, [docs/plugins.md](docs/plugins.md#message-actions)).
 - `chi update` says when a bundle that isn't from chi has a newer version, with the command to install it: `skipped (not from chi; 0.2.2 is out: chi bundle upgrade chi-nah)`. For this it asks the `https://`, `http://` or `file://` git address you installed the bundle from for its version tags. It never asks for a password, and takes at most about 10 seconds. `--no-bundles` turns it off ([docs/cli.md](docs/cli.md#updating)).
-- For bundle authors: the test kit can run a bundle's page. `Samagotchi::Testing::Pages.run(dir, "report")` installs the bundle into the sandbox, runs the page as `chi page run` does and answers its blocks, its lines or its error (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
-- For bundle authors: the test kit has `bundle.after_turn(messages)`, a finished answer with chi's own `event[:present]` and `event[:refs]` (it returns the display text and the refs chi would keep), and `bundle.toolkit_tools(name)`, the tools a toolkit declares and leaves out (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
-- For bundle authors: the test kit's `sandbox.save_session` saves a session for `ctx.context`, `ctx.peers` and `ctx.delegate?` to read (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
-- For bundle authors: the test kit's `sandbox.log_records` reads what the bundle wrote with `ctx.log` (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
-- For bundle authors: the test kit's `sandbox.chi_executable` puts the chi under test on `PATH` as `chi`, for a bundle's script that calls it (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
-- For bundle authors: the test kit's `bundle.context_sources` gives the sources the bundle attached to the session, with their command and who added them (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
-- For bundle authors: the test kit's `bundle.announce_peer` lists another agent's session as open here, as `chi peer announce` does (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
-- For bundle authors: the test kit's `bundle.widgets` reads the ```` ```chi-ui ```` blocks a bundle's prompt or a text holds, as `chi web` does (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
-- For bundle authors: the test kit can run whole turns with a bundle in them. `start_session(dir).turn("run the specs", answers: ["done"])` runs chi's own loop, tools and hooks; your test writes what the model answers, so it needs no model and no network, and reads the steers, cards and lines (`session.notices`) the turn gave (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
+- For bundle authors: the test kit can run whole turns with a bundle in them, with no model and no network. `start_session(dir).turn("run the specs", answers: ["done"])` runs chi's own loop, tools and hooks; your test writes what the model answers, and reads the steers, cards and lines the turn gave (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
+- For bundle authors: more of a bundle can be tested on the kit alone: its page (`Samagotchi::Testing::Pages.run`), a finished answer (`bundle.after_turn`), its toolkits (`bundle.toolkit_tools`), context sources (`bundle.context_sources`) and widgets (`bundle.widgets`), another agent's open session (`bundle.announce_peer`), a saved session (`sandbox.save_session`), its log (`sandbox.log_records`), and a script that calls `chi` (`sandbox.chi_executable`) (experimental, [docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
 - For bundle authors: three calls chi already had are documented now, so they stay: `Samagotchi::ProjectEnv.spawn_env` (the env for a command you start for the session), `Samagotchi::ProcessGroup.stop` (stops that command and what it started) and, in a `Samagotchi::Plugin::Peer` subclass, `hook_chi` (the chi another program's hook should run). `ctx.peers.outbox_add` raises `ArgumentError` with the reason when it refuses ([docs/plugins.md](docs/plugins.md#stable-for-bundles)).
 - `chi desktop refresh [--dry-run]` brings the macOS desktop helper up to date and nothing else: after an edit of `kitty:` or `tmux:` it only rewrites the helper's launch file, and it rebuilds the app only when its sources changed, as `chi update` does ([docs/desktop.md](docs/desktop.md#commands)).
 - For bundle authors: a bundle can bring its own terminal command. The manifest's `command:` names a Ruby script in `scripts/`, and `chi bundle run NAME …` runs it with every word after the name (experimental, [docs/plugins.md](docs/plugins.md#a-terminal-command)).
@@ -33,12 +28,11 @@ and commands may change between minor versions. How releases are made:
 
 - Pages: `chi page run NAME --format lines` prints a walk's actors and names each field of a step: `s1 | user | does: presses Save`. Before, it was `s1 | user | presses Save`, and nothing said whether the user does or sees it ([docs/pages.md](docs/pages.md#running)).
 - `chi bootstrap` sets up llama.cpp through its OpenAI API now (`api: openai`), as every other server, and its test request declares a tool: a `llama-server` that refuses tools is told to start with `--jinja`. A host you already have stays as it is ([docs/cli.md](docs/cli.md#first-setup)).
-- **llama.cpp hosts without `api:`** use chi's old way to talk to llama.cpp, which a later release removes (at least 4 weeks from now). Nothing changes yet, but each session on such a host says once what to write in config.yml: `api: openai` under the host. What you lose with it: the next answer may start a little later (about 0.3 s instead of 0.1 s in our test); the prompt comes from the chat template in the model file, so an old file without tools in its template may work badly; plugin and MCP tools are sent whole, which an old llama.cpp may refuse; a tool call the model breaks gets one more try, not several; `profile:` does nothing. Works worse for you? [Tell us](https://github.com/dm1try/samagotchi/issues). How to move: [docs/configuration.md](docs/configuration.md#model-server-api).
+- **llama.cpp hosts without `api:`** use chi's old way to talk to llama.cpp, which a later release removes (not before 2027-01-22). Nothing changes yet, but each session on such a host says once what to write in config.yml: `api: openai` under the host. What you lose with it: the next answer may start a little later (about 0.3 s instead of 0.1 s in our test); the prompt comes from the chat template in the model file, so an old file without tools in its template may work badly; plugin and MCP tools are sent whole, which an old llama.cpp may refuse; a tool call the model breaks gets one more try, not several; `profile:` does nothing. Works worse for you? [Tell us](https://github.com/dm1try/samagotchi/issues). How to move: [docs/configuration.md](docs/configuration.md#model-server-api).
 - The macOS desktop helper is a bundle now, `desktop`, and part of the `dev` profile. `chi desktop …` works as before once the bundle is there: `chi update` brings it with `dev`; without `dev`, run `chi bundle install desktop` once (the helper's row in `chi update` says so). An installed app keeps working and isn't rebuilt for this. `chi self` no longer has a `desktop` line: `chi desktop status` says it ([docs/desktop.md](docs/desktop.md#install)).
 - A session whose last turn loop-guard stopped now says `stopped by loop-guard`, as for any other hook: in `chi web`'s session cards and in `chi sessions list`, older sessions too. Before, it said `looped`, and the search over all sessions found it by that word ([docs/sessions.md](docs/sessions.md)).
 - `chi web`: a paragraph that starts with `Concerns O2` shows the objective as a chip on every bundle's card. Before, only on decision-card's.
-- For bundle authors: `bundle.fire` in the test kit now refuses a key chi never sends in that event, and names the real ones. Before, a test with a misspelled or renamed key passed while the bundle read `nil` in real use ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
-- For bundle authors: `bundle.tool_call` in the test kit now also applies the bundle's own `guardrails/*.yml` rules, after its hooks, as chi does. Before, only the hooks voted ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
+- For bundle authors: the test kit is closer to real use. `bundle.fire` refuses a key chi never sends in that event and names the real ones, where a misspelled key passed before; `bundle.tool_call` also applies the bundle's own `guardrails/*.yml` rules after its hooks ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
 - For bundle authors: `chi bundle check` now also warns about a call or a keyword that `ctx.chips`, `ctx.panels`, `ctx.panes`, `ctx.conversation` or `ctx.grants` doesn't have.
 
 ### Fixed
@@ -46,10 +40,13 @@ and commands may change between minor versions. How releases are made:
 - Pages: a number in a table now reads the same in `chi web` and in the terminal. Before, an exact half could differ: 1250 was `1.3k` on the page and `1.2k` from `chi page run`, and 12.0 was `12` and `12.0` ([docs/pages.md](docs/pages.md#what-ui-takes)).
 - `chi web`: the peers list now follows the cards and lines of any bundle built on `Samagotchi::Plugin::Peer`. Before, only chi's own three peer bundles refreshed it, so after a pair wait ran out another bundle's waiting chip could stay up to a minute ([docs/peers.md](docs/peers.md)).
 - After `chi project init` in the folder of a running session, `/coordinate resume` and the knowledge tools now use the new project at once. Before, a session that had used them already looked in the folder's old place until a restart, so `/coordinate resume` missed a handoff saved after the init. For bundle authors: `ctx.project` is looked up on every call, and its `memories_dir` is the memory tools' folder also when the session's folder is reached through a symlink ([docs/plugins.md](docs/plugins.md#the-context-ctx)).
+- For bundle authors: when `chi project init` gives a project a new id, it now also moves what any bundle keeps for that project, in a `project-<key>` folder inside a folder of `ctx.data_dir`. Before, only the skills bundle's moved ([docs/plugins.md](docs/plugins.md#the-context-ctx)).
 
 ### Security
 
 - On llama.cpp with `api: openai`, text in files, web pages and tool results that looks like the model's control tokens (`<|im_start|>`, `<|turn>`) is no longer read as such. Before, a file could pose as a message from you, and copies of such text lost lines. chi now sends these words in another form and turns them back in answers and tool calls. It does not stop instructions written in plain words. llama.cpp behind `https` or a proxy, and other local servers: set `control_tokens: escape` on the host. A session that holds such text is read again once after the update ([docs/configuration.md](docs/configuration.md#control-tokens-in-text-control_tokens)).
+
+Update with `chi update` (btw 0.2.0, desktop 0.1.0 (new, with the `dev` profile 0.7.21), mcp 0.9.9, reflect 0.3.1, schedules 0.1.4, skills 0.1.13, source-links 0.7.1, vibe-peer 0.1.3).
 
 ## [0.224.0] - 2026-12-24
 
@@ -8209,7 +8206,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.224.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.225.0...HEAD
+[0.225.0]: https://github.com/dm1try/samagotchi/compare/v0.224.0...v0.225.0
 [0.224.0]: https://github.com/dm1try/samagotchi/compare/v0.223.0...v0.224.0
 [0.223.0]: https://github.com/dm1try/samagotchi/compare/v0.222.0...v0.223.0
 [0.222.0]: https://github.com/dm1try/samagotchi/compare/v0.221.0...v0.222.0

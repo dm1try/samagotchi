@@ -2,8 +2,8 @@
   "body": {
     "session_state_snapshot": {
       "context_status": null,
-      "event_id": "22-0c0ffee0",
-      "event_seq": 22,
+      "event_id": "23-0c0ffee0",
+      "event_seq": 23,
       "last_prompt": "compatibility corpus again",
       "llm_context": {
         "apply": "payoff",
@@ -109,7 +109,7 @@
             "cached_tokens_last": null,
             "cached_tokens_sum": 0,
             "capped": 0,
-            "chi_version": "0.222.0",
+            "chi_version": "0.225.0",
             "completed_at": "2026-01-01T00:00:00Z",
             "completion_tokens": 6,
             "context_used_tokens": null,
@@ -379,6 +379,18 @@
     "snapshot": {
       "cards": [
         {
+          "calls": 0,
+          "current": false,
+          "hook": "config",
+          "in_turn": true,
+          "level": "warn",
+          "of_turn": "compat-turn",
+          "opening_id": "compat-turn",
+          "text": "a later release removes chi's old way to talk to llama.cpp, which this session uses: add default: {host: localhost, port: 8080, api: openai} under hosts: in config.yml, then restart the session",
+          "turns_since": 0,
+          "type": "hook_notice"
+        },
+        {
           "calls": 1,
           "current": false,
           "hook": "compat",
@@ -403,7 +415,7 @@
           "type": "hook_notice"
         }
       ],
-      "chi_version": "0.222.0",
+      "chi_version": "0.225.0",
       "commands": [
         {
           "anytime": false,
@@ -702,7 +714,7 @@
         "at": "2026-01-01T00:00:00Z",
         "continue": false,
         "cut_after": 20,
-        "event_seq": 22,
+        "event_seq": 23,
         "generation": {
           "age": null,
           "thinking_only": false
@@ -751,8 +763,8 @@
         "prompt": "compatibility corpus again",
         "turn_id": "compat-turn-running"
       },
-      "event_id": "22-0c0ffee0",
-      "event_seq": 22,
+      "event_id": "23-0c0ffee0",
+      "event_seq": 23,
       "guardrail_warning": null,
       "init_tasks": [],
       "last_turn_drawing": {
@@ -763,6 +775,15 @@
             "client_id": "web:compat"
           },
           "parts": [
+            {
+              "event": {
+                "hook": "config",
+                "level": "warn",
+                "text": "a later release removes chi's old way to talk to llama.cpp, which this session uses: add default: {host: localhost, port: 8080, api: openai} under hosts: in config.yml, then restart the session",
+                "type": "hook_notice"
+              },
+              "kind": "notice"
+            },
             {
               "iteration": 1,
               "kind": "generation"
