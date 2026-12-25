@@ -7,6 +7,7 @@ require "fileutils"
 require "tmpdir"
 require "yaml"
 require_relative "../../lib/samagotchi/memory_bundle/shas"
+require_relative "bundle_lock"
 require_relative "compat_wire"
 require_relative "compat_remote"
 require_relative "compat_prompt"
@@ -22,7 +23,7 @@ require_relative "compat_corpora"
 # See docs/releasing.md for how the tasks fit together.
 module ReleaseTools
   REPO_URL = "https://github.com/dm1try/samagotchi"
-  BUNDLES_DIR = "lib/samagotchi/bundles"
+  BUNDLES_DIR = BundleLock::BUNDLES_DIR
   VERSION_FILE = "lib/samagotchi/version.rb"
   SYSTEM_BUNDLE = "system"
   SYSTEM_MANIFEST = "#{BUNDLES_DIR}/#{SYSTEM_BUNDLE}/manifest.yml".freeze
@@ -472,10 +473,10 @@ module ReleaseTools
   # changed (MemoryBundle::Shas.refresh, which raises Shas::Error).
   def refresh_manifest(text, dir) = Samagotchi::MemoryBundle::Shas.refresh(dir, text)
 
-  # Rewrites every bundle manifest whose sha lines are stale. Returns
-  # {"bundle/manifest.yml" => changes}.
+  # Rewrites every manifest of our own bundles whose sha lines are stale.
+  # Returns {"bundle/manifest.yml" => changes}.
   def refresh_bundle_shas!(root)
-    bundle_dirs(root).each_with_object({}) do |dir, out|
+    BundleLock.own(root, bundle_dirs(root)).each_with_object({}) do |dir, out|
       manifest = File.join(dir, "manifest.yml")
       text, changes = refresh_manifest(File.read(manifest), dir)
       next if changes.empty?
@@ -486,7 +487,7 @@ module ReleaseTools
   end
 
   def stale_shas(root)
-    bundle_dirs(root).flat_map do |dir|
+    BundleLock.own(root, bundle_dirs(root)).flat_map do |dir|
       Samagotchi::MemoryBundle::Shas.stale(dir).map do |stale|
         next "#{File.basename(dir)}: no sha256 line for #{stale.file} (add one, then rake bundles:sha)" if stale.old.nil?
 
@@ -499,7 +500,7 @@ module ReleaseTools
   # install takes only the listed ones (MemoryBundle::MemoryFiles), and a
   # listed file gets its sha line (rake bundles:sha).
   def unlisted_memories(root)
-    bundle_dirs(root).flat_map do |dir|
+    BundleLock.own(root, bundle_dirs(root)).flat_map do |dir|
       parsed = YAML.safe_load_file(File.join(dir, "manifest.yml")) || {}
       listed = parsed["files"].is_a?(Hash) ? parsed["files"].keys.map(&:to_s) : []
       (Dir.glob(File.join(dir, "*.md")).map { |f| File.basename(f) }.sort - listed).map do |file|
@@ -568,7 +569,7 @@ module ReleaseTools
   # here (low_meta_floors keeps it at its members' highest).
   def stale_requires_chi(root, tag)
     tagged = Gem::Version.new(tag.delete_prefix("v"))
-    bundle_dirs(root).filter_map do |dir|
+    BundleLock.own(root, bundle_dirs(root)).filter_map do |dir|
       manifest = YAML.safe_load_file(File.join(dir, "manifest.yml"))
       next if manifest["includes"]
 
@@ -648,9 +649,10 @@ module ReleaseTools
   NEXT_LINE = /^#{NEXT_KEY}:[^\n]*\n?/
   REQUIRES_LINE = /^requires_chi:[^\n]*$/
 
-  # {bundle dir => the marker's value} for every manifest that carries one.
+  # {bundle dir => the marker's value} for every manifest of our own bundles
+  # that carries one (a pull refuses a bundle with the marker).
   def requires_chi_next(root)
-    bundle_dirs(root).each_with_object({}) do |dir, out|
+    BundleLock.own(root, bundle_dirs(root)).each_with_object({}) do |dir, out|
       value = YAML.safe_load_file(File.join(dir, "manifest.yml"))&.fetch(NEXT_KEY, nil)
       out[dir] = value unless value.nil? || value == false
     end
@@ -751,8 +753,12 @@ module ReleaseTools
   # bundles:check[ci]`, the CI workflow): the changed-bundle version check
   # leaves out the system bundle, whose version moves only with VERSION at
   # `rake release:bump`, so it is changed and unbumped between releases.
-  # The sha lines stay strict for every bundle.
+  # The sha lines stay strict for every bundle. A copy that isn't what its pin
+  # says is reported alone: the other checks may not be able to read it.
   def bundles_check(root, ci: false)
+    copies = BundleLock.problems(root)
+    return [copies, []] unless copies.empty?
+
     problems = stale_shas(root) + unlisted_memories(root) + requires_chi_next_problems(root)
     notes = low_meta_floors(root)
     marked = requires_chi_next(root).keys.map { |dir| File.basename(dir) }
