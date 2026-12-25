@@ -1,0 +1,77 @@
+# frozen_string_literal: true
+
+# Project catalog root and folder-source moves after a marked folder moves.
+class Plugin
+  PROJECT_DOCS_NOTE = /\Aproject-docs: (.+) has no git work tree, /
+
+  private
+
+  # Write root last and never write unchanged data.
+  def follow_root(catalog, ctx)
+    return unless catalog.kind == :project
+
+    new = ctx.project.root
+    return if new.nil? || !root_change?(catalog.load, new)
+
+    catch(:knowledge_root_unchanged) do
+      catalog.update do |data|
+        throw :knowledge_root_unchanged unless root_change?(data, new)
+        old = old_root(data)
+        if old && old != new
+          data["sources"].each do |source|
+            location = source["location"].to_s
+            next unless source["kind"] == FOLDER_KIND &&
+                        (location == old || location.start_with?("#{old}/"))
+
+            to = new + location.delete_prefix(old)
+            next unless File.directory?(to) && inside_root?(to, new)
+            next if FolderAdapter.refusal(to, project: ctx.project)
+            next if data["sources"].any? { |other| other["name"] != source["name"] && other["location"] == to }
+
+            source.merge!("location" => to, "gen" => SecureRandom.hex(6))
+            source.delete("refreshed_at")
+          end
+          data["notes"].map! do |note|
+            note.sub(PROJECT_DOCS_NOTE) do
+              Regexp.last_match(1) == old ? "project-docs: #{new} has no git work tree, " : note
+            end
+          end
+        end
+        data["root"] = new
+      end
+    end
+  end
+
+  def old_root(data)
+    data["root"] || data["sources"].filter_map { |source| source["project_root"] }.first ||
+      data["notes"].filter_map { |note| note[PROJECT_DOCS_NOTE, 1] }.first
+  end
+
+  def root_change?(data, new)
+    old = old_root(data)
+    unchanged = (data["root"] && old == new) ||
+                (old && old != new && File.directory?(old) && File.realpath(old) != new)
+    !unchanged
+  rescue SystemCallError
+    false
+  end
+
+  def inside_root?(location, root)
+    real = File.realpath(location)
+    real_root = File.realpath(root)
+    real == real_root || real.start_with?("#{real_root}/")
+  rescue SystemCallError
+    false
+  end
+
+  def relocate_hits(hits, sources)
+    by_name = sources.to_h { |source| [source["name"], source] }
+    hits.map do |hit|
+      source = by_name[hit["source"]]
+      next hit unless source&.dig("kind") == FOLDER_KIND
+
+      path = File.join(source["location"].to_s, hit["key"].to_s)
+      hit.merge("path" => path, "ptr" => path)
+    end
+  end
+end

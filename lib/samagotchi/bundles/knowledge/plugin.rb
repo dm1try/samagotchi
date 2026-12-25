@@ -1,49 +1,28 @@
 # frozen_string_literal: true
 
-# The knowledge bundle (docs/bundles.md, The knowledge bundle): the agent
-# searches a project's knowledge sources (its docs, its memories, and the
-# folders, GitHub repos, past sessions and attached context a session adds
-# to its catalog) in one local SQLite FTS5 index per catalog
-# (docs/internals/knowledge.md), each answer saying how old each source is.
-#
-# knowledge_search is declared in every session (declare: :always);
-# knowledge_add, knowledge_list and knowledge_remove only by a kit that adds
-# them (declare: :kit: the coordinator kit). /knowledge [catalog] lists a
-# catalog for the user (owner-only: a participant's / line is refused). A
-# participant's turn may only search (the catalog tools carry the bundle
-# privilege knowledge.manage, chi.tool(privilege:): the pair boundary
-# refuses them), and never a chi source
-# (memories, sessions, context) nor a named catalog.
-#
-# A source refreshes only when a search (or its own add) finds it older
-# than its max_age, within refresh_budget_ms (1500); the rest finishes in
-# the background. Every search is a line in the catalog's queries.jsonl,
-# with the next tool calls of its turn after it, raw.
-#
-# Its parts (manifest.yml plugin: parts:, loaded first, in this order):
-# store.rb (Store: the index through the sqlite3 CLI), query.rb (Query:
-# the FTS5 MATCH string), chunker.rb (Chunker), adapters.rb
-# (FolderAdapter, MemoriesAdapter: a source's items and their text),
-# chi_adapters.rb (SessionsAdapter, ContextAdapter: the opt-in chi
-# sources), github.rb (GithubAdapter: a shallow clone, its location
-# parsed strictly), catalog.rb (Catalog: project, system and named catalogs, catalog.json),
-# refresh.rb (Refresh: stale sources within a budget), query_log.rb
-# (QueryLog), vectors.rb (Vectors: the byte vectors' scan, re-rank and
-# rank merge) and embedder.rb (Embedder: the embedding server and the
-# embedding pass).
-#
-# Meaning search is on only with the embed_url setting (a loopback
-# llama-server --embeddings chi never starts): a search ranks by words and
-# meaning together, falls back to its keyword answer whenever the vector
-# side can't answer, and says which answered in its last line; an
-# embedding pass gives new chunks their vectors in the background. Unset,
-# nothing of it runs.
-#
-# The sqlite3 CLI is the setting's, else /usr/bin/sqlite3, else the first
-# on PATH. A probe at load runs the real statement shapes under -safe (an
-# FTS5 table, a hex-literal json_each insert, a snippet()/bm25() select
-# with a hex MATCH); a CLI that fails it gets no tools (no dead tool in
-# every session) and one warning.
+# The knowledge bundle (docs/bundles.md, The knowledge bundle): the agent searches
+# a project's docs, memories, folders, GitHub repos, past sessions and attached
+# context in one local SQLite FTS5 index per catalog (docs/internals/knowledge.md),
+# with each answer saying how old each source is.
+# knowledge_search is declared in every session (declare: :always); add/list/remove
+# only by a kit that adds them (declare: :kit: the coordinator kit). /knowledge
+# [catalog] is owner-only. A participant may only search, never a chi source or a
+# named catalog; the catalog tools carry knowledge.manage and chi.tool(privilege:).
+# A source refreshes only when a search (or its own add) finds it older than
+# max_age, within refresh_budget_ms (1500); the rest finishes in the background.
+# Every search is a raw queries.jsonl line with its turn's next tool calls.
+# Its parts (manifest.yml plugin: parts:, loaded first, in this order): store.rb
+# (Store: the index through sqlite3), query.rb (Query: the FTS5 MATCH string),
+# chunker.rb (Chunker), adapters.rb (FolderAdapter, MemoriesAdapter),
+# chi_adapters.rb (SessionsAdapter, ContextAdapter), github.rb (GithubAdapter),
+# catalog.rb (Catalog), refresh.rb (Refresh), query_log.rb (QueryLog),
+# vectors.rb (Vectors), embedder.rb (Embedder), and move.rb (project moves).
+# Meaning search is on only with embed_url (a loopback llama-server chi never
+# starts): words and meaning rank together, with keyword fallback and the answer
+# saying which ran; new chunks get vectors in the background. Unset, nothing runs.
+# The sqlite3 CLI is the setting's, else /usr/bin/sqlite3, else the first on PATH.
+# A load probe runs the real -safe statement shapes (FTS5, hex json_each,
+# snippet()/bm25() with a hex MATCH); failure means no tools and one warning.
 require "securerandom"
 require "time"
 
@@ -239,6 +218,7 @@ class Plugin
     return absent(catalog) if catalog.named? && !catalog.exists?
 
     seed(catalog, ctx)
+    follow_root(catalog, ctx)
     all = catalog.sources
     selected = select_sources(all, args["sources"])
     return selected if selected.is_a?(String)
@@ -254,16 +234,18 @@ class Plugin
 
     limit = (args["limit"] || LIMIT).to_i.clamp(1, MAX_LIMIT)
     store = store_for(catalog)
-    states = refresh_for(catalog, store).run(refreshable(selected, ctx), budget_ms: budget_ms,
-                                                                        cancel: ctx.cancel_controller, ctx: ctx)
+    states = refresh_for(catalog, store).run(refreshable(selected, ctx, catalog), budget_ms: budget_ms,
+                                                                       cancel: ctx.cancel_controller, ctx: ctx)
+    current_sources = catalog.sources
     names = selected.map { |source| source["name"] }
     hits, ranked_by, timing = if @embedder
                                 ranked(store, words, args["query"], names, since, limit, own_rows(selected, ctx), ctx)
                               else
                                 [find(store, words, names, since, limit, skip: own_rows(selected, ctx))]
                               end
-    report_findings(hits, catalog.sources, ctx)
-    text = render(hits, catalog.sources.select { |source| selected.any? { |s| s["name"] == source["name"] } }, states,
+    hits = relocate_hits(hits, current_sources)
+    report_findings(hits, current_sources, ctx)
+    text = render(hits, current_sources.select { |source| selected.any? { |s| s["name"] == source["name"] } }, states,
                   ctx, dropped: !dropped.empty?, catalog: catalog, query: args["query"])
     text = "#{text}\n#{ranked_by}" if ranked_by
     log_search(catalog, ctx, args, words, hits, states, started, participant, timing)
@@ -651,6 +633,7 @@ class Plugin
     return record if record.is_a?(String)
 
     seed(catalog, ctx)
+    follow_root(catalog, ctx)
     record.merge!("max_age" => max_age, "max_age_seconds" => seconds, "why" => args["why"].to_s.strip[0, 200])
     moved = moved_source(catalog, record)
     name = catalog.update { |data| put_source(data, record, args["name"]) }
@@ -742,8 +725,9 @@ class Plugin
   # The name of the source a sessions or context +record+ updates when it
   # was added from another project (a named catalog's): its rows are that
   # project's, which no id sweep removes (present_ids is every saved session).
+  # A project catalog follows its own move instead of clearing those rows.
   def moved_source(catalog, record)
-    return nil unless record.key?("project_root")
+    return nil unless catalog.named? && record.key?("project_root")
 
     existing = catalog.sources.find { |source| source["kind"] == record["kind"] && source["location"] == record["location"] }
     existing["name"] if existing && existing["project_root"] != record["project_root"]
@@ -780,6 +764,7 @@ class Plugin
     return absent(catalog) if catalog.named? && !catalog.exists?
 
     seed(catalog, ctx)
+    follow_root(catalog, ctx)
     data = catalog.load
     sources = data["sources"].select { |source| kind.to_s.strip.empty? || source["kind"] == kind.to_s.strip }
     lines = sources.map { |source| list_line(source, catalog) }
@@ -879,10 +864,11 @@ class Plugin
   # The +sources+ a search may refresh, in the order it waits for them: a
   # chi sessions or context source only from the project it was added in
   # (a named catalog's, from another project, answers from its index), and
-  # sessions last (a first listing reads every session file).
-  def refreshable(sources, ctx)
+  # sessions last (a first listing reads every session file). A project
+  # catalog follows its own move; only a named catalog keeps that boundary.
+  def refreshable(sources, ctx, catalog)
     root = ctx.project.root
-    sources.reject { |source| project_bound?(source) && source["project_root"] != root }
+    sources.reject { |source| catalog.named? && project_bound?(source) && source["project_root"] != root }
            .sort_by.with_index { |source, index| [sessions?(source) ? 1 : 0, index] }
   end
 

@@ -1896,19 +1896,24 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   `refreshing now`); a failing pull clones again. Its tracked text files follow the folder rules (no symlinks,
   submodules or secret-named files). It needs `gh` and `git` on PATH.
 - **Past sessions** (`kind: chi, location: sessions`, opt-in): this project's saved sessions (archived ones too, no
-  scratch or test sessions), one item per session, your and the model's text only, never a participant's (no tool output, no thinking, no
+  scratch or test sessions; a moved marked project's old sessions are included by its id), one item per session, your and the model's text only, never a participant's (no tool output, no thinking, no
   notes, no `!cmd` output, no participant's turn), a hit pointing at its message. The searching session is never a hit; a deleted or pruned
   session leaves at the next search. Only the sessions written since the last refresh are read again.
   **Privacy:** secrets in that text and the sessions' titles (API keys and tokens by their shape, `token=…`-style
   values) are stored as `[redacted]`, as a participant's page shows them.
 - **Attached context** (`kind: chi, location: context`, opt-in): the latest texts of this project's attached context
-  (`chi context`) and its sessions' own sources, as last fetched (the bundle never runs a source's command).
+  (`chi context`) and its sessions' own sources, including a moved marked project's old sessions, as last fetched (the
+  bundle never runs a source's command).
 - In a named catalog, a sessions or context source refreshes only from a session of the project it was added in;
   elsewhere it answers from its index.
 - **Catalogs:** a session in a project (a git repository, its worktrees sharing it, or a `chi project init` folder)
   reads the project's; one in no project the `system` one; `catalog: NAME` (`daily-review`) any of the four tools
   reads a **named** catalog instead, shared across projects, made at its first `knowledge_add`, with no default
   sources. One catalog per call.
+- **Moved marked projects:** a project catalog follows its folder's move on search, list and add: folder sources and
+  the note-only docs root move with it, hits use the new paths, and old sessions and attached context stay available
+  by the project id. Indexed rows and `listed_at` are kept; an old real folder is not replaced. Named catalogs keep
+  their project boundary.
 - **Freshness:** nothing runs between searches. A search refreshes its stale sources within `refresh_budget_ms`
   (1500); past that it answers from the index as it is (`refreshing now (results may be older)`) and the refresh
   finishes in the background. A failed refresh keeps the old rows and shows `(failed … : why)`.
