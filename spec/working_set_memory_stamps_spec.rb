@@ -8,7 +8,7 @@ require "samagotchi/tools/builtins"
 require "samagotchi/tool_response"
 require "samagotchi/working_set"
 require "samagotchi/memory_paths"
-require "support/test_kernel"
+require "support/test_backend"
 
 # A memory the model read, and its file changed on disk since: the working set
 # says stale, as a file does (docs/internals/working-set.md, "Stamps"). The
@@ -29,13 +29,13 @@ RSpec.describe "a memory's stamp in the working set" do
   after { FileUtils.rm_rf(memories) }
 
   def read(names, model_key: nil, fallback_model_key: nil, scope: "system")
-    kernel = test_kernel(tools: registry)
-    Samagotchi::ToolRunner.new(kernel.tool_host).run({ name: "memory_read", content: names, scope: scope },
-                                                     context: run_context(tools: registry, cwd: memories, model_key: model_key,
-                                                                          fallback_model_key: fallback_model_key),
-                                                     iteration: 1, call_index: 1, call_count: 1,
-                                                     on_stream_event: ->(event) { events << event },
-                                                     max_tool_output_chars: nil)
+    tool_host = test_tool_host(tools: registry)
+    Samagotchi::ToolRunner.new(tool_host).run({ name: "memory_read", content: names, scope: scope },
+                                              context: run_context(tools: registry, cwd: memories, model_key: model_key,
+                                                                   fallback_model_key: fallback_model_key),
+                                              iteration: 1, call_index: 1, call_count: 1,
+                                              on_stream_event: ->(event) { events << event },
+                                              max_tool_output_chars: nil)
   end
 
   # The chat loop's conversation for one memory_read call.

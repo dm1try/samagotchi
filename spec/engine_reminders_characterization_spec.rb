@@ -2,7 +2,7 @@
 
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 # Due reminders end to end: the idle tick queues them (as the worker's
 # callback does), a turn injects them, and the tick is armed again.
@@ -10,12 +10,12 @@ RSpec.describe Samagotchi::Engine, "reminders" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:backend) { test_backend }
   let(:fired) { [] }
   let(:engine) do
     fired_names = fired
     holder = {}
-    built = described_class.new(client: client, kernel: kernel, profile: "gemma4",
+    built = test_engine(backend, client: client, profile: "gemma4",
                                 reminders: { callback: lambda { |names|
                                   fired_names << names
                                   holder[:engine].note_due_reminders(names)
@@ -30,7 +30,7 @@ RSpec.describe Samagotchi::Engine, "reminders" do
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run) do |messages, **|
+    allow(backend).to receive(:complete) do |messages:, **|
       sent << messages.map(&:dup)
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }],
                                        exhausted: false, pending_tool_calls: false, tool_activity: [], canceled: false)

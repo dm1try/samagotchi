@@ -10,7 +10,7 @@ require "samagotchi/owner_lock"
 require "samagotchi/session"
 require "samagotchi/session_manager"
 require "samagotchi/web/app"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "../support/web_server"
 
 # A closed browser tab frees the worker's proxied stream at chi web's next
@@ -52,7 +52,7 @@ RSpec.describe "chi web's proxied stream when the browser's socket closes" do
   end
 
   def start_worker
-    engine = @engine = Samagotchi::Engine.new(client: test_client, kernel: test_kernel)
+    engine = @engine = Samagotchi::Engine.new(client: test_client)
     Samagotchi::Bridge.new(engine: engine, **bridge_parts(engine), state_dir: tmpdir, session_id: session.id,
                            heartbeat_interval: 30, input_format: Samagotchi::SessionInbox::INPUT_FORMAT).tap do |bridge|
       bridge.start

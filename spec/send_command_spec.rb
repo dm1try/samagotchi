@@ -15,7 +15,7 @@ require "samagotchi/engine"
 require "samagotchi/bridge"
 require "support/bridge_parts"
 require_relative "support/fake_provider_server"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "support/remote_backend"
 
 RSpec.describe Samagotchi::SendCommand do
@@ -70,8 +70,7 @@ RSpec.describe Samagotchi::SendCommand do
   # engine's SteerCut#cut_for_steer answers (nil: the real one, :off with no
   # turn running).
   def serve(session, on_command: nil, cut: nil)
-    engine = Samagotchi::Engine.new(client: test_client,
-                                    kernel: test_kernel)
+    engine = Samagotchi::Engine.new(client: test_client)
     @engines ||= {}
     @engines[session.id] = engine
     allow(engine.steer_cut).to receive(:cut_for_steer).and_return(cut) if cut

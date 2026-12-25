@@ -4,7 +4,7 @@ require "tmpdir"
 require "samagotchi/tool_output_files"
 require "samagotchi/session"
 require "samagotchi/engine"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::ToolOutputFiles do
   around do |example|
@@ -67,13 +67,13 @@ RSpec.describe Samagotchi::ToolOutputFiles do
     it "names the session's folder under the state dir (XDG_STATE_HOME) in its TurnContext" do
       with_env("XDG_STATE_HOME" => @dir) do
         client = test_client
-        kernel = test_kernel(client: client)
+        backend = test_backend
         seen = nil
-        allow(kernel).to receive(:run) do |messages, context:, **|
+        allow(backend).to receive(:complete) do |messages:, context:, **|
           seen = context
           Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }])
         end
-        engine = Samagotchi::Engine.new(client: client, kernel: kernel, profile: "qwen36")
+        engine = test_engine(backend, client: client, profile: "qwen36")
         session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd)
         engine.run_turn(session, "hi")
         expect(seen.session_dir).to eq(File.join(@dir, "samagotchi", "sessions", session.id))
@@ -82,13 +82,13 @@ RSpec.describe Samagotchi::ToolOutputFiles do
 
     it "has no session folder when it can't be named, logged, and the turn still runs" do
       client = test_client
-      kernel = test_kernel(client: client)
+      backend = test_backend
       seen = nil
-      allow(kernel).to receive(:run) do |messages, context:, **|
+      allow(backend).to receive(:complete) do |messages:, context:, **|
         seen = context
         Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }])
       end
-      engine = Samagotchi::Engine.new(client: client, kernel: kernel, profile: "qwen36")
+      engine = test_engine(backend, client: client, profile: "qwen36")
       session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd)
       # The turn's first lookup of its folder is the context's (Engine#begin_turn):
       # that one raises, the later ones (its images' folder) answer.

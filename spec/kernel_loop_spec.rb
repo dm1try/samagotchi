@@ -187,7 +187,7 @@ RSpec.describe Samagotchi::KernelLoop do
             verdict
           end
         end.new.tap { |g| g.instance_variable_set(:@seen, seen); g.instance_variable_set(:@rules, rules) }
-        attach_services(kernel, gate: gate)
+        attach_services(kernel.tool_host, gate: gate)
 
         responses = [
           %(<|tool_call>call:bash{command: "rm -rf nope"}<tool_call|>),
@@ -1980,7 +1980,7 @@ Need to inspect the filesystem first.
                                         layer: entry.layer)
           end
         end
-        attach_services(kernel, tools: tools)
+        attach_services(kernel.tool_host, tools: tools)
 
         events = []
         allow(client).to receive(:complete).and_return(

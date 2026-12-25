@@ -3,7 +3,7 @@
 require "spec_helper"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/failing_saves"
 require "support/worker_loop_rounds"
 
@@ -36,8 +36,7 @@ RSpec.describe Samagotchi::Worker, "context notes" do
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: tmpdir) }
   let(:notes_dir) { File.join(session_dir, Samagotchi::SessionInbox::NOTES_DIR) }
   let!(:engine) do
-    Samagotchi::Engine.new(client: test_client,
-                           kernel: test_kernel)
+    Samagotchi::Engine.new(client: test_client)
   end
   let(:turns) { Queue.new }
   let(:events) { [] }

@@ -6,7 +6,7 @@ require "samagotchi/session_commands"
 require "samagotchi/turn_flow"
 require "samagotchi/plugin/api"
 require "samagotchi/plugin/loader"
-require "support/test_kernel"
+require "support/test_backend"
 
 # A plugin command that asks before a prompt-cache restart
 # (ctx.cache_confirm, docs/plugins.md "Commands that ask"): SessionCommands
@@ -14,7 +14,7 @@ require "support/test_kernel"
 # Result#confirm, as /thinking's does.
 RSpec.describe "ctx.cache_confirm in a plugin command" do
   let(:full_cost) { "The next turn starts without a prompt cache: the model reads the whole conversation again." }
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel, profile: "gemma4") }
+  let(:engine) { Samagotchi::Engine.new(client: test_client, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd) }
   let(:commands) do
     Samagotchi::SessionCommands.new(engine: engine, turn_flow: Samagotchi::TurnFlow.new(engine: engine), default_model: "m",

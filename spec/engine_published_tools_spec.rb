@@ -5,7 +5,7 @@ require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/toolkit_command"
 require "samagotchi/plugin/context"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The readers off the turn thread (/toolkit, the snapshot's toolkit chip,
 # a plugin's ctx.declared_tools and ctx.load_tools) read the Registry as the
@@ -15,7 +15,7 @@ require "support/test_kernel"
 RSpec.describe Samagotchi::Engine, "published tools" do
   before { allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("") }
 
-  def build(**) = described_class.new(client: test_client, kernel: test_kernel, profile: "gemma4", **)
+  def build(**) = described_class.new(client: test_client, profile: "gemma4", **)
 
   def stage(engine, names)
     specs = names.map { |name| Samagotchi::Plugin::ToolSpec.build(name, "A late tool.") { "ok" } }

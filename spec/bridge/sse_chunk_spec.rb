@@ -4,7 +4,7 @@ require "spec_helper"
 require "tmpdir"
 require "socket"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -20,20 +20,20 @@ RSpec.describe "Bridge SSE event projection" do
 
   let(:state_dir) { Dir.mktmpdir }
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:backend) { test_backend }
   let(:payload) { { "content" => "hi", "tokens" => [1, 2], "tokens_predicted" => 2, "tokens_evaluated" => 489 } }
   let(:chunk) { { type: :generation_chunk, iteration: 1, content: "hi", text: "hi", thinking: "", payload: payload } }
 
   before do
     WebMock.allow_net_connect! if defined?(WebMock)
-    @engine = Samagotchi::Engine.new(client: client, kernel: kernel)
+    @engine = test_engine(backend, client: client)
     @session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)
     @bridge = Samagotchi::Bridge.new(engine: @engine, **bridge_parts(@engine), state_dir: state_dir, session_id: @session.id, heartbeat_interval: 0.2)
     @bridge.start
     sidecar = File.join(Samagotchi::Session.session_dir(@session.id, state_dir: state_dir), "bridge.json")
     @port, @secret = JSON.parse(File.read(sidecar)).values_at("port", "secret")
     @sockets = []
-    allow(kernel).to receive(:run) do |_messages, **kwargs|
+    allow(backend).to receive(:complete) do |**kwargs|
       kwargs[:on_stream_event].call(chunk)
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [], exhausted: false, pending_tool_calls: false, tool_activity: [])
     end
@@ -105,7 +105,7 @@ RSpec.describe "Bridge SSE event projection" do
 
   it "projects tool calls and completed results live and on replay, retaining the raw events for ?raw=1" do
     call = { name: "write", content: "x" * 20_000 }
-    allow(kernel).to receive(:run) do |_messages, **kwargs|
+    allow(backend).to receive(:complete) do |**kwargs|
       kwargs[:on_stream_event].call(type: :tool_call_started, iteration: 1, call_index: 1, tool: "write",
                                     call: call, params: "path=large.txt")
       Samagotchi::LLM::ModelResult.new(text: "answer", conversation: [], exhausted: false,

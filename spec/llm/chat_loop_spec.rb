@@ -12,36 +12,36 @@ require "fileutils"
 require "tmpdir"
 require_relative "../support/fake_chat_adapter"
 require_relative "../support/fake_provider_server"
-require_relative "../support/test_kernel"
+require_relative "../support/test_backend"
 
 RSpec.describe Samagotchi::LLM::ChatLoop do
-  # A real KernelLoop with dispatch and thought stripping stubbed (Gemma-style
-  # <|think|> blocks); profile-specific stripping is tested on KernelLoop.
-  let(:fake_kernel) do
-    kernel = test_kernel
-    allow(kernel).to receive(:strip_model_thought) { |text| text.to_s.gsub(/<\|think\|>.*?<\|think\|>/m, "").strip }
-    known_tools = Samagotchi::KernelLoop::TOOLS.map(&:name)
-    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
+  # A real ToolHost with dispatch stubbed, and a Gemma-style thought strip
+  # (<|think|> blocks); each family's own is ToolCallParser's.
+  let(:tool_host) do
+    tool_host = test_tool_host
+    known_tools = Samagotchi::Tools::Builtins::CLASSES.map(&:name)
+    allow(tool_host).to receive(:dispatch_tool_call) do |call|
       name = call[:name].to_s
       output = known_tools.include?(name) ? "[#{name}] done: #{call[:content]}" : "Error: unknown tool '#{name}'."
       { output: output, activity: { action: "ran #{name}", tool: name, params: nil, status: "ok" } }
     end
-    kernel
+    tool_host
   end
+  let(:strip) { ->(text) { text.to_s.gsub(/<\|think\|>.*?<\|think\|>/m, "").strip } }
   let(:adapter) { FakeChatAdapter.new(FakeChatAdapter.text("hello back")) }
   # The waits before a dropped stream's step is asked again (no real sleep).
   let(:sleeps) { [] }
-  let(:backend) { described_class.new(kernel: fake_kernel, adapter: adapter, sleeper: ->(seconds) { sleeps << seconds }) }
+  let(:backend) { test_chat_loop(tool_host, strip: strip, adapter: adapter, sleeper: ->(seconds) { sleeps << seconds }) }
   let(:events) { [] }
 
   # The run's settings (the kernel's own until a spec changes them), each
   # run's TurnContext (run_context).
-  def settings = @settings ||= fake_kernel.tool_host.turn_settings
+  def settings = @settings ||= tool_host.turn_settings
   def use_settings(**) = @settings = settings.with(**)
 
   def run(messages = [{ role: "user", content: "go" }], **options)
     backend.complete(messages: messages, model_name: "m", on_stream_event: ->(event) { events << event },
-                     context: run_context(settings: settings, tools: fake_kernel.tool_host.tools), **options)
+                     context: run_context(settings: settings, tools: tool_host.tools), **options)
   end
 
   def text(value, **options) = FakeChatAdapter.text(value, **options)
@@ -427,7 +427,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
 
   it "names the model the adapter reports in :generation_completed, next to the one asked for" do
     served = FakeChatAdapter.text("hi").with(model: "vendor/served-1")
-    described_class.new(kernel: fake_kernel, adapter: FakeChatAdapter.new(served))
+    test_chat_loop(tool_host, strip: strip, adapter: FakeChatAdapter.new(served))
                    .complete(messages: [{ role: "user", content: "go" }], model_name: "m", on_stream_event: ->(event) { events << event })
 
     expect(events.find { |event| event[:type] == :generation_completed }).to include(served_model: "vendor/served-1",
@@ -437,7 +437,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
   it "puts the response's prompt-cache counts on :generation_completed" do
     usage = Samagotchi::LLM::Usage.new(prompt_tokens: 15_000, completion_tokens: 3, source: :server, cached_tokens: 14_728,
                                        cache_write_tokens: 40)
-    described_class.new(kernel: fake_kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("hi", usage: usage)))
+    test_chat_loop(tool_host, strip: strip, adapter: FakeChatAdapter.new(FakeChatAdapter.text("hi", usage: usage)))
                    .complete(messages: [{ role: "user", content: "go" }], model_name: "m", on_stream_event: ->(event) { events << event })
 
     expect(events.find { |event| event[:type] == :generation_completed })
@@ -448,7 +448,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
     usage = ->(prompt, cached) { Samagotchi::LLM::Usage.new(prompt_tokens: prompt, completion_tokens: 3, source: :server, cached_tokens: cached) }
     adapter = FakeChatAdapter.new(FakeChatAdapter.text("hi", usage: usage.call(10_000, 0)),
                                   FakeChatAdapter.text("hi", usage: usage.call(12_000, 7_000)))
-    loop = described_class.new(kernel: test_kernel, adapter: adapter)
+    loop = test_chat_loop(adapter: adapter)
 
     2.times { loop.complete(messages: [{ role: "user", content: "go" }], model_name: "m", on_stream_event: ->(event) { events << event }) }
 
@@ -463,10 +463,10 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
   # a fresh meter's.
   it "counts no re-prefill on the first request after the loop's client (the host) changed" do
     usage = ->(prompt, cached) { Samagotchi::LLM::Usage.new(prompt_tokens: prompt, completion_tokens: 3, source: :server, cached_tokens: cached) }
-    kernel = test_kernel
+    tool_host = test_tool_host
     meter = Samagotchi::ReprefillMeter.new
     loop_on = lambda do |host, prompt, cached|
-      described_class.new(kernel: kernel, reprefill: meter, adapter: FakeChatAdapter.new(FakeChatAdapter.text("hi", usage: usage.call(prompt, cached))))
+      test_chat_loop(tool_host, reprefill: meter, adapter: FakeChatAdapter.new(FakeChatAdapter.text("hi", usage: usage.call(prompt, cached))))
                      .tap { |chat| chat.client = host }
     end
     complete = ->(chat) { chat.complete(messages: [{ role: "user", content: "go" }], model_name: "m", on_stream_event: ->(event) { events << event }) }
@@ -483,14 +483,14 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
 
   it "names the provider the adapter reports in :generation_completed, nil when it says none" do
     served = FakeChatAdapter.text("hi").with(model: "vendor/served-1", provider: "Fireworks")
-    described_class.new(kernel: fake_kernel, adapter: FakeChatAdapter.new(served))
+    test_chat_loop(tool_host, strip: strip, adapter: FakeChatAdapter.new(served))
                    .complete(messages: [{ role: "user", content: "go" }], model_name: "m", on_stream_event: ->(event) { events << event })
 
     expect(events.find { |event| event[:type] == :generation_completed }).to include(served_model: "vendor/served-1",
                                                                                      served_provider: "Fireworks")
 
     events.clear
-    described_class.new(kernel: fake_kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("hi").with(model: "vendor/served-1")))
+    test_chat_loop(tool_host, strip: strip, adapter: FakeChatAdapter.new(FakeChatAdapter.text("hi").with(model: "vendor/served-1")))
                    .complete(messages: [{ role: "user", content: "go" }], model_name: "m", on_stream_event: ->(event) { events << event })
 
     expect(events.find { |event| event[:type] == :generation_completed }).to include(served_model: "vendor/served-1",
@@ -511,7 +511,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
 
     it "logs each answer with its thinking at debug level, as the native loop does" do
       Samagotchi::Log.configure(path: log_path, level: :debug)
-      backend = described_class.new(kernel: fake_kernel, adapter: FakeChatAdapter.new(
+      backend = test_chat_loop(tool_host, strip: strip, adapter: FakeChatAdapter.new(
         tools(["c1", "read", { "path" => "a.rb" }]), text("done", reasoning: "let me think")
       ))
 
@@ -799,7 +799,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
 
       it "stops waiting when the turn is canceled during the backoff, and asks nothing more" do
         controller = Samagotchi::CancellationController.new
-        backend = described_class.new(kernel: fake_kernel, adapter: FakeChatAdapter.new(dropping, text("never")),
+        backend = test_chat_loop(tool_host, strip: strip, adapter: FakeChatAdapter.new(dropping, text("never")),
                                       sleeper: ->(_seconds) { controller.cancel! })
 
         result = backend.complete(messages: [{ role: "user", content: "go" }], model_name: "m",
@@ -814,7 +814,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
         fired = []
         registry.register(:before_generation) { |event| fired << [:before, event[:iteration]] }
         registry.register(:after_generation) { |event| fired << [:after, event[:response]] }
-        allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
+        allow(tool_host).to receive(:hooks).and_return(registry)
         backend.adapter = FakeChatAdapter.new(dropping, text("ok"))
 
         run
@@ -921,7 +921,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
         }
         cases.each do |name, step|
           adapter = FakeChatAdapter.new(step)
-          loop = described_class.new(kernel: fake_kernel, adapter: adapter)
+          loop = test_chat_loop(tool_host, strip: strip, adapter: adapter)
           seen = []
 
           expect do
@@ -970,7 +970,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       fired = []
       registry.register(:before_generation) { |event| fired << [:before, event[:iteration]] }
       registry.register(:after_generation) { |event| fired << [:after, event[:response]] }
-      allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
+      allow(tool_host).to receive(:hooks).and_return(registry)
 
       run
 
@@ -981,7 +981,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       registry = Samagotchi::Hooks::Registry.new
       seen = []
       registry.register(:before_generation) { |event| seen << [event[:iteration], events.map { |e| e[:type] }] }
-      allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
+      allow(tool_host).to receive(:hooks).and_return(registry)
 
       run
 
@@ -994,7 +994,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       controller = Samagotchi::CancellationController.new
       registry = Samagotchi::Hooks::Registry.new
       registry.register(:before_generation) { |_event| controller.cancel! }
-      allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
+      allow(tool_host).to receive(:hooks).and_return(registry)
 
       result = run(cancel_controller: controller)
 
@@ -1008,8 +1008,8 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       order = []
       registry = Samagotchi::Hooks::Registry.new
       registry.register(:before_generation) { |_event| order << :hook }
-      allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
-      attach_services(fake_kernel, generation_guard: lambda { |_context|
+      allow(tool_host).to receive(:hooks).and_return(registry)
+      attach_services(tool_host, generation_guard: lambda { |_context|
         order << :guard
         controller.cancel!
       })
@@ -1025,7 +1025,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       registry = Samagotchi::Hooks::Registry.new
       seen = []
       registry.register(:after_generation) { |event| seen << event[:messages] }
-      allow(fake_kernel.tool_host).to receive(:hooks).and_return(registry)
+      allow(tool_host).to receive(:hooks).and_return(registry)
 
       run([{ role: "user", content: "go" }])
 
@@ -1161,7 +1161,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
 
     it "turns a failing tool into an error result that goes back to the model" do
       backend.adapter = FakeChatAdapter.new(tools(["c1", "execute", { "command" => "boom" }]), text("recovered"))
-      allow(fake_kernel.tool_host).to receive(:dispatch_tool_call).and_raise(RuntimeError, "disk full")
+      allow(tool_host).to receive(:dispatch_tool_call).and_raise(RuntimeError, "disk full")
 
       result = run
 
@@ -1407,24 +1407,24 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       expect(adapter.requests.map { |r| r[:options] }).to eq([{ temperature: 0.2, top_p: 0.9 }] * 3)
     end
 
-    # A real kernel: the double above strips what it is given, which would
-    # hide a whitespace answer. Its client is a stub: a default Client would
-    # probe localhost:8080/props for the context window (WebMock's error is
-    # not a StandardError, so ChatLoop#context_window can't swallow it).
+    # The Qwen family's own strip: the one above strips what it is given,
+    # which would hide a whitespace answer. Its client is a stub: a default
+    # Client would probe localhost:8080/props for the context window (WebMock's
+    # error is not a StandardError, so ChatLoop#context_window can't swallow it).
     it "takes an answer of only whitespace as empty: asked again, never saved" do
       client = instance_double(Samagotchi::Client, context_window: nil)
-      kernel = Samagotchi::KernelLoop.new(client: client, profile: Samagotchi::ModelProfile.qwen36)
+      tool_host = Samagotchi::ToolHost.new(client: client, model_name: "qwen-small")
       adapter = FakeChatAdapter.new(text("  \n "), text("PONG"))
-      result = described_class.new(kernel: kernel, adapter: adapter).complete(messages: [{ role: "user", content: "hi" }],
-                                                                              model_name: "m")
+      result = test_chat_loop(tool_host, adapter: adapter).complete(messages: [{ role: "user", content: "hi" }],
+                                                                    model_name: "m")
 
       expect(result.text).to eq("PONG")
       expect(result.conversation).to eq([{ role: "user", content: "hi" }, nudge, { role: "model", content: "PONG", at: message_at }])
 
       with_limit(0) do
         adapter = FakeChatAdapter.new(text("  \n "))
-        result = described_class.new(kernel: kernel, adapter: adapter).complete(messages: [{ role: "user", content: "hi" }],
-                                                                                model_name: "m")
+        result = test_chat_loop(tool_host, adapter: adapter).complete(messages: [{ role: "user", content: "hi" }],
+                                                                      model_name: "m")
       end
       expect(result).to be_empty_answer
       expect(result.conversation).to eq([{ role: "user", content: "hi" }])
@@ -1636,7 +1636,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
 
     it "catches a cancel between tool calls before the next request" do
       backend.adapter = adapter = FakeChatAdapter.new(tools(["c1", "execute", { "command" => "first" }]), text("should-not-reach"))
-      allow(fake_kernel.tool_host).to receive(:dispatch_tool_call) do
+      allow(tool_host).to receive(:dispatch_tool_call) do
         controller.cancel!("between-tools")
         { output: "[execute] done", activity: nil }
       end
@@ -2084,7 +2084,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
     end
 
     it "is saved on its result and never sent to the model" do
-      allow(fake_kernel.tool_host).to receive(:tools).and_return(registry)
+      allow(tool_host).to receive(:tools).and_return(registry)
       backend.adapter = adapter = FakeChatAdapter.new(tools(["c1", "save_note", { "path" => "w.md" }]), text("done"))
 
       result = run
@@ -2100,7 +2100,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
     end
 
     it "is not added for a built-in's result" do
-      allow(fake_kernel.tool_host).to receive(:tools).and_return(registry)
+      allow(tool_host).to receive(:tools).and_return(registry)
       backend.adapter = FakeChatAdapter.new(tools(["c1", "execute", { "command" => "echo hi" }]), text("done"))
       expect(run.conversation[2].keys).not_to include(:tool_params, :tool_labels, :tool_refs)
     end
@@ -2111,7 +2111,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       Dir.mktmpdir("chat-diffs") do |dir|
         path = File.join(dir, "kitty.conf")
         File.write(path, "font_size 12\n")
-        allow(fake_kernel.tool_host).to receive(:dispatch_tool_call) do |call|
+        allow(tool_host).to receive(:dispatch_tool_call) do |call|
           { output: "[write]\n#{Samagotchi::Tools::Write.call(call[:content], path: call[:path])}",
             activity: { tool: "write", status: "ok" } }
         end
@@ -2239,7 +2239,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       Dir.mktmpdir("chat-stamps") do |dir|
         path = File.join(dir, "kitty.conf")
         File.write(path, "font_size 12\n")
-        allow(fake_kernel.tool_host).to receive(:dispatch_tool_call) do |call|
+        allow(tool_host).to receive(:dispatch_tool_call) do |call|
           { output: "[#{call[:name]}]\nok", activity: { tool: call[:name], status: "ok" } }
         end
         backend.adapter = adapter = FakeChatAdapter.new(

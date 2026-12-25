@@ -6,7 +6,7 @@ require "support/worker_fixtures"
 require "tmpdir"
 require "json"
 require "rack/mock"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -109,7 +109,7 @@ RSpec.describe "a turn's author" do
   end
 
   describe Samagotchi::Bridge, "POST /session/:id/turn" do
-    let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+    let(:engine) { Samagotchi::Engine.new(client: test_client) }
     let(:session_dir) { Samagotchi::Session.session_dir("s1", state_dir: state_dir) }
 
     include WorkerFixtures
@@ -166,8 +166,8 @@ RSpec.describe "a turn's author" do
     around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
     let(:client) { test_client }
-    let(:kernel) { test_kernel(client: client) }
-    let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+    let(:backend) { test_backend }
+    let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
     let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
 
     let(:result) do
@@ -177,12 +177,12 @@ RSpec.describe "a turn's author" do
 
     before do
       allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-      allow(kernel).to receive(:run).and_return(result)
+      allow(backend).to receive(:complete).and_return(result)
     end
 
     it "hands the origin's author to the guardrails (the turn's context, as published) and the boundary events" do
       authors = []
-      allow(kernel).to receive(:run) do |_messages, context:, **|
+      allow(backend).to receive(:complete) do |context:, **|
         authors << [context.author, engine.turn_author]
         result
       end

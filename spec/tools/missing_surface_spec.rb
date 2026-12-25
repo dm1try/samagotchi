@@ -2,13 +2,12 @@
 
 require "samagotchi/tool_runner"
 require "samagotchi/hooks"
-require "samagotchi/kernel_loop"
 require "samagotchi/guardrails"
 require "samagotchi/tool_activity"
 require "samagotchi/tools/builtins"
 require "samagotchi/tools/tool_index"
 require "samagotchi/tools/tool_surface"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The turn's tools (Tools::ToolSurface) are mandatory on the tool index's
 # path: call_tool's targets and row read the turn's, and none raises
@@ -25,7 +24,7 @@ RSpec.describe Samagotchi::Tools::MissingSurface do
     [Samagotchi::Guardrails::Rules.new(Samagotchi::Guardrails::Rules.parse(rows, source: "config"))]
   end
   let(:gate) { Samagotchi::Guardrails::Gate.new(hooks: hooks, tools: registry, checks_for: ->(_turn) { checks }) }
-  let(:kernel) { test_kernel(hooks: hooks, tools: registry, gate: gate) }
+  let(:tool_host) { test_tool_host(hooks: hooks, tools: registry, gate: gate) }
   let(:call) { { name: "call_tool", args: { "tool" => "fs/read_file", "args" => { "path" => "a.txt" } } } }
 
   before do
@@ -59,17 +58,17 @@ RSpec.describe Samagotchi::Tools::MissingSurface do
     ran = []
     gated = []
     hooks.register(:before_tool_call) { |e| gated << e[:call][:name] }
-    allow(kernel.tool_host).to receive(:dispatch_tool_call) { |c, *| ran << c }
+    allow(tool_host).to receive(:dispatch_tool_call) { |c, *| ran << c }
     expect(Samagotchi::Log).not_to receive(:warn).with(:turn, "tool_unwrap_failed", anything)
     expect do
-      Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: run_context, iteration: 1, call_index: 1, call_count: 1,
+      Samagotchi::ToolRunner.new(tool_host).run(call, context: run_context, iteration: 1, call_index: 1, call_count: 1,
                                                    on_stream_event: nil, max_tool_output_chars: nil)
     end.to raise_error(described_class)
     expect([gated, ran]).to eq([[], []])
   end
 
   it "answers a dispatch without one with the error and no row (the row would read the surface again)" do
-    result = kernel.tool_host.dispatch_tool_call({ name: "read", content: "a.txt" }, run_context)
+    result = tool_host.dispatch_tool_call({ name: "read", content: "a.txt" }, run_context)
     expect(result).to eq(output: "[read] Error: #{described_class.new.message}", activity: nil)
   end
 

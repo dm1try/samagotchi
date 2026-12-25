@@ -6,7 +6,7 @@ require "samagotchi/llm/chat_loop"
 require "samagotchi/llm/anthropic_messages"
 require "samagotchi/llm_context_batch"
 require_relative "support/fake_provider_server"
-require_relative "support/test_kernel"
+require_relative "support/test_backend"
 require_relative "support/fake_chat_adapter"
 
 # messages-edit P2: a step dropped inside a running turn (P1's checks 9 and
@@ -17,32 +17,31 @@ RSpec.describe "A step dropped in a running turn" do
   around { |example| FakeProviderServer.without_webmock { example.run } }
 
   # Drops +steps+ (their step refs) when the call running +at+ (its command) runs.
-  def kernel_dropping(steps, at:, note:)
-    kernel = test_kernel
-    allow(kernel).to receive(:strip_model_thought) { |text| text.to_s }
-    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
+  def host_dropping(steps, at:, note:)
+    tool_host = test_tool_host
+    allow(tool_host).to receive(:dispatch_tool_call) do |call|
       if call[:content] == at
         request = Samagotchi::LLMContextBatch::Request.new(
           ops: [Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: steps.map { |id| "step:#{id}" })], note: note
         )
-        result = Samagotchi::LLMContextBatch.call(kernel.tool_host.llm_context_turn.conversation, request, actor: "plugin:loop-guard")
+        result = Samagotchi::LLMContextBatch.call(tool_host.llm_context_turn.conversation, request, actor: "plugin:loop-guard")
         raise "refused #{result.refused}" unless result.refused.empty?
       end
       { output: "[execute] out of #{call[:content]}", activity: { action: "ran", tool: "execute", params: nil, status: "ok" } }
     end
-    kernel
+    tool_host
   end
 
   describe "api: openai" do
     it "leaves the middle step out of the next request, its note on t1; the stored turn keeps it" do
-      kernel = kernel_dropping(["t2"], at: "ls spec", note: "dup listing")
+      tool_host = host_dropping(["t2"], at: "ls spec", note: "dup listing")
       adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["t1", "execute", { "command" => "ls" }]),
                                     FakeChatAdapter.tools(["t2", "execute", { "command" => "ls lib" }]),
                                     FakeChatAdapter.tools(["t3", "execute", { "command" => "ls spec" }]),
                                     FakeChatAdapter.text("3 files"))
-      loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_) {})
+      loop_ = test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: adapter, sleeper: ->(_) {})
       result = loop_.complete(messages: [{ role: "user", content: "count" }], model_name: "m", max_iterations: 10,
-                              context: run_context(settings: kernel.tool_host.turn_settings, tools: kernel.tool_host.tools))
+                              context: run_context(settings: tool_host.turn_settings, tools: tool_host.tools))
 
       fourth = adapter.requests[3][:messages]
       expect(fourth.to_s).not_to include("ls lib")
@@ -53,13 +52,13 @@ RSpec.describe "A step dropped in a running turn" do
     end
 
     it "sends nothing of a first step dropped (no result before it)" do
-      kernel = kernel_dropping(["t1"], at: "ls lib", note: "noise")
+      tool_host = host_dropping(["t1"], at: "ls lib", note: "noise")
       adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["t1", "execute", { "command" => "ls" }]),
                                     FakeChatAdapter.tools(["t2", "execute", { "command" => "ls lib" }]),
                                     FakeChatAdapter.text("done"))
-      loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_) {})
+      loop_ = test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: adapter, sleeper: ->(_) {})
       loop_.complete(messages: [{ role: "user", content: "count" }], model_name: "m", max_iterations: 10,
-                     context: run_context(settings: kernel.tool_host.turn_settings, tools: kernel.tool_host.tools))
+                     context: run_context(settings: tool_host.turn_settings, tools: tool_host.tools))
 
       third = adapter.requests[2][:messages]
       expect(third.map { |m| m[:role] }).to eq(%w[user assistant tool])
@@ -123,8 +122,8 @@ RSpec.describe "A step dropped in a running turn" do
       end
     end
 
-    def run!(kernel, before_request: nil)
-      loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter, sleeper: ->(_) {})
+    def run!(tool_host, before_request: nil)
+      loop_ = test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: adapter, sleeper: ->(_) {})
       if before_request
         # Before each request (as a before_generation hook would): the
         # conversation the request is built from.
@@ -133,9 +132,9 @@ RSpec.describe "A step dropped in a running turn" do
           original.call(conversation, **options)
         end
       end
-      settings = kernel.tool_host.turn_settings.with(reasoning_history: :turn)
+      settings = tool_host.turn_settings.with(reasoning_history: :turn)
       loop_.complete(messages: [{ role: "user", content: "count" }], model_name: "claude-sonnet-5-5", max_iterations: 10,
-                     context: run_context(settings: settings, tools: kernel.tool_host.tools))
+                     context: run_context(settings: settings, tools: tool_host.tools))
     end
 
     it "leaves the middle step out: a valid body, thinking first; a signature 400 then drop_block settles it" do
@@ -149,7 +148,7 @@ RSpec.describe "A step dropped in a running turn" do
       server.enqueue("/v1/messages", sse: text_step("sig-4", "3 files",
                                                     transformations: [{ type: "thinking_dropped", path: "messages.3.content.0",
                                                                         reason: "prefix_binding_mismatch" }]))
-      result = run!(kernel_dropping(["t2"], at: "ls spec", note: "dup listing"))
+      result = run!(host_dropping(["t2"], at: "ls spec", note: "dup listing"))
 
       expect(summary(bodies[3])).to eq(["user: text(\"count\")", "assistant: thinking(sig-1), tool_use(t1)",
                                         "user: tool_result(t1 +note)", "assistant: thinking(sig-3), tool_use(t3)",
@@ -165,9 +164,8 @@ RSpec.describe "A step dropped in a running turn" do
       server.enqueue("/v1/messages", sse: tool_step("sig-1", "t1", "ls"))
       server.enqueue("/v1/messages", sse: tool_step("sig-2", "t2", "ls lib"))
       server.enqueue("/v1/messages", sse: text_step("sig-3", "ok"))
-      kernel = test_kernel
-      allow(kernel).to receive(:strip_model_thought) { |text| text.to_s }
-      allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
+      tool_host = test_tool_host
+      allow(tool_host).to receive(:dispatch_tool_call) do |call|
         { output: "[execute] out of #{call[:content]}", activity: { action: "ran", tool: "execute", params: nil, status: "ok" } }
       end
       drop_all = lambda do |conversation|
@@ -179,7 +177,7 @@ RSpec.describe "A step dropped in a running turn" do
         )
         Samagotchi::LLMContextBatch.call(conversation, request, actor: "plugin:loop-guard")
       end
-      run!(kernel, before_request: drop_all)
+      run!(tool_host, before_request: drop_all)
 
       expect(summary(bodies[2])).to eq(["user: text(\"count\")"])
     end

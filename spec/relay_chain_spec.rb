@@ -3,7 +3,7 @@
 require "spec_helper"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -55,7 +55,7 @@ RSpec.describe "approval relay, two hops" do
 
   # A worker for +session+: its Engine (interface :worker), its Bridge, its owner lock.
   def worker(session)
-    engine = Samagotchi::Engine.new(client: test_client, kernel: test_kernel)
+    engine = Samagotchi::Engine.new(client: test_client)
     engine.interface = :worker
     engine.session_state_dir = state_dir
     engine.session = Samagotchi::Session.load(session.id, state_dir: state_dir)

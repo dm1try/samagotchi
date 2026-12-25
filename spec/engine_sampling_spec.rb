@@ -3,7 +3,7 @@
 require "tmpdir"
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::Engine, "#run_turn sampling" do
   around do |example|
@@ -18,9 +18,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn sampling" do
   end
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:backend) { test_backend }
   let(:engine) do
-    described_class.new(client: client, kernel: kernel, profile: "qwen36").tap do |e|
+    test_engine(backend, client: client, profile: "qwen36").tap do |e|
       e.session_state_dir = @state_dir
     end
   end
@@ -31,7 +31,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn sampling" do
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
     # The settings each turn runs with: its TurnContext's (Engine#generate).
-    allow(kernel).to receive(:run) do |messages, context:, **|
+    allow(backend).to receive(:complete) do |messages:, context:, **|
       sampling_set << context.settings.sampling
       thinking_set << context.settings.thinking
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }],
@@ -83,9 +83,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn LLM context strategy" do
   end
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:backend) { test_backend }
   let(:engine) do
-    described_class.new(client: client, kernel: kernel, profile: "qwen36").tap { |e| e.session_state_dir = @state_dir }
+    test_engine(backend, client: client, profile: "qwen36").tap { |e| e.session_state_dir = @state_dir }
   end
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Ornith", working_directory: Dir.pwd) }
   let(:views) { [] }
@@ -94,9 +94,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn LLM context strategy" do
   before do
     Samagotchi::ConfigFile.reset_warnings!
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run) do |messages, context:, **|
+    allow(backend).to receive(:complete) do |messages:, context:, **|
       settings << context.settings
-      views << kernel.llm_context_view(context.settings.llm_context)
+      views << Samagotchi::LLMContextView.for(context.settings.llm_context)
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }],
                                        exhausted: false, pending_tool_calls: false, tool_activity: [], canceled: false)
     end
@@ -210,9 +210,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn price" do
     })
   end
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:backend) { test_backend }
   let(:engine) do
-    described_class.new(client: client, kernel: kernel, host_registry: registry, profile: "qwen36",
+    test_engine(backend, client: client, host_registry: registry, profile: "qwen36",
                         model_name: "work:rr/x").tap { |e| e.session_state_dir = @state_dir }
   end
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "work:rr/x", working_directory: Dir.pwd) }
@@ -220,7 +220,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn price" do
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run) do |messages, context:, **|
+    allow(backend).to receive(:complete) do |messages:, context:, **|
       prices << context.settings.price
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }],
                                        exhausted: false, pending_tool_calls: false, tool_activity: [], canceled: false)

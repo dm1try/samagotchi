@@ -3,7 +3,7 @@
 require "samagotchi/engine"
 require "samagotchi/session"
 require_relative "support/fake_chat_adapter"
-require "support/test_kernel"
+require "support/test_backend"
 
 # How Engine#run_turn ends a turn, as data: one row per way a turn ends
 # (native answer, empty answers, a resumable turn, a Stop, a Ctrl-C, a
@@ -18,8 +18,8 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:nudge) { Samagotchi::TurnNote.empty_retry }
   let(:timeline) { [] }
@@ -70,16 +70,16 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   def reply(text) = { role: "model", content: text }
 
   def native(&block)
-    allow(kernel).to receive(:run, &block)
+    allow(backend).to receive(:complete, &block)
   end
 
-  def kernel_result(conversation, text: "done", **fields)
+  def model_result(conversation, text: "done", **fields)
     Samagotchi::LLM::ModelResult.new(text: text, conversation: conversation, exhausted: false,
                                      pending_tool_calls: false, tool_activity: [], canceled: false, **fields)
   end
 
   def chat(*steps)
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(*steps))
+    backend = test_chat_loop(engine_tool_host(engine), adapter: FakeChatAdapter.new(*steps))
     allow(engine).to receive(:backend_for).and_return(backend)
   end
 
@@ -114,9 +114,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   end
 
   it "1. native answer" do
-    native do |messages, **|
+    native do |messages:, **|
       engine.steer("late", source: "spec")
-      kernel_result(messages + [reply("done")])
+      model_result(messages + [reply("done")])
     end
 
     result = run
@@ -131,7 +131,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   end
 
   it "1b. native answer, no after_turn hook: nothing pending, no answer_display" do
-    native { |messages, **| kernel_result(messages + [reply("done")]) }
+    native { |messages:, **| model_result(messages + [reply("done")]) }
     completed = nil
     engine.subscribe(observer: ->(e) { completed = e if e[:type] == :turn_completed })
 
@@ -147,11 +147,11 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   it "1c. every end event names its turn, as its turn_started did" do
     ends = []
     engine.subscribe(observer: ->(e) { ends << e if %i[turn_started turn_completed turn_canceled turn_failed].include?(e[:type]) })
-    native { |messages, **| kernel_result(messages + [reply("done")]) }
+    native { |messages:, **| model_result(messages + [reply("done")]) }
     run(after_turn: false)
-    native { |messages, **| kernel_result(messages, text: "", canceled: true, cancellation_reason: :user) }
+    native { |messages:, **| model_result(messages, text: "", canceled: true, cancellation_reason: :user) }
     run(after_turn: false)
-    native { |_messages, **| raise Samagotchi::LLM::RateLimited.new("fw: HTTP 429", host: "fw", status: 429) }
+    native { raise Samagotchi::LLM::RateLimited.new("fw: HTTP 429", host: "fw", status: 429) }
     run(after_turn: false)
 
     expect(ends.map { |e| e[:type] }).to eq(%i[turn_started turn_completed turn_started turn_canceled turn_started turn_failed])
@@ -162,7 +162,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   end
 
   it "2. native empty: TurnNote.empty with its marker, the nudge dropped, no made-up answer" do
-    native { |messages, **| kernel_result(messages + [nudge], text: "", empty_retries: 1) }
+    native { |messages:, **| model_result(messages + [nudge], text: "", empty_retries: 1) }
     summary = nil
     engine.subscribe(observer: ->(e) { summary = e[:turn_summary] if e[:type] == :turn_completed })
 
@@ -213,9 +213,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   end
 
   it "4. resumable: ends at its tool results, no note" do
-    native do |messages, **|
-      kernel_result(messages + [reply("calling"), { role: "tool_response", content: "r" }],
-                    text: "", exhausted: true, pending_tool_calls: true)
+    native do |messages:, **|
+      model_result(messages + [reply("calling"), { role: "tool_response", content: "r" }],
+                   text: "", exhausted: true, pending_tool_calls: true)
     end
 
     run(max_iterations: 7)
@@ -231,9 +231,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
 
   it "5. cancelled result (Stop): a note saying who stopped it, after_turn status canceled" do
     controller = Samagotchi::CancellationController.new
-    native do |messages, **|
+    native do |messages:, **|
       controller.cancel!(:hook, Samagotchi::Cut.hook(by: "loop-guard", reason: "looping"))
-      kernel_result(messages, text: "", canceled: true, cancellation_reason: :hook)
+      model_result(messages, text: "", canceled: true, cancellation_reason: :hook)
     end
     canceled = nil
     engine.subscribe(observer: ->(e) { canceled = e if e[:type] == :turn_canceled })
@@ -252,7 +252,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   end
 
   it "6. Interrupt from the backend: the cancel note on the turn's messages, re-raised" do
-    native do |_messages, **|
+    native do
       engine.steer("late", source: "spec")
       raise Interrupt
     end
@@ -290,7 +290,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
     error = Samagotchi::LLM::FailedTurn.attach(
       Samagotchi::LLM::RateLimited.new("fw: HTTP 429: slow down", host: "fw", status: 429), partial
     )
-    native { |_messages, **| raise error }
+    native { raise error }
     failed = nil
     engine.subscribe(observer: ->(e) { failed = e if e[:type] == :turn_failed })
 
@@ -327,7 +327,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   it "10. a continue turn failing: the note says the continued turn stopped" do
     session.messages = [{ role: "user", content: "go" }, { role: "tool_response", content: "r" }]
     timeline.clear
-    native { |_messages, **| raise "boom" }
+    native { raise "boom" }
 
     raised = run(nil, continue: true)
 
@@ -344,7 +344,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   end
 
   it "10b. chi's own error: chi_error and its line on the event, its backtrace in the log" do
-    native { |_messages, **| raise Encoding::CompatibilityError, "incompatible encoding regexp match\nsecond line" }
+    native { raise Encoding::CompatibilityError, "incompatible encoding regexp match\nsecond line" }
     failed = nil
     engine.subscribe(observer: ->(e) { failed = e if e[:type] == :turn_failed })
     allow(Samagotchi::Log).to receive(:exception).and_call_original
@@ -365,7 +365,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
 
   it "11. an after_turn hook presenting the answer: display_pending, then answer_display with the text" do
     record_hooks
-    native { |messages, **| kernel_result(messages + [reply("done")]) }
+    native { |messages:, **| model_result(messages + [reply("done")]) }
     engine.hooks.register_persistent(:after_turn) do |event|
       event[:present].call { |text| text.upcase }
     end
@@ -388,7 +388,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
 
   it "11b. an after_turn hook attaching refs only: a replace, then answer_display with the count and no display" do
     record_hooks
-    native { |messages, **| kernel_result(messages + [reply("done")]) }
+    native { |messages:, **| model_result(messages + [reply("done")]) }
     engine.hooks.register_persistent(:after_turn) do |event|
       event[:refs].call(match: "done", kind: "issue", target: { id: "D-1" })
     end
@@ -410,7 +410,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   # post-turn hooks only re-raises (no second ending; the answer stays).
   it "12. Interrupt after turn_completed (an after_turn hook): re-raised, no second ending, the answer kept" do
     record_hooks
-    native { |messages, **| kernel_result(messages + [reply("done")]) }
+    native { |messages:, **| model_result(messages + [reply("done")]) }
     engine.hooks.register_persistent(:after_turn) { |_event| raise Interrupt }
 
     error = run
@@ -428,7 +428,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   # over the answer.
   it "13. StandardError after turn_completed: re-raised, no second ending, the answer kept" do
     record_hooks
-    native { |messages, **| kernel_result(messages + [reply("done")]) }
+    native { |messages:, **| model_result(messages + [reply("done")]) }
     allow(engine).to receive(:store_answer_display).and_raise(RuntimeError, "post-turn boom")
 
     error = run
@@ -446,7 +446,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   it "14. Stop during the turn-start probe: canceled before the hooks, the reminder still due" do
     controller = Samagotchi::CancellationController.new
     allow(engine).to receive(:refresh_profile!) { controller.cancel! }
-    native { |_messages, **| raise "the model must not be asked" }
+    native { raise "the model must not be asked" }
     session.messages = [{ role: "user", content: "old" }]
     timeline.clear
     canceled = nil
@@ -469,7 +469,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
     engine.guardrail_failures.add("hook g.rb (config)", "LoadError: x", required: false)
     controller = Samagotchi::CancellationController.new
     allow(engine).to receive(:refresh_profile!) { controller.cancel! }
-    native { |messages, **| kernel_result(messages + [reply("done")]) }
+    native { |messages:, **| model_result(messages + [reply("done")]) }
     timeline.clear
 
     run(cancel_controller: controller)

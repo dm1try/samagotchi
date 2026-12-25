@@ -2,13 +2,12 @@
 
 require "spec_helper"
 require "samagotchi/engine"
-require "samagotchi/kernel_loop"
 require "samagotchi/session"
 require "samagotchi/bridge"
 require "samagotchi/cancellation_controller"
 require "samagotchi/plugin/context"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 # Plugin init tasks (chi.init, docs/plugins.md): Engine#add_init_task,
 # #start_init_tasks!, the turn's wait for tools (#await_init_tasks), their
@@ -19,8 +18,8 @@ RSpec.describe "Plugin init tasks" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:seen) { [] }
   let(:ctx) do
@@ -35,7 +34,7 @@ RSpec.describe "Plugin init tasks" do
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run) do
+    allow(backend).to receive(:complete) do
       tools_at_request << engine.tools.names.grep(/\Aslow_/)
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [{ role: "model", content: "ok" }], exhausted: false,
                                        pending_tool_calls: false, tool_activity: [])

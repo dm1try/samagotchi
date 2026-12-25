@@ -5,7 +5,7 @@ require "tmpdir"
 require "json"
 require "rack/mock"
 require "support/worker_fixtures"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/bridge_parts"
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -53,7 +53,7 @@ RSpec.describe "a participant's stream through chi web (the participant audience
   let(:app) do
     Samagotchi::Web::App.new(state_dir: state_dir, bridge_wait_timeout: 1, grants: grants, lan: { ip: lan_ip, token: owner_token })
   end
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let(:engine) { Samagotchi::Engine.new(client: test_client) }
   # What chi web asked the Bridge for: each stream request's path.
   let(:asked) { [] }
 

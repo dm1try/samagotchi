@@ -8,7 +8,7 @@ require "samagotchi/tools/write"
 require "fileutils"
 require "tmpdir"
 require_relative "../support/fake_chat_adapter"
-require_relative "../support/test_kernel"
+require_relative "../support/test_backend"
 
 # A reply that is nothing but a tool call written as text: the host's parser
 # could not read the block, so it came back as content with no tool calls (a
@@ -42,17 +42,16 @@ RSpec.describe Samagotchi::LLM::ChatLoop, "a reply that is only a tool call" do
   TEXT
 
   let(:nudge) { Samagotchi::TurnNote.malformed_retry }
-  let(:fake_kernel) do
-    kernel = test_kernel
-    allow(kernel).to receive(:strip_model_thought) { |text| text.to_s }
-    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
+  let(:tool_host) do
+    tool_host = test_tool_host
+    allow(tool_host).to receive(:dispatch_tool_call) do |call|
       { output: "[#{call[:name]}] done: #{call[:content]}",
         activity: { action: "ran #{call[:name]}", tool: call[:name], params: nil, status: "ok" } }
     end
-    kernel
+    tool_host
   end
   let(:events) { [] }
-  let(:backend) { described_class.new(kernel: fake_kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("hi"))) }
+  let(:backend) { test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: FakeChatAdapter.new(FakeChatAdapter.text("hi"))) }
 
   def text(value, **options) = FakeChatAdapter.text(value, **options)
   def tools(*calls, text: "") = FakeChatAdapter.tools(*calls, text: text)

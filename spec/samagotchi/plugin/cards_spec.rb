@@ -2,14 +2,13 @@
 
 require "spec_helper"
 require "samagotchi/engine"
-require "samagotchi/kernel_loop"
 require "samagotchi/session"
 require "samagotchi/bridge"
 require "support/bridge_parts"
 require "samagotchi/turn_flow"
 require "samagotchi/plugin/context"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 # Cards (docs/plugins.md, Cards): Engine#show_card, ctx.card and the
 # Bridge's CardStore (snapshot[:cards]).
@@ -21,14 +20,14 @@ RSpec.describe "Cards" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:seen) { [] }
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run).and_return(
+    allow(backend).to receive(:complete).and_return(
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [{ role: "model", content: "ok" }], exhausted: false,
                                        pending_tool_calls: false, tool_activity: [])
     )
@@ -1417,7 +1416,7 @@ RSpec.describe "Cards" do
     let(:flow) { Samagotchi::TurnFlow.new(engine: engine) }
 
     before do
-      allow(kernel).to receive(:run) do |messages, **|
+      allow(backend).to receive(:complete) do |messages:, **|
         Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }])
       end
       engine.subscribe(observer: store)
@@ -1495,7 +1494,7 @@ RSpec.describe "Cards" do
     end
 
     it "a failed turn with nothing kept: its card stays above the next prompt, no actions, its other rows gone" do
-      allow(kernel).to receive(:run).and_raise("boom")
+      allow(backend).to receive(:complete).and_raise("boom")
       engine.register_hook(:before_turn) do |_e|
         engine.show_card(source: "b", id: "c", title: "own", actions: [{ label: "Go", command: "/go" }])
         store.call({ type: :empty_answer_retry, attempt: 1, of: 1 })
@@ -1573,7 +1572,7 @@ RSpec.describe "Cards" do
       engine.show_card(source: "b", title: "one", id: "c1")
       expect(Samagotchi::Bridge::CardStore.saved(File.join(state_dir, "s1")).map { |c| c[:id] }).to eq(["c1"])
 
-      fresh = Samagotchi::Engine.new(client: client, kernel: kernel)
+      fresh = test_engine(backend, client: client)
       later = Samagotchi::Bridge.new(engine: fresh, **bridge_parts(fresh), state_dir: state_dir, session_id: "s1")
       expect(later.snapshot[:cards].map { |c| c[:id] }).to eq(["c1"])
     end

@@ -4,7 +4,7 @@ require "spec_helper"
 require "samagotchi/engine"
 require "samagotchi/plugin/api"
 require "samagotchi/plugin/loader"
-require "support/test_kernel"
+require "support/test_backend"
 
 # A plugin's toolkits (chi.toolkit) and its ctx.toolkit / ctx.use_toolkit.
 RSpec.describe "Plugin toolkits" do
@@ -108,7 +108,7 @@ RSpec.describe "Plugin toolkits" do
   end
 
   describe "ctx.use_toolkit (Engine#use_toolkit)" do
-    let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel, profile: "gemma4") }
+    let(:engine) { Samagotchi::Engine.new(client: test_client, profile: "gemma4") }
     let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd) }
     let(:ctx) do
       Samagotchi::Plugin::Context.new(bundle: "mine", label: "plugin.rb (bundle mine)", settings: {}, host: engine.send(:plugin_host))

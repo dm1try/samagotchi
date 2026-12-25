@@ -2,14 +2,14 @@
 
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The Bridge's GET tail reads one message, never the whole conversation.
 RSpec.describe Samagotchi::Engine, "#last_answer_message" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:engine) { described_class.new(client: client, kernel: test_kernel(client: client)) }
+  let(:engine) { described_class.new(client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
 
   before { engine.session = session }
@@ -29,6 +29,6 @@ RSpec.describe Samagotchi::Engine, "#last_answer_message" do
   it "is nil with no answer, or no session" do
     session.messages = [{ role: "user", content: "q" }]
     expect(engine.last_answer_message).to be_nil
-    expect(described_class.new(client: client, kernel: test_kernel(client: client)).last_answer_message).to be_nil
+    expect(described_class.new(client: client).last_answer_message).to be_nil
   end
 end

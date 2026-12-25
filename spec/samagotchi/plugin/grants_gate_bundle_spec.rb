@@ -6,7 +6,7 @@ require "samagotchi/plugin/api"
 require "samagotchi/engine"
 require "samagotchi/session_commands"
 require "samagotchi/turn_flow"
-require "support/test_kernel"
+require "support/test_backend"
 
 # ctx.grants' gate (decision l, docs/plugins.md Grants): invite, set_cap
 # and revoke run only in a private command's handler. The kit marks a
@@ -29,7 +29,7 @@ RSpec.describe "The grants-gate test bundle", :bundle do
 end
 
 RSpec.describe "A private command's mark through SessionCommands" do
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel, profile: "gemma4") }
+  let(:engine) { Samagotchi::Engine.new(client: test_client, profile: "gemma4") }
   let(:commands) do
     Samagotchi::SessionCommands.new(engine: engine, turn_flow: Samagotchi::TurnFlow.new(engine: engine), default_model: "m",
                                     registry: engine.command_registry, save: ->(_s) {})

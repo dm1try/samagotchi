@@ -5,7 +5,7 @@ require "tmpdir"
 require "samagotchi/engine"
 require "samagotchi/session"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The candidate judge's wiring in the Engine (docs/context.md, "The
 # judge"): when it asks, on which thread, and what it never touches.
@@ -39,7 +39,7 @@ RSpec.describe Samagotchi::Engine do
 
   def build_engine
     client = test_client
-    @engine = described_class.new(client: client, kernel: test_kernel(client: client), model_name: "Gemma-4B-it")
+    @engine = described_class.new(client: client, model_name: "Gemma-4B-it")
     @engine.session_state_dir = state_dir
     allow(@engine).to receive(:effective_model_name).and_return("model")
     @engine
@@ -160,24 +160,24 @@ RSpec.describe Samagotchi::Engine do
   # at the turn's start: the docs' promises for what they answer hold there too.
   context "with System 1 on the model's own local host, during a turn" do
     let(:mode) { "on" }
-    let(:kernel_client) { test_client }
-    let(:kernel) { test_kernel(client: kernel_client) }
+    let(:engine_client) { test_client }
+    let(:backend) { test_backend }
     let(:requests) { [] }
 
     def own(session) = Samagotchi::ContextSources.session_location(session.id, state_dir: state_dir)
 
     def own_host_engine
-      @engine = described_class.new(client: kernel_client, kernel: kernel, model_name: "Gemma-4B-it").tap do |engine|
+      @engine = test_engine(backend, client: engine_client, model_name: "Gemma-4B-it").tap do |engine|
         engine.session_state_dir = state_dir
         allow(engine.instance_variable_get(:@host_registry)).to receive(:host_for_model)
-          .and_return([Samagotchi::HostRegistry::HostEntry.new(name: "judge", host: "127.0.0.1", port: 8080, client: kernel_client), nil])
+          .and_return([Samagotchi::HostRegistry::HostEntry.new(name: "judge", host: "127.0.0.1", port: 8080, client: engine_client), nil])
       end
     end
 
     # The model's request: it waits for the asks, so what they answered is
     # there to be seen while the turn is running.
     def model_waits_for_the_asks(engine, seen = {})
-      allow(kernel).to receive(:run) do |messages, **|
+      allow(backend).to receive(:complete) do |messages:, **|
         thread = engine.send(:context_judge).asks_thread
         join!(thread, "the asks during the turn") if requests.empty? && thread
         seen[:running] = engine.turn_running? if requests.empty?

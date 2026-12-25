@@ -4,7 +4,7 @@ require "spec_helper"
 require "tmpdir"
 require "json"
 require "support/worker_fixtures"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/bridge_parts"
 require "support/toy_audience"
 require "samagotchi/engine"
@@ -51,7 +51,6 @@ RSpec.describe "the participant audience" do
   let(:audience_cwd) { project }
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
 
   before do
     FileUtils.mkdir_p(File.join(project, "docs"))
@@ -78,7 +77,7 @@ RSpec.describe "the participant audience" do
   # A Bridge on a real Engine with the participant audience registered;
   # @engine, @port, @secret name its parts.
   def start(messages: [], register: true, ring_capacity: Samagotchi::Bridge::DEFAULT_RING_CAPACITY)
-    @engine = Samagotchi::Engine.new(client: client, kernel: kernel)
+    @engine = Samagotchi::Engine.new(client: client)
     session.messages = messages
     @engine.session = session
     hold_worker(session_dir) unless @held
@@ -692,7 +691,7 @@ RSpec.describe "the participant audience" do
         require "samagotchi/worker"
         require "samagotchi/reload_command"
         install_reload_participants if installed
-        @engine = Samagotchi::Engine.new(client: client, kernel: kernel)
+        @engine = Samagotchi::Engine.new(client: client)
         @engine.session = session
         @worker = Samagotchi::Worker.allocate
         { session_id: session.id, state_dir: state_dir, session_dir: session_dir, session: session, engine: @engine }.each do |name, value|

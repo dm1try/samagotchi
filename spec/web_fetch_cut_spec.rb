@@ -1,23 +1,22 @@
 # frozen_string_literal: true
 
-require "samagotchi/kernel_loop"
 require "samagotchi/tool_runner"
 require "tmpdir"
-require "support/test_kernel"
+require "support/test_backend"
 
 # A web_fetch has no parts, so a cut one saves the whole text and names the
 # file and the line to read on from (ToolOutputCut's :head_file).
 RSpec.describe "a cut web_fetch" do
   around { |example| Dir.mktmpdir { |dir| (@dir = dir) && example.run } }
 
-  let(:kernel) { Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), model_name: "test-model") }
+  let(:tool_host) { Samagotchi::ToolHost.new(client: instance_double(Samagotchi::Client), model_name: "test-model") }
   let(:pattern) do
     /\n\[cut: (\d+) of (\d+) chars; (.+) saved in (\S+) \((\d+) bytes, (\d+) lines(, long ones wrapped)?\): read it with start_line: (\d+) or rg it\]\z/
   end
   let(:words) { (1..9000).map { |i| "wörd#{i}" }.join(" ") }
 
   def run(call, cap: 10_000, session_dir: @dir)
-    Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: run_context(tools: kernel.tool_host.tools, session_dir: session_dir),
+    Samagotchi::ToolRunner.new(tool_host).run(call, context: run_context(tools: tool_host.tools, session_dir: session_dir),
                                                  iteration: 1, call_index: 1, call_count: 1, on_stream_event: nil, max_tool_output_chars: cap)
   end
 

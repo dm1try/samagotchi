@@ -2,10 +2,9 @@
 
 require "samagotchi/engine"
 require "samagotchi/hooks"
-require "samagotchi/kernel_loop"
 require "samagotchi/session"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The read-only conversation copies the turn hooks get.
 RSpec.describe "Conversation state on the turn hooks" do
@@ -14,8 +13,8 @@ RSpec.describe "Conversation state on the turn hooks" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:history) { [{ role: "system", content: "sys" }, { role: "user", content: "old" }, { role: "model", content: "ok" }] }
   let(:stored) { history + [{ role: "user", content: "hi" }, { role: "model", content: "done" }] }
@@ -23,7 +22,7 @@ RSpec.describe "Conversation state on the turn hooks" do
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
     session.messages = history.map(&:dup)
-    allow(kernel).to receive(:run).and_return(
+    allow(backend).to receive(:complete).and_return(
       Samagotchi::LLM::ModelResult.new(text: "done", conversation: stored.map(&:dup), exhausted: false,
                                        pending_tool_calls: false, tool_activity: [])
     )
@@ -61,7 +60,7 @@ RSpec.describe "Conversation state on the turn hooks" do
   end
 
   it "after_turn says canceled for a cancelled turn" do
-    allow(kernel).to receive(:run).and_return(
+    allow(backend).to receive(:complete).and_return(
       Samagotchi::LLM::ModelResult.new(text: "", conversation: stored.map(&:dup), exhausted: false,
                                        pending_tool_calls: false, tool_activity: [], canceled: true, cancellation_reason: :manual)
     )

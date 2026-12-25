@@ -282,19 +282,20 @@ RSpec.describe "The mcp bundle" do
         settings["startup_timeout"] = 10
         allow(Samagotchi::Toolkit).to receive(:config_kits)
           .and_return("coding" => { "base" => "full", "groups" => [] })
-        @engine = Samagotchi::Engine.new(client: client)
+        backend = test_backend
+        @engine = test_engine(backend, client: client)
         session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it",
                                                   working_directory: Dir.pwd)
         session.toolkit = Samagotchi::Toolkit.new(name: "coding")
-        kernel = @engine.instance_variable_get(:@kernel)
+        tool_host = engine_tool_host(@engine)
         allow(client).to receive(:invalidate_context_window!)
         model_result = Samagotchi::LLM::ModelResult.new(
           text: "ok", conversation: [{ role: "user", content: "hi" }, { role: "model", content: "ok" }],
           exhausted: false, pending_tool_calls: false, tool_activity: []
         )
         applied = []
-        allow(kernel).to receive(:run) do
-          applied << kernel.tool_host.tools.toolkit.groups
+        allow(backend).to receive(:complete) do
+          applied << tool_host.tools.toolkit.groups
           model_result
         end
 
@@ -305,7 +306,7 @@ RSpec.describe "The mcp bundle" do
         join!(turn, "the turn waiting for MCP init", timeout: 15)
 
         expect(applied).to eq([[]])
-        expect(kernel.tool_host.tools.names).not_to include("find_tools", "call_tool")
+        expect(tool_host.tools.names).not_to include("find_tools", "call_tool")
       end
 
       context "beside one that started" do

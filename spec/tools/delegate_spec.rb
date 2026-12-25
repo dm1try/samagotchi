@@ -12,7 +12,7 @@ require "samagotchi/owner_lock"
 require "samagotchi/session_manager"
 require "samagotchi/reply_wait"
 require "support/reply_wait_looks"
-require_relative "../support/test_kernel"
+require_relative "../support/test_backend"
 
 # delegate / delegate_result: a child session as a visible peer; only its
 # final reply (an output/ file) comes back to the parent.

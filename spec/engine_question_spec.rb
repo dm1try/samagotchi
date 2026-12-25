@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "timeout"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "json"
 require "tmpdir"
@@ -19,7 +19,6 @@ RSpec.describe "Engine ask_user_question (cross-thread path)" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
 
   let(:payload) do
     {
@@ -32,7 +31,7 @@ RSpec.describe "Engine ask_user_question (cross-thread path)" do
   end
 
   def build_engine(session: nil)
-    engine = Samagotchi::Engine.new(client: client, kernel: kernel)
+    engine = Samagotchi::Engine.new(client: client)
     engine.session = session if session
     engine
   end
@@ -595,30 +594,30 @@ RSpec.describe "Engine ask_user_question (cross-thread path)" do
 end
 
 RSpec.describe "Engine ↔ KernelLoop question link" do
-  # A real kernel (as the TUI builds it, before the Engine) must route
-  # ask_user_question into the Engine's blocking request_question.
+  # The Engine's tool host must route ask_user_question into the Engine's
+  # blocking request_question.
   it "the kernel's ask_user_question reaches Engine#request_question" do
-    kernel = Samagotchi::KernelLoop.new(client: double("client"))
-    engine = Samagotchi::Engine.new(client: double("client"), kernel: kernel)
+    engine = Samagotchi::Engine.new(client: double("client"))
+    tool_host = engine_tool_host(engine)
     allow(engine).to receive(:request_question).and_return('{"selected":["Cats"]}')
 
-    result = kernel.tool_host.dispatch_tool_call(name: "ask_user_question", question: "Pets?", options: %w[Cats Dogs])
+    result = tool_host.dispatch_tool_call(name: "ask_user_question", question: "Pets?", options: %w[Cats Dogs])
 
     expect(engine).to have_received(:request_question).with(include(question: "Pets?", options: %w[Cats Dogs]))
     expect(result[:output]).to eq(%([ask_user_question]\n{"selected":["Cats"]}))
   end
 
-  # The kernel validates; a bad call never opens a question.
+  # The tool validates; a bad call never opens a question.
   it "answers a bad call with the plain-text validation error, without asking" do
-    kernel = Samagotchi::KernelLoop.new(client: double("client"))
-    engine = Samagotchi::Engine.new(client: double("client"), kernel: kernel)
+    engine = Samagotchi::Engine.new(client: double("client"))
+    tool_host = engine_tool_host(engine)
     allow(engine.question_desk).to receive(:open_question)
 
     nine = (1..9).map { |n| "Option #{n}" }
     outputs = [
-      kernel.tool_host.dispatch_tool_call(name: "ask_user_question", question: "<|tool_call|>", options: %w[A B]),
-      kernel.tool_host.dispatch_tool_call(name: "ask_user_question", question: "Pick", options: []),
-      kernel.tool_host.dispatch_tool_call(name: "ask_user_question", question: "Pick", options: nine)
+      tool_host.dispatch_tool_call(name: "ask_user_question", question: "<|tool_call|>", options: %w[A B]),
+      tool_host.dispatch_tool_call(name: "ask_user_question", question: "Pick", options: []),
+      tool_host.dispatch_tool_call(name: "ask_user_question", question: "Pick", options: nine)
     ].map { |r| r[:output] }
 
     expect(outputs).to eq([

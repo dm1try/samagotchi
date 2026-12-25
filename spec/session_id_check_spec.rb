@@ -4,7 +4,7 @@ require "spec_helper"
 require "tmpdir"
 require "json"
 require "stringio"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/session"
 require "samagotchi/session_manager"
@@ -82,7 +82,7 @@ RSpec.describe "session id check" do
 
   describe Samagotchi::Bridge, "POST /turn" do
     let(:engine) do
-      Samagotchi::Engine.new(client: test_client, kernel: test_kernel)
+      Samagotchi::Engine.new(client: test_client)
     end
     let(:bridge) { described_class.new(engine: engine, **bridge_parts(engine), state_dir: state_dir, session_id: "s1") }
 

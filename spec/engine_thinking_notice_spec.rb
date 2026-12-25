@@ -3,7 +3,7 @@
 require "tmpdir"
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 # What the user is told about the thinking level, once per session and host
 # (a :hook_notice labelled "thinking", which both UIs render): an effort the
@@ -26,10 +26,10 @@ RSpec.describe Samagotchi::Engine, "thinking notices" do
     Samagotchi::HostRegistry.new(hosts_config: { "box" => { host: "box.test", port: 8080 },
                                                  "other" => { host: "other.test", port: 8080 } })
   end
-  let(:kernel) { test_kernel(client: registry.entries["box"].client) }
+  let(:backend) { test_backend }
   let(:engine) do
-    described_class.new(host_registry: registry, kernel: kernel, profile: "qwen36",
-                        model_name: "box:qwen-small").tap { |e| e.session_state_dir = @state_dir }
+    test_engine(backend, host_registry: registry, profile: "qwen36",
+                         model_name: "box:qwen-small").tap { |e| e.session_state_dir = @state_dir }
   end
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "box:qwen-small", working_directory: Dir.pwd) }
   let(:thinking_chars) { [0] }
@@ -41,7 +41,7 @@ RSpec.describe Samagotchi::Engine, "thinking notices" do
     allow(Samagotchi::ModelSettings).to receive(:all).and_return({})
     allow_any_instance_of(Samagotchi::Client).to receive(:server_props).and_return(nil)
     allow_any_instance_of(Samagotchi::Client).to receive(:cached_server_props).and_return(nil)
-    allow(kernel).to receive(:run) do |messages, on_stream_event: nil, **|
+    allow(backend).to receive(:complete) do |messages:, on_stream_event: nil, **|
       thinking_chars.each_with_index do |chars, index|
         on_stream_event&.call(type: :generation_started, iteration: index + 1)
         thoughts[index]&.each do |thought|
@@ -172,7 +172,7 @@ RSpec.describe Samagotchi::Engine, "thinking notices" do
 
   it "says once that the host refused the thinking fields, and not also that off wasn't honoured" do
     ENV["SAMAGOTCHI_THINKING_LEVEL"] = "off"
-    allow(kernel).to receive(:run) do |messages, on_stream_event: nil, **|
+    allow(backend).to receive(:complete) do |messages:, on_stream_event: nil, **|
       on_stream_event&.call(type: :thinking_refused, iteration: 1, model: "qwen-small", level: :off,
                             detail: "HTTP 400: Reasoning is mandatory for this endpoint and cannot be disabled.")
       on_stream_event&.call(type: :generation_completed, iteration: 1, content_length: 2, thinking_chars: 300)
@@ -193,7 +193,7 @@ RSpec.describe Samagotchi::Engine, "thinking notices" do
   end
 
   it "says once that the host refused reasoning sent back, and keeps the event off the UIs" do
-    allow(kernel).to receive(:run) do |messages, on_stream_event: nil, **|
+    allow(backend).to receive(:complete) do |messages:, on_stream_event: nil, **|
       on_stream_event&.call(type: :reasoning_history_refused, iteration: 2, model: "qwen-small", level: :turn,
                             detail: "HTTP 400: unknown field: reasoning_content")
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }],

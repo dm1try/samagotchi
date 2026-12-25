@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../support/engine_turn_context"
+require_relative "../support/test_backend"
 require "samagotchi/turn_context"
 require "tmpdir"
 require "samagotchi/guardrails"
@@ -40,8 +41,8 @@ RSpec.describe "Engine: a scratch session" do
   after { FileUtils.rm_f(entry) }
 
   def run_call(engine, call)
-    kernel = engine.instance_variable_get(:@kernel)
-    Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: engine_turn_context(engine), iteration: 1, call_index: 1, call_count: 1,
+    tool_host = engine_tool_host(engine)
+    Samagotchi::ToolRunner.new(tool_host).run(call, context: engine_turn_context(engine), iteration: 1, call_index: 1, call_count: 1,
                                                  on_stream_event: nil, max_tool_output_chars: nil).output
   end
 

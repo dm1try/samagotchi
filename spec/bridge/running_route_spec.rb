@@ -6,7 +6,7 @@ require "json"
 require "open3"
 require "support/bridge_parts"
 require "support/task_dirs"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -22,7 +22,7 @@ RSpec.describe Samagotchi::Bridge, "Running now routes" do
   around { |example| with_task_dir { example.run } }
 
   let(:state_dir) { Dir.mktmpdir("bridge-running") }
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:runtime) { Samagotchi::Tools::TaskRuntime }
   let(:client) do
     Samagotchi::BridgeClient.new(session_id: "s1", port: @sidecar["port"], secret: @sidecar["secret"], read_timeout: 10)

@@ -5,7 +5,7 @@ require "samagotchi/worker_link"
 require "support/worker_fixtures"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -19,7 +19,7 @@ RSpec.describe Samagotchi::Bridge, "dequeue" do
   include BridgeParts
 
   let(:state_dir) { Dir.mktmpdir("bridge-dequeue") }
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:on_input) { instance_double(Proc, call: nil) }
   let(:session_dir) { Samagotchi::Session.session_dir("s1", state_dir: state_dir) }
   let(:events) { [] }

@@ -3,7 +3,6 @@
 require "samagotchi/llm/backend"
 require "samagotchi/llm/native_tool_normalizer"
 require "samagotchi/llm/openai_chat"
-require "samagotchi/kernel_loop"
 require "samagotchi/reminder_store"
 
 RSpec.describe Samagotchi::LLM::NativeToolNormalizer do
@@ -153,11 +152,11 @@ RSpec.describe Samagotchi::LLM::NativeToolNormalizer do
 
     it "registers a real reminder end to end through KernelLoop#dispatch" do
       store = Samagotchi::ReminderStore.new
-      kernel = Samagotchi::KernelLoop.new(client: double("client"), services: Samagotchi::ToolHost::Services.none(reminder_store: store))
+      tool_host = Samagotchi::ToolHost.new(client: double("client"), services: Samagotchi::ToolHost::Services.none(reminder_store: store))
       call = tool_call(name: "register_reminder",
                        arguments: { "name" => "api_health", "description" => "check the API", "interval_minutes" => 15 })
 
-      result = kernel.tool_host.dispatch_tool_call(described_class.normalize(call))
+      result = tool_host.dispatch_tool_call(described_class.normalize(call))
 
       expect(result[:output]).not_to include("Error")
       expect(store.reminders.values).to contain_exactly(

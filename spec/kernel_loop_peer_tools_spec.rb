@@ -25,7 +25,7 @@ RSpec.describe "list_sessions and send_note in the loops" do
 
   it "KernelLoop dispatches send_note with its peers, and labels the activity" do
     kernel = Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), profile: :gemma4)
-    attach_services(kernel, peers: Samagotchi::Tools::Peers.new(session_id: me.id, cwd: "/work/me", state_dir: tmpdir))
+    attach_services(kernel.tool_host, peers: Samagotchi::Tools::Peers.new(session_id: me.id, cwd: "/work/me", state_dir: tmpdir))
 
     result = kernel.tool_host.dispatch_tool_call(name: "send_note", content: "api moved", session: other.id[0, 8])
 
@@ -39,7 +39,7 @@ RSpec.describe "list_sessions and send_note in the loops" do
 
   it "KernelLoop dispatches delegate and delegate_result with its peers, and labels the activity" do
     kernel = Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), profile: :gemma4)
-    attach_services(kernel, peers: Samagotchi::Tools::Peers.new(session_id: me.id, cwd: "/work/me", state_dir: tmpdir))
+    attach_services(kernel.tool_host, peers: Samagotchi::Tools::Peers.new(session_id: me.id, cwd: "/work/me", state_dir: tmpdir))
     allow(Process).to receive(:spawn).and_return(12_345)
     allow(Process).to receive(:detach)
 

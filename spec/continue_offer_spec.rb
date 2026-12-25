@@ -5,7 +5,7 @@ require "samagotchi/session"
 require "samagotchi/continue_offer"
 require "samagotchi/queued_command"
 require "samagotchi/session_commands"
-require "support/test_kernel"
+require "support/test_backend"
 
 # ContinueOffer's steer: the text a Continue answer came with joins the
 # continue turn (N7), with its line breaks, and never a later turn.
@@ -13,8 +13,8 @@ RSpec.describe Samagotchi::ContinueOffer do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:offer) { { context: { original_prompt: "long task" }, no_interrupt: false } }
   let(:turn_flow) do
@@ -39,7 +39,7 @@ RSpec.describe Samagotchi::ContinueOffer do
 
   before { allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("") }
 
-  def kernel_result
+  def model_result
     Samagotchi::LLM::ModelResult.new(text: "OK", conversation: [{ role: "model", content: "OK" }], exhausted: false,
                                      pending_tool_calls: false, tool_activity: [], canceled: false)
   end
@@ -47,16 +47,16 @@ RSpec.describe Samagotchi::ContinueOffer do
   # Each turn's first boundary, as the kernel reads it.
   def drains
     @drains ||= [].tap do |seen|
-      allow(kernel).to receive(:run) do |_messages, pending_input:, **|
+      allow(backend).to receive(:complete) do |pending_input:, **|
         seen << pending_input.call(at_answer: false)
-        kernel_result
+        model_result
       end
     end
   end
 
   # The offer asked, then answered as a UI (or chi answer) would.
   def answer(selected, freeform: nil)
-    continue_offer.after_turn(kernel_result)
+    continue_offer.after_turn(model_result)
     engine.answer_question(id: engine.pending_question.id, selected: selected, freeform: freeform, client_id: "web:2")
   end
 

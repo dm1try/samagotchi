@@ -7,7 +7,7 @@ require "samagotchi/edits_command"
 require "samagotchi/llm_context_forget"
 require "samagotchi/llm/chat_loop"
 require "samagotchi/llm/anthropic_messages"
-require_relative "support/test_kernel"
+require_relative "support/test_backend"
 require_relative "support/fake_chat_adapter"
 require_relative "support/edit_cases"
 
@@ -20,11 +20,7 @@ RSpec.describe Samagotchi::ReviseDrop do
   let(:v3) { "123e4567-e89b-12d3-a456-426614174012" }
   let(:old_answer) { "Config is parsed in lib/config.rb (Config.parse), called from lib/engine.rb:12." }
   let(:new_answer) { "lib/config.rb parses it." }
-  let(:kernel) do
-    k = test_kernel
-    allow(k).to receive(:strip_model_thought) { |text| text.to_s }
-    k
-  end
+  let(:tool_host) { test_tool_host }
 
   # EditCases' base history (turns 1 and 2, turn 1 with three steps) with
   # turn ids and times, and turn 3: a Revise of turn 1 that completed.
@@ -70,7 +66,7 @@ RSpec.describe Samagotchi::ReviseDrop do
     expect(sent.count { |entry| entry[:tool_calls] }).to eq(4)
     expect(sent[at(entries, old_answer)][:content]).to eq("(dropped by chi: revised in turn 3)")
 
-    loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("x")))
+    loop_ = test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: FakeChatAdapter.new(FakeChatAdapter.text("x")))
     wire = loop_.wire_messages(entries, reasoning: :drop)
     expect(wire.to_s).not_to include(old_answer)
     expect(wire.map { |m| m[:tool_call_id] }.compact).to eq(%w[t1 t2 t3 t4])
@@ -81,7 +77,7 @@ RSpec.describe Samagotchi::ReviseDrop do
     entries = kept(thinking: true)
     drop!(entries)
     adapter = Samagotchi::LLM::AnthropicMessages.new(base_url: "http://127.0.0.1:9", host_name: "msg", env: {}, retries: false)
-    loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+    loop_ = test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: adapter)
     body = adapter.send(:request_body, loop_.wire_messages(entries, reasoning: :all), [], "claude-sonnet-5-5", { max_tokens: 1000 })
 
     expect(body.to_s).not_to include(old_answer)

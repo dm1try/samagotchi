@@ -2,7 +2,7 @@
 
 require "spec_helper"
 require "tmpdir"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -15,8 +15,8 @@ RSpec.describe "hooks on a participant's turn" do
 
   let(:state_dir) { Dir.mktmpdir("participant-hooks") }
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4").tap { |e| e.session_state_dir = state_dir } }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client, profile: "gemma4").tap { |e| e.session_state_dir = state_dir } }
   let(:session) do
     Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd).tap do |s|
       s.save(state_dir: state_dir)
@@ -29,7 +29,7 @@ RSpec.describe "hooks on a participant's turn" do
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run) do |messages, **|
+    allow(backend).to receive(:complete) do |messages:, **|
       ctx_author << engine.send(:plugin_host).turn_author.call
       Samagotchi::LLM::ModelResult.new(text: "done", conversation: messages.drop(1) + [{ role: "model", content: "done" }],
                                        exhausted: false, pending_tool_calls: false, tool_activity: [], canceled: false)

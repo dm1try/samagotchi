@@ -2,7 +2,6 @@
 
 require "samagotchi/tool_runner"
 require "samagotchi/hooks"
-require "samagotchi/kernel_loop"
 require "samagotchi/guardrails"
 require "samagotchi/tools/builtins"
 require "samagotchi/tools/builtin_calls"
@@ -10,7 +9,7 @@ require "samagotchi/tools/tool_index"
 require "samagotchi/toolkit"
 require "samagotchi/tools/tool_surface"
 require "samagotchi/plugin/tool_spec"
-require "support/test_kernel"
+require "support/test_backend"
 
 # A direct call of a tool the session reaches but doesn't declare, on a host
 # that loads tools (TurnSettings#loads_tools; lean tools P2c, U-A): a
@@ -26,14 +25,14 @@ RSpec.describe "direct calls of deferred tools" do
   let(:seen) { [] }
   let(:ran) { [] }
   let(:checks) { [] }
-  let(:kernel) do
+  let(:tool_host) do
     approver = lambda do |verdict, _turn|
       asked << [verdict.call[:name], Samagotchi::Guardrails::Approvals.key_for(verdict), verdict.rule]
       verdict.settle!(:allow)
     end
     gate = Samagotchi::Guardrails::Gate.new(hooks: hooks, tools: registry, approver: approver,
                                             checks_for: ->(_turn) { checks })
-    test_kernel(hooks: hooks, tools: registry, gate: gate)
+    test_tool_host(hooks: hooks, tools: registry, gate: gate)
   end
 
   before do
@@ -58,8 +57,8 @@ RSpec.describe "direct calls of deferred tools" do
 
   # The calls' turn (a bare kernel's settings), as the specs shape it, and
   # its surface built when a call runs (the kernel's tools under them).
-  def turn = @turn ||= run_context(settings: kernel.tool_host.turn_settings)
-  def context = Samagotchi::Tools::ToolSurface.bare(turn, kernel.tool_host.tools)
+  def turn = @turn ||= run_context(settings: tool_host.turn_settings)
+  def context = Samagotchi::Tools::ToolSurface.bare(turn, tool_host.tools)
 
   def loads_tools!(value = true)
     @turn = turn.with(settings: turn.settings.with(loads_tools: value))
@@ -69,7 +68,7 @@ RSpec.describe "direct calls of deferred tools" do
   def participant!(mode) = @turn = turn.with(author: "p:review", participant_mode: mode)
 
   def run(call)
-    Samagotchi::ToolRunner.new(kernel.tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
+    Samagotchi::ToolRunner.new(tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                  on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
   end
 

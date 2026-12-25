@@ -3,7 +3,7 @@
 require "spec_helper"
 require "tmpdir"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -19,7 +19,7 @@ RSpec.describe Samagotchi::Bridge::PluginsRoute do
   include BridgeParts
 
   let(:state_dir) { Dir.mktmpdir("bridge-plugins") }
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel) }
+  let(:engine) { Samagotchi::Engine.new(client: test_client) }
   let(:runtime) { Samagotchi::Plugin::Runtime.new(failures: Samagotchi::Guardrails::LoadFailures.new) }
   let(:client) do
     Samagotchi::BridgeClient.new(session_id: "s1", port: @sidecar["port"], secret: @sidecar["secret"], read_timeout: 5)

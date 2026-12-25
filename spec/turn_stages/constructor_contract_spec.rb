@@ -2,7 +2,7 @@
 
 require "tmpdir"
 require "samagotchi/engine"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The turn stages take values, not callbacks (docs/internals/engine.md, "Turn
 # stages"): what each stage's constructor takes, and the callables a built
@@ -15,7 +15,7 @@ RSpec.describe "turn stages' constructor contract" do
   after { @engine&.shutdown }
 
   def engine
-    @engine ||= Samagotchi::Engine.new(client: client, kernel: test_kernel(client: client), model_name: "Gemma-4B-it", plugins: false)
+    @engine ||= Samagotchi::Engine.new(client: client, model_name: "Gemma-4B-it", plugins: false)
   end
 
   STAGES = {

@@ -5,7 +5,7 @@ require "samagotchi/session"
 require "samagotchi/memory_bundle/installer"
 require "tmpdir"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::Engine do
   include_context "thinking off"
@@ -21,10 +21,10 @@ RSpec.describe Samagotchi::Engine do
   end
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:backend) { test_backend }
 
   def build_engine(**overrides)
-    described_class.new(client: client, kernel: kernel, **overrides)
+    test_engine(backend, client: client, **overrides)
   end
 
   def make_session
@@ -291,7 +291,7 @@ RSpec.describe Samagotchi::Engine do
     end
 
     it "returns the kernel Result and updates the session" do
-      allow(kernel).to receive(:run).and_return(result)
+      allow(backend).to receive(:complete).and_return(result)
       session = make_session
       engine = build_engine(profile: "gemma4")
 
@@ -304,7 +304,7 @@ RSpec.describe Samagotchi::Engine do
     end
 
     it "stores the turn origin's client id on the opening user message" do
-      allow(kernel).to receive(:run) do |messages, **|
+      allow(backend).to receive(:complete) do |messages:, **|
         Samagotchi::LLM::ModelResult.new(text: "hello back", conversation: messages + [{ role: "model", content: "hello back" }])
       end
       session = make_session
@@ -317,7 +317,7 @@ RSpec.describe Samagotchi::Engine do
 
     it "stamps a verified claim anchor on the opening user message only (matched by turn id, not text)" do
       turn_id = "123e4567-e89b-12d3-a456-426614174009"
-      allow(kernel).to receive(:run).and_return(
+      allow(backend).to receive(:complete).and_return(
         Samagotchi::LLM::ModelResult.new(text: "hello back", exhausted: false, pending_tool_calls: false, tool_activity: [],
                                          conversation: [{ role: "user", content: "hi" },
                                                         { role: "user", content: "hi", turn_id: turn_id },
@@ -351,7 +351,7 @@ RSpec.describe Samagotchi::Engine do
 
       def run_revise(engine, session, revises:, answer: "PROJ-1: shorter", events: [])
         conversation = session.messages + [{ role: "user", content: "shorter", turn_id: v3 }, { role: "model", content: answer }]
-        allow(kernel).to receive(:run).and_return(
+        allow(backend).to receive(:complete).and_return(
           Samagotchi::LLM::ModelResult.new(text: answer, conversation: conversation, exhausted: false,
                                            pending_tool_calls: false, tool_activity: [])
         )
@@ -387,7 +387,7 @@ RSpec.describe Samagotchi::Engine do
       it "is not stamped on a failed turn" do
         session = make_session
         session.messages = history.dup
-        allow(kernel).to receive(:run).and_raise(IOError, "boom")
+        allow(backend).to receive(:complete).and_raise(IOError, "boom")
 
         expect do
           build_engine(profile: "gemma4").run_turn(session, "shorter", id: v3,
@@ -435,7 +435,7 @@ RSpec.describe Samagotchi::Engine do
         step = { role: "model", content: "Let me check. <|tool_call>call:read{path:<|\"|>a<|\"|>}<tool_call|>" }
         conversation = session.messages + [{ role: "user", content: "shorter", turn_id: v3 }, step,
                                            { role: "tool_response", content: "[read] a", tool_ids: ["t1"] }]
-        allow(kernel).to receive(:run).and_return(
+        allow(backend).to receive(:complete).and_return(
           Samagotchi::LLM::ModelResult.new(text: "", conversation: conversation, exhausted: true, pending_tool_calls: true,
                                            tool_activity: [])
         )
@@ -455,7 +455,7 @@ RSpec.describe Samagotchi::Engine do
         # Its answer came before the cancel: only the canceled outcome keeps the old one sent.
         conversation = session.messages + [{ role: "user", content: "shorter", turn_id: v3 },
                                            { role: "model", content: "PROJ-1: short" }]
-        allow(kernel).to receive(:run).and_return(
+        allow(backend).to receive(:complete).and_return(
           Samagotchi::LLM::ModelResult.new(text: "PROJ-1: short", conversation: conversation, exhausted: false,
                                            pending_tool_calls: false, tool_activity: [], canceled: true,
                                            cancellation_reason: "user_interrupt")
@@ -496,7 +496,7 @@ RSpec.describe Samagotchi::Engine do
         pending_tool_calls: false,
         tool_activity: []
       )
-      allow(kernel).to receive(:run).and_return(verified_result)
+      allow(backend).to receive(:complete).and_return(verified_result)
       events = []
 
       engine.run_turn(session, "check", id: check_turn_id, origin: { author: "p:guest" }, verify: verify,
@@ -517,7 +517,7 @@ RSpec.describe Samagotchi::Engine do
       verify = Samagotchi::VerifyAnchor.new(turn_id: "123e4567-e89b-12d3-a456-426614174000", quote: "cap\t$2 per grant")
       check_turn_id = "123e4567-e89b-12d3-a456-426614174001"
       answer = "Verdict: confirmed — the grant default"
-      allow(kernel).to receive(:run).and_return(
+      allow(backend).to receive(:complete).and_return(
         Samagotchi::LLM::ModelResult.new(text: answer,
                                          conversation: [{ role: "user", content: "check", turn_id: check_turn_id },
                                                         { role: "model", content: answer }],
@@ -535,7 +535,7 @@ RSpec.describe Samagotchi::Engine do
       engine = build_engine(profile: "gemma4")
       check_turn_id = "123e4567-e89b-12d3-a456-426614174001"
       answer = "Verdict: confirmed — read it"
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         Samagotchi::LLM::ModelResult.new(text: answer,
                                          conversation: [{ role: "user", content: "check", turn_id: check_turn_id },
                                                         { role: "model", content: answer }],
@@ -564,7 +564,7 @@ RSpec.describe Samagotchi::Engine do
       verify = Samagotchi::VerifyAnchor.new(turn_id: "123e4567-e89b-12d3-a456-426614174000", quote: "the claim")
       check_turn_id = "123e4567-e89b-12d3-a456-426614174001"
       answer = "Verdict: confirmed — supported by the source"
-      allow(kernel).to receive(:run).and_return(
+      allow(backend).to receive(:complete).and_return(
         Samagotchi::LLM::ModelResult.new(text: answer,
                                          conversation: [{ role: "user", content: "check", turn_id: check_turn_id },
                                                         { role: "model", content: answer }],
@@ -589,7 +589,7 @@ RSpec.describe Samagotchi::Engine do
       verify = Samagotchi::VerifyAnchor.new(turn_id: "123e4567-e89b-12d3-a456-426614174000", quote: "the claim")
       check_turn_id = "123e4567-e89b-12d3-a456-426614174001"
       answer = "Verdict: confirmed — supported by the source"
-      allow(kernel).to receive(:run).and_return(
+      allow(backend).to receive(:complete).and_return(
         Samagotchi::LLM::ModelResult.new(text: answer,
                                          conversation: [{ role: "user", content: "check", turn_id: check_turn_id },
                                                         { role: "model", content: answer }],
@@ -618,7 +618,7 @@ RSpec.describe Samagotchi::Engine do
         exhausted: false, pending_tool_calls: false, tool_activity: []
       )
       authors = []
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         authors << engine.turn_author
         model_result
       end
@@ -641,7 +641,7 @@ RSpec.describe Samagotchi::Engine do
         pending_tool_calls: false,
         tool_activity: []
       )
-      allow(kernel).to receive(:run).and_return(regular_result)
+      allow(backend).to receive(:complete).and_return(regular_result)
       engine.run_turn(session, "regular", id: "123e4567-e89b-12d3-a456-426614174002")
 
       seed_verify_source(session, verify.turn_id)
@@ -653,7 +653,7 @@ RSpec.describe Samagotchi::Engine do
         pending_tool_calls: false,
         tool_activity: []
       )
-      allow(kernel).to receive(:run).and_return(malformed_result)
+      allow(backend).to receive(:complete).and_return(malformed_result)
       engine.run_turn(session, "verify", id: "123e4567-e89b-12d3-a456-426614174003", verify: verify)
 
       expect(session.verdicts).to be_empty
@@ -661,7 +661,7 @@ RSpec.describe Samagotchi::Engine do
 
     it "emits turn_started, forwards raw kernel events, then turn_completed" do
       events = []
-      allow(kernel).to receive(:run) do |_messages, **kwargs|
+      allow(backend).to receive(:complete) do |**kwargs|
         cb = kwargs[:on_stream_event]
         cb.call(type: :generation_started, iteration: 1)
         cb.call(type: :generation_completed, iteration: 1, content: "hello back")
@@ -696,7 +696,7 @@ RSpec.describe Samagotchi::Engine do
 
     it "puts the generation's speed and the session's totals on :generation_completed, from the server's timings" do
       events = []
-      allow(kernel).to receive(:run) do |_messages, **kwargs|
+      allow(backend).to receive(:complete) do |**kwargs|
         cb = kwargs[:on_stream_event]
         cb.call(type: :generation_started, iteration: 1)
         cb.call(type: :generation_chunk, iteration: 1, content: "hi",
@@ -728,7 +728,7 @@ RSpec.describe Samagotchi::Engine do
         cancellation_reason: "user_interrupt"
       )
       events = []
-      allow(kernel).to receive(:run).and_return(canceled_result)
+      allow(backend).to receive(:complete).and_return(canceled_result)
       session = make_session
       engine = build_engine(profile: "gemma4")
 
@@ -741,7 +741,7 @@ RSpec.describe Samagotchi::Engine do
     end
 
     it "does not raise when the event sink raises" do
-      allow(kernel).to receive(:run).and_return(result)
+      allow(backend).to receive(:complete).and_return(result)
       session = make_session
       engine = build_engine(profile: "gemma4")
 
@@ -751,7 +751,7 @@ RSpec.describe Samagotchi::Engine do
     end
 
     it "logs a sink's error instead of dropping it" do
-      allow(kernel).to receive(:run).and_return(result)
+      allow(backend).to receive(:complete).and_return(result)
       allow(Samagotchi::Log).to receive(:warn).and_call_original
       build_engine(profile: "gemma4").run_turn(make_session, "hi", on_event: proc { |_event| raise "boom" })
       expect(Samagotchi::Log).to have_received(:warn).with(:turn, "sink_failed", hash_including(error: "RuntimeError", msg: "boom")).at_least(:once)
@@ -760,7 +760,7 @@ RSpec.describe Samagotchi::Engine do
     it "forwards tool_call_completed output and output_truncated to the event sink" do
       engine = build_engine(profile: "gemma4")
       events = []
-      allow(kernel).to receive(:run) do |_messages, **kwargs|
+      allow(backend).to receive(:complete) do |**kwargs|
         kwargs[:on_stream_event]&.call(
           type: :tool_call_completed,
           output: "[read]\nhi",
@@ -783,7 +783,7 @@ RSpec.describe Samagotchi::Engine do
       # passes its lanes on as they are and splits nothing itself.
       def stream_turn_chunks(engine, session, chunks)
         events = []
-        allow(kernel).to receive(:run) do |_messages, **kwargs|
+        allow(backend).to receive(:complete) do |**kwargs|
           cb = kwargs[:on_stream_event]
           cb.call(type: :generation_started, iteration: 1)
           chunks.each { |c| cb.call(c.merge(type: :generation_chunk, iteration: 1)) }
@@ -820,7 +820,7 @@ RSpec.describe Samagotchi::Engine do
 
     it "names the model a before_turn hook switched to" do
       events = []
-      allow(kernel).to receive(:run) do |_messages, **kwargs|
+      allow(backend).to receive(:complete) do |**kwargs|
         kwargs[:on_stream_event].call(type: :generation_started, iteration: 1)
         result
       end
@@ -850,7 +850,7 @@ RSpec.describe Samagotchi::Engine do
     it "drops the cached window once the turn is over (the server may have restarted with another -c)" do
       calls = []
       allow(client).to receive(:invalidate_context_window!) { calls << :invalidate }
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         calls << :run
         Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [], exhausted: false, pending_tool_calls: false, tool_activity: [])
       end
@@ -866,7 +866,7 @@ RSpec.describe Samagotchi::Engine do
       calls = []
       allow(client).to receive(:invalidate_context_window!) { calls << :invalidate }
       allow(Samagotchi::ContextWindow).to receive(:resolve) { calls << :window_probe; nil }
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         calls << :run
         Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [], exhausted: false, pending_tool_calls: false, tool_activity: [])
       end
@@ -908,8 +908,8 @@ RSpec.describe Samagotchi::Engine do
     end
 
     # Stub the kernel so it emits a small set of raw events on each run.
-    def stub_kernel_events
-      allow(kernel).to receive(:run) do |_messages, **kwargs|
+    def stub_backend_events
+      allow(backend).to receive(:complete) do |**kwargs|
         cb = kwargs[:on_stream_event]
         cb.call(type: :generation_started, iteration: 1)
         cb.call(type: :generation_completed, iteration: 1, content: "hello back")
@@ -918,8 +918,8 @@ RSpec.describe Samagotchi::Engine do
     end
 
     # Stub the kernel, run a turn with a no-op on_event sink, and return nothing.
-    def run_turn_with_kernel_events(engine, session, prompt)
-      stub_kernel_events
+    def run_turn_with_raw_events(engine, session, prompt)
+      stub_backend_events
       engine.run_turn(session, prompt, on_event: ->(_event) {})
     end
 
@@ -929,7 +929,7 @@ RSpec.describe Samagotchi::Engine do
       engine.subscribe(observer: ->(event) { events << event })
       session = make_session
 
-      2.times { |i| run_turn_with_kernel_events(engine, session, "hi #{i}") }
+      2.times { |i| run_turn_with_raw_events(engine, session, "hi #{i}") }
 
       expect(events.map { |e| e[:type] }.count(:turn_started)).to eq(2)
       expect(events.map { |e| e[:type] }.count(:turn_completed)).to eq(2)
@@ -947,7 +947,7 @@ RSpec.describe Samagotchi::Engine do
       engine.subscribe(observer: ->(event) { first << event })
       engine.subscribe(observer: ->(event) { second << event })
       session = make_session
-      run_turn_with_kernel_events(engine, session, "hi")
+      run_turn_with_raw_events(engine, session, "hi")
       expect(first).to eq(second)
       expect(first).not_to be_empty
     end
@@ -967,7 +967,7 @@ RSpec.describe Samagotchi::Engine do
       engine = build_engine(profile: "gemma4")
       expect(engine.event_count).to eq(0)
       session = make_session
-      run_turn_with_kernel_events(engine, session, "hi")
+      run_turn_with_raw_events(engine, session, "hi")
       expect(engine.event_count).to eq(4) # turn_started + 2 raw kernel + turn_completed
     end
 
@@ -979,9 +979,9 @@ RSpec.describe Samagotchi::Engine do
       engine.subscribe(observer: ->(event) { kept << event })
       session = make_session
 
-      run_turn_with_kernel_events(engine, session, "hi 1")
+      run_turn_with_raw_events(engine, session, "hi 1")
       handle.unsubscribe
-      run_turn_with_kernel_events(engine, session, "hi 2")
+      run_turn_with_raw_events(engine, session, "hi 2")
 
       expect(dropped.map { |e| e[:type] }).to eq(%i[turn_started generation_started generation_completed turn_completed])
       expect(kept.map { |e| e[:type] }).to eq(%i[turn_started generation_started generation_completed turn_completed] * 2)
@@ -994,7 +994,7 @@ RSpec.describe Samagotchi::Engine do
       engine.subscribe(observer: ->(event) { other << event })
       session = make_session
 
-      expect { run_turn_with_kernel_events(engine, session, "hi") }.not_to raise_error
+      expect { run_turn_with_raw_events(engine, session, "hi") }.not_to raise_error
       expect(other.map { |e| e[:type] }).to include(:turn_started, :turn_completed)
     end
 
@@ -1003,7 +1003,7 @@ RSpec.describe Samagotchi::Engine do
       observer_events = []
       engine = build_engine(profile: "gemma4")
       engine.subscribe(observer: ->(event) { observer_events << event })
-      stub_kernel_events
+      stub_backend_events
       session = make_session
       engine.run_turn(session, "hi", on_event: ->(event) { on_events << event })
 
@@ -1016,11 +1016,11 @@ RSpec.describe Samagotchi::Engine do
     it "does not deliver past events to a subscriber added after a turn ran" do
       engine = build_engine(profile: "gemma4")
       session = make_session
-      run_turn_with_kernel_events(engine, session, "hi")
+      run_turn_with_raw_events(engine, session, "hi")
 
       events = []
       engine.subscribe(observer: ->(event) { events << event })
-      run_turn_with_kernel_events(engine, session, "hi again")
+      run_turn_with_raw_events(engine, session, "hi again")
 
       expect(events.map { |e| e[:type] }).to eq(%i[turn_started generation_started generation_completed turn_completed])
     end

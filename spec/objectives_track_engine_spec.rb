@@ -5,7 +5,7 @@ require "tmpdir"
 require "samagotchi/engine"
 require "samagotchi/session"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "support/fake_chat_adapter"
 
 # The tracker by itself, wired into the Engine through real turns: off asks
@@ -19,9 +19,9 @@ RSpec.describe Samagotchi::Engine do
   let(:setting) { "on" }
   let(:asks) { Queue.new }
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:tool_host) { engine_tool_host(engine) }
   let(:engine) do
-    described_class.new(client: client, kernel: kernel, model_name: "Gemma-4B-it").tap do |e|
+    described_class.new(client: client, model_name: "Gemma-4B-it").tap do |e|
       e.instance_variable_set(:@session_state_dir, state_dir)
       e.interface = :worker
       allow(e).to receive(:effective_model_name).and_return("model")
@@ -63,7 +63,7 @@ RSpec.describe Samagotchi::Engine do
   def move_step(n) = FakeChatAdapter.tools(["m#{n}", "objectives", { "id" => "O1", "note" => "wrote f#{n}" }])
 
   def turn(*steps)
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(*steps, FakeChatAdapter.text("Done.")))
+    backend = test_chat_loop(tool_host, adapter: FakeChatAdapter.new(*steps, FakeChatAdapter.text("Done.")))
     allow(engine).to receive(:backend_for).and_return(backend)
     engine.run_turn(session, "write a file")
     settle
@@ -115,7 +115,7 @@ RSpec.describe Samagotchi::Engine do
         cards << card if card[:title] == Samagotchi::ObjectivesTrack::TITLE
         original.call(**card)
       end
-      backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(write_step(1), FakeChatAdapter.text("Done.")))
+      backend = test_chat_loop(tool_host, adapter: FakeChatAdapter.new(write_step(1), FakeChatAdapter.text("Done.")))
       allow(engine).to receive(:backend_for).and_return(backend)
       engine.run_turn(session, "write a file")
       cancel = asks.pop
@@ -129,13 +129,13 @@ RSpec.describe Samagotchi::Engine do
     end
 
     it "a wake turn (no prompt, a turn-start note) cancels it too" do
-      backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(write_step(1), FakeChatAdapter.text("Done.")))
+      backend = test_chat_loop(tool_host, adapter: FakeChatAdapter.new(write_step(1), FakeChatAdapter.text("Done.")))
       allow(engine).to receive(:backend_for).and_return(backend)
       engine.run_turn(session, "write a file")
       cancel = asks.pop
 
       session.messages += [Samagotchi::ContextNote.message(note_id: "w", text: "child report", source: "delegate").merge(turn_start: true)]
-      backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("Noted.")))
+      backend = test_chat_loop(tool_host, adapter: FakeChatAdapter.new(FakeChatAdapter.text("Noted.")))
       allow(engine).to receive(:backend_for).and_return(backend)
       engine.run_turn(session, nil, continue: true, origin: Samagotchi::TurnOrigin.new(client_id: "delegate"))
       settle

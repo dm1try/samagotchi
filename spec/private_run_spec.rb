@@ -4,7 +4,7 @@ require "spec_helper"
 require "samagotchi/private_run"
 require "samagotchi/asker_link"
 require "samagotchi/engine"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::PrivateRun do
   it "gives the asker the result delivered in time" do
@@ -36,7 +36,7 @@ RSpec.describe Samagotchi::PrivateRun do
 end
 
 RSpec.describe "Engine#spawn_private" do
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel, profile: "gemma4") }
+  let(:engine) { Samagotchi::Engine.new(client: test_client, profile: "gemma4") }
 
   before { allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("") }
 

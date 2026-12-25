@@ -4,7 +4,7 @@ require "spec_helper"
 require "tmpdir"
 require "socket"
 require "json"
-require "support/test_kernel"
+require "support/test_backend"
 
 require "samagotchi/engine"
 require "samagotchi/session"
@@ -19,8 +19,7 @@ RSpec.describe Samagotchi::Bridge, "routing" do
 
   let(:state_dir) { Dir.mktmpdir("bridge-routing") }
   let(:engine) do
-    Samagotchi::Engine.new(client: test_client,
-                           kernel: test_kernel)
+    Samagotchi::Engine.new(client: test_client)
   end
   let(:handlers) do
     %i[handle_cancel handle_answer handle_dismiss_question handle_post_turn handle_dequeue_turn handle_command handle_command_stop handle_exit_request

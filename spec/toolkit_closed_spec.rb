@@ -11,7 +11,7 @@ require "samagotchi/tools/tool_surface"
 require "samagotchi/system_prompt"
 require "samagotchi/tool_runner"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 # A closed kit (a config kit whose `tools:` is the list, rules 1–6): what
 # the Registry, the surface and the prompt do with one — built-ins stay
@@ -22,7 +22,8 @@ RSpec.describe "closed toolkits" do
   include_context "thinking off"
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:backend) { test_backend }
+  let(:tool_host) { engine_tool_host(engine) }
   let(:events) { [] }
   let(:contexts) { [] }
 
@@ -48,13 +49,13 @@ RSpec.describe "closed toolkits" do
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
     allow(Samagotchi::Toolkit).to receive(:config_kits) { config }
-    allow(kernel).to receive(:run) do |_messages, context:, **|
+    allow(backend).to receive(:complete) do |context:, **|
       contexts << context
       result
     end
   end
 
-  def engine = @engine ||= Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4")
+  def engine = @engine ||= test_engine(backend, client: client, profile: "gemma4")
 
   def session(toolkit = nil)
     Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd).tap do |s|
@@ -116,8 +117,8 @@ RSpec.describe "closed toolkits" do
 
     it "gives the no-such-tool answer to a direct call of an undeclared tool" do
       outputs = []
-      allow(kernel).to receive(:run) do |_messages, context:, **|
-        turn_outputs = ["write"].map { |name| kernel.tool_host.dispatch_tool_call({ name: name, args: {} }, context)[:output] }
+      allow(backend).to receive(:complete) do |context:, **|
+        turn_outputs = ["write"].map { |name| tool_host.dispatch_tool_call({ name: name, args: {} }, context)[:output] }
         outputs << turn_outputs
         result
       end
@@ -196,12 +197,12 @@ RSpec.describe "closed toolkits" do
     it "runs the tool the call names (chi/read) via the unwrap" do
       sess = session(Samagotchi::Toolkit.new(name: "nano-lazy"))
       turn(sess)
-      context = run_context(tools: kernel.tool_host.tools)
+      context = run_context(tools: tool_host.tools)
 
       Dir.mktmpdir do |tmp|
         file = File.join(tmp, "a.txt")
         File.write(file, "hello nano-lazy\n")
-        runner = Samagotchi::ToolRunner.new(kernel.tool_host)
+        runner = Samagotchi::ToolRunner.new(tool_host)
         call = { name: "call_tool", args: { "tool" => "chi/read", "args" => { "path" => file } } }
         result = runner.run(call, context: context, iteration: 1, call_index: 1, call_count: 1, on_stream_event: nil,
                             max_tool_output_chars: nil)
@@ -267,8 +268,8 @@ RSpec.describe "closed toolkits" do
         config: { "nano" => { "tools" => %w[execute task_wait] } }
       ))
       hooks = Samagotchi::Hooks::Registry.new
-      kernel = test_kernel(client: client, hooks: hooks, tools: registry)
-      runner = Samagotchi::ToolRunner.new(kernel.tool_host)
+      tool_host = test_tool_host(client: client, hooks: hooks, tools: registry)
+      runner = Samagotchi::ToolRunner.new(tool_host)
       context = run_context(tools: registry)
 
       asked = false

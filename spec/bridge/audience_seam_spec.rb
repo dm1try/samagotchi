@@ -3,7 +3,7 @@
 require "spec_helper"
 require "tmpdir"
 require "support/worker_fixtures"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/bridge_parts"
 require "support/toy_audience"
 require "samagotchi/engine"
@@ -21,7 +21,6 @@ RSpec.describe "Bridge audiences" do
 
   let(:state_dir) { File.join(Dir.mktmpdir, "sessions").tap { |dir| FileUtils.mkdir_p(dir) } }
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
 
   before do
     @bridges = []
@@ -39,7 +38,7 @@ RSpec.describe "Bridge audiences" do
   # registrations given. Returns the Bridge; @engine, @session, @port,
   # @secret name its parts.
   def start_bridge(*registrations, messages: [], poll_interval: 0.05, feed_capacity: nil, heartbeat_interval: 0.2)
-    @engine = Samagotchi::Engine.new(client: client, kernel: kernel)
+    @engine = Samagotchi::Engine.new(client: client)
     @session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)
     @session.messages = messages
     @engine.session = @session

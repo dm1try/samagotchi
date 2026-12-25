@@ -8,7 +8,7 @@ require "samagotchi/session_commands"
 require "samagotchi/session_manager"
 require "samagotchi/self_report"
 require "samagotchi/turn_flow"
-require_relative "support/test_kernel"
+require_relative "support/test_backend"
 
 RSpec.describe Samagotchi::ModelRef do
   describe ".split" do
@@ -303,7 +303,7 @@ RSpec.describe Samagotchi::ModelRef do
       end
 
       it "keys memory overlays and guardrail rules by the target, reading the alias's old overlay key as a fallback" do
-        e = engine(kernel: Samagotchi::KernelLoop.new(client: nil, profile: :gemma4))
+        e = engine
         expect([e.model_key, e.guardrail_model_name]).to eq(%w[gemma-small gemma-small])
         # What each turn's TurnContext takes at generate (memory_read's keys).
         binding = e.instance_variable_get(:@model_binding)

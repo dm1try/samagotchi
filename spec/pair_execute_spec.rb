@@ -3,7 +3,7 @@
 require "spec_helper"
 require "tmpdir"
 require "samagotchi/tools/builtins"
-require_relative "support/test_kernel"
+require_relative "support/test_backend"
 
 # A participant's turn runs execute without the variables whose names hold
 # a secret, and a command still running at the limit is killed, never handed

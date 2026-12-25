@@ -9,7 +9,7 @@ require "samagotchi/session"
 require "samagotchi/worker_link"
 require "samagotchi/terminal_ui"
 require "samagotchi/terminal_ui/attached_loop"
-require "support/test_kernel"
+require "support/test_backend"
 require "support/worker_fixtures"
 require_relative "../support/recording_surface"
 
@@ -32,9 +32,9 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "on a real Bridge" do
                        .tap { |s| s.save(state_dir: state_dir) }
   end
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
-  let(:kernel) { test_kernel }
+  let(:backend) { test_backend }
   let(:engine) do
-    Samagotchi::Engine.new(client: test_client, kernel: kernel).tap do |made|
+    test_engine(backend, client: test_client).tap do |made|
       made.session_state_dir = state_dir
       made.session = session
     end
@@ -60,7 +60,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "on a real Bridge" do
   def plain_lines = screen.lines.map { |line| line.gsub(/\e\[[\d;]*m/, "") }
 
   it "joins with the snapshot, then draws another client's turn: its prompt line and the answer" do
-    allow(kernel).to receive(:run).and_return(
+    allow(backend).to receive(:complete).and_return(
       Samagotchi::LLM::ModelResult.new(text: "the answer from the bridge", conversation: [], exhausted: false,
                                        pending_tool_calls: false, tool_activity: [], canceled: false)
     )

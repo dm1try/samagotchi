@@ -9,7 +9,7 @@ require "samagotchi/queued_command"
 require "samagotchi/engine"
 require "samagotchi/session_commands"
 require "samagotchi/turn_flow"
-require "support/test_kernel"
+require "support/test_backend"
 
 # spec/fixtures/private_echo_bundle: chi.command's private: and params:
 # (docs/plugins.md, Commands) as a bundle declares them, through the test
@@ -86,7 +86,7 @@ RSpec.describe Samagotchi::QueuedCommand do
 end
 
 RSpec.describe "A params: command through SessionCommands" do
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel, profile: "gemma4") }
+  let(:engine) { Samagotchi::Engine.new(client: test_client, profile: "gemma4") }
   let(:commands) do
     Samagotchi::SessionCommands.new(engine: engine, turn_flow: Samagotchi::TurnFlow.new(engine: engine), default_model: "m",
                                     registry: engine.command_registry, save: ->(_s) {})

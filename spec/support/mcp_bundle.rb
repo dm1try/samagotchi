@@ -11,6 +11,7 @@ require "samagotchi/session_commands"
 require "samagotchi/turn_flow"
 require "samagotchi/memory_bundle/installer"
 require_relative "mcp_plugin_files"
+require_relative "test_backend"
 
 # The shipped mcp bundle and the fake MCP server its specs run
 # (mcp_client_spec, mcp_bundle_spec, mcp_bundle_cache_spec).
@@ -130,12 +131,12 @@ RSpec.shared_context "the mcp bundle in an Engine" do
 
   # Through ToolRunner, with the session's images in +session_dir+.
   def run_tool(name, args = {}, vision: nil)
-    kernel = engine.instance_variable_get(:@kernel)
+    tool_host = engine_tool_host(engine)
     vision ||= Samagotchi::VisionContext.new(session_dir: session_dir, resizer: Samagotchi::ImageResizer.new(nil))
     context = Samagotchi::Tools::ToolSurface.bare(
-      Samagotchi::TurnContext.none(settings: kernel.tool_host.turn_settings.with(vision: vision)), kernel.tool_host.tools
+      Samagotchi::TurnContext.none(settings: tool_host.turn_settings.with(vision: vision)), tool_host.tools
     )
-    Samagotchi::ToolRunner.new(kernel.tool_host).run({ name: name, args: args }, context: context, iteration: 1, call_index: 1, call_count: 1,
+    Samagotchi::ToolRunner.new(tool_host).run({ name: name, args: args }, context: context, iteration: 1, call_index: 1, call_count: 1,
                                                                        on_stream_event: nil, max_tool_output_chars: nil)
   end
 
@@ -167,7 +168,7 @@ RSpec.shared_context "the mcp bundle in an Engine" do
     tools = Samagotchi::Tools::Registry.new
     schemas.each { |schema| tools.register(schema[:name], schema: schema, handler: ->(*) {}, source: "mcp") }
     tool_host = Struct.new(:tools, :turn_settings).new(tools, Samagotchi::LLM::TurnSettings.none)
-    chat = Samagotchi::LLM::ChatLoop.new(kernel: Struct.new(:tool_host).new(tool_host))
+    chat = test_chat_loop(tool_host, strip: ->(text) { text })
     chat.tool_definitions.sum { |definition| Samagotchi::TokenUsage.estimate(JSON.generate(definition)) }
   end
 

@@ -2,14 +2,13 @@
 
 require "spec_helper"
 require "samagotchi/engine"
-require "samagotchi/kernel_loop"
 require "samagotchi/session"
 require "samagotchi/bridge"
 require "support/bridge_parts"
 require "samagotchi/owner_prompt"
 require "samagotchi/plugin/context"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 # ctx.messages (plan O1): no system prompt; mid-turn a worker's holds the
 # turn so far (from its Bridge), a one-shot's is the conversation before it.
@@ -21,8 +20,8 @@ RSpec.describe "ctx.messages" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:ctx) do
     Samagotchi::Plugin::Context.new(bundle: "b", label: "l", settings: {}, host: engine.send(:plugin_host))
@@ -31,7 +30,7 @@ RSpec.describe "ctx.messages" do
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run) do |messages, **options|
+    allow(backend).to receive(:complete) do |messages:, **options|
       options[:on_stream_event].call({ type: :generation_chunk, iteration: 1, content: "Half an ans" })
       seen_mid_turn << [ctx.messages.map { |m| [m[:role], m[:content]] }, ctx.messages_partial?]
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [*messages, { role: "model", content: "ok" }],
@@ -111,7 +110,7 @@ RSpec.describe "ctx.messages" do
 
     it "is a running turn as far as it got" do
       session.messages = []
-      allow(kernel).to receive(:run) do |messages, **options|
+      allow(backend).to receive(:complete) do |messages:, **options|
         options[:on_stream_event].call({ type: :generation_chunk, iteration: 1, content: "Half an ans" })
         id = ctx.messages.last(2).first[:turn_id]
         seen_mid_turn << ctx.messages(through: id).map { |m| m[:content] }

@@ -7,7 +7,7 @@ require "samagotchi/llm/chat_loop"
 require "samagotchi/tools/builtins"
 require "support/fake_chat_adapter"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The turn's tools (Tools::ToolSurface) are built once, in Engine#generate,
 # into TurnContext#surface: every call of the turn dispatches on it, a
@@ -19,11 +19,12 @@ RSpec.describe Samagotchi::Engine, "tool surface" do
   include_context "thinking off"
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:backend) { test_backend }
+  let(:tool_host) { engine_tool_host(engine) }
+  let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
   let(:contexts) { [] }
   let(:sent) { [] }
-  # Per turn, the calls the stubbed kernel dispatches (name → output).
+  # Per turn, the calls the stubbed backend dispatches (name → output).
   let(:calls) { [] }
   let(:outputs) { [] }
   let(:mid_turn) { [] }
@@ -38,12 +39,12 @@ RSpec.describe Samagotchi::Engine, "tool surface" do
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run) do |messages, context:, **|
+    allow(backend).to receive(:complete) do |messages:, context:, **|
       contexts << context
       sent << messages
-      turn_outputs = calls.map { |name| kernel.tool_host.dispatch_tool_call({ name: name, args: {} }, context)[:output] }
+      turn_outputs = calls.map { |name| tool_host.dispatch_tool_call({ name: name, args: {} }, context)[:output] }
       mid_turn.shift&.call
-      turn_outputs += calls.map { |name| kernel.tool_host.dispatch_tool_call({ name: name, args: {} }, context)[:output] }
+      turn_outputs += calls.map { |name| tool_host.dispatch_tool_call({ name: name, args: {} }, context)[:output] }
       outputs << turn_outputs
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }],
                                        exhausted: false, pending_tool_calls: false, tool_activity: [])
@@ -151,11 +152,11 @@ end
 # requests of one turn changes neither the second request's tools: nor
 # what its calls dispatch to (ChatLoop#surface, ToolRunner#surface).
 RSpec.describe Samagotchi::LLM::ChatLoop, "tool surface" do
-  # A Registry of its own (the default test kernel's is shared, frozen).
-  let(:kernel) { test_kernel(tools: Samagotchi::Tools::Builtins.registry) }
+  # A Registry of its own (the default test host's is shared, frozen).
+  let(:tool_host) { test_tool_host(tools: Samagotchi::Tools::Builtins.registry) }
 
   it "declares and dispatches the turn's surface through a Registry change between its requests" do
-    registry = kernel.tool_host.tools
+    registry = tool_host.tools
     register_then_call = lambda do |**|
       registry.register("late", schema: { name: "late", description: "a late tool",
                                           parameters: { type: "object", properties: {} } },
@@ -163,10 +164,10 @@ RSpec.describe Samagotchi::LLM::ChatLoop, "tool surface" do
       FakeChatAdapter.tools(["c1", "late", {}])
     end
     adapter = FakeChatAdapter.new(register_then_call, FakeChatAdapter.text("done"))
-    context = run_context(settings: kernel.tool_host.turn_settings)
+    context = run_context(settings: tool_host.turn_settings)
     context = context.with(surface: Samagotchi::Tools::ToolSurface.for(registry, layers: context.llm_context_layers))
 
-    described_class.new(kernel: kernel, adapter: adapter, sleeper: ->(_s) {})
+    test_chat_loop(tool_host, adapter: adapter, sleeper: ->(_s) {})
                    .complete(messages: [{ role: "user", content: "go" }], model_name: "m",
                              on_stream_event: ->(_e) {}, context: context)
 

@@ -8,13 +8,13 @@ require "samagotchi/bridge/turn_ranges"
 require "samagotchi/session"
 require "samagotchi/llm/chat_loop"
 require_relative "support/fake_chat_adapter"
-require_relative "support/test_kernel"
+require_relative "support/test_backend"
 
 # A failed-turn note's marker (TurnNote::FAILED_KEY, KEPT_KEY: codes beside
 # its words) is display only, survives what rebuilds a conversation, and is
 # what the readers take first; an older chi's note reads by its words.
 RSpec.describe "a failed-turn note's marker" do
-  include TestKernel
+  include TestBackend
 
   let(:note) { Samagotchi::TurnNote.failed("HTTP 500 marker-summary", steps: 2) }
 
@@ -34,12 +34,12 @@ RSpec.describe "a failed-turn note's marker" do
 
   it "survives a real ChatLoop turn, and the request carries the note's text only" do
     adapter = FakeChatAdapter.new(FakeChatAdapter.text("next answer"))
-    kernel = test_kernel
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+    tool_host = test_tool_host
+    backend = test_chat_loop(tool_host, adapter: adapter)
     restored = Samagotchi::TurnNote.failed("restored-marker-summary", restored: true)
     messages = [{ role: "user", content: "go" }, note, restored, { role: "user", content: "again" }]
     result = backend.complete(messages: messages, model_name: "m", on_stream_event: ->(_) {},
-                              context: run_context(settings: kernel.tool_host.turn_settings, tools: kernel.tool_host.tools))
+                              context: run_context(settings: tool_host.turn_settings, tools: tool_host.tools))
 
     kept = result.conversation.find { |m| m[:content] == note[:content] }
     expect(Samagotchi::TurnNote.failure(kept)).to eq(summary: "HTTP 500 marker-summary", kept: 2)

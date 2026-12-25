@@ -6,7 +6,7 @@ require "samagotchi/system_one/client"
 require "samagotchi/system_one/fake_backend"
 require "samagotchi/terminal_ui/event_renderer"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 # toolkit.suggest.mode: on — the first eligible turn joins System 1's
 # toolkit ask before apply_toolkit!, so its first request declares the
@@ -15,7 +15,8 @@ RSpec.describe Samagotchi::Engine, "toolkit suggestion on mode" do
   include_context "thinking off"
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:model_backend) { test_backend }
+  let(:tool_host) { engine_tool_host(engine) }
   let(:events) { [] }
   let(:declared) { [] }
   let(:tmp) { Dir.mktmpdir("toolkit-on") }
@@ -52,8 +53,8 @@ RSpec.describe Samagotchi::Engine, "toolkit suggestion on mode" do
     allow(Samagotchi::Config).to receive(:get).with("toolkit.suggest.defer_turns") { defer_turns }
     allow(Samagotchi::Config).to receive(:get).with("toolkit.suggest.defer_tokens").and_return(5000)
     allow(Samagotchi::SystemOne::Client).to receive(:from_config).and_return(system_one)
-    allow(kernel).to receive(:run) do |messages, **|
-      declared << kernel.tool_host.tools.names
+    allow(model_backend).to receive(:complete) do |messages:, **|
+      declared << tool_host.tools.names
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages.reject { |m| m[:role].to_s == "system" } +
                                                                  [{ role: "model", content: "ok" }],
                                        exhausted: false, pending_tool_calls: false, tool_activity: [])
@@ -66,7 +67,7 @@ RSpec.describe Samagotchi::Engine, "toolkit suggestion on mode" do
   end
 
   def engine
-    @engine ||= described_class.new(client: client, kernel: kernel, profile: "gemma4").tap do |e|
+    @engine ||= test_engine(model_backend, client: client, profile: "gemma4").tap do |e|
       e.session_state_dir = state_dir
     end
   end
@@ -107,8 +108,8 @@ RSpec.describe Samagotchi::Engine, "toolkit suggestion on mode" do
     expect([saved.toolkit.name, saved.toolkit_origin]).to eq(%w[web suggested])
     expect(declared.first).to include("delegate")
     expect(declared.first).not_to eq(full_tools)
-    expect(declared.first.sort).to eq(kernel.tool_host.tools.names.sort)
-    expect(kernel.tool_host.tools.toolkit.name).to eq("web")
+    expect(declared.first.sort).to eq(tool_host.tools.names.sort)
+    expect(tool_host.tools.toolkit.name).to eq("web")
     expect(notices.map { |e| e[:text] }).to eq(["toolkit: web (suggested, p=0.71) · /toolkit to change"])
     expect(notices.first[:toolkit]).to include(name: "web")
     expect(log_lines.last).to include("would" => "suggested", "did" => "suggested", "kit" => "web")
@@ -312,7 +313,7 @@ RSpec.describe Samagotchi::Engine, "toolkit suggestion on mode" do
     end
     answers << -> { release.pop && pick("kit:web", 0.9) }
     controller = Samagotchi::CancellationController.new
-    allow(kernel).to receive(:run) do |messages, **|
+    allow(model_backend).to receive(:complete) do |messages:, **|
       # A Stop while the model runs, after the toolkit wait timed out.
       controller.cancel!(:manual)
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }],
@@ -401,7 +402,7 @@ RSpec.describe Samagotchi::Engine, "toolkit suggestion on mode" do
       answers << pick("undecided", 0.9) << pick("undecided", 0.9)
       sess = session
       during = []
-      allow(kernel).to receive(:run) do |messages, **|
+      allow(model_backend).to receive(:complete) do |messages:, **|
         thread = engine.send(:toolkit_suggestion).ask_thread
         join!(thread, "the audit ask") if thread
         during << [engine.turn_running?, asked.size]
