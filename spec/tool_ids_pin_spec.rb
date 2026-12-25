@@ -3,6 +3,7 @@
 require "samagotchi/engine"
 require "samagotchi/session"
 require_relative "support/fake_chat_adapter"
+require "support/test_backend"
 require "support/test_kernel"
 
 # The tool ids a turn saves (ToolIds, on the tool_response entries), pinned
@@ -15,8 +16,6 @@ RSpec.describe "the tool ids a batch saves" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
 
   before do
@@ -26,7 +25,7 @@ RSpec.describe "the tool ids a batch saves" do
 
   # The tool calls answer +outputs+ in turn; an :interrupt one raises Interrupt.
   def tool_outputs(*outputs)
-    allow(kernel.tool_host).to receive(:dispatch_tool_call) do |call|
+    allow(engine_tool_host(engine)).to receive(:dispatch_tool_call) do |call|
       output = outputs.shift
       raise Interrupt if output == :interrupt
 
@@ -48,6 +47,8 @@ RSpec.describe "the tool ids a batch saves" do
   end
 
   describe "the native loop (KernelLoop#dispatch_calls)" do
+    let(:engine) { Samagotchi::Engine.new(client: client, kernel: test_kernel(client: client), profile: "gemma4") }
+
     def answers(*replies)
       allow(client).to receive(:complete) do
         reply = replies.shift
@@ -83,10 +84,10 @@ RSpec.describe "the tool ids a batch saves" do
   end
 
   describe "the chat loop (ChatLoop dispatch)" do
-    def chat(*steps)
-      backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(*steps))
-      allow(engine).to receive(:backend_for).and_return(backend)
-    end
+    let(:adapter) { FakeChatAdapter.new }
+    let(:engine) { chat_engine(adapter, client: client) }
+
+    def chat(*steps) = adapter.enqueue(*steps)
 
     def calls(*ids) = FakeChatAdapter.tools(*ids.map { |id| [id, "execute", { "command" => "echo #{id}" }] })
 

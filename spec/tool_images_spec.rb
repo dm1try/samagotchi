@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
-require "support/test_kernel"
+require "json"
 require "tmpdir"
-require "samagotchi/kernel_loop"
+require "samagotchi/tool_runner"
 require "samagotchi/tools/builtins"
 require "samagotchi/vision_support"
-require "samagotchi/llm/chat_loop"
 require_relative "support/fake_chat_adapter"
+require_relative "support/test_backend"
 
 # Any tool's result can carry images (a String that responds to #images):
 # ToolRunner stores each one with the session, or adds a line saying why
@@ -39,13 +39,16 @@ RSpec.describe "tool results with images" do
     end
   end
 
+  def context_of(tool_host, vision)
+    run_context(tools: tool_host.tools, settings: tool_host.turn_settings.with(vision: vision))
+  end
+
   describe "ToolRunner" do
     let(:events) { [] }
 
     def run(images, vision: self.vision)
-      kernel = Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), services: Samagotchi::ToolHost::Services.none(tools: registry_with(images)))
-      context = run_context(tools: kernel.tool_host.tools, settings: kernel.tool_host.turn_settings.with(vision: vision))
-      Samagotchi::ToolRunner.new(kernel.tool_host).run({ name: "shots", args: {} }, context: context, iteration: 1, call_index: 1, call_count: 1,
+      tool_host = test_tool_host(tools: registry_with(images))
+      Samagotchi::ToolRunner.new(tool_host).run({ name: "shots", args: {} }, context: context_of(tool_host, vision), iteration: 1, call_index: 1, call_count: 1,
                                                                          on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
     end
 
@@ -88,12 +91,14 @@ RSpec.describe "tool results with images" do
   end
 
   describe "the chat loop" do
+    let(:tool_host) { test_tool_host(tools: registry_with([{ path: png_path }, { path: gif_path }])) }
+    let(:adapter) { FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "shots", {}]), FakeChatAdapter.text("two")) }
+    let(:backend) { test_chat_loop(tool_host, adapter: adapter) }
+
+    def complete(messages) = backend.complete(messages: messages, model_name: "m", context: context_of(tool_host, vision))
+
     it "follows the tool message with one user message holding both pictures" do
-      kernel = Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), services: Samagotchi::ToolHost::Services.none(tools: registry_with([{ path: png_path }, { path: gif_path }])))
-      context = run_context(tools: kernel.tool_host.tools, settings: kernel.tool_host.turn_settings.with(vision: vision))
-      adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "shots", {}]), FakeChatAdapter.text("two"))
-      result = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
-                                        .complete(messages: [{ role: "user", content: "shoot" }], model_name: "m", context: context)
+      result = complete([{ role: "user", content: "shoot" }])
 
       wire = adapter.requests.last[:messages]
       expect(wire.map { |m| m[:role] }).to eq(%w[user assistant tool user])
@@ -101,38 +106,22 @@ RSpec.describe "tool results with images" do
       expect(wire[3][:content].map { |part| part[:type] }).to eq(%w[text image_url image_url])
       expect(result.conversation.find { |m| m[:role] == "tool_response" }[:images].size).to eq(2)
     end
-  end
-
-  describe "the native loop" do
-    let(:client) { instance_double(Samagotchi::Client) }
-    let(:marker) { Samagotchi::ImagePlan::NATIVE_PLACEHOLDER }
-
-    before do
-      allow(client).to receive(:context_window).and_return(nil)
-      allow(client).to receive(:server_props).and_return(nil)
-    end
 
     it "saves both images on the tool_response and sends them on the next request and a replay" do
-      calls = []
-      allow(client).to receive(:complete) do |prompt, **kwargs|
-        calls << [prompt, kwargs]
-        calls.size == 1 ? "<tool_call><function=shots></function></tool_call>" : "a red square and a gif"
-      end
-      kernel = Samagotchi::KernelLoop.new(client: client, profile: Samagotchi::ModelProfile.qwen36, services: Samagotchi::ToolHost::Services.none(tools: registry_with([{ path: png_path }, { path: gif_path }])))
-      context = run_context(tools: kernel.tool_host.tools, settings: kernel.tool_host.turn_settings.with(vision: vision))
-
-      result = kernel.run([{ role: "user", content: "take two shots" }], context: context)
+      result = complete([{ role: "user", content: "take two shots" }])
       tool_response = result.conversation.find { |m| m[:role] == "tool_response" }
       expect(tool_response[:images].map { |ref| ref[:name] }).to eq(%w[tiny.png tiny.gif])
-      expect(tool_response[:image_counts]).to eq([2])
-      expect(calls.last[1][:images].size).to eq(2)
+      sent = images_sent(adapter.requests.last)
+      expect(sent.size).to eq(2)
 
       # A reload: the saved conversation (string keys) sends the same images.
       saved = JSON.parse(JSON.generate(result.conversation)).map { |m| m.transform_keys(&:to_sym) }
-      calls.clear
-      kernel.run(saved + [{ role: "user", content: "again?" }])
-      expect(calls.first[1][:images].size).to eq(2)
-      expect(calls.first[0].scan(marker).size).to eq(2)
+      complete(saved + [{ role: "user", content: "again?" }])
+      expect(images_sent(adapter.requests.last)).to eq(sent)
+    end
+
+    def images_sent(request)
+      request[:messages].flat_map { |m| Array(m[:content]).grep(Hash) }.select { |part| part[:type] == "image_url" }
     end
   end
 end

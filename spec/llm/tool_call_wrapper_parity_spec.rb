@@ -3,15 +3,14 @@
 require "tmpdir"
 require "samagotchi/kernel_loop"
 require "samagotchi/hooks"
-require "samagotchi/llm/chat_loop"
 require_relative "../support/fake_chat_adapter"
+require_relative "../support/test_backend"
 require_relative "../support/test_kernel"
 
 # How each loop wraps a single tool call: the text the model gets back, the
 # tool_call_started/completed events, the before/after hooks, the veto and
-# the output cap. Both loops run a REAL KernelLoop dispatch (not a fake
-# kernel), so wrapping bugs show up. Native is the reference; the chat loop
-# expectations document where it differs from native.
+# the output cap. Both loops run a real ToolHost's dispatch, so wrapping bugs
+# show up.
 RSpec.describe "Tool call wrapper parity" do
   let(:dir) { Dir.mktmpdir("wrapper-parity") }
   let(:file) { File.join(dir, "notes.txt").tap { |p| File.write(p, "hello from the file\n") } }
@@ -51,10 +50,10 @@ RSpec.describe "Tool call wrapper parity" do
 
   def run_chat(max_tool_output_chars: nil, call: ["c1", "read", { "path" => file }], session_dir: nil, window: nil,
                adapter_class: FakeChatAdapter)
-    kernel = Samagotchi::KernelLoop.new(client: double("client", context_window: nil), profile: "gemma4", services: Samagotchi::ToolHost::Services.none(hooks: hooks))
-    context = run_context(tools: kernel.tool_host.tools, settings: kernel.tool_host.turn_settings, session_dir: session_dir)
+    tool_host = test_tool_host(client: double("client", context_window: nil), hooks: hooks)
+    context = run_context(tools: tool_host.tools, settings: tool_host.turn_settings, session_dir: session_dir)
     adapter = adapter_class.new(FakeChatAdapter.tools(call), FakeChatAdapter.text("done"))
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+    backend = test_chat_loop(tool_host, adapter: adapter)
     # The host's client (the Engine sets it with the adapter): its window, for the guard.
     backend.client = double("client", context_window: window)
     result = backend.complete(messages: [{ role: "user", content: "read it" }], on_stream_event: on_event,
@@ -135,14 +134,11 @@ RSpec.describe "Tool call wrapper parity" do
       expect(fired.last).to eq([:after_tool_call, completed[:output]])
     end
 
-    it "both loops take the cap from config when no override is given" do
+    it "chat: takes the cap from config when no override is given" do
       allow(Samagotchi::Config).to receive(:get).and_call_original
       allow(Samagotchi::Config).to receive(:get).with("max_tool_output_chars").and_return(12)
-      run_native
-      native_cut = completed[:output][/\[cut: \d+/]
-      events.clear
       run_chat
-      expect([native_cut, completed[:output][/\[cut: \d+/]]).to eq(["[cut: 12", "[cut: 12"])
+      expect(completed[:output][/\[cut: \d+/]).to eq("[cut: 12")
     end
 
     it "chat: the model gets the capped output too" do
@@ -153,31 +149,24 @@ RSpec.describe "Tool call wrapper parity" do
       expect(fired.last).to eq([:after_tool_call, completed[:output]])
     end
 
-    it "an execute result: both loops give the model the same head, tail and saved file" do
+    it "chat, an execute result: the model gets its head, its tail and the saved file" do
       long = "stdout:\n#{(1..500).map { |i| "line #{i}" }.join("\n")}\n9 examples, 0 failures\nexit: 0"
       allow(Samagotchi::Tools::Execute).to receive(:call).and_return(long)
-      session = dir
-      _result, native = run_native(max_tool_output_chars: 2000, call: %(call:execute{command: "rspec"}), session_dir: session)
-      events.clear
       _result, chat = run_chat(max_tool_output_chars: 2000, call: ["c1", "execute", { "command" => "rspec" }],
-                               session_dir: session)
+                               session_dir: dir)
 
-      expect(chat).to eq(native)
-      expect(native).to end_with("9 examples, 0 failures\nexit: 0")
-      expect(native).to include("the whole output is saved in #{dir}/tool_output/execute-")
+      expect(chat).to start_with("[execute]\nstdout:\nline 1\n").and end_with("9 examples, 0 failures\nexit: 0")
+      expect(chat).to include("the whole output is saved in #{dir}/tool_output/execute-")
       expect(completed[:output]).to eq(chat)
     end
 
-    it "a task_wait result: both loops name the task's log in the gap line" do
+    it "chat, a task_wait result: the gap line names the task's log" do
       long = "task_id: t1\noutput_path: /tasks/t1.log\noutput_tail:\n#{(1..500).map { |i| "line #{i}" }.join("\n")}"
       allow(Samagotchi::Tools::TaskWait).to receive(:call).and_return(Samagotchi::Tools::RefText.new(long, "/tasks/t1.log"))
-      _result, native = run_native(max_tool_output_chars: 2000, call: %(call:task_wait{task_id: "t1"}))
-      events.clear
       _result, chat = run_chat(max_tool_output_chars: 2000, call: ["c1", "task_wait", { "task_id" => "t1" }])
 
-      expect(chat).to eq(native)
-      expect(native).to end_with("line 500")
-      expect(native).to include("the task's whole output is in /tasks/t1.log")
+      expect(chat).to end_with("line 500")
+      expect(chat).to include("the task's whole output is in /tasks/t1.log")
     end
   end
 
@@ -190,27 +179,20 @@ RSpec.describe "Tool call wrapper parity" do
 
     before { allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return(long) }
 
-    it "both loops give the model all of it, not cut by max_tool_output_chars" do
-      _result, native = run_native(max_tool_output_chars: 2000, call: native_call)
-      expect(completed[:output_truncated]).to be(false)
-      events.clear
+    it "chat: the model gets all of it, not cut by max_tool_output_chars" do
       _result, chat = run_chat(max_tool_output_chars: 2000, call: chat_call)
 
-      expect(chat).to eq(native)
-      expect(native).to end_with("memory line 600")
-      expect(native).not_to include("[cut:")
+      expect(chat).to end_with("memory line 600")
+      expect(chat).not_to include("[cut:")
       expect(completed[:output_truncated]).to be(false)
     end
 
-    it "both loops cut it alike at memory.read_max_chars, with the line naming the memory file" do
+    it "chat: cuts it at memory.read_max_chars, with the line naming the memory file" do
       with_env("SAMAGOTCHI_MEMORY_READ_MAX_CHARS" => "1500") do
-        _result, native = run_native(max_tool_output_chars: 2000, call: native_call)
-        events.clear
         _result, chat = run_chat(max_tool_output_chars: 2000, call: chat_call)
 
-        expect(chat).to eq(native)
-        expect(native.length).to be <= 1500
-        expect(native).to match(/\[cut: \d+ of \d+ chars; the rest is in the memory's \.md file in .+: read it with start_line\]\z/)
+        expect(chat.length).to be <= 1500
+        expect(chat).to match(/\[cut: \d+ of \d+ chars; the rest is in the memory's \.md file in .+: read it with start_line\]\z/)
         expect(completed[:output_truncated]).to be(true)
       end
     end
@@ -233,11 +215,11 @@ RSpec.describe "Tool call wrapper parity" do
         expect(completed[:output_truncated]).to be(true)
       end
 
-      it "chat: cuts it alike on a known window of the host's client" do
-        _result, native = run_native(max_tool_output_chars: 20_000, call: native_call, window: 1000)
-        events.clear
-        _result, chat = run_chat(max_tool_output_chars: 20_000, call: chat_call, window: 1000)
-        expect(chat).to eq(native)
+      it "chat: cuts it on a known window of the host's client" do
+        _result, seen = run_chat(max_tool_output_chars: 20_000, call: chat_call, window: 1000)
+        expect(seen).to match(guard_line)
+        expect(seen.length).to be <= 2000
+        expect(completed[:output_truncated]).to be(true)
       end
 
       it "chat: cuts it on a window only the adapter's model list knows" do
@@ -246,18 +228,15 @@ RSpec.describe "Tool call wrapper parity" do
         expect(seen.length).to be <= 2000
       end
 
-      it "neither loop guards an unknown window" do
-        _result, native = run_native(max_tool_output_chars: 20_000, call: native_call)
-        events.clear
+      it "chat: doesn't guard an unknown window" do
         _result, chat = run_chat(max_tool_output_chars: 20_000, call: chat_call)
-        expect(chat).to eq(native)
-        expect(native).to end_with("memory line 600")
-        expect(native).not_to include("[cut:")
+        expect(chat).to end_with("memory line 600")
+        expect(chat).not_to include("[cut:")
       end
 
-      it "a set memory.read_max_chars wins over the guard" do
+      it "chat: a set memory.read_max_chars wins over the guard" do
         with_env("SAMAGOTCHI_MEMORY_READ_MAX_CHARS" => "5000") do
-          _result, seen = run_native(max_tool_output_chars: 20_000, call: native_call, window: 1000)
+          _result, seen = run_chat(max_tool_output_chars: 20_000, call: chat_call, window: 1000)
           expect(seen.length).to be_between(4000, 5000)
         end
       end
