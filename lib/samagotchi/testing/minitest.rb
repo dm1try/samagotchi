@@ -9,8 +9,8 @@ Samagotchi::GitEnv.scrub!
 module Samagotchi
   module Testing
     # The bundle test kit in Minitest (EXPERIMENTAL, docs/plugins.md): a
-    # test case with Helpers (load_bundle, shipped_bundle, sandbox), each
-    # test in its own sandbox, its bundles shut down after it.
+    # test case with Helpers (load_bundle, start_session, shipped_bundle,
+    # sandbox), each test in its own sandbox, its bundles shut down after it.
     #
     #   class MyBundleTest < Samagotchi::Testing::Case
     #     def test_denies = assert load_bundle(__dir__ + "/..").tool_call({ name: "execute", content: "rm -rf /" }).deny?
@@ -24,8 +24,11 @@ module Samagotchi
       end
 
       def after_teardown
-        unmatched = leave_sandbox
-        super
+        begin
+          unmatched = leave_sandbox
+        ensure
+          super
+        end
         # After the cleanup, and only over a test that passed.
         flunk(FakeHttp.unmatched_message(unmatched)) if !unmatched.empty? && passed?
       end

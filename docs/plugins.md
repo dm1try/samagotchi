@@ -2653,7 +2653,7 @@ bundle.shutdown
   `bundle.shutdown`. Build it before changing `ENV` in a test, not lazily inside a block that sets `ENV` for one example (your own
   helper, or ClimateControl); or scope the sandbox to the example with the `:bundle` tag or `Sandbox.with { … }`.
 - **RSpec:** `require "samagotchi/testing/rspec"`; example groups tagged `:bundle` (a spec under a bundle's own
-  `spec/` is tagged by itself) get `load_bundle(dir)`, `shipped_bundle(name)` and `sandbox`, each example in its
+  `spec/` is tagged by itself) get `load_bundle(dir)`, `start_session(dir)`, `shipped_bundle(name)` and `sandbox`, each example in its
   own sandbox, its bundles shut down after it (chi's shipped bundles keep theirs in `<bundle>/spec/`,
 docs/testing.md). **Minitest:** `require "samagotchi/testing/minitest"` and subclass
   `Samagotchi::Testing::Case` (the same helpers).
@@ -2687,6 +2687,40 @@ docs/testing.md). **Minitest:** `require "samagotchi/testing/minitest"` and subc
   `runtime.launch_dir`; chi's own files the page reads (`sessions/`, `schedules.json`) go under `sandbox.state_dir`.
   Each call installs the folder as it is then. `Testing::Pages.list(dir)` gives each page's `name`, `bundle` and
   `state` (`:never_ran`, `:ok`, `:failed`); `Testing::Pages::MAX_TEXT_BYTES` and `MAX_OUTPUT_BYTES` are chi's limits.
+- **Whole turns** (what the model is sent next, a steer in the conversation, a card after the turn):
+  `start_session(dir, settings: {}, messages: [])` installs the bundle into the sandbox as `chi bundle install` does,
+  loads it in a real session and closes that after the test. The test writes what the model answers; chi's own loop,
+  tools, hooks and guardrails do the rest, with no model and no network:
+
+  ```ruby
+  it "says so when no example ran" do
+    sandbox.fake_executable("rspec", "echo '0 examples, 0 failures'")
+    session = start_session(File.expand_path("..", __dir__))
+    answer = session.turn("run the specs", answers: [{ tool: "execute", args: { command: "rspec" } }, "done"])
+    expect(answer).to eq("done")
+    expect(session.steers.map(&:text)).to include(/ran 0 examples/)
+  end
+  ```
+
+  - `turn(prompt, answers:)` runs one turn to its end and returns the answer's text (nil: the turn was stopped). Each
+    time the model is asked it gives the next answer: `"text"`, `{ text:, thinking: }`, or `{ tool:, args: }` for a
+    tool call. Call it again for the next turn.
+  - **The tools are real.** A scripted `execute` runs its command on your machine, in `sandbox.work_dir`: put a fake
+    one on `PATH` (`sandbox.fake_executable`). A command still running after 120 s goes on as a task, as in chi, and
+    may outlive the test.
+  - `messages` (the conversation, in chi's message shape), `steers`, `cards` (as `bundle.cards`, with `:in_turn`:
+    false for one shown between turns; `wait_for("the card") { session.cards.any? }`), `requests` (what the model was
+    sent each time: `messages`, each `{ role:, content:, tool_calls: }` with the content as plain text, and `tools`,
+    their names), `model_answers` and `model_requests` (`ctx.ask_model`), `http` and `sessions` (the doubles
+    `ctx.http` and `ctx.sessions` reach, as a loaded bundle's).
+  - `settings:` is the bundle's part of config.yml, added to what `sandbox.config` wrote. `messages:` is the
+    conversation before the first turn.
+  - **It fails, never waits.** `Testing::LiveSession::Unscripted`: the model was asked more often than `answers:`
+    has, a finished turn left answers over, or the turn asked the user something (its text is in the error; an
+    approval is a question too). A question asked between turns is raised by the next `turn` or at the test's end.
+    `HookFailed`: a hook raised. A plugin that doesn't load fails `start_session` with chi's own words.
+  - Without RSpec or Minitest: `Samagotchi::Testing::LiveSession.start(dir, …)`, and `#close` when done.
+  - For one hook, command or tool, `load_bundle` is shorter and faster.
 - **From the command line:** `chi bundle test [PATH]` runs a bundle's `test/**/*_test.rb` (or `spec/`) on the
   Ruby and lib chi runs on, and `chi bundle check [PATH] [--fix]` runs `Install` (and the manifest, sha and
   `requires_chi` checks) in a sandbox ([cli.md](cli.md#writing-a-bundle-new-test-check)). `chi bundle new NAME`

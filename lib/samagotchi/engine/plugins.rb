@@ -300,7 +300,7 @@ module Samagotchi
         @plugin_registries = Plugin::Registries.new(
           commands: @command_registry, tools: @tools, hooks: @hooks,
           context_for: lambda { |bundle, settings, label, reload: nil|
-            Plugin::Context.new(bundle: bundle, label: label, settings: settings, host: host, reload: reload)
+            Plugin::Context.new(bundle: bundle, label: label, settings: settings, host: host, reload: reload, **plugin_edges)
           },
           tools_changed: -> { tools_changed! },
           services: @services,
@@ -342,6 +342,11 @@ module Samagotchi
           warn_bundle_settings
         end
       end
+
+      # More keywords for each Plugin::Context (http_transport:, sessions:): none here, the
+      # test kit's Engine (Testing::LiveSession) gives its doubles.
+      def plugin_edges = {}
+      private :plugin_edges
 
       # config.yml bundles: names and keys that do nothing (BundleSettingsCheck),
       # held like the judgments' line, for the same reason. Logged by every

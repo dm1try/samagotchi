@@ -8,8 +8,8 @@ Samagotchi::GitEnv.scrub!
 
 # The bundle test kit in RSpec (EXPERIMENTAL, docs/plugins.md): example groups
 # tagged :bundle get Samagotchi::Testing::Helpers (load_bundle,
-# shipped_bundle, sandbox), and each of their examples runs in its own
-# sandbox, its bundles shut down after it. A spec under a bundle's own spec/
+# start_session, shipped_bundle, sandbox), and each of their examples runs in
+# its own sandbox, its bundles shut down after it. A spec under a bundle's own spec/
 # folder (bundles/<name>/spec/) is tagged :bundle by itself; elsewhere tag the
 # group:
 #
