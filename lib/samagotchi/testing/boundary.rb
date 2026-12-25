@@ -88,9 +88,6 @@ module Samagotchi
           "Samagotchi::LLM::NativeToolNormalizer.normalize" => "spec: replays recorded calls in the shape chi's parser gives",
           "Samagotchi::Hooks::StreamWatch::EVERY_CHARS" => "spec: the stream watch's batch size (a ctx or kit value later)"
         },
-        "skills" => {
-          "Samagotchi::Tools::MemoryRead.memories_dir" => "lists the skill memories: needs a ctx memory-path API"
-        },
         "slow-commands" => {
           'require "samagotchi/guardrails/shell_lex"' => "for ShellLex",
           "Samagotchi::Guardrails::ShellLex" => "splits a command into its parts: needs a stable shell-parsing helper",

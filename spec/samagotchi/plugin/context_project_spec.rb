@@ -5,6 +5,7 @@ require "open3"
 require "tmpdir"
 require "spec_helper"
 require "samagotchi/plugin/context"
+require "samagotchi/project_init"
 
 # ctx.project: the project the session's folder belongs to, as chi's
 # memories find it (MemoryPaths.lookup), with chi's dirs and the secret
@@ -84,9 +85,38 @@ RSpec.describe Samagotchi::Plugin::Context, "#project" do
     git("init", "-q", repo)
     context, cwd = ctx_in(plain)
     first = context.project
-    expect(context.project).to be(first)
+    expect(context.project).to eq(first)
     cwd[0] = repo
     expect(context.project.root).to eq(repo)
+  end
+
+  it "is the marked project once `chi project init` ran in the session's folder" do
+    plain = File.join(@tmp, "plain").tap { |dir| FileUtils.mkdir_p(dir) }
+    context, = ctx_in(plain)
+    expect(context.project.kind).to eq(:none)
+
+    id = Samagotchi::ProjectInit.adopt(plain, home: File.join(@tmp, "home")).id
+
+    expect([context.project.kind, context.project.root, context.project.key]).to eq([:marker, plain, id])
+    expect(context.project.memories_dir).to eq(Samagotchi::MemoryPaths.scope_dir("project", cwd: plain))
+  end
+
+  # The memory tools go by the worker's own folder, whose path has no link in it.
+  it "has the memory tools' folder for a session folder reached through a symlink: outside any project, or into a repository" do
+    plain = File.join(@tmp, "plain").tap { |dir| FileUtils.mkdir_p(dir) }
+    repo = File.join(@tmp, "repo")
+    git("init", "-q", repo)
+    docs = File.join(repo, "docs").tap { |dir| FileUtils.mkdir_p(dir) }
+
+    { plain => "to-plain", docs => "to-docs" }.each do |dir, name|
+      link = File.join(@tmp, name).tap { |path| File.symlink(dir, path) }
+      expect(ctx_in(link).first.project.memories_dir).to eq(Dir.chdir(link) { Samagotchi::MemoryPaths.scope_dir("project") })
+    end
+  end
+
+  it "has the folder's path as given when the folder is gone" do
+    gone = File.join(@tmp, "gone")
+    expect(ctx_in(gone).first.project.memories_dir).to eq(Samagotchi::MemoryPaths.scope_dir("project", cwd: gone))
   end
 
   describe "its secret checks" do

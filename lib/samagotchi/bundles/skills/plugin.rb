@@ -56,6 +56,7 @@ class Plugin
   end
 
   def register(chi)
+    @ctx = chi.ctx
     chi.on(:before_turn) { |_event, _ctx| reset_turn }
     chi.on(:after_turn) { |_event, ctx| after_turn(ctx) }
     chi.on(:before_tool_call) { |event, ctx| before_tool_call(event, ctx) }
@@ -216,7 +217,9 @@ class Plugin
     ctx.log.warn(:history_failed, skill: name, error: e.class.name, msg: e.message)
   end
 
-  # history/system/<name>, history/project-<project folder>/<name>
+  # history/system/<name>, history/project-<project folder>/<name>: chi
+  # project init moves a folder of that name with the project (docs/plugins.md,
+  # ctx.data_dir).
   def history_dir(ctx, scope, name)
     key = scope == "system" ? "system" : "project-#{File.basename(memory_dirs["project"])}"
     File.join(ctx.data_dir, "history", key, name)
@@ -386,9 +389,17 @@ class Plugin
     name.match?(/\A[a-z0-9][a-z0-9_-]*\z/) ? name : nil
   end
 
-  # The memories dir of each scope, as memory_read/memory_write resolve it.
+  # The memories dir of each scope, as memory_read/memory_write resolve it
+  # now. ctx.project has none for a project whose id another one holds: the
+  # memory tools refuse there too, in these words.
   def memory_dirs
-    %w[project system].to_h { |scope| [scope, File.expand_path(Samagotchi::Tools::MemoryRead.memories_dir(scope))] }
+    project = @ctx.project
+    unless project.memories_dir
+      raise ArgumentError, "project memory folder of #{project.root} is already in use; run `chi project init --new-id` " \
+                           "to give this project its own id"
+    end
+
+    { "project" => project.memories_dir, "system" => project.system_memories_dir }.transform_values { |dir| File.expand_path(dir) }
   end
 
   # The skill's file, project first (as memory_read looks), or nil.

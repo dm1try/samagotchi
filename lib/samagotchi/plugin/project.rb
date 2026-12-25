@@ -18,8 +18,8 @@ module Samagotchi
     #                       nil for :none or a key in conflict
     # +memories_dir+        the project scope's memories folder, the one memory_read
     #                       and memory_write use here: for :none too (a folder in no
-    #                       project keeps its own, keyed by its path); nil for a key
-    #                       in conflict
+    #                       project keeps its own, keyed by its real path, as the
+    #                       worker's own folder is); nil for a key in conflict
     # +system_memories_dir+ the system scope's
     # +chi_dirs+            chi's state dir, config dir (memories, installed bundles)
     #                       and an outside hooks dir (Guardrails::ChiDirs.review)
@@ -32,7 +32,7 @@ module Samagotchi
       def self.for(cwd, env: ENV)
         found = MemoryPaths.lookup(cwd.to_s)
         key = found.project? ? conflict_free { MemoryPaths.key_for(root: found.root, id: found.id, env: env) } : nil
-        memories = conflict_free { MemoryPaths.scope_dir("project", env: env, cwd: cwd.to_s) }
+        memories = conflict_free { MemoryPaths.scope_dir("project", env: env, cwd: real_folder(cwd.to_s)) }
         new(kind: found.kind, root: found.project? ? found.root.dup.freeze : nil, key: key&.dup&.freeze,
             memories_dir: memories&.dup&.freeze, system_memories_dir: MemoryPaths.system_dir(env: env).freeze,
             chi_dirs: Guardrails::ChiDirs.review.map { |dir| dir.to_s.dup.freeze }.freeze)
@@ -43,7 +43,15 @@ module Samagotchi
       rescue MemoryPaths::ProjectIdConflict
         nil
       end
-      private_class_method :conflict_free
+
+      # +cwd+ with no link in its path; as given when it is gone. Only for
+      # +memories_dir+: +key+ and +root+ name what bundles stored under them.
+      def self.real_folder(cwd)
+        File.realpath(cwd)
+      rescue SystemCallError
+        cwd
+      end
+      private_class_method :conflict_free, :real_folder
 
       # Whether an absolute +path+ (a folder to read, as given and as it
       # resolves) is one a participant's turn never reads: chi's own dirs,
