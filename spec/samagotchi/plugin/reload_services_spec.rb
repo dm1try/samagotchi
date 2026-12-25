@@ -454,42 +454,22 @@ RSpec.describe "Plugin services reload" do
     expect(service_log(log)).to eq(["start late"])
   end
 
-  it "a copy of decision-card reloads after an edit; an open short ends with its reload words; the answer has the services line" do
-    shipped = File.expand_path("../../../lib/samagotchi/bundles/decision-card", __dir__)
-    copy = File.join(tmpdir, "decision-card")
-    FileUtils.cp_r(shipped, copy)
-    Samagotchi::MemoryBundle::Installer.new(source: copy, name: "decision-card", scope: "system", strict: true,
-                                            force: true, dev: true).run
+  it "tells the old version's on_stop that a reload stopped it, after an edit of its folder; the answer has the services line" do
+    log = File.join(tmpdir, "services.log")
+    dir = install("thing", plugin_source("thing", <<~RUBY))
+      chi.service(:worker, eager: true) do |service|
+        service.on_stop { |reason| File.open(#{log.inspect}, "a") { |file| file.puts("stopped: \#{reason.inspect}") } }
+        true
+      end
+    RUBY
     engine = build_engine
-    service = service_list(engine).find { |item| item.name == "decision-card:short_requests" }
-    plugin = service.instance_variable_get(:@start).binding.receiver
-    started = Queue.new
-    release = Queue.new
-    cards = []
-    context = double(turn_running?: false, messages: [], last_answer: "a long answer")
-    allow(context).to receive(:card) do |title:, body:, id: nil, **|
-      cards << { id: id, title: title, body: body }
-      id || "short-card"
-    end
-    allow(context).to receive(:ask_model) do |**|
-      started << true
-      release.pop
-      "A short answer."
-    end
-    short_thread = Thread.new { plugin.send(:short, context) }
-    wait_for("the short request to start") { started.pop unless started.empty? }
-    File.open(File.join(copy, "plugin.rb"), "a") { |file| file.puts("# reload edit") }
+    File.open(File.join(dir, "plugin.rb"), "a") { |file| file.puts("# reload edit") }
 
-    output, status, = reload(engine, "decision-card")
+    output, status, = reload(engine, "thing")
     wait_for_stops(engine)
 
     expect(status).to eq(:ok)
-    expect(output).to include("Its service short_requests starts fresh; the old version's was stopped.")
-    expect(cards.last).to eq(id: "short-card", title: "Short version", body: plugin.class.const_get(:SHORT_RELOADED))
-  ensure
-    release << true if release && short_thread&.alive?
-    join!(short_thread, "the short request") if short_thread
-    stop_threads(engine).each { |thread| join!(thread, "a service stop") }
-    engine&.shutdown
+    expect(output).to include("Its service worker starts fresh; the old version's was stopped.")
+    expect(service_log(log)).to eq(["stopped: :reload"])
   end
 end

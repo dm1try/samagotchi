@@ -2,8 +2,8 @@
 
 require "samagotchi/testing/rspec"
 
-# The decision-card plugin on its own, through the bundle test kit;
-# spec/samagotchi/plugin/decision_card_bundle_spec.rb installs it and runs real turns.
+# The decision-card plugin through the bundle test kit: its hooks and /short
+# one by one, then in whole turns of a session ("in a session").
 RSpec.describe "The decision-card plugin", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
 
@@ -550,6 +550,7 @@ RSpec.describe "The decision-card plugin", :bundle do
   it "declares /short and no tool" do
     bundle = plugin
     expect(bundle.bundle_commands.map(&:name)).to eq(["/short"])
+    expect(bundle.bundle_tools).to be_empty
   end
 
   describe "/short" do
@@ -641,6 +642,64 @@ RSpec.describe "The decision-card plugin", :bundle do
       bundle.model_answers << Samagotchi::Plugin::ModelError.new("the model is away")
       run_short(bundle)
       expect(bundle.cards.last[:body]).to include("the model is away")
+    end
+  end
+
+  it "installs cleanly" do
+    installed = plugin.install
+
+    expect([installed.warnings, installed.plugin_failures, installed.hook_failures]).to all(be_empty)
+  end
+
+  # Whole turns: chi's own loop and conversation, the model's answers written here.
+  describe "in a session" do
+    let(:session) { start_session(bundle_dir, messages: [note]) }
+
+    # A turn that ends in the question, and its card.
+    def ask_which_size(answer = long)
+      session.model_answers << REPLY
+      session.turn("order it", answers: [answer])
+      wait_for("the card") { session.cards.any? }
+    end
+
+    it "shows its card between turns, with nothing in the conversation" do
+      ask_which_size
+
+      expect(session.model_requests.size).to eq(1)
+      expect(session.model_requests.first.request.last[:content])
+        .to include("O2 Stops before checkout", "order it", "Which filter size do you want?")
+      expect(session.cards).to contain_exactly(include(source: "decision-card", title: "A question for you · O2", in_turn: false, actions: []))
+      expect(session.messages.map { |message| message[:role] }).to eq(%w[system system user model])
+      expect(session.messages.to_s).not_to include("A question for you", "SUMMARY:")
+    end
+
+    it "gives the side request the answer without the thought" do
+      ask_which_size({ text: long, thinking: "SECRET PLAN" })
+
+      expect(session.messages.last[:thinking]).to eq("SECRET PLAN")
+      expect(session.model_requests.first.request.to_s).to include("Which filter size do you want?")
+      expect(session.model_requests.first.request.to_s).not_to include("SECRET")
+    end
+
+    it "folds the card to a line when the next turn starts, in the same place" do
+      ask_which_size
+      session.turn("the small one", answers: ["ok"])
+
+      expect(session.cards.size).to eq(2)
+      expect(session.cards.last).to include(id: session.cards.first[:id], title: "Asked", body: "Which filter size do you want?", actions: [])
+    end
+
+    it "adds nothing to what the model is sent: no prompt text, no tool, no message, over a card and its fold" do
+      ask_which_size
+      session.turn("the small one", answers: ["ok"])
+
+      first, second = session.requests
+      expect(second.messages).to eq([*first.messages, { role: "assistant", content: long, tool_calls: [] },
+                                     { role: "user", content: "the small one", tool_calls: [] }])
+      expect(second.tools).to eq(first.tools)
+      expect(first.messages.drop(1).map { |message| message[:content] }).to eq([note[:content], "order it"])
+      bundle = plugin
+      expect([bundle.prompt_text, bundle.bundle_tools]).to all(be_nil.or(be_empty))
     end
   end
 end
