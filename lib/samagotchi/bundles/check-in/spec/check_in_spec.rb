@@ -250,17 +250,51 @@ RSpec.describe "The check-in plugin", :bundle do
     end
   end
 
+  describe "settings" do
+    it "is off with an empty section and stays quiet" do
+      p = plugin
+      turn(p)
+      tools(p, "read")
+
+      expect(p.cards).to be_empty
+      expect(p.steers).to be_empty
+      expect(notices(p)).to be_empty
+      expect(checkin(p)).to eq("check-in is off (/checkin on turns it on after 50 tool calls)")
+    end
+
+    it "is off for false, off, zero and empty after values" do
+      [false, "off", 0, "0", nil, ""].each do |after|
+        p = plugin("after" => after)
+        turn(p)
+        tools(p, "read")
+
+        expect(p.cards).to be_empty
+        expect(checkin(p)).to eq("check-in is off (/checkin on turns it on after 50 tool calls)")
+      end
+    end
+
+    it "turns on with a positive after or another setting without after" do
+      asked = plugin("after" => 2)
+      turn(asked)
+      tools(asked, "read", "read")
+      expect(asked.cards.last[:title]).to eq("2 tool calls, no answer yet")
+
+      nudged = plugin("mode" => "nudge")
+      expect(checkin(nudged)).to eq("check-in is on: mode nudge, after 50 tool calls, then every 50; this turn: 0 tool calls")
+    end
+  end
+
   describe "/checkin" do
     let(:p) { plugin }
 
     it "reports its state, and changes it for this session" do
-      expect(checkin(p)).to eq("check-in is on: mode ask, after 50 tool calls, then every 50; this turn: 0 tool calls")
+      expect(checkin(p)).to eq("check-in is off (/checkin on turns it on after 50 tool calls)")
       expect(checkin(p, "off")).to eq("check-in is off for this session")
-      expect(checkin(p, "mode nudge")).to eq("check-in mode is nudge for this session")
+      expect(checkin(p, "mode nudge")).to eq("check-in mode is nudge for this session; check-in is still off")
       expect(checkin(p, "mode loud")).to eq("check-in: unknown mode loud (ask, nudge or notify)")
       expect(checkin(p, "30")).to eq("check-in after 30 tool calls, then every 30, for this session")
       expect(checkin(p, "0")).to eq("check-in: the threshold must be at least 1")
-      expect(checkin(p)).to eq("check-in is off: mode nudge, after 30 tool calls, then every 30; this turn: 0 tool calls")
+      expect(checkin(p)).to eq("check-in is on: mode nudge, after 30 tool calls, then every 30; this turn: 0 tool calls")
       expect(checkin(p, "what")).to start_with("usage: /checkin")
     end
 
@@ -269,16 +303,25 @@ RSpec.describe "The check-in plugin", :bundle do
       checkin(p, "mode nudge")
       checkin(p, "30")
       restarted = plugin
-      expect(checkin(restarted)).to eq("check-in is off: mode nudge, after 30 tool calls, then every 30; this turn: 0 tool calls")
+      expect(checkin(restarted)).to eq("check-in is on: mode nudge, after 30 tool calls, then every 30; this turn: 0 tool calls")
 
       restarted.set(session_id: "s2")
-      expect(checkin(restarted)).to eq("check-in is on: mode ask, after 50 tool calls, then every 50; this turn: 0 tool calls")
+      expect(checkin(restarted)).to eq("check-in is off (/checkin on turns it on after 50 tool calls)")
       turn(restarted)
       restarted.set(session_id: "s1")
       turn(restarted)
-      expect(checkin(restarted)).to start_with("check-in is off: mode nudge, after 30 tool calls")
+      expect(checkin(restarted)).to start_with("check-in is on: mode nudge, after 30 tool calls")
       expect(File).to exist(File.join(p.ctx.data_dir, "sessions", "s1", "state.json"))
       expect(File).not_to exist(File.join(p.ctx.data_dir, "sessions", "s2", "state.json"))
+    end
+
+    it "saves a mode alone without enabling a config section added later" do
+      expect(checkin(p, "mode nudge")).to eq("check-in mode is nudge for this session; check-in is still off")
+      path = File.join(p.ctx.data_dir, "sessions", "s1", "state.json")
+      expect(JSON.parse(File.read(path))).to eq("mode" => "nudge")
+
+      restarted = plugin("after" => 3)
+      expect(checkin(restarted)).to eq("check-in is on: mode nudge, after 3 tool calls, then every 3; this turn: 0 tool calls")
     end
 
     it "a restored threshold counts from the session's next turn" do
@@ -289,7 +332,7 @@ RSpec.describe "The check-in plugin", :bundle do
       expect(restarted.cards.last[:title]).to eq("2 tool calls, no answer yet")
     end
 
-    it "off stops the check-ins; on brings them back" do
+    it "off stops the check-ins; on schedules them after calls from now" do
       checkin(p, "3")
       checkin(p, "off")
       turn(p)
@@ -297,8 +340,10 @@ RSpec.describe "The check-in plugin", :bundle do
       expect(p.cards).to be_empty
 
       checkin(p, "on")
-      tools(p, "d")
-      expect(p.cards.size).to eq(1)
+      tools(p, "d", "e")
+      expect(p.cards).to be_empty
+      tools(p, "f")
+      expect(p.cards.last[:title]).to eq("6 tool calls, no answer yet")
     end
 
     it "a threshold a running turn is already past checks in that many calls from now" do

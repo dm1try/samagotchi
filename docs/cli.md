@@ -2627,6 +2627,7 @@ Behavior notes:
   answer (an older worker) reports `limit` (exit 1) with how to continue it: `chi send ID -m '/continue yes'`
   (not under `guardrails.parent_answers: hard`, config.yml's or the session's own: a parent agent's `/continue yes`, sent with `chi send` or typed into a
   piped `chi --attach`, is held to it as `chi answer --option Continue` is, and refused there).
-- The check-in bundle's card closes as the turn ends, before the step-limit question opens, so the two never stand
-  together; with check-in's default `after: 50` and the limit of 300 a long turn shows check-in cards (at 50, 100, …)
-  well before it.
+- The check-in bundle is off unless its `bundles: check-in:` section turns it on
+  ([docs/bundles.md](bundles.md#the-check-in-bundle)). When enabled, its card closes as the turn ends, before the
+  step-limit question opens, so the two never stand together; with `after: 50` and the limit of 300 a long turn shows
+  check-in cards (at 50, 100, …) well before it.

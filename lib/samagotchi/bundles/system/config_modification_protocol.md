@@ -94,8 +94,8 @@ bundles:
     thinking:                  # the watch on thinking that repeats itself
       watch: true              # false: the tool-call guard only
       action: retry            # retry (cut, ask again; then stop) | stop | notify
-  check-in:
-    after: 50                  # tool calls in one turn with no answer before the first check
+  check-in:                  # off with no section/empty section; a positive after or another setting: on
+    after: 50                  # false, "off", 0 or empty: off; tool calls before the first check
     every: 50                  # then again every N more
     mode: ask                  # ask (a card) | nudge (nudge the model by itself) | notify; message:, ignore_tools: [...]
   mcp:                         # the model searches the tools (find_tools) and calls one (call_tool, <server>/<tool>); /mcp lists them

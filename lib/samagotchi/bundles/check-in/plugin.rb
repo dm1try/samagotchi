@@ -39,6 +39,8 @@
 #   mode: ask          ask | nudge | notify
 #   message: "..."     what a nudge says; {calls} is the count
 #   ignore_tools: [task_wait, task_get, delegate_result]
+# No section (or an empty one), or after false, "off", 0 or empty: off.
+# A positive after, or another setting without after: on (after defaults to 50).
 require "json"
 require "securerandom"
 
@@ -66,7 +68,7 @@ class Plugin
     message = settings["message"].to_s.strip
     @message = message.empty? ? DEFAULT_MESSAGE : message
     @ignore = settings.key?("ignore_tools") ? Array(settings["ignore_tools"]).map(&:to_s) : DEFAULT_IGNORE
-    @enabled = true
+    @enabled = settings_enabled?(settings)
     @defaults = { "enabled" => @enabled, "mode" => @mode, "after" => @after, "every" => @every }
     @session = :none # the session whose /checkin state is loaded
     @mutex = Mutex.new
@@ -290,7 +292,8 @@ class Plugin
     when "on", "off"
       @mutex.synchronize do
         @enabled = args == "on"
-        save_session(ctx)
+        @next_at = @after > @count ? @after : @count + @after if @enabled
+        save_session(ctx, %w[enabled mode after every])
       end
       "check-in is #{args} for this session"
     when /\A\d+\z/
@@ -301,8 +304,10 @@ class Plugin
 
       @mutex.synchronize do
         @mode = mode
-        save_session(ctx)
+        save_session(ctx, %w[mode])
       end
+      return "check-in mode is #{mode} for this session; check-in is still off" unless @enabled
+
       "check-in mode is #{mode} for this session"
     when "nudge" then nudge(ctx)
     when "later" then later(ctx)
@@ -313,8 +318,11 @@ class Plugin
 
   def status
     @mutex.synchronize do
-      state = @enabled ? "on" : "off"
-      "check-in is #{state}: mode #{@mode}, after #{@after} tool calls, then every #{@every}; " \
+      unless @enabled
+        return "check-in is off (/checkin on turns it on after #{@after} tool calls)"
+      end
+
+      "check-in is on: mode #{@mode}, after #{@after} tool calls, then every #{@every}; " \
         "this turn: #{@count} tool calls"
     end
   end
@@ -325,9 +333,10 @@ class Plugin
     return "check-in: the threshold must be at least 1" unless n.positive?
 
     @mutex.synchronize do
+      @enabled = true
       @after = @every = n
       @next_at = n > @count ? n : @count + n
-      save_session(ctx)
+      save_session(ctx, %w[enabled mode after every])
     end
     "check-in after #{n} tool calls, then every #{n}, for this session"
   end
@@ -399,14 +408,18 @@ class Plugin
     {}
   end
 
-  # Written aside and renamed: a reader never sees half a file.
-  def save_session(ctx)
+  # Written aside and renamed: a reader never sees half a file. Only +keys+
+  # change; a mode-only save leaves an earlier enabled choice in place.
+  def save_session(ctx, keys)
     id = ctx.session_id
     return unless id
 
+    values = { "enabled" => @enabled, "mode" => @mode, "after" => @after, "every" => @every }
+    data = read_state(ctx, id)
+    keys.each { |key| data[key] = values[key] }
     path = state_file(ctx)
     temp = "#{path}.#{Process.pid}.tmp"
-    File.write(temp, JSON.generate({ "enabled" => @enabled, "mode" => @mode, "after" => @after, "every" => @every }))
+    File.write(temp, JSON.generate(data))
     File.rename(temp, path)
   rescue SystemCallError => e
     ctx.log.warn("check_in_state_not_saved", msg: e.message) if ctx.respond_to?(:log)
@@ -431,6 +444,13 @@ class Plugin
   end
 
   def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+  def settings_enabled?(settings)
+    return false if settings.empty?
+    return true unless settings.key?("after")
+
+    !positive(settings["after"]).nil?
+  end
 
   def positive(value)
     number = Integer(value.to_s, exception: false)
