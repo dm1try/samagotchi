@@ -55,10 +55,13 @@ module Samagotchi
 
       # Whether +name+ is a repo's meta file: README, README.md,
       # readme.markdown, LICENSE.txt, ...
-      def repo_meta?(name)
+      def repo_meta?(name) = REPO_META.include?(meta_stem(name))
+
+      # +name+ as REPO_META writes one: lowercase, without a META_EXTENSIONS
+      # extension.
+      def meta_stem(name)
         base = name.downcase
-        ext = META_EXTENSIONS.find { |e| base.end_with?(e) }
-        REPO_META.include?(ext ? base.delete_suffix(ext) : base)
+        base.delete_suffix(META_EXTENSIONS.find { |ext| base.end_with?(ext) }.to_s)
       end
     end
   end

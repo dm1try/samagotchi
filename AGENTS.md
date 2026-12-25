@@ -113,7 +113,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - What each shipped bundle does for a user (btw, mcp, cost-cap, work-cap, claude-peer, skills…; the bundles' own settings) → `docs/bundles.md`
 - The chi home (`ChiHome`, home.json, `Record#boot_argv`, `chi home`, `HomeDoctor`, `HomeNotice`) → `docs/architecture.md` (How chi launches itself), `docs/configuration.md` (The chi home)
 - The project env (`ProjectEnv`, `session.project_env`, the chi shim) → `docs/sessions.md` (Project env); the env tools spawn with → `docs/internals/background-tasks.md`
-- Writing a bundle (the walkthrough, `chi bundle new`/`check`/`test`/`try`) → `docs/bundle-authoring.md`
+- Writing a bundle (the walkthrough, `chi bundle new`/`check`/`test`/`try`) → `docs/bundle-authoring.md`; a bundle in its own repo, pinned by chi (`MemoryBundle::Pin`) → `docs/bundle-authoring-repo.md`
 - Toolkits (which tools a session declares, `/toolkit`, `chi.toolkit`) → `docs/configuration.md` (Toolkits); the session field → `docs/sessions.md`
 - Bundle install, upgrade and build → `docs/internals/bundles.md`; `/reload NAME` (`ReloadCommand`, `Plugin::Reload`,
   `Plugin::Swap`, `Engine#reload_plugin`, `Plugin::Runtime`, `Plugin::ReloadCheck`) → `docs/internals/bundles.md` (`/reload NAME`);

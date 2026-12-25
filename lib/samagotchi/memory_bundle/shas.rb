@@ -99,8 +99,9 @@ module Samagotchi
       private_class_method :keys
 
       def digest(dir, file)
-        path = File.join(dir, file)
-        hex = InstalledBundles::FileDigest.hex(path)
+        path = File.expand_path(File.join(dir, file))
+        # A name with ../ may point at any file of the user's: it isn't read.
+        hex = InstalledBundles::FileDigest.hex(path) if path.start_with?("#{File.expand_path(dir)}/")
         raise Error, "#{File.basename(dir)}/manifest.yml names #{file}, which isn't there" if hex.nil?
 
         hex

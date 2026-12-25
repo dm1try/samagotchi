@@ -25,6 +25,17 @@ module Samagotchi
     # A test run clears it (VARS); what wants no config at all says so (TextMerge).
     UNSET = (VARS - ["GIT_CONFIG_PARAMETERS"]).to_h { |name| [name, nil] }.freeze
 
+    # UNSET for a git that talks to a bundle's host and must never ask: no
+    # terminal, askpass program or credential window (the user's credential
+    # helpers still answer), and no ssh, also when a url.insteadOf of the
+    # user's turns the address into one. Goes with NO_PROMPT_ARGS. An empty
+    # GIT_ASKPASS also turns core.askPass and SSH_ASKPASS off. GCM_INTERACTIVE
+    # is Git Credential Manager's, for a git older than credential.interactive.
+    NO_PROMPT = UNSET.merge("GIT_TERMINAL_PROMPT" => "0", "GIT_ASKPASS" => "", "GCM_INTERACTIVE" => "never",
+                            "GIT_ALLOW_PROTOCOL" => "http:https:file").freeze
+    # The options of that git, before its subcommand.
+    NO_PROMPT_ARGS = ["-c", "credential.interactive=false"].freeze
+
     module_function
 
     # For a test run, as spec_helper and the kit's adapters load: its specs'
