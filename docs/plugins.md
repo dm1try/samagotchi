@@ -2713,7 +2713,12 @@ docs/testing.md). **Minitest:** `require "samagotchi/testing/minitest"` and subc
 
   - `turn(prompt, answers:)` runs one turn to its end and returns the answer's text (nil: the turn was stopped). Each
     time the model is asked it gives the next answer: `"text"`, `{ text:, thinking: }`, or `{ tool:, args: }` for a
-    tool call. Call it again for the next turn.
+    tool call. An answer can be a callable, called at that moment and returning `"text"` or an answer hash; a callable
+    returning another callable raises `ArgumentError`. Call `turn` again for the next turn.
+  - `command(line)` runs a bundle command through chi's command road, between turns or from a callable while a turn
+    runs. Anytime and private commands work mid-turn; it returns a String, `Plugin::Reply`, or nil. Unknown or core
+    commands, a non-anytime command mid-turn, command failures, and unanswered questions raise. A handler that does not
+    finish within 10 seconds raises instead of hanging the test.
   - **The tools are real.** A scripted `execute` runs its command on your machine, in `sandbox.work_dir`: put a fake
     one on `PATH` (`sandbox.fake_executable`). A command still running after 120 s goes on as a task, as in chi, and
     may outlive the test.

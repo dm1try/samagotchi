@@ -45,6 +45,25 @@ RSpec.describe "The test kit's live session", :bundle do
     dir
   end
 
+  def command_session
+    live(<<~RUBY)
+      @release = Queue.new
+      chi.on(:after_tool_call) { |_event, ctx| ctx.card(id: "kit-card", title: "open", body: "open") }
+      chi.on(:after_turn) { |_event, ctx| ctx.card(id: "kit-card", title: "closed", body: "closed") }
+      chi.command("/nudge", "nudge", anytime: true) do |_args, ctx|
+        ctx.steer("nudge") ? nil : "no turn running"
+      end
+      chi.command("/late", "late", anytime: true) { |_args, ctx| ctx.steer("late") }
+      chi.command("/where", "where", anytime: true) { |_args, _ctx| Dir.pwd }
+      chi.command("/ask", "ask", anytime: true) { |_args, ctx| ctx.ask_user(question: "Go?", options: %w[yes no]) }
+      chi.command("/wait", "wait", anytime: true) { |_args, _ctx| @release.pop }
+      chi.command("/release", "release", anytime: true) { |_args, _ctx| @release << true; "released" }
+      chi.command("/private", "private", anytime: true, private: true) { |_args, ctx| ctx.reply(title: "private", body: "ok") }
+      chi.command("/fail", "fail", anytime: true) { |_args, _ctx| raise "boom" }
+      chi.command("/not-anytime", "not anytime") { "not anytime" }
+    RUBY
+  end
+
   def engine(session) = session.instance_variable_get(:@engine)
 
   describe "a turn" do
@@ -106,6 +125,111 @@ RSpec.describe "The test kit's live session", :bundle do
         .to eq([{ source: "live", title: "in", body: "the answer true", in_turn: true },
                 { source: "live", title: "after", body: "worker", in_turn: false }])
       expect(session.messages.last).to include(content: "the answer", thinking: "SECRET")
+    end
+  end
+
+  describe "commands and callable answers" do
+    let(:call) { { tool: "execute", args: { command: "true" } } }
+
+    it "runs an anytime command from a callable answer and closes the card at the turn's end" do
+      session = command_session
+      nudge = lambda do
+        expect(session.cards.last).to include(title: "open", in_turn: true)
+        expect(session.command("/nudge")).to be_nil
+        call
+      end
+
+      answer = session.turn("go", answers: [call, call, nudge, -> { { text: "found it" } }])
+
+      expect(answer).to eq("found it")
+      expect(session.steers.map(&:text)).to eq(["nudge"])
+      expect(session.cards.last).to include(title: "closed", body: "closed")
+    end
+
+    it "drops a steer queued by a callable that returns the final text" do
+      session = command_session
+      late = lambda do
+        session.command("/late")
+        "found it"
+      end
+
+      expect(session.turn("go", answers: [call, call, late])).to eq("found it")
+      expect(session.steers).to be_empty
+      expect(session.cards.last).to include(title: "closed", body: "closed")
+    end
+
+    it "runs commands between turns in the session's folder" do
+      session = command_session
+
+      expect(session.command("/nudge")).to eq("no turn running")
+      expect(session.command("/where")).to eq(sandbox.work_dir)
+    end
+
+    it "runs a private command mid-turn and returns its reply" do
+      session = command_session
+      private_answer = lambda do
+        reply = session.command("/private")
+        expect(reply).to be_a(Samagotchi::Plugin::Reply)
+        call
+      end
+
+      expect(session.turn("go", answers: [call, private_answer, "done"])).to eq("done")
+    end
+
+    it "refuses unknown, core, non-anytime and failing commands" do
+      session = command_session
+
+      expect { session.command("/missing") }.to raise_error(ArgumentError, /no bundle command matches/)
+      expect { session.command("/model") }.to raise_error(ArgumentError, /no bundle command matches/)
+      expect(session.command("/not-anytime")).to eq("not anytime")
+      expect { session.command("/fail") }.to raise_error(RuntimeError, "/fail: RuntimeError: boom")
+
+      not_anytime = lambda do
+        session.command("/not-anytime")
+        "done"
+      end
+      expect { session.turn("go", answers: [not_anytime]) }.to raise_error(ArgumentError, /is no anytime command/)
+    end
+
+    it "refuses a callable that returns another callable" do
+      session = live("")
+      nested = -> { -> { "done" } }
+
+      expect { session.turn("go", answers: [nested]) }
+        .to raise_error(ArgumentError, "an answer callable returned a callable")
+    end
+
+    it "leaves a mid-turn command question for the turn after the callable rescued the first error" do
+      session = command_session
+      first = nil
+      ask = lambda do
+        begin
+          session.command("/ask")
+        rescue Samagotchi::Testing::LiveSession::Unscripted => e
+          first = e
+        end
+        "found it"
+      end
+
+      expect { session.turn("go", answers: [ask]) }.to raise_error(unscripted, /nobody to answer: Go\?/)
+      expect(first).to be_a(unscripted)
+      expect(first.message).to include("Go?")
+    end
+
+    it "raises Unscripted between turns and leaves the question for the next turn" do
+      session = command_session
+
+      expect { session.command("/ask") }.to raise_error(unscripted, /nobody to answer: Go\?/)
+      expect { session.turn("go", answers: ["done"]) }.to raise_error(unscripted, /nobody to answer: Go\?/)
+    end
+
+    it "times out a command handler and releases it before the session closes" do
+      session = command_session
+      stub_const("Samagotchi::Testing::LiveSession::COMMAND_TIMEOUT", 0.05)
+
+      expect { session.command("/wait") }.to raise_error(RuntimeError, "/wait did not finish within 0.05 seconds")
+      expect(session.command("/release")).to eq("released")
+      wait_for("the wait handler") { engine(session).instance_variable_get(:@anytime_threads).none?(&:alive?) }
     end
   end
 
