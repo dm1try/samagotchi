@@ -112,6 +112,71 @@ RSpec.describe Samagotchi::Worker, "attached context" do
     expect(join!(@thread, "the worker").value).to eq(:idle_exit)
   end
 
+  # chi page expect (Pages::Expect): its note waits for a prompt.
+  describe "a held source" do
+    before do
+      own.expect(Samagotchi::ContextSources::Source.new(name: "page-usage", cmd: nil, every_seconds: nil, why: nil, hint: nil,
+                                                        scope: "session", added_by: "agent", created_at: nil),
+                 page: "usage", fetched: choice("7 days"))
+    end
+
+    def choice(label)
+      Samagotchi::ContextSources::Fetched.new(text: "Period: #{label}", summary: "Period: #{label}", wake: false, hint: nil)
+    end
+
+    def press(label) = own.record_text("page-usage", choice(label))
+
+    def send_prompt(text)
+      Samagotchi::SessionManager.write_turn_input(session.id, client_id: nil, prompt: text, state_dir: state_dir)
+    end
+
+    it "gives an idle session no note until the next prompt, whose turn has one with the last choice" do
+      start_worker
+      press("30 days")
+      loop_rounds
+      press("14 days")
+      loop_rounds
+      expect(saved_context_notes).to be_empty
+
+      send_prompt("why is this so high?")
+      expect(pop!(turns, "the prompt's turn")).to eq(["why is this so high?", ["page-usage"]])
+      expect(saved_context_notes.map { |note| note[:content] }).to match([include("> Period: 14 days\n")])
+
+      send_prompt("and now?")
+      expect(pop!(turns, "the next turn")).to eq(["and now?", ["page-usage"]])
+    end
+
+    it "keeps a press through a worker's exit, with no note as it leaves" do
+      press("30 days")
+      start_worker(idle_exit_minutes: 0.01)
+      expect(join!(@thread, "the worker").value).to eq(:idle_exit)
+      expect(saved_context_notes).to be_empty
+
+      send_prompt("why is this so high?")
+      start_worker
+      expect(pop!(turns, "the prompt's turn")).to eq(["why is this so high?", ["page-usage"]])
+    end
+
+    it "leaves a press during a running turn for the next one" do
+      release = Queue.new
+      allow(engine).to receive(:run_turn) do |turn_session, prompt, **|
+        turns << [prompt, turn_session.messages.filter_map { |m| m[:context_source] }]
+        release.pop if prompt == "one"
+        result
+      end
+      start_worker
+      send_prompt("one")
+      expect(pop!(turns, "the first turn")).to eq(["one", []])
+      press("30 days")
+      release << true
+      loop_rounds
+      expect(saved_context_notes).to be_empty
+
+      send_prompt("two")
+      expect(pop!(turns, "the second turn")).to eq(["two", ["page-usage"]])
+    end
+  end
+
   context "in a session with no turn yet" do
     let(:history) { [] }
 

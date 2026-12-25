@@ -58,6 +58,22 @@ module Samagotchi
     # who continues the session, or say who holds it.
     class Held < Invalid; end
 
+    # What a held source waits for: another text than the one its session
+    # knows already. +text+ is that starting text and +serial+ the snapshot's
+    # serial it was written at (a note since has a higher one: Source#told);
+    # +page+ the page whose choices the text is (Pages::Expect).
+    Expected = Data.define(:page, :text, :serial) do
+      def to_h = { "page" => page, "text" => text, "serial" => serial }
+
+      # nil for anything but #to_h's.
+      def self.from_h(data)
+        return nil unless data.is_a?(Hash)
+
+        page, text, serial = data.values_at("page", "text", "serial")
+        new(page: page, text: text, serial: serial) if page.is_a?(String) && text.is_a?(String) && serial.is_a?(Integer)
+      end
+    end
+
     # A source's definition. +cmd+ nil: pushed only (chi context push).
     # +provider+: the bundle whose context provider made it (a URL), whose
     # folder its cmd's {bundle_dir} names (ContextProviders.command_for).
@@ -65,10 +81,13 @@ module Samagotchi
     # attached; nil for most).
     # +movable+: whether a continue or a fork takes it to the new session
     # (ContextSources.move); nil derives it (#movable?).
+    # +expects+: Expected for a held source, whose note comes only right
+    # before a turn (ContextAbsorber); nil for every other. An older chi
+    # ignores it: an ordinary pushed source there.
     Source = Data.define(:name, :cmd, :every_seconds, :why, :hint, :scope, :added_by, :created_at, :provider, :title,
-                         :movable) do
+                         :movable, :expects) do
       def initialize(name:, cmd:, every_seconds:, why:, hint:, scope:, added_by:, created_at:, provider: nil, title: nil,
-                     movable: nil) = super
+                     movable: nil, expects: nil) = super
 
       def push? = cmd.nil?
 
@@ -77,10 +96,27 @@ module Samagotchi
       # pushed one stays (its writer holds the old session's id).
       def movable? = movable.nil? ? !push? : movable
 
+      # The revision the session knows: its last note's, or a held source's
+      # starting text while no note came after it.
+      # @param sub [Subscription]
+      # @return [String, nil]
+      def told(sub)
+        expects && sub.seen_serial < expects.serial ? ContextSources.revision_of(expects.text) : sub.seen
+      end
+
+      # Whether +snapshot+'s text is news to the agent: not read with
+      # context_read, or for a held source (its note says it all) not told.
+      # @param sub [Subscription, nil]
+      def unread?(snapshot, sub)
+        return false unless snapshot.text?
+
+        (expects ? told(sub || Subscription.blank(name)) : sub&.read) != snapshot.revision
+      end
+
       def to_h
         { "name" => name, "cmd" => cmd, "every_seconds" => every_seconds, "why" => why, "hint" => hint,
           "scope" => scope, "added_by" => added_by, "created_at" => created_at, "provider" => provider,
-          "title" => title, "movable" => movable }.compact
+          "title" => title, "movable" => movable, "expects" => expects&.to_h }.compact
       end
 
       def self.from_h(data)
@@ -88,7 +124,7 @@ module Samagotchi
         new(name: data["name"].to_s, cmd: data["cmd"], every_seconds: data["every_seconds"]&.to_i,
             why: data["why"], hint: data["hint"], scope: data["scope"].to_s, added_by: data["added_by"],
             created_at: data["created_at"], provider: data["provider"], title: data["title"],
-            movable: [true, false].include?(movable) ? movable : nil)
+            movable: [true, false].include?(movable) ? movable : nil, expects: Expected.from_h(data["expects"]))
       end
     end
 
@@ -224,6 +260,33 @@ module Samagotchi
         # Added again on purpose: no longer declined.
         FileUtils.rm_f(declined_path(source.name))
         source
+      end
+
+      # Starts the held source +source+ (its +expects+ set here) on
+      # +fetched+, which its session knows already, or starts it again: a new
+      # starting text and created_at, the why kept when none is given. The
+      # serial follows the clock, so one removed and started again never
+      # repeats a note's id.
+      # @return [Source] the one written
+      # @raise [Invalid] an ordinary source of that name is here
+      def expect(source, page:, fetched:, now: Time.now)
+        locked(source.name) do
+          existing = source(source.name)
+          if existing && !existing.expects
+            raise Invalid, "#{source.name} is already attached here (chi context rm #{source.name} first)"
+          end
+
+          serial = [snapshot(source.name).serial + 1, now.to_i].max
+          revision = ContextSources.revision_of(fetched.text)
+          written = source.with(why: source.why || existing&.why, created_at: now.utc.iso8601,
+                                expects: Expected.new(page: page, text: fetched.text, serial: serial))
+          AtomicFile.write(source_path(source.name), "#{JSON.pretty_generate(written.to_h)}\n")
+          write_snapshot(source.name, Snapshot.empty.with(text: fetched.text, summary: fetched.summary, revision: revision,
+                                                          serial: serial, fetched_at: written.created_at,
+                                                          checked_at: written.created_at))
+          FileUtils.rm_f(declined_path(source.name))
+          written
+        end
       end
 
       # @return [Boolean] whether there was a source to remove

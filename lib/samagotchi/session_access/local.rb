@@ -460,9 +460,8 @@ module Samagotchi
         subs = own.subscriptions
         attached_to(target, shadowed: true).map do |a|
           snapshot = a.snapshot
-          read = subs[a.name]&.read
           ContextEntry.new(source: a.source, snapshot: snapshot, muted: own.muted?(a.name), shadowed: a.shadowed,
-                           unread: snapshot.text? && read != snapshot.revision)
+                           unread: a.source.unread?(snapshot, subs[a.name]))
         end
       end
 
