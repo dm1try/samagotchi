@@ -1,15 +1,12 @@
 # frozen_string_literal: true
 
 require "samagotchi/testing/rspec"
-require "samagotchi/inline_widgets"
 
 # The inline-widgets plugin through the bundle test kit: its two prompt
 # sections, where they are left out, and the examples they teach, each a block
 # chi's own parse takes strictly (a model copies the example as it is).
 RSpec.describe "The inline-widgets plugin", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
-
-  EXAMPLE = /^```chi-ui\n(.*?)^```$/m
 
   def plugin(**host) = load_bundle(bundle_dir, host: { session_id: "s1", **host })
 
@@ -23,18 +20,17 @@ RSpec.describe "The inline-widgets plugin", :bundle do
     expect(sections(bundle)["walk"]).to start_with("walk is the other ```chi-ui widget")
   end
 
-  it "keeps each section under the prompt-section limit" do
-    texts = sections(plugin)
-    expect(texts["picks"].length).to be <= Samagotchi::Plugin::PromptSections::MAX
-    expect(texts["walk"].length).to be <= Samagotchi::Plugin::PromptSections::MAX
+  it "keeps each section under the prompt-section limit (chi leaves a longer one out, with a warning)" do
+    expect(sections(plugin).keys).to eq(%w[picks walk])
+    expect(sandbox.log_records("prompt_section_failed")).to eq([])
   end
 
   it "teaches only examples chi's parse takes strictly" do
-    texts = sections(plugin)
+    bundle = plugin
     { "picks" => "picks", "walk" => "walk" }.each do |name, type|
-      examples = texts[name].scan(EXAMPLE).map(&:first)
+      examples = bundle.widgets(sections(bundle)[name])
       expect(examples.size).to eq(1), "#{name}: #{examples.size} examples"
-      result = Samagotchi::InlineWidgets.parse(examples.first)
+      result = examples.first
       expect(result.error).to be_nil, "#{name}: #{result.error}"
       expect(result).to be_ok
       expect(result).not_to be_lenient, "#{name}: needs the lenient pass"
@@ -43,8 +39,9 @@ RSpec.describe "The inline-widgets plugin", :bundle do
   end
 
   it "teaches next: end in the walk, and keeps the quoting line in both" do
-    texts = sections(plugin)
-    walk = Samagotchi::InlineWidgets.parse(texts["walk"][EXAMPLE, 1]).data
+    bundle = plugin
+    texts = sections(bundle)
+    walk = bundle.widgets(texts["walk"]).first.data
     expect(walk["steps"].map { |step| step["next"] }).to include("end")
     texts.each_value { |text| expect(text).to end_with(%(Quote a value that starts with a quote or contains ": ".)) }
   end

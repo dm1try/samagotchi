@@ -92,13 +92,6 @@ module Samagotchi
           'require "samagotchi/context_quote"' => "spec: for ContextQuote",
           "Samagotchi::ContextQuote.block" => "spec: the app writes a quote as chi reads it"
         },
-        "inline-widgets" => {
-          'require "samagotchi/inline_widgets"' => "spec: for InlineWidgets",
-          "Samagotchi::InlineWidgets.parse" => "spec: each example the sections teach parses strictly, as chi web " \
-                                               "parses a block (the drawing is core's, so is the parse)",
-          "Samagotchi::Plugin::PromptSections::MAX" => "spec: the prompt-section limit a section over is dropped at: " \
-                                                       "could be a stable constant"
-        },
         "knowledge" => {
           'require "samagotchi/redact"' => "for Redact: a ctx helper that redacts a text as a participant's page shows it could replace it",
           "Samagotchi::Redact.text" => "a past session's text and title, redacted before the index stores them",
