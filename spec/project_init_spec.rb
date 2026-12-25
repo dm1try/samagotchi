@@ -143,6 +143,67 @@ RSpec.describe Samagotchi::ProjectInit do
       ])
     end
 
+    describe "a bundle's project-<key> folder" do
+      let(:plugins) { File.join(@tmp, "state", "samagotchi", "plugins") }
+
+      it "moves in every folder of every bundle, by path, and nothing named otherwise" do
+        moved = %w[notebook/drafts notebook/kept skills/history].map { |dir| File.join(plugins, dir) }
+        moved.reverse_each { |dir| remember(File.join(dir, "project-#{path_key}"), "1.md", dir) }
+        left = ["project-#{path_key}x", "project-x#{path_key}", "PROJECT_#{path_key}", path_key, "project-other_0a1b2c3d", "system"]
+               .map { |name| File.join(plugins, "notebook", "kept", name) }
+        left += [File.join(plugins, "notebook", "project-#{path_key}"), File.join(plugins, "notebook", "a", "b", "project-#{path_key}")]
+        left.each { |dir| remember(dir, "1.md") }
+        remember(File.join(plugins, "notebook"), "a-file")
+
+        outcome = adopt
+
+        expect(outcome.message.lines.drop(1).map(&:chomp)).to eq(moved.map do |dir|
+          "moved #{dir}/project-#{path_key} to #{dir}/project-#{outcome.id} (the old name links to it, for an older chi)"
+        end)
+        moved.each { |dir| expect(File.read(File.join(dir, "project-#{outcome.id}", "1.md"))).to eq(dir) }
+        expect(left.map { |dir| [File.symlink?(dir), Dir.children(dir)] }.uniq).to eq([[false, ["1.md"]]])
+      end
+
+      it "stays where it is behind a link: a bundle's dir, a folder in it, or the project's own" do
+        outside = File.join(@tmp, "outside")
+        remember(File.join(outside, "history", "project-#{path_key}"), "1.md")
+        FileUtils.mkdir_p([File.join(plugins, "mine"), File.join(plugins, "other", "kept")])
+        File.symlink(outside, File.join(plugins, "linked"))
+        File.symlink(File.join(outside, "history"), File.join(plugins, "mine", "history"))
+        File.symlink(File.join(outside, "history", "project-#{path_key}"), File.join(plugins, "other", "kept", "project-#{path_key}"))
+
+        expect(adopt.message.lines.size).to eq(1)
+        expect(Dir.children(File.join(outside, "history"))).to eq(["project-#{path_key}"])
+        expect(Dir.children(File.join(plugins, "other", "kept"))).to eq(["project-#{path_key}"])
+      end
+
+      it "is copied for --new-id, but not from a link that leads out of its folder" do
+        id = adopt.id
+        kept = File.join(plugins, "notebook", "kept")
+        remember(File.join(kept, "project-#{id}"), "1.md", "mine")
+        remember(File.join(@tmp, "outside"), "secret.md")
+        FileUtils.mkdir_p(File.join(plugins, "other", "kept"))
+        File.symlink(File.join(@tmp, "outside"), File.join(plugins, "other", "kept", "project-#{id}"))
+
+        outcome = described_class.new_id(notes, home: home, env: env, state_dir: state_dir)
+
+        expect(outcome.message.lines.drop(1)).to eq(["copied #{kept}/project-#{id} to #{kept}/project-#{outcome.id}"])
+        expect([id, outcome.id].map { |key| File.read(File.join(kept, "project-#{key}", "1.md")) }).to eq(%w[mine mine])
+        expect(Dir.children(File.join(plugins, "other", "kept"))).to eq(["project-#{id}"])
+      end
+
+      it "is copied for --new-id through the link its adoption left, when the marker lost its id" do
+        kept = File.join(plugins, "notebook", "kept")
+        remember(File.join(kept, "project-#{path_key}"), "1.md", "mine")
+        adopt
+        File.write(marker(notes), "")
+
+        outcome = described_class.new_id(notes, home: home, env: env, state_dir: state_dir)
+
+        expect(File.read(File.join(kept, "project-#{outcome.id}", "1.md"))).to eq("mine")
+      end
+    end
+
     it "only writes the id when no folder has the path key yet: no move, no link to a missing folder" do
       outcome = adopt
 

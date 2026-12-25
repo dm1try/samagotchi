@@ -26,7 +26,21 @@ module Samagotchi
     # named +prefix+ + the key.
     Place = Data.define(:base, :prefix) do
       def path(key) = File.join(base, "#{prefix}#{key}")
+
+      # The folder a copy for a new id starts from (#new_id): #path, its link
+      # followed (an adopted folder's old name is one); nil when there is
+      # none, or, in a bundle's folder, when the link leads out of +base+.
+      def source(key)
+        return nil unless File.directory?(path(key))
+
+        real = File.realpath(path(key))
+        real unless prefix == BUNDLE_PREFIX && File.dirname(real) != File.realpath(base)
+      end
     end
+
+    # A bundle's folder of one project, directly inside a folder of its data
+    # dir: plugins/<bundle>/<folder>/project-<key> (docs/plugins.md, ctx.data_dir).
+    BUNDLE_PREFIX = "project-"
 
     MARKER_TEXT = "# chi project marker: this folder is a chi project (docs/memory.md)\n"
 
@@ -72,10 +86,10 @@ module Samagotchi
     # `chi project init` (the CLI only: chi web's New-project row calls
     # #call, which never moves folders): #call, and for a marked folder
     # with no valid id, its adoption of one. The folders keyed by its path
-    # key (its memories, its project context sources, the skills bundle's
-    # kept versions) move to the id, each leaving a link by its old name so
-    # an older chi, keying by path, finds the same folder; then the id is
-    # written (a crash before that leaves the path key reaching the moved
+    # key (its memories, its project context sources, the bundles'
+    # project-<key> folders) move to the id, each leaving a link by its old
+    # name so an older chi, keying by path, finds the same folder; then the
+    # id is written (a crash before that leaves the path key reaching the moved
     # folders through the links, and a rerun finishes with the same id).
     # Refused while a running session belongs to the project: its worker
     # could write a memory under the old name between a move and its link.
@@ -140,11 +154,10 @@ module Samagotchi
       else
         project_places = places(env: env, state_dir: state_dir || SessionPaths.default_state_dir(env: env))
         project_places.each do |place|
+          source = place.source(old_key) or next
           from = place.path(old_key)
-          next unless File.directory?(from)
-
           to = place.path(id)
-          copy_folder(File.realpath(from), to)
+          copy_folder(source, to)
           lines << "copied #{Paths.tilde(from)} to #{Paths.tilde(to)}"
         end
         memory_folder = project_places.first.path(id)
@@ -168,14 +181,21 @@ module Samagotchi
     end
 
     # The folders a project key names: its memories, its project context
-    # sources (where the workers keep them: ContextSources.root), and the
-    # skills bundle's kept versions of its project skills (history/
-    # project-<key>, the bundle's own data dir).
-    # @return [Array<Place>]
+    # sources (where the workers keep them: ContextSources.root), and each
+    # bundle's project-<key> folders (BUNDLE_PREFIX), by path.
+    # @return [Array<Place>] the memories first
     def places(env:, state_dir:)
       [Place.new(base: MemoryPaths.projects_dir(env: env), prefix: ""),
        Place.new(base: File.join(ContextSources.root(state_dir: state_dir), "projects"), prefix: ""),
-       Place.new(base: File.join(File.dirname(state_dir), "plugins", "skills", "history"), prefix: "project-")]
+       *bundle_folders(File.join(File.dirname(state_dir), "plugins")).map { |dir| Place.new(base: dir, prefix: BUNDLE_PREFIX) }]
+    end
+
+    # The folders directly inside the bundles' data dirs under +plugins+. A
+    # link is left out, a bundle's own dir too: what it leads to may be
+    # outside chi's state.
+    def bundle_folders(plugins)
+      Dir.glob("*/*", base: plugins).sort.map { |path| File.join(plugins, path) }
+         .select { |dir| real_dir?(dir) && !File.symlink?(File.dirname(dir)) }
     end
 
     def adopt_id(root, env:, state_dir:)
@@ -285,6 +305,6 @@ module Samagotchi
       id
     end
     private_class_method :write_failed, :write_marker, :refused, :adopt_id, :resumed_id, :real_dir?, :move_folder,
-                         :copy_folder, :write_id
+                         :copy_folder, :write_id, :bundle_folders
   end
 end
