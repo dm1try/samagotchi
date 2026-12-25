@@ -94,6 +94,7 @@ bundles:
     thinking:                  # the watch on thinking that repeats itself
       watch: true              # false: the tool-call guard only
       action: retry            # retry (cut, ask again; then stop) | stop | notify
+  # Install check-in first: chi bundle install check-in
   check-in:                  # off with no section/empty section; a positive after or another setting: on
     after: 50                  # false, "off", 0 or empty: off; tool calls before the first check
     every: 50                  # then again every N more

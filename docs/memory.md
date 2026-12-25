@@ -677,12 +677,12 @@ memory still marked as behind an earlier upgrade keeps its mark either way.
 
 ## Bundle profiles: core and dev
 
-Every bundle chi ships (the system bundle aside) belongs to one of two
-profiles, meta bundles that install a set of them:
+`core` and `dev` are shipped profile meta bundles that install a set of bundles.
+check-in, participants, reflect, schedules, vibe-peer and web-search belong to no profile and are installed by name:
 
 | profile | bundles |
 |---|---|
-| `core` | loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap: the recommended safety set |
+| `core` | loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap: the recommended safety set |
 | `dev` | known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop |
 
 `chi bootstrap` installs `core` and, on a terminal, offers `dev`. An existing
@@ -701,7 +701,7 @@ rule:
   bundles chi ships, never a same-named dir in the cwd); one you installed by
   hand is recorded without reinstalling it.
 - **Again, or `chi bundle upgrade core`:** only a bundle new to the profile
-  is installed. One you uninstalled (`chi bundle uninstall check-in`) was
+  is installed. One you uninstalled (`chi bundle uninstall slow-commands`) was
   recorded, so it stays out; re-running `chi bootstrap` changes nothing.
 - **A new chi adds a bundle to a profile:** `chi update` installs just that
   one ("core … updated (+ name)"). A bundle dropped from a profile stays

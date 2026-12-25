@@ -26,6 +26,13 @@ RSpec.describe Samagotchi::BundleSettingsCheck do
     ])
   end
 
+  it "names the install command for a shipped bundle, and leaves an unknown name without one" do
+    expect(warnings("check-in" => { "after" => 50 }, "zzz" => {})).to eq([
+      "config.yml bundles: check-in: no installed bundle check-in (chi bundle install check-in)",
+      "config.yml bundles: zzz: no installed bundle zzz"
+    ])
+  end
+
   it "says nothing of a key while the manifest declares no settings:" do
     install("plain", "session_settings: [cap]\n")
     expect(warnings("plain" => { "anything" => 1 })).to eq([])

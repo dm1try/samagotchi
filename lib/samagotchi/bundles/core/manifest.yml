@@ -1,6 +1,6 @@
 ---
 name: core
-version: 0.4.6
+version: 0.4.7
 scope: system
 description: "Recommended safety set"
 trust_level: reviewed
@@ -8,7 +8,6 @@ trust_level: reviewed
 requires_chi: ">= 0.212.0"
 includes:
 - loop-guard
-- check-in
 - guardrails
 - slow-commands
 - agents-md

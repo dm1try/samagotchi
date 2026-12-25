@@ -18,7 +18,7 @@ RSpec.describe "Core names no shipped bundle" do
 
   # Files where core means the bundle.
   meant = {
-    "lib/samagotchi/bootstrap_command.rb" => [%w[agents-md check-in loop-guard slow-commands], "the help says what the core profile installs"],
+    "lib/samagotchi/bootstrap_command.rb" => [%w[agents-md cost-cap loop-guard slow-commands work-cap], "the help says what the core profile installs"],
     "lib/samagotchi/bundle_command/try/command.rb" => [%w[cost-cap], "chi bundle try always runs under cost-cap (core profile)"],
     "lib/samagotchi/bundle_command/try/sandbox.rb" => [%w[cost-cap], "chi bundle try always runs under cost-cap (core profile)"],
     "lib/samagotchi/context_command.rb" => [%w[github-pr], "the help and an error name the bundle to install for a PR's URL"],
