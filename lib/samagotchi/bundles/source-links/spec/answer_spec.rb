@@ -1,17 +1,13 @@
 # frozen_string_literal: true
 
-require "json"
-require "samagotchi/hooks"
-require "samagotchi/testing"
-require "samagotchi/answer_display"
-require "samagotchi/answer_refs"
+require "samagotchi/testing/rspec"
 
-# The source-links bundle (lib/samagotchi/bundles/source-links) with what its
-# own specs can't reach on the bundle test kit: chi's event[:present] and
-# event[:refs] (AnswerDisplay, AnswerRefs), its Log, and the URL-end cases it
-# shares with chi web (spec/fixtures/url_ends.json). The rest of its
-# :after_turn hook is in the bundle's spec/after_turn_spec.rb.
-RSpec.describe "The source-links bundle" do
+# The source-links bundle's links and refs on a finished answer, through the
+# bundle test kit's #after_turn (chi's own event[:present] and event[:refs]),
+# its warnings and where a bare URL ends. The note after the turn is
+# after_turn_spec.rb's.
+RSpec.describe "The source-links bundle on an answer", :bundle do
+  let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:settings) do
     {
       "sources" => [
@@ -19,84 +15,53 @@ RSpec.describe "The source-links bundle" do
       ]
     }
   end
-  let(:notices) { [] }
-  let(:bundle) { @bundle = Samagotchi::Testing::Bundle.shipped("source-links", settings: settings) }
-  let(:registry) do
-    registry = bundle.hooks
-    raise "the hook did not load" unless bundle.hook_names(:after_turn) == [["source-links", "plugin.rb", 90]]
+  # Loaded at the first use, so an example may change +settings+ before it.
+  let(:bundle) { load_bundle(bundle_dir, settings: settings) }
 
-    registry.runtime = Samagotchi::Hooks::Runtime.new(
-      notify: ->(**kw) { notices << kw },
-      ask_user: ->(_question) {},
-      stop_turn: ->(**) { false }
-    )
-    registry
-  end
+  # What the hook notified, with the keys it gave only.
+  def notices = bundle.notices.map { |notice| notice.to_h.compact }
 
-  # The shipped plugin through the bundle test kit (Testing::Bundle), its
-  # hooks given this spec's runtime, in a sandbox entered before anything
-  # else an example sets in ENV (it puts back the ENV it found).
-  around { |example| Samagotchi::Testing::Sandbox.with { example.run } }
-
-  after { @bundle&.shutdown }
-
-  # Fire :after_turn with the given messages and return the notices.
-  def fire(messages, status: "completed")
-    registry.fire(:after_turn, { type: :after_turn, status: status, messages: messages })
-    notices
-  end
+  # The refs and the display an answer gets.
+  def answered(content, **fields) = bundle.after_turn([user("q"), model(content).merge(fields)])
 
   def model(content) = { role: "model", content: content }
   def user(content) = { role: "user", content: content }
 
-  describe "the shared URL-end cases" do
-    it "keeps the source-links URL spans from the shared fixture" do
-      registry
-      klass = bundle.namespace.const_get(:SourceLinks, false)
-      source_links = klass.allocate
-      fixture = JSON.parse(File.read(File.expand_path("../../fixtures/url_ends.json", __dir__)))
+  # The debug log's lines about +event+.
+  def logged(event) = Dir.glob(File.join(sandbox.root, "**", "*.log")).flat_map { |file| File.readlines(file) }.grep(/\b#{event}\b/)
 
-      fixture.fetch("rows").each do |row|
-        text = row.fetch("text")
-        spans = source_links.send(:bare_url_spans, text)
-        urls = spans.map { |start, finish| text[start...finish] }
-        expect(urls).to eq(row.fetch("ruby_url_spans")), text
-      end
+  # chi web's links on the note line end the same way
+  # (chi's spec/fixtures/url_ends.json).
+  it "ends a bare URL before trailing punctuation and unbalanced brackets, keeping balanced parentheses" do
+    source_links = bundle.namespace.const_get(:SourceLinks, false).allocate
+    {
+      'see https://x.test/path.,;:!?\'" now' => "https://x.test/path",
+      "https://x.test/Foo_(bar)" => "https://x.test/Foo_(bar)",
+      "https://x.test/a)." => "https://x.test/a",
+      "https://x.test/Foo_(bar))" => "https://x.test/Foo_(bar)",
+      "https://x.test/a(" => "https://x.test/a(",
+      "https://x.test/a]" => "https://x.test/a",
+      "https://x.test/[a]" => "https://x.test/[a]"
+    }.each do |text, url|
+      spans = source_links.send(:bare_url_spans, text)
+      expect(spans.map { |start, finish| text[start...finish] }).to eq([url]), text
     end
   end
 
   describe "placeholders in the url template" do
     def texts = notices.map { |n| n[:text] }
 
-    def warned_events
-      events = []
-      allow(Samagotchi::Log).to receive(:warn).and_wrap_original do |original, *args, **kw|
-        events << [args[1], kw[:echo]]
-        original.call(*args, **kw)
-      end
-      events
-    end
-
     it "leaves an unknown {word} and an out-of-range {7} as text and warns once at compile" do
-      events = warned_events
       settings.replace("sources" => [{ "name" => "W", "pattern" => '\bW-(\d+)\b',
                                        "url" => "https://w.test/{match}/{nope}/{7}" }])
-      fire([model("W-1")])
-      fire([model("W-2")])
+      expect { %w[W-1 W-2].each { |ref| answered(ref) } }.to output(/source-links: W: \{nope\}, \{7\}: no such group/).to_stderr
       expect(texts).to eq(["sources: W W-1 → https://w.test/1/{nope}/{7}", "sources: W W-2 → https://w.test/2/{nope}/{7}"])
-      placeholder_warnings = events.select { |event, _| event == "source_links_unknown_placeholder" }
-      expect(placeholder_warnings.size).to eq(1)
-      expect(placeholder_warnings.first[1]).to include("{nope}", "{7}", "W")
+      expect(logged("source_links_unknown_placeholder").size).to eq(1)
     end
 
     it "does not link an unresolved ref in the answer either" do
       settings.replace("sources" => [{ "name" => "N", "pattern" => '\bN(?:-(\d+))?!', "url" => "https://n.test/{1}" }])
-      messages = [user("q"), model("N! and N-3!")]
-      answer = Samagotchi::AnswerDisplay.new(messages)
-      event = { type: :after_turn, status: "completed", messages: messages }
-      event[:present] = answer.presenter(event)
-      registry.fire(:after_turn, event)
-      expect(answer.text).to eq("N! and [N-3!](https://n.test/3)")
+      expect(answered("N! and N-3!").shown).to eq("N! and [N-3!](https://n.test/3)")
     end
   end
 
@@ -112,29 +77,16 @@ RSpec.describe "The source-links bundle" do
 
     it "skips the timed-out source, still reports the others, and leaves Regexp.timeout alone" do
       before = Regexp.timeout
-      warned = []
-      allow(Samagotchi::Log).to receive(:warn).and_wrap_original do |original, *args, **kw|
-        warned << [args, kw]
-        original.call(*args, **kw)
-      end
-      expect { fire([model("JIRA-123 #{"a" * 20_000}")]) }.not_to raise_error
+      expect { answered("JIRA-123 #{"a" * 20_000}") }.to output(/source-links: Evil timed out; skipped/).to_stderr
       expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-123 → https://myjira.com/browse/JIRA-123"])
-      expect(warned.map { |args, _| args[1] }).to include("source_links_timeout")
+      expect(logged("source_links_timeout")).not_to be_empty
       expect(Regexp.timeout).to eq(before)
     end
   end
 
   describe "the links in the answer (event[:present])" do
-    # Fire :after_turn with a presenter, as the Engine does, and return the
-    # display text (nil: nothing to present).
-    def present(content, display: nil)
-      messages = [user("q"), model(content).merge(display ? { display: display } : {})]
-      answer = Samagotchi::AnswerDisplay.new(messages)
-      event = { type: :after_turn, status: "completed", messages: messages }
-      event[:present] = answer.presenter(event)
-      registry.fire(:after_turn, event)
-      answer.changed? ? answer.text : nil
-    end
+    # The display text (nil: nothing to present).
+    def present(content, **fields) = answered(content, **fields).shown
 
     def jira(ref) = "[#{ref}](https://myjira.com/browse/#{ref})"
 
@@ -239,18 +191,11 @@ RSpec.describe "The source-links bundle" do
   end
 
   describe "the refs on the answer (event[:refs])" do
-    # Fire :after_turn with a presenter and a refs adder, as the Engine
-    # does; the refs stored (the display text in @display).
+    # The refs stored (the display text in @display).
     def refs_for(content)
-      messages = [user("q"), model(content)]
-      event = { type: :after_turn, status: "completed", messages: messages }
-      display = Samagotchi::AnswerDisplay.new(messages)
-      event[:present] = display.presenter(event)
-      refs = Samagotchi::AnswerRefs.new(messages, cwd: Dir.pwd)
-      event[:refs] = refs.adder(event)
-      registry.fire(:after_turn, event)
-      @display = display.text
-      refs.to_a
+      answer = answered(content)
+      @display = answer.shown
+      answer.refs
     end
 
     def jira_ref(key, kind: "issue")
@@ -289,9 +234,21 @@ RSpec.describe "The source-links bundle" do
       ref = refs_for("JIRA-1").first
 
       expect(ref[:actions].first[:label]).to eq("Open in #{"N" * 91}…")
-      expect(ref[:actions].first[:label].length).to eq(Samagotchi::RefAction::MAX_LABEL)
-      expect(ref[:label].length).to eq(Samagotchi::Ref::MAX_LABEL)
+      expect(ref[:actions].first[:label].length).to eq(100)
+      expect(ref[:label].length).to eq(200)
       expect(ref[:label]).to end_with("…")
+    end
+
+    # Its own copy of chi's limits (docs/hooks.md, "Refs on the answer"): chi would refuse the ref and log it.
+    it "gives chi no ref it would refuse: a URL with userinfo, no host, a bad character or over 2,000 characters" do
+      longest = "https://x.test/#{"a" * (2_000 - "https://x.test/R-1".length)}"
+      { "https://u:p@x.test/" => [], "https://x.test@evil.test/" => [], "https:///" => [], "https://x.test/^" => [],
+        "#{longest}a" => [], longest => ["#{longest}R-1"] }.each do |base, urls|
+        answer = load_bundle(bundle_dir, settings: { "sources" => [{ "prefix" => "R", "base_url" => base }] }).after_turn([model("R-1")])
+        expect(answer.refs.flat_map { |ref| ref[:actions].map { |action| action[:url] } }).to eq(urls), base
+        expect(answer.shown).to start_with("[R-1](")
+      end
+      expect(logged("refs_rejected")).to eq([])
     end
 
     it "never makes an action of a URL that isn't http(s): the ref stays a markdown link only" do

@@ -355,7 +355,8 @@ end
 - The call: `event[:refs].call(match:, kind:, target:, label: nil, actions: [])`,
   keywords only (String or Symbol keys inside `target` and `actions`).
   - `match`: the text in the answer the ref stands for (at most 500 characters).
-  - `kind`: a short lowercase word. `"file"` takes `target: {path:, line:, end_line:}`
+  - `kind`: a short lowercase word (a letter, then letters, digits, `_` or `-`; at
+    most 32 characters). `"file"` takes `target: {path:, line:, end_line:}`
     (the lines optional); the path is absolute or relative to the session's
     folder, and must be **under** it (its own spelling or its real path:
     `/tmp/x` or `/private/tmp/x`), as a plugin tool row's file refs
@@ -364,7 +365,7 @@ end
     `target: {id:}`.
   - `label`: what a UI shows for it (optional, at most 200 characters).
   - `actions`: links a UI offers on top of the kind's own, each
-    `{id:, label:, url:}`; http(s) URLs only, without userinfo (`user:pass@`),
+    `{id:, label:, url:}`; http(s) URLs only, with a host, without userinfo (`user:pass@`),
     at most 8, opened in a new tab.
 - It returns `true` when the ref is kept (or was there already: a duplicate
   is kept once), `false` when it is refused, and `nil` when the turn has no
@@ -372,7 +373,9 @@ end
   comes after the hooks ran (a plugin that kept `event[:refs]`: the refs are
   stored by then).
 - Caps: 200 refs and 256 KiB (the list's JSON) per answer; an action's id
-  at most 64 characters and its label 100; a target id 200, a path 4,096.
+  at most 64 characters, its label 100 and its URL 2,000; a target id 200, a path
+  4,096. They are stable for bundles, as the call itself is: a hook that must fit
+  a text to one keeps the number itself (no constant of chi's to read).
 - A refused ref is logged as `refs_rejected` with the hook's label and the
   reason, each reason once per hook per answer (the same again is logged at
   debug with its count). The call never raises into the hook.

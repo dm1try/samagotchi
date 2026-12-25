@@ -60,7 +60,6 @@ module Samagotchi
       ALLOWED_REQUIRES = (ALLOWED.map(&:file) + %w[samagotchi/testing/rspec samagotchi/testing/minitest]).uniq.freeze
 
       SESSION = "a saved session (context sources are keyed by its id): needs a kit helper that saves one"
-      REF_LIMITS = "a ref's kinds and limits (event[:refs] checks them too): could be stable constants"
       # The peers' specs pair through the kit (Bundle#pair_peer, #peer_says);
       # a saved session is still theirs to make.
       PEER_SPEC = { "Samagotchi::Session.new_session" => "spec: #{SESSION}" }.freeze
@@ -141,14 +140,6 @@ module Samagotchi
           "Samagotchi::Guardrails::ShellLex" => "splits a command into its parts: needs a stable shell-parsing helper",
           "Samagotchi::Tools::Execute.const_defined?" => "reads execute's limits that older chis lack, by reflection",
           "Samagotchi::Tools::Execute.const_get" => "reads execute's limits that older chis lack, by reflection"
-        },
-        "source-links" => {
-          'require "samagotchi/ref"' => "for the Ref / RefAction limits",
-          "Samagotchi::Ref::FILE" => REF_LIMITS,
-          "Samagotchi::Ref::KIND.match?" => REF_LIMITS,
-          "Samagotchi::Ref::MAX_LABEL" => REF_LIMITS,
-          "Samagotchi::RefAction::MAX_LABEL" => REF_LIMITS,
-          "Samagotchi::RefAction.http_url?" => "which URLs an action may open: could be a stable helper"
         }
       }.freeze
 
