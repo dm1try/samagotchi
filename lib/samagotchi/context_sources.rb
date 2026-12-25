@@ -82,7 +82,7 @@ module Samagotchi
     # +movable+: whether a continue or a fork takes it to the new session
     # (ContextSources.move); nil derives it (#movable?).
     # +expects+: Expected for a held source, whose note comes only right
-    # before a turn (ContextAbsorber); nil for every other. An older chi
+    # before the owner's own turn (ContextAbsorber); nil for every other. An older chi
     # ignores it: an ordinary pushed source there.
     Source = Data.define(:name, :cmd, :every_seconds, :why, :hint, :scope, :added_by, :created_at, :provider, :title,
                          :movable, :expects) do
@@ -265,8 +265,8 @@ module Samagotchi
       # Starts the held source +source+ (its +expects+ set here) on
       # +fetched+, which its session knows already, or starts it again: a new
       # starting text and created_at, the why kept when none is given. The
-      # serial follows the clock, so one removed and started again never
-      # repeats a note's id.
+      # serial follows the clock, so one removed and started
+      # again doesn't repeat a note's id.
       # @return [Source] the one written
       # @raise [Invalid] an ordinary source of that name is here
       def expect(source, page:, fetched:, now: Time.now)

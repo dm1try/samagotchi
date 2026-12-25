@@ -126,8 +126,8 @@ RSpec.describe Samagotchi::Worker, "attached context" do
 
     def press(label) = own.record_text("page-usage", choice(label))
 
-    def send_prompt(text)
-      Samagotchi::SessionManager.write_turn_input(session.id, client_id: nil, prompt: text, state_dir: state_dir)
+    def send_prompt(text, client_id: "web:tab", **)
+      Samagotchi::SessionManager.write_turn_input(session.id, client_id: client_id, prompt: text, state_dir: state_dir, **)
     end
 
     it "gives an idle session no note until the next prompt, whose turn has one with the last choice" do
@@ -144,6 +144,22 @@ RSpec.describe Samagotchi::Worker, "attached context" do
 
       send_prompt("and now?")
       expect(pop!(turns, "the next turn")).to eq(["and now?", ["page-usage"]])
+    end
+
+    it "waits through turns the owner didn't write: a participant's, a schedule's, a parent's, an agent's" do
+      allow_any_instance_of(Samagotchi::WorkerParticipantGate).to receive(:refusal).and_return(nil)
+      attach("ci", "red")
+      start_worker
+      press("30 days")
+      send_prompt("theirs", client_id: "participant:p1", author: "p:p1")
+      expect(pop!(turns, "the participant's turn")).to eq(["theirs", ["ci"]])
+      %w[system:schedule:s1 delegate:12345678 child:12345678 agent:claude].each do |sender|
+        send_prompt(sender, client_id: sender)
+        expect(pop!(turns, "the turn of #{sender}")).to eq([sender, ["ci"]])
+      end
+
+      send_prompt("mine")
+      expect(pop!(turns, "the owner's turn")).to eq(["mine", %w[ci page-usage]])
     end
 
     it "keeps a press through a worker's exit, with no note as it leaves" do

@@ -398,6 +398,8 @@ switches this on itself, for that page and that session, with `chi page expect N
   or only refreshed. A run that failed or a run outside chi web (a terminal, chi, a schedule) sends none, and so does a
   choice the script no longer has.
 - A press while chi is answering waits for your next message.
+- Your message is one from chi web, the terminal or your own `chi send`. A turn someone or something else starts (a
+  participant, a schedule, a delegate's report, a peer, another agent's `chi send`) gets no such note: it stays for you.
 - It lasts 24 hours. `chi page expect NAME` again starts from the choices shown then; `chi page expect NAME --stop`
   ends it, and so does **detach** on the session's `page-NAME` chip ([context.md](context.md#a-choice-on-a-page)).
 - A continued session doesn't take it along; a press chi hasn't heard of yet does go to the new one.

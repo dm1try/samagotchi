@@ -243,16 +243,16 @@ module Samagotchi
     # wake note (an update whose source asked to wake, or a session push
     # source's first text that asked) may start a turn (#context_wake_for):
     # its wake note goes in as the turn's first message.
-    # +before_turn+ also brings a held source's note (chi page expect),
-    # which waits for a prompt.
+    # +owner_turn+: that turn is the owner's own message, so a held
+    # source's note (chi page expect) comes too.
     # @return [ContextWake, nil] the wake turn to run now
     # @raise [SystemCallError, IOError] the caller logs it (context_failed)
-    def absorb_context(before_turn: false, wake: false)
+    def absorb_context(before_turn: false, owner_turn: false, wake: false)
       @context_wake_waiting = false
       return nil unless before_turn || conversation_started?
       return nil if @stopped.call
 
-      batch = @context_absorber.pending(turn: before_turn)
+      batch = @context_absorber.pending(owner_turn: owner_turn)
       return nil unless batch
 
       if wake && context_wake_waiting_for?(batch)

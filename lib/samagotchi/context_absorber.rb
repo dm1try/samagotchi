@@ -26,7 +26,7 @@ module Samagotchi
     end
     # What #pending found: the deliveries, and the store's signature they
     # were made from (#commit keeps it, so an unchanged store isn't read again).
-    # +held+: a held source has a note that waits for a turn, so the same
+    # +held+: a held source has a note that waits for the owner's turn, so the same
     # store is read again there.
     Batch = Data.define(:deliveries, :signature, :held) do
       def initialize(deliveries:, signature:, held: false) = super
@@ -54,12 +54,12 @@ module Samagotchi
       @held = false
     end
 
-    # @param turn [Boolean] a prompt's turn is about to run: a held source
-    #   (Source#expects) is delivered only then
+    # @param owner_turn [Boolean] the owner's own prompt is about to run: a
+    #   held source (Source#expects) is delivered only then
     # @return [Batch, nil] nil when nothing in the store moved since the last commit
-    def pending(now: Time.now, turn: false)
+    def pending(now: Time.now, owner_turn: false)
       signature = store_signature
-      return nil if signature == @signature && !(turn && @held)
+      return nil if signature == @signature && !(owner_turn && @held)
 
       held = false
       subs = @own.subscriptions
@@ -69,7 +69,7 @@ module Samagotchi
         next if @own.muted?(attached.name)
 
         delivery = delivery_for(attached, subs[attached.name] || ContextSources::Subscription.blank(attached.name), now)
-        next delivery if turn || delivery.nil? || !attached.source.expects
+        next delivery if owner_turn || delivery.nil? || !attached.source.expects
 
         held = true
         nil

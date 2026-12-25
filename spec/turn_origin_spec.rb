@@ -90,5 +90,12 @@ RSpec.describe Samagotchi::TurnOrigin do
       expect(described_class::NONE).to be_human
       expect(described_class.new(client_id: "task:t1")).not_to be_human
     end
+
+    it "is the owner's own for their web tab, terminal and send, not a participant's, an agent's or one with no client" do
+      %w[web:1 tui:1 cli:send].each { |id| expect(described_class.new(client_id: id)).to be_owner }
+      expect(described_class.new(client_id: "web:1", author: "p:p1")).not_to be_owner
+      %w[participant:p1 agent:claude delegate:12345678 task:t1].each { |id| expect(described_class.new(client_id: id)).not_to be_owner }
+      expect(described_class::NONE).not_to be_owner
+    end
   end
 end
