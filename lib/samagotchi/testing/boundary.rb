@@ -68,14 +68,6 @@ module Samagotchi
           'require "samagotchi/guardrails/context"' => "for GitInfo: a ctx helper for the checkout's files could replace it",
           "Samagotchi::Guardrails::GitInfo.new" => "the work tree's top for the AGENTS.md chain (ctx.repo_root covers the top only)"
         },
-        "vibe-peer" => {
-          "Samagotchi::PeerMailbox::Invalid" => "outbox failures are reported as send errors",
-          "Samagotchi::ChiShim.path" => "the installed Vibe plugin must use the chi home's shim",
-          "Samagotchi::ChiShim" => "spec: substitutes a fake chi shim for the generated hooks",
-          "Samagotchi::PeerOutbox.list" => "spec: reads the hook hand-over's messages",
-          "Samagotchi::PeerOutbox.offer" => "spec: drives a hook offer",
-          "Samagotchi::PeerOutbox.confirm" => "spec: confirms a hook offer"
-        },
         # Its command gets chi's objects (runtime.chi, runtime.launch); its specs make them for temp folders.
         "desktop" => {
           'require "samagotchi/helper_launch"' => "spec: for HelperLaunch",

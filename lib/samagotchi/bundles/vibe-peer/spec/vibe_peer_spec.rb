@@ -3,18 +3,41 @@
 require "tmpdir"
 require "open3"
 require "json"
+require "shellwords"
 require "samagotchi/testing/rspec"
 
 RSpec.describe "The vibe-peer plugin", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:tmpdir) { File.realpath(Dir.mktmpdir("vibe-peer")) }
-  let(:state_dir) { File.join(File.dirname(sandbox.state_dir), "samagotchi", "sessions") }
   let(:session_id) { sandbox.save_session(cwd: tmpdir) }
   let(:bundle) { load_bundle(bundle_dir, host: { session_id: session_id, cwd: tmpdir }) }
   let(:address) { "019a1b2c-3d4e-7f80-9abc-def012345678" }
 
   before { ENV["VIBE_HOME"] = File.join(tmpdir, "vibe-home") }
   after { FileUtils.rm_rf(tmpdir) }
+
+  # The file chi's hooks run (a session's worker writes it; none does here).
+  def launcher = Shellwords.split(bundle.plugin.send(:hook_chi)).first
+
+  def write_launcher(body = "", mode: 0o755)
+    FileUtils.mkdir_p(File.dirname(launcher))
+    File.write(launcher, "#!/bin/sh\n#{body}")
+    File.chmod(mode, launcher)
+  end
+
+  # Pairs as `chi peer pair` does, so that `chi peer mail` finds this session.
+  def pair_vibe
+    expect(bundle.ctx.peers.pair("vibe", address: address, from: "test").status).to eq(:paired)
+  end
+
+  # Vibe's +event+ hook of +turn+, collecting with the real `chi peer mail`.
+  # @return [Hash, nil] what it hands to Vibe
+  def vibe_hook(event, turn:)
+    out, err, status = Open3.capture3(sandbox.chi_executable, "peer", "mail", "vibe",
+                                      stdin_data: JSON.generate(hook_event_name: event, session_id: address, turn_id: turn, prompt: "hello"))
+    expect([status.success?, err]).to eq([true, ""])
+    out.empty? ? nil : JSON.parse(out)
+  end
 
   it "keeps sends inline in the outbox and says they wait" do
     bundle.pair_peer("vibe", address: address)
@@ -77,16 +100,13 @@ RSpec.describe "The vibe-peer plugin", :bundle do
   end
 
   it "warns on status and install cards until the chi launcher is executable" do
-    launcher = File.join(tmpdir, "chi")
-    allow(Samagotchi::ChiShim).to receive(:path).and_return(launcher)
     warning = "chi's launcher `#{launcher}` is missing or not executable"
     ["/vibe", "/vibe install-skill", "/vibe install-skill --yes"].each do |command|
       bundle.command(command, user_typed: true)
       expect(bundle.cards.last[:body]).to include(warning, "chi sessions restart")
     end
 
-    File.write(launcher, "#!/bin/sh\n")
-    File.chmod(0o644, launcher)
+    write_launcher(mode: 0o644)
     bundle.pair_peer("vibe", address: address)
     ["/vibe", "/vibe install-skill"].each do |command|
       bundle.command(command, user_typed: true)
@@ -100,36 +120,32 @@ RSpec.describe "The vibe-peer plugin", :bundle do
   end
 
   it "shows waiting, offered and handed over messages and clears them on unpair" do
-    bundle.pair_peer("vibe", address: address)
-    bundle.tool("vibe_send", kind: "question", title: "what?", text: "question")
-    rows = Samagotchi::PeerOutbox.list(session_id, "vibe", state_dir: state_dir)
-    Samagotchi::PeerOutbox.offer(session_id, "vibe", rows, turn_id: "turn", via: "start",
-                                                           address: address, state_dir: state_dir)
+    pair_vibe
+    bundle.tool("vibe_send", kind: "question", title: "what?", text: "why so?")
+    bundle.command("/vibe")
+    expect(bundle.cards.last[:body]).to include("waiting · question · what?")
+    expect(vibe_hook("pre_agent", turn: "t1").dig("hook_specific_output", "additional_context")).to include("what?", "why so?")
     bundle.command("/vibe")
     expect(bundle.cards.last[:body]).to include("offered · question · what?")
-    Samagotchi::PeerOutbox.confirm(session_id, "vibe", turn_id: "turn", address: address, state_dir: state_dir)
+    expect(vibe_hook("pre_llm", turn: "t1")).to be_nil
     bundle.command("/vibe")
     expect(bundle.cards.last[:body]).to match(/handed over \d\d:\d\d · question · what\?/)
+    expect(bundle.ctx.peers.outbox("vibe").map(&:state)).to eq(["delivered"])
     bundle.command("/vibe unpair")
-    expect(Samagotchi::PeerOutbox.list(session_id, "vibe", state_dir: state_dir)).to be_empty
+    expect(bundle.ctx.peers.outbox("vibe")).to be_empty
   end
 
   it "limits status history to the latest ten rows" do
-    bundle.pair_peer("vibe", address: address)
-    12.times do |index|
-      bundle.tool("vibe_send", kind: "question", title: "item #{index + 1}", text: "question")
-      message = Samagotchi::PeerOutbox.list(session_id, "vibe", state_dir: state_dir).last
-      Samagotchi::PeerOutbox.offer(session_id, "vibe", [message], turn_id: "turn-#{index}", via: "start",
-                                                                     address: address, state_dir: state_dir)
-      Samagotchi::PeerOutbox.confirm(session_id, "vibe", turn_id: "turn-#{index}", address: address,
-                                                                   state_dir: state_dir)
-    end
+    pair_vibe
+    12.times { |index| bundle.tool("vibe_send", kind: "question", title: "item #{index + 1}", text: "question") }
+    vibe_hook("pre_agent", turn: "t1")
+    vibe_hook("pre_llm", turn: "t1")
 
     bundle.command("/vibe")
     body = bundle.cards.last[:body]
     expect(body).to include("… 2 older")
     expect(body).not_to match(/question · item [12] ·/)
-    expect(body).to include("question · item 3 ·", "question · item 12 ·")
+    expect(body.scan(/handed over \d\d:\d\d · question · item (\d+) ·/).flatten).to eq((3..12).map(&:to_s))
   end
 
   it "reports a full outbox instead of claiming the send succeeded" do
@@ -140,6 +156,7 @@ RSpec.describe "The vibe-peer plugin", :bundle do
   end
 
   it "previews and installs only on a user's command, with working hook gates" do
+    ENV["XDG_STATE_HOME"] = File.join(tmpdir, "state home") # a space: quoted in the hooks, plain in the allowlist
     home = File.join(tmpdir, "vibe home")
     ENV["VIBE_HOME"] = home
     root = File.join(home, "plugins", "chi-peer")
@@ -147,7 +164,7 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(bundle.cards.last[:body]).to include("plugin.json", "hooks.toml", "SKILL.md")
     expect(bundle.cards.last[:body]).to include("vibe --resume <id>", "[tools.bash]", "allowlist_extra",
                                                 "peer say", "peer pair", "asks for your OK each time it runs chi",
-                                                "never edits")
+                                                "never edits", JSON.generate("#{launcher} peer say"))
     expect(File.exist?(root)).to be(false)
     expect(bundle.command("/vibe install-skill --yes")).to include("only when you")
     expect(File.exist?(root)).to be(false)
@@ -174,11 +191,7 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(skill).not_to include("< answer")
 
     log = File.join(tmpdir, "chi.log")
-    fake = sandbox.fake_executable("chi", "cat > '#{log}'\nprintf '{\"ok\":true}'\n")
-    allow(Samagotchi::ChiShim).to receive(:path).and_return(fake)
-    bundle.command("/vibe install-skill --yes", user_typed: true)
-    parsed, = Open3.capture2(python, "-c", "import json,sys,tomllib; print(json.dumps(tomllib.load(open(sys.argv[1],'rb'))))", hooks)
-    entries = JSON.parse(parsed).fetch("hooks")
+    write_launcher("cat > '#{log}'\nprintf '{\"ok\":true}'\n")
     payload = { session_id: address, prompt: "pair with chi" }.to_json
     output, _, run = Open3.capture3("/bin/sh", "-c", entries.first.fetch("command"), stdin_data: payload)
     expect(run.success?).to be(true)
@@ -195,7 +208,7 @@ RSpec.describe "The vibe-peer plugin", :bundle do
       expect(output).to eq("")
       expect(File.exist?(log)).to be(false)
     end
-    flags = File.join(File.dirname(state_dir), "peer_outbox", "vibe")
+    flags = File.join(sandbox.state_dir, "peer_outbox", "vibe")
     %w[waiting offered ended].each do |state|
       dir = File.join(flags, state, address)
       FileUtils.mkdir_p(dir)
