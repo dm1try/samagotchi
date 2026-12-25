@@ -344,6 +344,7 @@ RSpec.describe Samagotchi::SessionManager do
       end
 
       it "refuses another session's question to a worker without ask_session, posts it to one with" do
+        stub_const("Samagotchi::SessionManager::HOLDER_WAIT", 0.3)
         own("worker")
         old = client_naming(%w[delivery])
         expect(old).not_to receive(:post_turn)
@@ -356,8 +357,10 @@ RSpec.describe Samagotchi::SessionManager do
                                                         state_dir: tmpdir, bridge: -> { posting }).status).to eq(:accepted)
         expect(Samagotchi::Bridge::FEATURES).to include(Samagotchi::Delivery::ASK_FEATURE)
         # No readable Bridge while a worker holds it: an older one may read the file, so not sent.
-        expect(described_class.deliver_turn(session.id, client_id: "session:ab12cd34", prompt: "q", state_dir: tmpdir,
-                                                        bridge: -> {}).status).to eq(:timeout)
+        result = described_class.deliver_turn(session.id, client_id: "session:ab12cd34", prompt: "q", state_dir: tmpdir,
+                                                               bridge: -> {})
+        expect(result).to have_attributes(status: :timeout)
+        expect(result.ack["detail"]).to include("still starting")
         expect(input_files).to be_empty
       end
 
@@ -534,11 +537,12 @@ RSpec.describe Samagotchi::SessionManager do
       end
 
       it "writes no participant's file while a worker holds the session with its Bridge gone (it may be an older one)" do
+        stub_const("Samagotchi::SessionManager::HOLDER_WAIT", 0.3)
         own("worker")
         result = described_class.deliver_turn(session.id, client_id: "participant:p_1", prompt: "q", delivery: "queue", author: "p:p_1", state_dir: tmpdir,
                                                           bridge: -> {})
         expect(result).to have_attributes(status: :timeout)
-        expect(result.ack["detail"]).to include("exiting")
+        expect(result.ack["detail"]).to include("still starting")
         expect(input_files).to be_empty
       end
 
@@ -556,6 +560,236 @@ RSpec.describe Samagotchi::SessionManager do
                                                         bridge: -> { queuing }).status).to eq(:accepted)
         expect(bridge).to have_received(:post_turn).once
         expect(queuing).to have_received(:post_turn).once
+      end
+    end
+
+    describe "a participant's delivery while a worker holds the session" do
+      before { stub_const("Samagotchi::SessionManager::HOLDER_WAIT", 0.3) }
+
+      def participant_client(features)
+        instance_double(Samagotchi::BridgeClient, features: features)
+      end
+
+      def accepted_reply
+        Samagotchi::BridgeClient::Response.new(status: 202, body: '{"status":"accepted"}')
+      end
+
+      def participant_delivery(bridge:)
+        described_class.deliver_turn(session.id, client_id: "participant:p_1", prompt: "q", delivery: "queue",
+                                     author: "p:p_1", state_dir: tmpdir, bridge: bridge)
+      end
+
+      it "writes one file and wakes a worker when a leaving worker releases during the wait" do
+        own("worker")
+        locks.last.mark_leaving(wait: 5)
+        allow(described_class).to receive(:resume_session)
+        releaser = Thread.new do
+          sleep 0.05 # sleep-ok: the first held check runs before the lock lets go
+          locks.last.release
+        end
+        begin
+          result = participant_delivery(bridge: -> {})
+        ensure
+          join!(releaser, "the leaving worker's release")
+        end
+
+        expect(result).to have_attributes(status: :accepted, via: :file)
+        expect(input_files.size).to eq(1)
+        expect(described_class).to have_received(:resume_session).twice
+      end
+
+      it "stops waiting as soon as nobody holds the session" do
+        stub_const("Samagotchi::SessionManager::HOLDER_WAIT", 3.0)
+        own("worker")
+        locks.last.mark_leaving(wait: 5)
+        allow(described_class).to receive(:resume_session)
+        releaser = Thread.new do
+          sleep 0.05 # sleep-ok: the first held check runs before the lock lets go
+          locks.last.release
+        end
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        begin
+          result = participant_delivery(bridge: -> {})
+        ensure
+          join!(releaser, "the leaving worker's release")
+        end
+        elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+        expect(result).to have_attributes(status: :accepted, via: :file)
+        expect(elapsed).to be < 1.5
+        expect(input_files.size).to eq(1)
+      end
+
+      it "refuses with the exiting words and writes nothing when a leaving worker stays held" do
+        own("worker")
+        locks.last.mark_leaving(wait: 5)
+
+        result = participant_delivery(bridge: -> {})
+
+        expect(result).to have_attributes(status: :timeout)
+        expect(result.ack["detail"]).to include("exiting")
+        expect(input_files).to be_empty
+      end
+
+      it "posts through a Bridge that appears during the wait when pair_turns is present" do
+        own("worker")
+        features = %w[delivery pair_turns]
+        bridge = participant_client(features)
+        allow(bridge).to receive(:post_turn).and_return(accepted_reply)
+        calls = 0
+        bridge_call = lambda do
+          calls += 1
+          calls == 1 ? nil : bridge
+        end
+        writer = Thread.new do
+          Samagotchi::WorkerSidecar.new(port: 5555, pid: Process.pid, features: features).write(session_dir)
+        end
+        begin
+          result = participant_delivery(bridge: bridge_call)
+        ensure
+          join!(writer, "the worker sidecar")
+        end
+
+        expect(result).to have_attributes(status: :accepted, via: :bridge)
+        expect(bridge).to have_received(:post_turn).once
+        expect(input_files).to be_empty
+      end
+
+      it "refuses without pair_turns when the Bridge appears during the wait" do
+        own("worker")
+        features = %w[delivery review_turns]
+        bridge = participant_client(features)
+        expect(bridge).not_to receive(:post_turn)
+        calls = 0
+        bridge_call = lambda do
+          calls += 1
+          calls == 1 ? nil : bridge
+        end
+        writer = Thread.new do
+          Samagotchi::WorkerSidecar.new(port: 5555, pid: Process.pid, features: features).write(session_dir)
+        end
+        begin
+          result = participant_delivery(bridge: bridge_call)
+        ensure
+          join!(writer, "the worker sidecar")
+        end
+
+        expect(result).to have_attributes(status: :refused, code: 409, ack: Samagotchi::Delivery::PAIR_UNAVAILABLE)
+        expect(input_files).to be_empty
+      end
+
+      it "refuses with starting words and one log record when no Bridge appears" do
+        own("worker")
+        records = []
+        allow(Samagotchi::Log).to receive(:info) do |area, event, **fields|
+          records << [area, event, fields]
+        end
+
+        result = participant_delivery(bridge: -> {})
+
+        expect(result).to have_attributes(status: :timeout)
+        expect(result.ack["detail"]).to include("still starting")
+        expect(input_files).to be_empty
+        held = records.select { _1[1] == "send_held_refused" }
+        expect(held.size).to eq(1)
+        expect(held.first[2]).to include(state: "starting", kind: :participant, sid: session.id[0, 8])
+      end
+
+      it "does not retry or write after a participant's post resets" do
+        own("worker")
+        bridge = participant_client(%w[delivery pair_turns])
+        allow(bridge).to receive(:post_turn).and_raise(Errno::ECONNRESET)
+
+        result = participant_delivery(bridge: -> { bridge })
+
+        expect(result).to have_attributes(status: :timeout)
+        expect(result.ack["detail"]).to include("did not answer")
+        expect(bridge).to have_received(:post_turn).once
+        expect(input_files).to be_empty
+      end
+
+      it "does not retry or write after a participant's post answers 500" do
+        own("worker")
+        bridge = participant_client(%w[delivery pair_turns])
+        allow(bridge).to receive(:post_turn).and_return(
+          Samagotchi::BridgeClient::Response.new(status: 500, body: '{"error":"internal"}')
+        )
+
+        result = participant_delivery(bridge: -> { bridge })
+
+        expect(result).to have_attributes(status: :timeout)
+        expect(result.ack["detail"]).to include("did not answer")
+        expect(bridge).to have_received(:post_turn).once
+        expect(input_files).to be_empty
+      end
+
+      it "posts again with the same enqueued id after ECONNREFUSED and a Live worker" do
+        own("worker")
+        features = %w[delivery pair_turns]
+        Samagotchi::WorkerSidecar.new(port: 5555, pid: Process.pid, features: features).write(session_dir)
+        bridge = participant_client(features)
+        ids = []
+        allow(bridge).to receive(:post_turn) do |**options|
+          ids << options[:enqueued_id]
+          raise Errno::ECONNREFUSED if ids.size == 1
+
+          accepted_reply
+        end
+
+        result = participant_delivery(bridge: -> { bridge })
+
+        expect(result).to have_attributes(status: :accepted, via: :bridge)
+        expect(ids.size).to eq(2)
+        expect(ids.uniq.size).to eq(1)
+        expect(input_files).to be_empty
+      end
+
+      it "refuses a stopped session when its leaving worker releases during the wait" do
+        own("worker")
+        locks.last.mark_leaving(wait: 5)
+        Samagotchi::Session.mark_stopped(session.id, state_dir: tmpdir)
+        allow(described_class).to receive(:resume_session)
+        releaser = Thread.new do
+          sleep 0.05 # sleep-ok: the first held check runs before the lock lets go
+          locks.last.release
+        end
+        begin
+          result = participant_delivery(bridge: -> {})
+        ensure
+          join!(releaser, "the leaving worker's release")
+        end
+
+        expect(result).to have_attributes(status: :refused, code: 409, ack: described_class::DeliverResult::STOPPED)
+        expect(input_files).to be_empty
+        expect(described_class).not_to have_received(:resume_session)
+      end
+
+      it "refuses a deleting holder that takes the lock after the first check" do
+        calls = 0
+        bridge = lambda do
+          calls += 1
+          own(Samagotchi::OwnerLock::DELETING) if calls == 1
+          nil
+        end
+
+        result = participant_delivery(bridge: bridge)
+
+        expect(result).to have_attributes(status: :refused, code: 409, ack: described_class::DeliverResult::DELETING)
+        expect(calls).to eq(1)
+        expect(input_files).to be_empty
+      end
+
+      it "leaves an owner's file fallback without the holder wait" do
+        own("worker")
+        allow(described_class).to receive(:resume_session)
+        expect(Samagotchi::WorkerLink).not_to receive(:await)
+
+        result = described_class.deliver_turn(session.id, client_id: "cli:send", prompt: "hi", state_dir: tmpdir,
+                                                      bridge: -> {})
+
+        expect(result).to have_attributes(status: :accepted, via: :file)
+        expect(input_files.size).to eq(1)
+        expect(described_class).not_to have_received(:resume_session)
       end
     end
 

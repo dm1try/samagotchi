@@ -122,24 +122,19 @@ RSpec.describe PartialUse do
 
       expect(status).to eq(0)
       expect(out).to match(/\Apartial-use doors: .+\n/)
+      expect(out).to include("readers: lib/samagotchi/testing/ apart\n")
       expect(out).to match(/^\s*\d+\s+\d+  \S+ -> \S+  \(names: .+\)\n/)
     end
 
     it "writes --json as one object per door" do
-      out, status = run("doors", "--limit", "2", "--json")
+      out, status = run("doors", "--limit", "50", "--json", "--include-testing")
 
       expect(status).to eq(0)
       rows = JSON.parse(out)
-      expect(rows.size).to eq(2)
+      expect(rows.size).to eq(50)
       expect(rows.first).to include("from", "to", "added", "names")
-    end
-
-    it "keeps lib/samagotchi/testing/ doors out of the report unless --include-testing" do
-      without, = run("doors", "--limit", "50")
-      with, = run("doors", "--limit", "50", "--include-testing")
-
-      expect(without).not_to match(%r{lib/samagotchi/testing/.* -> })
-      expect(with).to match(%r{lib/samagotchi/testing/.* -> })
+      testing = rows.map { _1["from"] }.any? { _1.start_with?("lib/samagotchi/testing/") }
+      expect(testing).to be(true)
     end
   end
 

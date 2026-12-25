@@ -19,6 +19,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- A participant's message could be refused while its session's worker was starting or exiting. The send now waits briefly and retries the whole delivery when the worker becomes available; if it still cannot send, chi says why and asks you to send again.
 - loop-guard 0.4.1: `drop_repeats: on` and `drop_repeats: off` work without quotes. Before, YAML read them as true and false, and loop-guard used `log` without saying so.
 - `chi schedule run-now` works after a continue that crashed half-way: it brings the session back first, as a normal tick does. Before, it failed with `archived`, and the failure counted.
 - Before, moving a chi project folder could make its old sessions and attached context disappear. They now stay available; projects without a chi id keep the previous behavior.
