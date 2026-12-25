@@ -20,6 +20,7 @@ require_relative "../answer_refs"
 require_relative "../block_fix/stamp"
 require_relative "../cut"
 require_relative "../cut_policy"
+require_relative "../degrade"
 require_relative "../context_status"
 require_relative "../context_window"
 require_relative "../context_note"
@@ -311,11 +312,9 @@ module Samagotchi
       # The tool host's generation guard for the turn (ToolHost#guard_generation).
       def guard_generation = @tool_host.guard_generation(turn_context)
 
-      # A hook failing must not break the turn (as in ToolRunner).
+      # A hook failing must not break the turn (as in ToolRunner): logged.
       def fire_hook(name, event)
-        @tool_host.hooks&.fire(name, event)
-      rescue StandardError
-        nil
+        Degrade.call(:hooks, "hook_fire_failed", hook: name) { @tool_host.hooks&.fire(name, event) }
       end
 
       # Removes the replayed thinking blocks a response's ThinkingDrop

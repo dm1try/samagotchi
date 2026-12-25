@@ -325,10 +325,11 @@ RSpec.describe "Tool host characterization" do
                                           .declared.map(&:name))
   end
 
-  # -- (e) a failing before_generation hook --------------------------------
+  # -- (e) a failing before_generation hook, (f) live_conversation, (g) a pair
+  # turn past its participant's cap ------------------------------------------
 
-  { chat: "silent on the chat loop", native: "logged on the native one" }.each do |wire, how|
-    it "keeps a turn whose before_generation hook fails: #{how}" do
+  %i[native chat].each do |wire|
+    it "keeps a turn whose before_generation hook fails, and logs it, on the #{wire} loop" do
       engine = engine_on(ToolHostWires::MODELS[wire])
       session = session_on(ToolHostWires::MODELS[wire])
       hooks = engine.hooks
@@ -339,14 +340,9 @@ RSpec.describe "Tool host characterization" do
 
       expect(turn(engine, session, wire, "hi").output).to eq("An answer.")
 
-      logged = have_received(:warn).with(:hooks, "hook_fire_failed", hash_including(hook: :before_generation))
-      wire == :native ? expect(Samagotchi::Log).to(logged) : expect(Samagotchi::Log).not_to(logged)
+      expect(Samagotchi::Log).to have_received(:warn).with(:hooks, "hook_fire_failed", hash_including(hook: :before_generation))
     end
-  end
 
-  # -- (f) live_conversation, (g) a pair turn past its participant's cap -------
-
-  %i[native chat].each do |wire|
     it "reads the #{wire} loop's own conversation mid-turn, and nothing after" do
       engine = engine_on(ToolHostWires::MODELS[wire])
       session = session_on(ToolHostWires::MODELS[wire])
