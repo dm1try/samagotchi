@@ -270,11 +270,11 @@ module Samagotchi
       # +items+ with each one's ref, an entry's "#57:3fa2", a step's
       # "step:t41" (messages-edit P4c: on every item, so the page's pill names
       # any entry), and its Model's view form (+forms+, LLMContextForms:
-      # messages-edit P4b), only in a session that holds an edit (its rows'
-      # forms, by output id, merged into its marks as +llm+). A ref is made on the whole conversation, so it resolves on
-      # it. Anything
-      # that fails leaves the items as they were: no edit data, never a
-      # blank history.
+      # messages-edit P4b), only in a session that holds an edit. A step's own
+      # form is on its item as +llm+, as for an answer; its rows' forms are by
+      # output id, merged into its marks as +llm+. A ref is made on the whole
+      # conversation, so it resolves on it. Anything that fails leaves the items
+      # as they were: no edit data, never a blank history.
       def with_forms(items, origins, list, forms)
         items.each_with_index.map do |item, i|
           index = origins[i]
@@ -285,9 +285,8 @@ module Samagotchi
           step = LLMContextView.step?(entry)
           ref = step ? LLMContextRefs.step_ref(list, index) : LLMContextRefs.entry_ref(list, index)
           out = ref ? item.merge(ref: ref) : item
-          next with_output_forms(out, list, index, forms) if step
-
-          forms.entries[index] ? out.merge(llm: forms.entries[index]) : out
+          out = out.merge(llm: forms.entries[index]) if forms.entries[index]
+          step ? with_output_forms(out, list, index, forms) : out
         end
       rescue StandardError => e
         Log.debug(:web, "with_forms_failed", error: e.class.name)

@@ -2408,6 +2408,38 @@ RSpec.describe Samagotchi::Schedules do
         end
       end
 
+      it "run-now repairs a crashed continue before reading the chain" do
+        Dir.mktmpdir("schedules-continuing-stale") do |root|
+          dir, anchor, schedules, entry = crashed(root)
+          allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(
+            Samagotchi::SessionManager::DeliverResult.new(status: :accepted, via: :file,
+                                                          ack: { "enqueued_id" => "scheduled-turn" })
+          )
+
+          outcome = schedules.run_now(entry.id)
+
+          expect(outcome).to have_attributes(status: "pending", detail: "queued a turn")
+          expect(Samagotchi::SessionManager).to have_received(:deliver_turn).with(anchor, hash_including(prompt: "Audit"))
+          expect(schedules.lookup(entry.id)).to have_attributes(enabled: true, failures: 0)
+          expect(archived?(dir, anchor)).to be(false)
+        end
+      end
+
+      it "run-now repairs once with schedules.lock free" do
+        Dir.mktmpdir("schedules-continuing-stale") do |root|
+          dir, _anchor, schedules, entry = crashed(root)
+          free = []
+          allow(Samagotchi::SessionContinue).to receive(:repair_interrupted) do |state_dir:|
+            expect(state_dir).to eq(dir)
+            File.open(schedules.lock_path, File::RDWR | File::CREAT) { |lock| free << (lock.flock(File::LOCK_EX | File::LOCK_NB) == 0) }
+          end
+
+          schedules.run_now(entry.id)
+
+          expect(free).to eq([true])
+        end
+      end
+
       it "is repaired once, with schedules.lock free, and only by a tick with something due" do
         Dir.mktmpdir("schedules-continuing-stale") do |root|
           dir, _anchor, schedules, = crashed(root)

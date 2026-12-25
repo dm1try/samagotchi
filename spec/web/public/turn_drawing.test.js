@@ -8,6 +8,7 @@ import { drawingTurn, drawnIds, drawnKind } from "../../../lib/samagotchi/web/pu
 import { turnGroups } from "../../../lib/samagotchi/web/public/timing.js";
 import { turnHistoryNodes } from "../../../lib/samagotchi/web/public/turn_block.js";
 import { historyShape } from "../../../lib/samagotchi/web/public/history_shape.js";
+import { applyStep, editPlace } from "../../../lib/samagotchi/web/public/edits_walk.js";
 import fs from "node:fs";
 
 const started = { type: "turn_started", prompt: "hi", turn_id: "T1" };
@@ -272,5 +273,64 @@ test("an outline's fold with a step left out: its Model's view count beside Ever
   assert.equal(left.querySelector(".fold-all").textContent, plain.textContent);
   assert.equal(plain.textContent, "3 steps");
   assert.equal(left.querySelector(".llm-sum").textContent, "2 steps · 1 left out");
+});
+
+test("a dropped step keeps its calls but shows the model's replacement in the Model's view", () => {
+  const row2 = (n, id) => row(n).map((e) => ({ ...e, tool_id: id }));
+  const first = { text: "(dropped by loop-guard: repeat)", kind: "drop", edit: "b1", order: 1 };
+  const second = { text: "(dropped by loop-guard: repeat)", kind: "drop", edit: "b2", order: 2 };
+  const events = [started, gen(1), say(1, "Look.", "thinking"), ...row2(1, "t1"),
+    gen(2), say(2, "", "thinking"), ...row2(2, "t2"), gen(3), say(3, "Done.")];
+  const items = (withForms) => [{ role: "user", content: "hi", turn_id: "T1", drawn: "T1" },
+    { role: "assistant", content: "Look.", drawn: "T1", ...(withForms ? { ref: "step:t1", llm: first } : {}) },
+    { role: "assistant", content: "", drawn: "T1", ...(withForms ? { ref: "step:t2", llm: second } : {}) },
+    { role: "assistant", content: "Done.", drawn: "T1" }];
+  const host = drawn(events, items(true));
+  const plain = drawn(events, items(false));
+  const steps = [...host.querySelectorAll(".gen")];
+
+  assert.equal(steps.length, 2);
+  for (const step of steps) {
+    assert.ok(step.classList.contains("llm-edited"));
+    assert.ok(step.classList.contains("llm-stub"));
+    assert.ok(step.querySelector(":scope > .llm-form"));
+    assert.ok(step.querySelector(":scope > summary > .llm-orig"));
+    assert.ok(step.querySelector(":scope > summary > .llm-sum"));
+  }
+  assert.ok(plain.querySelector(".llm-edited") === null);
+  assert.ok(plain.querySelector(".llm-orig") === null);
+  assert.deepEqual(historyShape(host), historyShape(plain));
+
+  const css = fs.readFileSync(new URL("../../../lib/samagotchi/web/public/llm_view.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const hides = [...css.matchAll(/([^{}]*\.gen\.llm-edited:not\(.llm-later\)[^{}]*)\{display:none\}/g)].map((m) => m[1].trim());
+  assert.equal(hides.length, 2);
+  document.body.append(host);
+  host.id = "history";
+  document.body.classList.add("llm-model");
+  try {
+    const hidden = new Set(hides.flatMap((selector) => [...document.querySelectorAll(selector)]));
+    for (const step of steps) {
+      assert.ok(hidden.has(step.querySelector(":scope > .thinking")));
+      assert.ok(hidden.has(step.querySelector(":scope > summary > .llm-orig")));
+    }
+    assert.ok(hidden.has(steps[0].querySelector(":scope > .gen-text")));
+  } finally {
+    document.body.classList.remove("llm-model");
+    host.remove();
+  }
+
+  assert.equal(editPlace(host, { id: "b2" }), steps[1]);
+  applyStep(host, 1);
+  assert.ok(steps[1].classList.contains("llm-later"));
+  assert.ok(!steps[0].classList.contains("llm-later"));
+  applyStep(host, null);
+  assert.ok(!steps[1].classList.contains("llm-later"));
+
+  const ended = drawn([started, gen(1), say(1, "Look.", "thinking"), ...row2(1, "t1")], [
+    { role: "user", content: "hi", turn_id: "T1", drawn: "T1" },
+    { role: "assistant", content: "Look.", drawn: "T1", ref: "step:t1", llm: first },
+  ]);
+  assert.equal(ended.querySelector(".bubble.output > .llm-form")?.textContent, first.text);
+  assert.ok(ended.querySelector(".gen > .llm-form") === null);
 });
 

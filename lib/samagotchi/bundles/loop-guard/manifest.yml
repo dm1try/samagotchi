@@ -1,12 +1,12 @@
 ---
 name: loop-guard
-version: 0.4.0
+version: 0.4.1
 scope: system
 description: "Breaks loops: the same tool call with the same result again and again in one turn is denied with advice (after a few denies the turn stops with a card), and thinking that repeats itself while it streams is cut and the model asked again"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:d8ce76ca34eb1937f55d94c0c7eb92effcbe417eabf4c92fa59fa895ee429173
+  sha256: sha256:ebfbd5271cbd20def8026de3a9658273ad851e202b440a10ea1ac92e66fcaf2e
 requires_chi: ">= 0.212.0"
 # drop_repeats calls ctx.conversation (guarded with respond_to?: an older chi logs and drops nothing)
 # config.yml bundles: loop-guard: (another key warns; an older chi ignores this)

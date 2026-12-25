@@ -1478,7 +1478,7 @@ without `viewer.can("session_controls")`).
   item classed `llm-edited`, `llm-stub` for a one-line stub; an answer's rendered html stays the bubble's own
   children, as Everything's markdown rules want them); `llm_view.css` picks one by `body.llm-model`. A row the model
   doesn't get (`.llm-left`) is hidden; its step (`.gen.llm-left-step`, `llm_forms.js leftOutStep`) loses its
-  thinking and text, and goes whole unless a ✂ line, a card or a steer sits in it. The turn's summary line and an outline's
+  thinking and text, and goes whole unless a ✂ line, a card or a steer sits in it. A dropped step that keeps its calls shows the replacement in place of its text, thinking and summary, with its tool rows kept. The turn's summary line and an outline's
   fold count what the model is sent ("1 step · 1 tool call · 1 step left out", "2 steps · 1 left out": `.llm-sum`,
   `sentWork`, `sentFoldText`). A copy button copies
   what the view shows (`copy.js bubbleCopyText`: the form). A stubbed long answer's fold row hides with its long

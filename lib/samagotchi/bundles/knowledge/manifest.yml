@@ -1,6 +1,6 @@
 ---
 name: knowledge
-version: 0.3.7
+version: 0.3.8
 scope: system
 description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog. And a Knowledge page in chi web (#/p/knowledge, chi page run knowledge): how searches went on this machine (rankings, what the agent did next, speed by week, the last searches) and each catalog's health; read-only, no model"
 trust_level: reviewed
@@ -32,7 +32,7 @@ requires_chi: ">= 0.216.0"
 # they carry privilege: now — requires_chi_next above).
 needs: [sqlite3, gh, git]
 scripts:
-  knowledge.rb: sha256:5851abff555fa01948c771d0bcac4e438364b11d29b2b7cfeb6483d1dde29df0
+  knowledge.rb: sha256:4b51d2bbfe5208443a88e667ccfd3e3f7c54a39b1ad2b2db2b8643c2372df8cc
 pages: [knowledge.rb]
 # config.yml bundles: knowledge: (another key warns; an older chi ignores this)
 settings: {refresh_budget_ms: number, max_files: number, sqlite3: string, embed_url: string, embed_model: string, meaning_rank: string, mask: boolean}

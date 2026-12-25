@@ -12,6 +12,13 @@ and commands may change between minor versions. How releases are made:
 
 - Pages: when chi asks you to press a choice on a page, it can now see what you pressed. The page says so under the choices ("chi sees your choice here", with a link to the session), and right before your next message chi gets one note, such as `Period: 30 days`. chi switches this on for one page and one session, for 24 hours, with `chi page expect NAME`; pressing starts no turn ([docs/pages.md](docs/pages.md#chi-expects-a-choice)).
 
+### Fixed
+
+- loop-guard 0.4.1: `drop_repeats: on` and `drop_repeats: off` work without quotes. Before, YAML read them as true and false, and loop-guard used `log` without saying so.
+- `chi schedule run-now` works after a continue that crashed half-way: it brings the session back first, as a normal tick does. Before, it failed with `archived`, and the failure counted.
+- `chi project init` also moves the knowledge bundle's sources and index when it gives an older project an id (knowledge 0.3.8). `--new-id` doesn't copy them: the new project starts with its own default sources.
+- `chi web`: the Model's view shows the line the model gets for a dropped step that keeps its tool calls. Before, it still showed the step's old text and thinking.
+
 ## [0.225.0] - 2026-12-25
 
 ### Added

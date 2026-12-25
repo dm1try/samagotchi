@@ -33,6 +33,11 @@ body.llm-model #history .activity-row:has(>.llm-row-text:not(.llm-later))>:is(.a
 body.llm-model #history .activity-row:has(>.llm-left:not(.llm-later)){display:none}
 body.llm-model #history .gen.llm-left-step:not(.llm-later)>:is(.thinking,.gen-text){display:none}
 body.llm-model #history .gen.llm-left-step:not(.llm-later):not(:has(.hook-notice, .plugin-card, .steer-row)){display:none}
+/* A dropped step that keeps its calls: the line the model gets in place of its text, thinking and summary. */
+body.llm-model #history .gen.llm-edited:not(.llm-later)>:is(.thinking,.gen-text){display:none}
+body.llm-model #history .gen.llm-edited:not(.llm-later)>summary>.llm-orig{display:none}
+body.llm-model #history .gen.llm-edited:not(.llm-later)>summary>.llm-sum{display:inline}
+body.llm-model #history .gen>.llm-form{font-size:12px;line-height:1.45;color:var(--text-3);background:var(--bg-inset);border:1px solid var(--border);border-radius:8px;padding:4px 8px;margin:6px 0 0}
 /* The turn's summary line and an outline's fold count what the model is sent (turn_block.js .llm-sum, set only when
    a step is left out). */
 .llm-sum{display:none}

@@ -115,6 +115,34 @@ RSpec.describe "loop-guard's drop_repeats", :bundle do
     expect(logged.size).to eq(1)
   end
 
+  it "treats a YAML true as on and drops the repeated step" do
+    bundle = plugin("drop_repeats" => true, "mode" => "notify")
+    run(bundle, [[[1, FIND, "./config.yml"]], [[2, FIND, "./config.yml"]]])
+
+    texts = sent(bundle.conversation).map { |message| message[:content].to_s }
+    expect(texts.count { |text| text.include?("./config.yml") }).to eq(1)
+    expect(logged).to contain_exactly(include(mode: "on", refs: "step:t2", stored: "step:t2"))
+  end
+
+  it "treats a YAML false as off and drops and logs nothing" do
+    bundle = plugin("drop_repeats" => false)
+    run(bundle, [[[1, FIND, "x"]], [[2, FIND, "x"]]])
+
+    expect(bundle.conversation.none? { |entry| entry[:edits] }).to be(true)
+    expect(logged).to be_empty
+  end
+
+  it "logs once and drops nothing for a missing value or junk" do
+    [nil, "junk"].each do |value|
+      logged.clear
+      bundle = plugin("drop_repeats" => value)
+      run(bundle, [[[1, FIND, "x"]], [[2, FIND, "x"]]])
+
+      expect(bundle.conversation.none? { |entry| entry[:edits] }).to be(true)
+      expect(logged).to contain_exactly(include(mode: "log", refs: "step:t2", stored: "step:t2"))
+    end
+  end
+
   it "drops nothing where chi refuses (a turn another person runs), and logs why" do
     bundle = plugin("drop_repeats" => "on")
     bundle.set(turn_author: "p:p_0123abcd")

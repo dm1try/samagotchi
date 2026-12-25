@@ -32,6 +32,7 @@ RSpec.describe Samagotchi::Web::App, "the show's edit forms" do
       answer = EditCases.entry_index(entries, items[5][1])
       op = Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: [Samagotchi::LLMContextRefs.entry_ref(entries, answer)])
       Samagotchi::LLMContextBatch.call(entries, Samagotchi::LLMContextBatch::Request.new(ops: [op], note: "old plan"), actor: "user")
+      entries.find { |entry| entry[:tool_call_id] == "t3" }[Samagotchi::ToolResponse::LOADED] = ["x"]
     end
   end
 
@@ -85,9 +86,10 @@ RSpec.describe Samagotchi::Web::App, "the show's edit forms" do
     expect(answer["llm"]).to include("text" => "(dropped by the user: old plan)", "who" => "the user", "kind" => "drop")
     expect(answer["llm"]["order"]).to be_a(Integer)
     step3 = messages.find { |m| m["ref"] == "step:t3" }
-    expect(step3["marks"]["t3"]["llm"]).to include("left_out" => true, "who" => "loop-guard")
+    expect(step3["llm"]).to include("text" => "(dropped by loop-guard: repeat)", "kind" => "drop")
+    expect(step3["marks"]["t3"]["llm"]).to include("text" => "(dropped by loop-guard: repeat)")
     step2 = messages.find { |m| m["ref"] == "step:t2" }
-    expect(step2["marks"]["t2"]["llm"]["added"]).to eq(Samagotchi::LLMContextEdit.steps_line("plugin:loop-guard", "repeat", 1))
+    expect(step2["llm"]).to be_nil
     expect(data["edits"]).to eq("count" => 2, "stubs" => 0, "waiting" => 0)
   end
 

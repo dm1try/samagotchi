@@ -53,7 +53,7 @@ the folder is left as is: it is created when missing, nothing is marked).
   says why, `chi project init` reports it).
 - **Older markers adopt an id** when you rerun `chi project init` in the folder: the folders keyed
   by its path (memories, project context sources, a bundle's own `project-<key>` folders such as the
-  skills bundle's kept versions) move to the id, each leaving a link by its old name (an older chi,
+  skills bundle's kept versions, and knowledge's `projects/<key>`) move to the id, each leaving a link by its old name (an older chi,
   keying by path, finds the same folder), then the id is written. It refuses while a session of the project runs (stop it first, so nothing writes to
   the old folder mid-move), and names memories an earlier key left (the same folder name with
   another path's hash: moved before it had an id, or a `chi project init` id folder,
@@ -67,7 +67,7 @@ the folder is left as is: it is created when missing, nothing is marked).
   id folder. At session start chi claims a new id folder in `.root`; if another marked folder still
   has that id, chi warns and refuses to use the folder's memories or project context sources.
   `chi project init --new-id` in the copy gives it a fresh id, but does not copy an id folder claimed
-  by another project. After a move, the new path takes `.root` over when the old path no longer has
+  by another project; knowledge's `projects/<key>` is left where it is, so the new project starts with its own default sources. After a move, the new path takes `.root` over when the old path no longer has
   that id, with no warning.
 - **Restart what runs there.** A session running in the folder when it is marked keeps the old memories
   folder and AGENTS.md chain in its prompt until `chi sessions restart ID` (init names them); a running
