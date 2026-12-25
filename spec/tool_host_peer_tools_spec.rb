@@ -3,11 +3,10 @@
 require "tmpdir"
 require "spec_helper"
 require "samagotchi/engine"
-require "samagotchi/kernel_loop"
-require "support/test_kernel"
+require "support/test_backend"
 require "samagotchi/reply_wait"
 
-RSpec.describe "list_sessions and send_note in the loops" do
+RSpec.describe "list_sessions, send_note and the delegate tools on a tool host" do
   # A reply's session left running in the fixture never gets the worker's
   # save that ReplyWait.settled waits up to SETTLE_SECONDS (1 s) for: 0.1 s
   # here, but in an example about that wait (:real_settle).
@@ -23,27 +22,25 @@ RSpec.describe "list_sessions and send_note in the loops" do
 
   after { FileUtils.rm_rf(tmpdir) }
 
-  it "KernelLoop dispatches send_note with its peers, and labels the activity" do
-    kernel = Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), profile: :gemma4)
-    attach_services(kernel.tool_host, peers: Samagotchi::Tools::Peers.new(session_id: me.id, cwd: "/work/me", state_dir: tmpdir))
+  it "dispatches send_note with its peers, and labels the activity" do
+    tool_host = test_tool_host(peers: Samagotchi::Tools::Peers.new(session_id: me.id, cwd: "/work/me", state_dir: tmpdir))
 
-    result = kernel.tool_host.dispatch_tool_call(name: "send_note", content: "api moved", session: other.id[0, 8])
+    result = tool_host.dispatch_tool_call(name: "send_note", content: "api moved", session: other.id[0, 8])
 
     expect(result[:output]).to start_with("[send_note]\nQueued a note for session #{other.id[0, 8]}")
     expect(result[:activity]).to include(action: "sending a note", tool: "send_note", status: "ok")
     expect(result[:activity][:params]).to eq("session=#{other.id[0, 8].inspect} text=\"api moved\"")
-    listed = kernel.tool_host.dispatch_tool_call(name: "list_sessions", content: "")
+    listed = tool_host.dispatch_tool_call(name: "list_sessions", content: "")
     expect(listed[:output]).to include(other.id[0, 8])
     expect(listed[:activity]).to include(action: "listing sessions")
   end
 
-  it "KernelLoop dispatches delegate and delegate_result with its peers, and labels the activity" do
-    kernel = Samagotchi::KernelLoop.new(client: instance_double(Samagotchi::Client), profile: :gemma4)
-    attach_services(kernel.tool_host, peers: Samagotchi::Tools::Peers.new(session_id: me.id, cwd: "/work/me", state_dir: tmpdir))
+  it "dispatches delegate and delegate_result with its peers, and labels the activity" do
+    tool_host = test_tool_host(peers: Samagotchi::Tools::Peers.new(session_id: me.id, cwd: "/work/me", state_dir: tmpdir))
     allow(Process).to receive(:spawn).and_return(12_345)
     allow(Process).to receive(:detach)
 
-    started = kernel.tool_host.dispatch_tool_call(name: "delegate", content: "count the specs", model: nil, session: nil, wait: "false", timeout: nil)
+    started = tool_host.dispatch_tool_call(name: "delegate", content: "count the specs", model: nil, session: nil, wait: "false", timeout: nil)
 
     expect(started[:output]).to start_with("[delegate]\nsession: ")
     expect(started[:output]).to include("status: running\nStarted a delegate session")
@@ -55,24 +52,24 @@ RSpec.describe "list_sessions and send_note in the loops" do
     first_turn = Samagotchi::Session.load(child_id, state_dir: tmpdir).first_turn_id
     Samagotchi::SessionInbox.write_output(Samagotchi::Session.session_dir(child_id, state_dir: tmpdir), "42",
                                           enqueued_id: first_turn)
-    waited = kernel.tool_host.dispatch_tool_call(name: "delegate_result", content: "", session: child_id[0, 8], timeout: "5")
+    waited = tool_host.dispatch_tool_call(name: "delegate_result", content: "", session: child_id[0, 8], timeout: "5")
     expect(waited[:output]).to eq("[delegate_result]\nsession: #{child_id}\nstatus: answered\n---\n42")
     expect(waited[:activity]).to include(action: "waiting for a delegate", params: "session=#{child_id[0, 8].inspect}")
   end
 
-  it "Engine tells its kernel which session it runs and where sessions live" do
+  it "Engine tells its tool host which session it runs and where sessions live" do
     engine = Samagotchi::Engine.new(client: instance_double(Samagotchi::Client), profile: "gemma4")
     engine.guardrail_state_dir = tmpdir
     engine.session = me
 
-    peers = engine.instance_variable_get(:@tool_host).services.peers
+    peers = engine_tool_host(engine).services.peers
 
     expect([peers.session_id, peers.cwd, peers.state_dir]).to eq([me.id, "/work/me", tmpdir])
   end
 
   it "the Engine's peers see the running turn's cancel, so a waiting tool can return" do
     engine = Samagotchi::Engine.new(client: instance_double(Samagotchi::Client), profile: "gemma4")
-    peers = engine.instance_variable_get(:@tool_host).services.peers
+    peers = engine_tool_host(engine).services.peers
     expect(peers.cancelled?).to be(false)
 
     ctrl = Samagotchi::CancellationController.new

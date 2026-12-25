@@ -238,16 +238,18 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
                           actions: [{ id: "open", label: "Open in Jira", url: "https://jira.test/\#{args["id"]}" }] },
                         { kind: "file", target: { path: "lib/login.rb", line: 4 } }]
                      }) { |args| "ticket \#{args["id"]}" }
+            chi.tool("save_note", "Save a note",
+                     refs: ->(_args, id) { [{ kind: "issue", target: { id: "N-\#{id}" } }] }) { |_args, ctx| "saved under \#{ctx.tool_id}" }
             chi.tool("flaky", "Refs that raise", refs: ->(_args) { raise "no refs today" }) { "flaky ran" }
           end
         end
       RUBY
     end
 
-    def run_tool(call, context = run_context(tools: tool_host.tools))
+    def run_tool(call, context = run_context(tools: tool_host.tools), tool_id = nil)
       events = []
       run = Samagotchi::ToolRunner.new(tool_host).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
-                                                         on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
+                                                         on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil, tool_id: tool_id)
       [run, events]
     end
 
@@ -260,6 +262,13 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
       expect(run.output).to eq("[ticket]\nticket JIRA-7")
       expect(events.map { |e| [e[:type], e[:refs]] }).to eq([[:tool_call_started, refs], [:tool_call_completed, refs]])
       expect(run.refs).to eq(refs)
+    end
+
+    it "gives a two-arg lambda and the handler (ctx.tool_id) the run's own tool id" do
+      run, = run_tool({ name: "save_note", args: {} }, run_context(tools: tool_host.tools), "t7")
+
+      expect(run.output).to eq("[save_note]\nsaved under t7")
+      expect(run.refs.first[:target]).to eq(id: "N-t7")
     end
 
     it "runs a tool whose lambda raises, with no refs (logged)" do

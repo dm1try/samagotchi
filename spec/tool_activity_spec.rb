@@ -31,6 +31,14 @@ RSpec.describe Samagotchi::ToolActivity do
     end
   end
 
+  it "cuts a long command in the params, and shows a read's and an edit's lines" do
+    params = ->(name, args) { described_class.tool_activity_params(name, Samagotchi::Tools::BuiltinCalls.build(name, args), registry: registry) }
+
+    expect(params.call("execute", { "command" => "echo #{"x" * 120}" })).to start_with('command="echo xxx').and end_with('x…"')
+    expect(params.call("read", { "path" => "a.rb", "start_line" => 1, "end_line" => 3 })).to eq('path="a.rb" lines=1-3')
+    expect(params.call("edit", { "path" => "a.rb", "new_text" => "b", "start_line" => 2, "end_line" => 2 })).to include("lines=2-2")
+  end
+
   it "labels forget_outputs as forgetting or restoring outputs, with its ids and note" do
     forget = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "ids" => %w[t1 t2], "note" => "done" })
     restore = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "restore" => ["t2"] })

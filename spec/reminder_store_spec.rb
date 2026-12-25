@@ -3,6 +3,7 @@
 require "json"
 require "time"
 require "samagotchi/reminder_store"
+require "samagotchi/tools/list_reminders"
 
 RSpec.describe Samagotchi::ReminderStore do
   subject(:store) { described_class.new }
@@ -82,6 +83,13 @@ RSpec.describe Samagotchi::ReminderStore do
       expect(output).to include("Active reminders:")
       expect(output).to include("health")
       expect(output).to include("cleanup")
+    end
+
+    it "is what the list_reminders tool answers, an error without a store" do
+      store.register({ name: "health", description: "test", interval_minutes: 5 })
+
+      expect(Samagotchi::Tools::ListReminders.call("", reminder_store: store)).to eq(store.list).and include("health")
+      expect(Samagotchi::Tools::ListReminders.call("")).to eq("Error: reminder_store not configured")
     end
 
     it "returns no reminders message when empty" do

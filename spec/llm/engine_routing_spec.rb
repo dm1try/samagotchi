@@ -100,6 +100,15 @@ RSpec.describe "Engine#run_turn routed through ModelBackend (Phase 1 seam)" do
       expect(backend).to have_received(:complete)
     end
 
+    it "passes the turn's limits and its stream callback to the loop" do
+      allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
+      allow(backend).to receive(:complete).and_return(Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [], tool_activity: []))
+
+      build_engine_with_backend(profile: "gemma4").run_turn(make_session, "hi", max_iterations: 42, max_tool_output_chars: 500)
+
+      expect(backend).to have_received(:complete).with(hash_including(max_iterations: 42, max_tool_output_chars: 500, on_stream_event: kind_of(Proc)))
+    end
+
     it "emits turn_canceled for a canceled backend result" do
       allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
       model_result = Samagotchi::LLM::ModelResult.new(

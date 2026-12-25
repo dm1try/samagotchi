@@ -72,6 +72,41 @@ RSpec.describe Samagotchi::ContextStatus do
     expect(tracker.take_guidance).to be_nil
   end
 
+  it "leaves no line on a fall, nor for the bucket a legacy session's CONTEXT_STATUS line names" do
+    tracker = described_class.new
+    [2_500, 1_800].each { |chars| tracker.observe(chars, iteration_index: 0, window: window) }
+    expect(tracker.take_guidance[:content]).to include("bucket=60plus")
+
+    legacy = { role: "system", content: "CONTEXT_STATUS window_tokens=1000 est_pct=45.0 bucket=40plus" }
+    resumed = described_class.new(conversation: [legacy, { role: "user", content: "more" }])
+    expect(resumed.observe(1_800, iteration_index: 0, window: window)).to include(bucket: "40plus")
+    expect(resumed.take_guidance).to be_nil
+  end
+
+  it "gives no event and no line with context.status off" do
+    ENV["SAMAGOTCHI_CONTEXT_STATUS"] = "false"
+    tracker = described_class.new
+
+    expect(tracker.observe(3_600, iteration_index: 0, window: window)).to be_nil
+    expect(tracker.take_guidance).to be_nil
+  end
+
+  it "drops the thresholds that aren't 1 to 99, and sorts the rest" do
+    ENV["SAMAGOTCHI_CONTEXT_STATUS_THRESHOLDS"] = "70, 0, 30, abc, 30"
+
+    expect(described_class.new.observe(1_600, iteration_index: 0, window: window)[:status])
+      .to include("bucket=30plus", "thresholds=30,70", "context healthy")
+  end
+
+  it "words each bucket, fitted to custom thresholds: the top one critical, the first healthy" do
+    words = ->(buckets, *thresholds) { buckets.map { |bucket| described_class.guidance(bucket, *thresholds)[/\Acontext (\w+)/, 1] } }
+
+    expect(words.call(%w[under20 20plus 40plus 60plus 80plus])).to eq(%w[healthy healthy moderate elevated critical])
+    expect(words.call(%w[under10 10plus 20plus 30plus 50plus 70plus 90plus], [10, 20, 30, 50, 70, 90]))
+      .to eq(%w[healthy healthy healthy healthy moderate elevated critical])
+    expect(words.call(%w[30plus 60plus 90plus], [30, 60, 90])).to eq(%w[healthy elevated critical])
+  end
+
   it "adds an estimate for what the prompt grew by since the server's count" do
     tracker = described_class.new
     tracker.capture({ "usage" => { "prompt_tokens" => 100, "completion_tokens" => 10 } })
