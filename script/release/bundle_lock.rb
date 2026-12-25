@@ -32,14 +32,16 @@ module BundleLock
   module_function
 
   # @return [Hash{String => Hash}] each locked bundle's fields, as they are in
-  #   the file; {} without a file or an entry
+  #   the file; {} without a file, or with nothing in it or under bundles:
   # @raise [Error]
   def entries(root)
     path = File.join(root, FILE)
     return {} unless File.exist?(path)
 
-    data = YAML.safe_load_file(path) || {}
-    bundles = data.is_a?(Hash) ? data["bundles"] || {} : nil
+    # Only nil is empty: a false must not read as a lock without copies.
+    data = YAML.safe_load_file(path)
+    bundles = data.is_a?(Hash) ? data["bundles"] : data
+    return {} if bundles.nil?
     return bundles if bundles.is_a?(Hash) && bundles.values.all?(Hash)
 
     raise Error, "#{FILE}: it needs `bundles:` with the fields of a pin under each name (git has the last good one)"
@@ -59,6 +61,12 @@ module BundleLock
   # @return [Array<String>]
   def problems(root)
     entries(root).filter_map do |name, fields|
+      # A pull takes no missing folder: git is the way back.
+      rel = "#{BUNDLES_DIR}/#{name}"
+      unless Dir.exist?(File.join(root, rel))
+        next "#{name}: there is no #{rel}: git has it (git checkout -- #{rel}, or from before the commit that removed it)"
+      end
+
       problem = problem(root, name, fields) or next
       "#{name}: #{problem} (it is a copy: change it in #{fields["repo"] || "its own repo"}, tag it, " \
         "then rake 'bundles:pull[#{name},vX.Y.Z]')"
@@ -71,8 +79,6 @@ module BundleLock
   def problem(root, name, fields)
     pin = Pin.read(fields.merge("name" => name))
     dir = folder(root, name)
-    return "there is no #{BUNDLES_DIR}/#{name}" unless Dir.exist?(dir)
-
     left_out = Pin::Files.split(dir).last.reject { |path| finder?(path) }
     return "#{left_out.join(", ")} doesn't belong in the copy" unless left_out.empty?
 

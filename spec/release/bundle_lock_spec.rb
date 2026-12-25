@@ -248,7 +248,8 @@ RSpec.describe BundleLock do
         -> { write(folder, "README.md", "x") } => ["nah: README.md doesn't belong in the copy #{way_out}"],
         -> { FileUtils.rm(File.join(folder, "manifest.yml")) } => [a_string_matching(/\Anah: manifest\.yml not found/)],
         -> { write(folder, "manifest.yml", "a: [") } => [a_string_starting_with("nah: ")],
-        -> { FileUtils.rm_rf(folder) } => ["nah: there is no lib/samagotchi/bundles/nah #{way_out}"]
+        -> { FileUtils.rm_rf(folder) } => ["nah: there is no lib/samagotchi/bundles/nah: git has it " \
+                                           "(git checkout -- lib/samagotchi/bundles/nah, or from before the commit that removed it)"]
       }.each do |damage, lines|
         damage.call
         expect(problems).to match(lines)
@@ -270,7 +271,7 @@ RSpec.describe BundleLock do
       expect(problems).to match([/\Anah: the pin has no commit/])
       File.write(lock, File.read(lock).sub("  nah:", "  own:"))
       expect(problems).to match([/\Aown: the pin has no commit/])
-      ["bundles:\n<<<<<<< HEAD\n", "- nah\n", "bundles:\n  nah: v0.2.0\n"].each do |text|
+      ["bundles:\n<<<<<<< HEAD\n", "- nah\n", "bundles:\n  nah: v0.2.0\n", "bundles: false\n", "false\n"].each do |text|
         File.write(lock, text)
         expect(problems).to match([/\Abundles\.lock\.yml.*git has the last good one/m])
       end
