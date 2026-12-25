@@ -134,7 +134,8 @@ module Samagotchi
       # @return [String, Plugin::Reply, nil] what the user is told
       # @raise [ArgumentError] not the bundle's command, or one a turn holds back
       # @raise [RuntimeError] the command failed: chi's own words
-      # @raise [Unscripted] the command asked the user; the question remains for turn/close
+      # @raise [Unscripted] the command asked the user; between turns it is drained,
+      # mid-turn it remains for turn/close
       def command(line)
         raise ArgumentError, "the session is closed" unless @engine
 
@@ -159,9 +160,10 @@ module Samagotchi
           raise "#{entry.name} did not finish within #{COMMAND_TIMEOUT} seconds" unless thread.join(COMMAND_TIMEOUT)
 
           result = thread.value
-          # Don't drain a question here: turn/close must report it too, even if
-          # the callable rescued this error and supplied the final answer.
-          raise_asked!(drain: false)
+          # Between turns, report and drain the question once. Mid-turn, leave it
+          # recorded for turn/close, even if the callable rescued this error and
+          # supplied the final answer.
+          raise_asked!(drain: @controller.nil?)
           raise result.output if result.status == :error
 
           result.reply || result.output
@@ -237,8 +239,8 @@ module Samagotchi
         @engine.set_question_sync_handler { |question| nobody_to_ask(question) }
         @engine.subscribe(observer: ->(event) { note(event) })
         @engine.session = @session
-        @turn_flow = TurnFlow.new(engine: @engine)
-        @commands = SessionCommands.new(engine: @engine, turn_flow: @turn_flow, default_model: ScriptedModel::NAME,
+        turn_flow = TurnFlow.new(engine: @engine)
+        @commands = SessionCommands.new(engine: @engine, turn_flow: turn_flow, default_model: ScriptedModel::NAME,
                                         registry: @engine.command_registry,
                                         save: ->(session) { session.save(state_dir: @engine.session_state_dir) })
         save

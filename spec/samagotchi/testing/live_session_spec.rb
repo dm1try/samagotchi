@@ -216,11 +216,12 @@ RSpec.describe "The test kit's live session", :bundle do
       expect(first.message).to include("Go?")
     end
 
-    it "raises Unscripted between turns and leaves the question for the next turn" do
+    it "raises Unscripted once between turns, then turns and closes cleanly" do
       session = command_session
 
       expect { session.command("/ask") }.to raise_error(unscripted, /nobody to answer: Go\?/)
-      expect { session.turn("go", answers: ["done"]) }.to raise_error(unscripted, /nobody to answer: Go\?/)
+      expect(session.turn("go", answers: ["done"])).to eq("done")
+      expect { session.close }.not_to raise_error
     end
 
     it "times out a command handler and releases it before the session closes" do

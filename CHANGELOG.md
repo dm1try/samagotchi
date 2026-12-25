@@ -10,7 +10,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
-- For bundle authors: whole-turn test answers can be callables, and `session.command(line)` runs a bundle command between turns or mid-turn, including private commands ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
+- For bundle authors: whole-turn test answers can be callables, and `session.command(line)` runs a bundle command between turns or mid-turn, including private commands; a bundle chi ships can now run whole-turn tests from its own repo ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
 - Pages: when chi asks you to press a choice on a page, it can now see what you pressed. The page says so under the choices ("chi sees your choice here", with a link to the session), and right before your next message chi gets one note, such as `Period: 30 days`. chi switches this on for one page and one session, for 24 hours, with `chi page expect NAME`; pressing starts no turn ([docs/pages.md](docs/pages.md#chi-expects-a-choice)).
 
 ### Changed
