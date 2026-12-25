@@ -6,7 +6,7 @@ description: "knowledge_search: search a project's docs, memories and the folder
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:e5e21e0886e3b1f6a50052f66f6157f6d9b213921486c6591883ca8d4f597853
+  sha256: sha256:99c26e21639ec365e805fd1e15689aa1444c1998cd17131d0293b3a79985f3eb
   # Loaded in this order, before plugin.rb.
   parts:
     store.rb: sha256:2b06f74bfb16e823885a2c8b194726c6cbef51d22e2ccfea7cc2a86625996d2c
@@ -20,8 +20,11 @@ plugin:
     query_log.rb: sha256:6f090df379e9f801cbc2f7b6813779a809fb80c025d97c62ff6d8cba0e69dd78
     vectors.rb: sha256:0225fd830df75aa0a78b92b3422065fc8e33a9debd4a35fa6cfe78d3fa02831c
     embedder.rb: sha256:e8e7fd78c9cf8478be670b77d769ca592c739081066cc74807359bbe8b4ef894
+    move.rb: sha256:03599e56cff2d6780195b1cdbd2f10cff720db12024867d7f1b269a96586e45c
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.216.0"
+# Context after a move needs SessionStats and AttachedContext to match a moved project by its memories key.
+requires_chi_next: "context after a move needs SessionStats and AttachedContext to match by the project key"
 # The catalog tools' owner-only declaration moved from chi.tool(participant: :deny)
 # to chi.tool(privilege: "knowledge.manage"), which needs the next chi (an older
 # one refuses the keyword, a load error): requires_chi_next raises the manifest's

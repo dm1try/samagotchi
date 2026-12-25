@@ -345,10 +345,46 @@ RSpec.describe Samagotchi::Plugin::Sessions do
       expect(in_repo.list.map { |row| row[:id] }).to eq([other.id])
     end
 
+    it "lists a moved marked project's old sessions by id" do
+      old = File.join(tmpdir, "old-notes")
+      new = File.join(tmpdir, "new-notes")
+      project_id = "notes-1a2b3c4d"
+      FileUtils.mkdir_p(File.join(old, ".chi"))
+      File.write(File.join(old, ".chi", "project.yml"), "id: #{project_id}\n")
+      old_session = saved(old)
+      FileUtils.mv(old, new)
+      new_session = saved(new)
+      other = saved(repo)
+      host.cwd = -> { new }
+
+      expect(sessions.list.map { |row| row[:id] }).to contain_exactly(old_session.id, new_session.id)
+      expect(sessions.list.map { |row| row[:id] }).not_to include(other.id)
+    end
+
+    it "does not list the original's sessions for a copy with a claimed id" do
+      original = File.join(tmpdir, "original-notes")
+      copy = File.join(tmpdir, "copied-notes")
+      project_id = "copy-sessions-1a2b3c4d"
+      [original, copy].each do |dir|
+        FileUtils.mkdir_p(File.join(dir, ".chi"))
+        File.write(File.join(dir, ".chi", "project.yml"), "id: #{project_id}\n")
+      end
+      original_session = saved(original)
+      copy_session = saved(copy)
+      memories = Samagotchi::MemoryPaths.scope_dir("project", cwd: original)
+      FileUtils.mkdir_p(memories)
+      File.write(File.join(memories, ".root"), "#{original}\n")
+      host.cwd = -> { copy }
+
+      expect(Samagotchi::Plugin::Project.for(copy).key).to be_nil
+      expect(sessions.list.map { |row| row[:id] }).to eq([copy_session.id])
+      expect(sessions.list.map { |row| row[:id] }).not_to include(original_session.id)
+    end
+
     it "passes changed_since: through to SessionStats.summaries" do
       parent
       expect(Samagotchi::SessionStats).to receive(:summaries)
-        .with(project: :none, changed_since: Time.at(5), state_dir: tmpdir).and_return([])
+        .with(project: :none, project_id: nil, changed_since: Time.at(5), state_dir: tmpdir).and_return([])
       expect(sessions.list(changed_since: Time.at(5))).to eq([])
     end
   end

@@ -4,7 +4,7 @@ The user side is [bundles.md](../bundles.md#the-knowledge-bundle). The code is `
 `plugin.rb` (the tools, `/knowledge`, the hooks) and its parts, loaded first in this order: `store.rb` (`Store`),
 `query.rb` (`Query`), `chunker.rb` (`Chunker`), `adapters.rb` (`FolderAdapter`, `MemoriesAdapter`),
 `chi_adapters.rb` (`SessionsAdapter`, `ContextAdapter`), `github.rb` (`GithubAdapter`), `catalog.rb` (`Catalog`),
-`refresh.rb` (`Refresh`), `query_log.rb` (`QueryLog`), `vectors.rb` (`Vectors`), `embedder.rb` (`Embedder`). It is written only against the plugin API: the core seams it
+`refresh.rb` (`Refresh`), `query_log.rb` (`QueryLog`), `vectors.rb` (`Vectors`), `embedder.rb` (`Embedder`), `move.rb` (project moves). It is written only against the plugin API: the core seams it
 needs are `chi.tool(declare:)` ([plugins.md](../plugins.md#declare-which-kits-declare-it); the three seats are in
 [engine.md](engine.md#toolsurface)), `ctx.project`, `ctx.sessions.list` / `present_ids` (`SessionStats.summaries`,
 the listing reflect's counts read too) and `ctx.context.snapshots`.
@@ -88,12 +88,18 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   `system/`.
 - `catalog.json` holds the sources (name, kind, location, max_age, why, globs, `gen` (stamped by each add, checked by `Refresh#current!`), refreshed_at, last_error, items,
   chunks, skipped counts; a github source's `clone`, a sessions or context source's `project_root`, `listed_at`),
-  `removed_defaults`, `seeded` and notes. It is read without a lock and written
+  `removed_defaults`, `seeded`, a project catalog's `root` and notes. It is read without a lock and written
   (`AtomicFile.write`, 0600) only under `index.lock`, which every index write takes too.
 - **Defaults**, seeded once at a project or system catalog's first use: `project-docs` (kind folder, the project
   root, `FolderAdapter::DOCS_INCLUDE`, tracked only; only when the root is in a git work tree, else a note) and
   `chi-memories` (the project's and the system memories dirs; the system catalog the system dir only). A named
   catalog has none. A removed default stays removed.
+- **Moved project folders:** after `seed`, search, list and add follow a project catalog's old `root` (else a source's
+  `project_root`, else the note-only `project-docs` root). If that root is gone, or a symlink to the new root, folder
+  locations below it move to `ctx.project.root`; a new `gen` and no `refreshed_at` make them due, while `listed_at` and
+  indexed rows stay. Hits use the current source location. An old real folder, a refused or escaping new location, or a
+  duplicate location is left alone; the root and note are still updated when the move is valid. Named catalogs do not
+  follow a project move.
 
 ## Refresh: at search time only
 
@@ -103,7 +109,8 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   `knowledge_add` 10 s for its own source), sessions sources last (a first listing reads every session file). A
   `github` source refreshes on a thread of its own the search never waits for (`Refresh.new(background:)`), unless
   it is its own `knowledge_add`. A named catalog's sessions or context source refreshes only from a session in the
-  project recorded at its add (`project_root`): `ctx.sessions` / `ctx.context` read the calling session's project. Past it the answer is read from the index as it is, the age line says
+  project recorded at its add (`project_root`): `ctx.sessions` / `ctx.context` read the calling session's project. A
+  project catalog follows its own move instead of applying that boundary. Past it the answer is read from the index as it is, the age line says
   `refreshing now`, and the thread finishes. It is handed `ctx.cancel_controller` (a cancelled turn stops it between
   groups of 200 items) and is **not joined at worker exit**: a killed `sqlite3` child is safe under WAL, and the next
   refresh redoes that batch.
@@ -125,7 +132,11 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   start of its last good refresh, less 2 s; dropped when the source is added again, and ignored when the index holds
   no rows for it, so a rebuilt or deleted index lists in full) and says itself which old keys are gone. An adapter with `#chunks(item)`
   makes its own chunks (a session's: `line` = the message index).
-- **Failures** stay on the source (`last_error`, its time) and show in the age line; old rows stay searchable.
+- **Failures** stay on the source (`last_error`, its time) and show in the age line; old rows stay searchable. After a
+  search refresh, a selected folder source whose location is not a directory produces one warning per worker per
+  catalog/source/location. It says the folder is gone, gives the results date when refreshed (or says nothing is
+  indexed), and asks chi to remove it and add a new path if it moved. If `knowledge_remove` is not declared, it also
+  names `/toolkit add knowledge_remove knowledge_add`. Participants get none. `/knowledge` keeps showing the path and error.
 - A participant's search refreshes only the sources it selected (never a chi one).
 
 ## Adapters

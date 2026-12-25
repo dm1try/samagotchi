@@ -33,8 +33,9 @@ module Samagotchi
         found = MemoryPaths.lookup(cwd.to_s)
         key = found.project? ? conflict_free { MemoryPaths.key_for(root: found.root, id: found.id, env: env) } : nil
         memories = conflict_free { MemoryPaths.scope_dir("project", env: env, cwd: real_folder(cwd.to_s)) }
-        new(kind: found.kind, root: found.project? ? found.root.dup.freeze : nil, key: key&.dup&.freeze,
-            memories_dir: memories&.dup&.freeze, system_memories_dir: MemoryPaths.system_dir(env: env).freeze,
+        new(kind: found.kind, root: found.project? ? found.root.dup.freeze : nil,
+            key: key&.dup&.freeze, memories_dir: memories&.dup&.freeze,
+            system_memories_dir: MemoryPaths.system_dir(env: env).freeze,
             chi_dirs: Guardrails::ChiDirs.review.map { |dir| dir.to_s.dup.freeze }.freeze)
       end
 

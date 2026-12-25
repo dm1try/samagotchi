@@ -445,6 +445,30 @@ RSpec.describe Samagotchi::SessionStats do
       end
     end
 
+    it "keeps a moved marked project's old sessions by id, but not another project's" do
+      old = File.join(@tmp, "old-notes")
+      new = File.join(@tmp, "new-notes")
+      project_id = "notes-1a2b3c4d"
+      FileUtils.mkdir_p(File.join(old, ".chi"))
+      File.write(File.join(old, ".chi", "project.yml"), "id: #{project_id}\n")
+      FileUtils.mv(old, new)
+      write_session(1, root: old, updated: now - 7200, "project_id" => project_id)
+      write_session(2, root: new, updated: now - 60, "project_id" => project_id)
+      write_session(3, root: "/work/other", updated: now - 30, "project_id" => "other-project")
+
+      listing = read(project: new)
+      expect(listing.sessions.map(&:id)).to eq([sid(2), sid(1)])
+      expect(listing.projects.map(&:name)).to eq(["other"])
+      expect(described_class.summaries(project: new, project_id: project_id).map(&:id)).to eq([sid(2), sid(1)])
+    end
+
+    it "does not match two nil project ids across different roots" do
+      write_session(1, root: "/work/old")
+      write_session(2, root: "/work/new")
+
+      expect(described_class.summaries(project: "/work/new").map(&:id)).to eq([sid(2)])
+    end
+
     it "gives a folder's project with no session in the window as itself, empty" do
       write_session(1, root: "/work/other")
       listing = read(project: repo)
@@ -576,8 +600,8 @@ RSpec.describe Samagotchi::SessionStats do
       allow(Samagotchi::Config).to receive(:get).and_call_original
       { 0 => 2000, 5000 => 2000, 500 => 500 }.each do |max_count, read_at_most|
         allow(Samagotchi::Config).to receive(:get).with("session.max_count").and_return(max_count)
-        summary = instance_double(Samagotchi::Session, id: "s", updated_at: iso(now), project_root: root, delegate?: false,
-                                                       first_turn_client_id: nil, test_run: false, scratch: false)
+        summary = instance_double(Samagotchi::Session, id: "s", updated_at: iso(now), project_root: root, project_id: nil,
+                                                       delegate?: false, first_turn_client_id: nil, test_run: false, scratch: false)
         allow(Samagotchi::Session).to receive(:list).and_return([summary] * 2001)
         window = described_class.window(now: now)
         expect([window.summaries.size, window.capped]).to eq([read_at_most, true])
