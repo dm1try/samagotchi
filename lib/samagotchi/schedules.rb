@@ -520,10 +520,10 @@ module Samagotchi
     end
 
     # Fire one entry now, whatever its next_due says (`chi schedule run-now`).
-    # A refusal is recorded exactly as a tick records one: counters move; max_skips or max_failures can disable a schedule that can never run.
-    # `due_was` is not involved: run-now is no scheduled occurrence, so next_due
-    # stays where it was. As a tick does, it repairs a crashed continue first,
-    # then reserves the firing under the file lock before the action.
+    # A refusal moves the counters as a tick's does, so max_skips or max_failures
+    # can disable a schedule that can never run; `due_was` and next_due stay. As
+    # a tick does, it repairs a crashed continue first, then reserves the firing
+    # under the file lock before the action.
     # @return [Outcome]
     def run_now(id_or_name)
       entry = lookup(id_or_name)
