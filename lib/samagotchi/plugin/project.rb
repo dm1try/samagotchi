@@ -14,6 +14,7 @@ module Samagotchi
     # +kind+                :git, :marker (a `chi project init` folder) or :none
     # +root+                the project root (a git repository's main checkout, the
     #                       marked folder), nil for :none
+    # +project_id+          the marked project's id, nil for git and :none
     # +key+                 the memories key (`<name>_<hash>` or the marker's id),
     #                       nil for :none or a key in conflict
     # +memories_dir+        the project scope's memories folder, the one memory_read
@@ -23,7 +24,7 @@ module Samagotchi
     # +system_memories_dir+ the system scope's
     # +chi_dirs+            chi's state dir, config dir (memories, installed bundles)
     #                       and an outside hooks dir (Guardrails::ChiDirs.review)
-    Project = Data.define(:kind, :root, :key, :memories_dir, :system_memories_dir, :chi_dirs) do
+    Project = Data.define(:kind, :root, :project_id, :key, :memories_dir, :system_memories_dir, :chi_dirs) do
       # The project +cwd+ belongs to. A key MemoryPaths refuses (another
       # project's folder holds the id) leaves +key+ and +memories_dir+ nil:
       # the memory tools refuse that folder too.
@@ -33,8 +34,9 @@ module Samagotchi
         found = MemoryPaths.lookup(cwd.to_s)
         key = found.project? ? conflict_free { MemoryPaths.key_for(root: found.root, id: found.id, env: env) } : nil
         memories = conflict_free { MemoryPaths.scope_dir("project", env: env, cwd: real_folder(cwd.to_s)) }
-        new(kind: found.kind, root: found.project? ? found.root.dup.freeze : nil, key: key&.dup&.freeze,
-            memories_dir: memories&.dup&.freeze, system_memories_dir: MemoryPaths.system_dir(env: env).freeze,
+        new(kind: found.kind, root: found.project? ? found.root.dup.freeze : nil, project_id: found.id&.dup&.freeze,
+            key: key&.dup&.freeze, memories_dir: memories&.dup&.freeze,
+            system_memories_dir: MemoryPaths.system_dir(env: env).freeze,
             chi_dirs: Guardrails::ChiDirs.review.map { |dir| dir.to_s.dup.freeze }.freeze)
       end
 

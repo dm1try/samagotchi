@@ -1178,7 +1178,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.session_id` | the session's id (nil before there is one) |
 | `ctx.cwd` | the session's working directory |
 | `ctx.repo_root` | the git checkout holding `cwd`, or nil |
-| `ctx.project` | the project `cwd` belongs to, as chi's memories find it, frozen: `kind` (`:git`, `:marker` for a `chi project init` folder, `:none`), `root` (a repository's **main checkout**, for every linked worktree too; the marked folder; nil for none), `key` (the memories key, `<name>_<hash>` or the marker's id; nil for none), `memories_dir` (where `memory_read`/`memory_write`'s project scope is for this folder, a link in its path resolved: a folder in no project has its own), `system_memories_dir`, `chi_dirs` (chi's state dir, config dir and an outside hooks dir), `secret_root?(path)` (a folder a participant's turn never reads: chi's dirs, `~/.ssh` and the other home secrets, as given and as it resolves) and `secret_name?(relative_path)` (a file inside an allowed folder named like a secret: `.env*`, `credentials*`, keys, a `.git` config). Use it rather than chi's memory paths. Each call looks the project up now (`chi project init` may have run since), so don't keep it over turns. One known gap: a session saved with a project root before its marked folder moved keeps that root in `Session#project_root`, while `ctx.project` reads the folder now. Needs a chi newer than 0.194.0 (guard it with `ctx.respond_to?(:project)`) |
+| `ctx.project` | the project `cwd` belongs to, as chi's memories find it, frozen: `kind` (`:git`, `:marker` for a `chi project init` folder, `:none`), `root` (a repository's **main checkout**, for every linked worktree too; the marked folder; nil for none), `project_id` (the marked project's id; nil for git and none), `key` (the memories key, `<name>_<hash>` or the marker's id; nil for none), `memories_dir` (where `memory_read`/`memory_write`'s project scope is for this folder, a link in its path resolved: a folder in no project has its own), `system_memories_dir`, `chi_dirs` (chi's state dir, config dir and an outside hooks dir), `secret_root?(path)` (a folder a participant's turn never reads: chi's dirs, `~/.ssh` and the other home secrets, as given and as it resolves) and `secret_name?(relative_path)` (a file inside an allowed folder named like a secret: `.env*`, `credentials*`, keys, a `.git` config). Use it rather than chi's memory paths. Each call looks the project up now (`chi project init` may have run since), so don't keep it over turns. A session saved before its marked folder moved can still hold the old root in `Session#project_root`; `ctx.project` reads the folder now, and `project_id` keeps that identity for session and context listings. Needs a chi newer than 0.194.0 (guard it with `ctx.respond_to?(:project)`) |
 | `ctx.scratch?` | whether the session is a `chi scratch` one (deleted when it ends) |
 | `ctx.delegate?` | whether the session is a delegate child: a task another session handed over |
 | `ctx.frontend` | what runs the session, read now: `:one_shot` (`-p --non-interactive`: one turn, then exit) or `:worker` (a session worker: the web, an attached TUI). There is no `:repl` any more: a bundle that checks for it never matches. Only a worker's answers reach the web while it runs; a one-shot's show there once the session is opened. Until the host sets it (while the plugins load, inside `Engine.new`) it reads `:one_shot`, so read it in hooks and init tasks, not in `register` |
@@ -1917,7 +1917,7 @@ ctx.sessions.read(id)      # => {id:, title:, status:, parent_id:, running:, mes
 ctx.sessions.children      # => [{id:, short_id:, state:, branch:, last_reply:, reported:, ...}]
 ctx.sessions.stop(id)      # one of this session's own children
 ctx.sessions.waiting_schedules(id)  # => [{id:, title:}]  this child's enabled schedules
-ctx.sessions.list(changed_since: nil)  # => [{id:, title:, updated_at:, archived:}]  this project's saved sessions
+ctx.sessions.list(changed_since: nil)  # => [{id:, title:, updated_at:, archived:}]  this project's saved sessions, including a moved marked project's old ones
 ctx.sessions.present_ids   # => ["3f2a9c1e-…", …]  every saved session's id
 ```
 
@@ -1983,7 +1983,7 @@ ctx.sessions.present_ids   # => ["3f2a9c1e-…", …]  every saved session's id
   `waiting_schedules`: guard with `ctx.sessions.respond_to?(:waiting_schedules)` and
   degrade (the note just names no schedule).
 - `list(changed_since: nil)` lists this project's saved sessions
-  (`ctx.project.root`'s; a session in no project lists the ones in none),
+  (`ctx.project.root`'s, or its `project_id` after a marked folder moves; a session in no project lists the ones in none),
   newest updated first, archived ones included, never a scratch or test_run
   one: the listing `SessionStats.summaries` gives (reflect's counts read it
   too). Each file is parsed, so call it from your own thread, not every
@@ -2064,8 +2064,8 @@ gets a note when its text changes.
   one the last text gave (else the source's), `summary` that text's summary
   (nil before any text; chi 0.63.0).
 - `snapshots` (read-only) gives the latest texts of this project's sources
-  and of the sources this project's sessions keep as their own (a session in
-  no project: the sessions in none), project ones first, then by session id
+  and of the sources this project's sessions keep as their own (including old
+  sessions of a moved marked project with the same id; a session in no project: the sessions in none), project ones first, then by session id
   and name; `session_id` is nil for a project's. A source with no text yet
   is left out, and it never runs a command. It reads every snapshot file, so
   call it from your own thread (the knowledge bundle's context source does).

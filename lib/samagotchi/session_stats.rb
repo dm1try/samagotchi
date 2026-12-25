@@ -170,9 +170,11 @@ module Samagotchi
       cache = {}
       kept = keep(listed, :all, cache).select { |s| (at = time(s.updated_at)) && at >= since }
       roots = kept.to_h { |s| [s.id, s.project_root(cache: cache)] }
-      root, picked_by = project == :all ? [nil, "all"] : pick_root(project, kept, roots, cache)
-      mine = kept.select { |s| project == :all || (root && roots[s.id] == root) }
-      others = kept.group_by { |s| roots[s.id] }.except(nil, root)
+      root, picked_by, project_id = project == :all ? [nil, "all", nil] : pick_root(project, kept, roots, cache)
+      mine = project == :all ? kept : keep(kept, root, cache, project_id: project_id)
+      mine_ids = mine.to_h { |s| [s.id, true] }
+      other_sessions = project == :all ? kept : kept.reject { |s| mine_ids[s.id] }
+      others = other_sessions.group_by { |s| roots[s.id] }.except(nil, root)
                    .map { |other, sessions| project_of(other, sessions.size) }
                    .sort_by { |p| [-p.session_count, p.name, p.path] }
       Window.new(project_root: root, project: root && project_of(root, mine.size), picked_by: picked_by,
@@ -189,11 +191,13 @@ module Samagotchi
     # @param project [:all, :none, String] :all no filter; :none the
     #   sessions in no project (Session#project_root nil); a root, the
     #   sessions of that project (a worktree's session has its repository's)
+    # @param project_id [String, nil] the asking project's id, when it has one;
+    #   old sessions with the same id match even after its root moved
     # @param changed_since [Time, nil] only the files written after it
     #   (Session.list's changed_since:, before any is parsed)
     # @return [Array<Session>]
-    def summaries(project: :all, changed_since: nil, state_dir: Session.default_state_dir)
-      keep(listing(state_dir: state_dir, changed_since: changed_since), project, {})
+    def summaries(project: :all, changed_since: nil, state_dir: Session.default_state_dir, project_id: nil)
+      keep(listing(state_dir: state_dir, changed_since: changed_since), project, {}, project_id: project_id)
     end
 
     # Every saved session's id, from the folder's file names (no file read):
@@ -210,13 +214,18 @@ module Samagotchi
     end
 
     # +listed+ without test_run and scratch sessions, of +project+ (as
-    # .summaries takes it); +cache+ is Session#project_root's.
-    def keep(listed, project, cache)
+    # .summaries takes it); +cache+ is Session#project_root's. A non-nil
+    # +project_id+ also keeps sessions from before the project's root moved;
+    # two nil ids never match each other.
+    def keep(listed, project, cache, project_id: nil)
       kept = listed.reject { |s| s.test_run || s.scratch }
       case project
       when :all then kept
       when :none then kept.select { |s| s.project_root(cache: cache).nil? }
-      else kept.select { |s| s.project_root(cache: cache) == project.to_s }
+      else
+        kept.select do |s|
+          s.project_root(cache: cache) == project.to_s || (!project_id.nil? && s.project_id == project_id)
+        end
       end
     end
 
@@ -277,15 +286,20 @@ module Samagotchi
 
     # The project +project+'s folder is in, else the newest kept session a
     # person started's, else the newest kept session with a root's.
-    # @return [Array(String, String)] the root and how it was picked, or [nil, nil]
+    # @return [Array(String, String, String, nil)] the root, how it was picked,
+    #   and its id (nil when it has none), or [nil, nil, nil]
     def pick_root(project, kept, roots, cache)
       unless project.to_s.empty?
         root = ProjectScope.root_for(File.expand_path(project.to_s), cache: cache)
-        return [root, "folder"] if root
+        if root
+          found = ProjectScope.project_for(File.expand_path(project.to_s))
+          project_id = found&.id if found&.root == root
+          return [root, "folder", project_id]
+        end
       end
       with_root = kept.select { |s| roots[s.id] }
       newest = with_root.find { |s| person_started?(s) } || with_root.first
-      newest ? [roots[newest.id], "newest"] : [nil, nil]
+      newest ? [roots[newest.id], "newest", newest.project_id] : [nil, nil, nil]
     end
 
     # A session a person started: not a delegate, and its first prompt's

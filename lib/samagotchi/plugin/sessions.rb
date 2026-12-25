@@ -169,7 +169,7 @@ module Samagotchi
           running: running, messages: without_system_head(sent) }
       end
 
-      # This project's saved sessions (ctx.project's root; a session in no
+      # This project's saved sessions (ctx.project's root and id; a session in no
       # project lists the sessions in none), newest updated first, archived
       # ones included, no test_run or scratch session (SessionStats.summaries:
       # the listing reflect's counts read too). Each file is parsed, so call
@@ -178,8 +178,10 @@ module Samagotchi
       # @return [Array<Hash>] frozen {id:, title:, updated_at:, archived:}
       def list(changed_since: nil)
         require_relative "../session_stats"
-        root = project_root
-        SessionStats.summaries(project: root || :none, changed_since: changed_since, state_dir: state_dir).map do |summary|
+        current = project
+        project_id = current.respond_to?(:project_id) ? current.project_id : nil
+        SessionStats.summaries(project: current.root || :none, project_id: project_id,
+                               changed_since: changed_since, state_dir: state_dir).map do |summary|
           { id: summary.id, title: summary.display_title, updated_at: summary.updated_at,
             archived: summary.archived ? true : false }.freeze
         end
@@ -252,11 +254,11 @@ module Samagotchi
 
       def state_dir = @host.state_dir&.call || Session.default_state_dir
 
-      def project_root
-        return @project.call.root if @project
+      def project
+        return @project.call if @project
 
         require_relative "project"
-        Project.for(@host.cwd.call || Dir.pwd).root
+        Project.for(@host.cwd.call || Dir.pwd)
       end
 
       # A session file that won't load (corrupt) is an Error, not a crash

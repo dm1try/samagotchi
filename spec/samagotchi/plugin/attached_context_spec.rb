@@ -298,6 +298,27 @@ RSpec.describe Samagotchi::Plugin::AttachedContext do
       expect(rows.first[:revision]).to eq(Samagotchi::ContextSources.revision_of("the board"))
     end
 
+    it "reads a moved marked project's old sessions and their context by id" do
+      old = File.join(tmpdir, "old-notes")
+      new = File.join(tmpdir, "new-notes")
+      project_id = "notes-1a2b3c4d"
+      FileUtils.mkdir_p(File.join(old, ".chi"))
+      File.write(File.join(old, ".chi", "project.yml"), "id: #{project_id}\n")
+      old_session = saved_in(old)
+      with_text(Samagotchi::ContextSources.session_location(old_session.id, state_dir: state_dir), "old-pr", "old text")
+      FileUtils.mv(old, new)
+      new_session = saved_in(new)
+      with_text(Samagotchi::ContextSources.session_location(new_session.id, state_dir: state_dir), "new-pr", "new text")
+      other = saved_in(repo)
+      with_text(Samagotchi::ContextSources.session_location(other.id, state_dir: state_dir), "other-pr", "other text")
+      host.cwd = -> { new }
+
+      rows = Samagotchi::Plugin::Context.new(bundle: "k", label: "k", settings: {}, host: host).context.snapshots
+      expect(rows.map { |row| row[:name] }).to include("old-pr", "new-pr")
+      expect(rows.map { |row| row[:name] }).not_to include("other-pr")
+      expect(rows.find { |row| row[:name] == "old-pr" }[:text]).to eq("old text")
+    end
+
     it "reads the sessions in no project's for a folder in none" do
       loose = saved_in(tmpdir)
       with_text(Samagotchi::ContextSources.session_location(loose.id, state_dir: state_dir), "notes", "loose notes")
