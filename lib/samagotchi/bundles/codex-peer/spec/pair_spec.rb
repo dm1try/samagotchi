@@ -1,28 +1,25 @@
 # frozen_string_literal: true
 
-require "spec_helper"
 require "tmpdir"
 require "open3"
-require "rbconfig"
-require "samagotchi/peer_mailbox"
-require_relative "../../support/fake_executables"
-require_relative "../../support/fake_chi_peer"
+require "samagotchi/testing/rspec"
+require_relative "support/fake_chi_peer"
 
 # The codex-peer bundle's scripts/pair, as Codex runs it: one `chi peer pair
 # codex <id> --address <thread>`. Nothing is queued: pairing only records
 # the thread id.
 #
-# The mechanism runs this checkout's chi (isolated state): "with real chi".
+# The mechanism runs the chi under test (the sandbox's state): "with real chi".
 # The variants (refusals, remote routing, sandbox hints) run on a fake chi
-# (spec/support/fake_chi_peer.rb) and check what the script asked chi to do;
+# (support/fake_chi_peer.rb) and check what the script asked chi to do;
 # chi peer has its own specs.
-RSpec.describe "The codex-peer pair script" do
-  let(:pair) { File.expand_path("../../../lib/samagotchi/bundles/codex-peer/scripts/pair", __dir__) }
+RSpec.describe "The codex-peer pair script", :bundle do
+  let(:pair) { File.expand_path("../scripts/pair", __dir__) }
   let(:tmpdir) { File.realpath(Dir.mktmpdir("codex-peer-pair")) }
   let(:bin) { File.join(tmpdir, "bin").tap { |d| FileUtils.mkdir_p(d) } }
   let(:state_home) { File.join(tmpdir, "state") }
   let(:id) { "0f1e2d3c-4b5a-4968-8776-655443322110" }
-  let(:fake) { FakeChiPeer.new(bin) }
+  let(:fake) { CodexPairFakeChi.new(bin) }
   let(:env) do
     { "XDG_STATE_HOME" => state_home, "CODEX_HOME" => nil, "CHI_REMOTE" => nil, "CHI" => fake.path }
   end
@@ -36,27 +33,20 @@ RSpec.describe "The codex-peer pair script" do
   end
 
   context "with real chi" do
-    let(:chi_bin) { File.expand_path("../../../bin/chi", __dir__) }
-    let(:state_dir) { File.join(state_home, "samagotchi", "sessions").tap { |d| FileUtils.mkdir_p(d) } }
-    let(:session) do
-      Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-                         .tap { |s| s.save(state_dir: state_dir) }
-    end
-    let(:env) do
-      { "XDG_STATE_HOME" => state_home, "XDG_CONFIG_HOME" => File.join(tmpdir, "config"), "CODEX_HOME" => nil,
-        "CHI_REMOTE" => nil, "CHI" => FakeExecutables.fake_executable(bin, "chi", "exec #{RbConfig.ruby} #{chi_bin} \"$@\"") }
-    end
+    let(:session_id) { sandbox.save_session(cwd: tmpdir) }
+    let(:bundle) { load_bundle(File.expand_path("..", __dir__), host: { session_id: session_id, cwd: tmpdir }) }
+    let(:env) { { "CHI" => sandbox.chi_executable, "CHI_REMOTE" => nil, "CODEX_HOME" => nil } }
 
-    def link = Samagotchi::PeerMailbox.link(session.id, "codex", state_dir: state_dir)
+    def link = bundle.ctx.peers.link("codex")
 
     it "pairs from a chi web URL, and a re-pair by id prefix refreshes the thread" do
-      out, err, status = run_pair("http://127.0.0.1:4567/#/s/#{session.id}", thread: thread_a)
+      out, err, status = run_pair("http://127.0.0.1:4567/#/s/#{session_id}", thread: thread_a)
 
       expect([status.exitstatus, err]).to eq([0, ""])
-      expect(out).to eq("paired with chi #{session.id} (thread #{thread_a})\n")
+      expect(out).to eq("paired with chi #{session_id} (thread #{thread_a})\n")
       expect(link).to have_attributes(peer: "codex", address: thread_a, from: "Codex in #{tmpdir}")
 
-      _, err, status = run_pair(session.id[0, 8], thread: thread_b)
+      _, err, status = run_pair(session_id[0, 8], thread: thread_b)
 
       expect([status.exitstatus, err]).to eq([0, ""])
       expect(link.address).to eq(thread_b)

@@ -1,42 +1,32 @@
 # frozen_string_literal: true
 
-require "spec_helper"
 require "tmpdir"
 require "json"
 require "socket"
 require "samagotchi/testing/rspec"
-require "samagotchi/peer_presence"
-require "samagotchi/session_access/local"
-require "samagotchi/memory_paths"
 
 # /claude pair, /claude pair <id8>, /claude show <id8>, /claude unpair and /claude alone when unpaired: pairing from
 # chi's side with the Claude Code sessions that announced themselves here (PeerPresence, chi peer announce), no id
-# copied. The Claudes are UNIXServers in a tmpdir with this process's pid; kitty is spec/fixtures/desktop/fake_kitty.
+# copied. The Claudes are UNIXServers in a tmpdir with this process's pid; kitty is fixtures/fake_kitty.
 # Design: peer-handshake mock-up v6, scenes 1 to 4.
 RSpec.describe "claude-peer pairing from chi", :bundle do
   # Short and real: a socket path has a ~104-byte limit, and the project key is the path's.
   let(:tmpdir) { File.realpath(Dir.mktmpdir("cq", "/tmp")) }
-  let(:state_home) { File.dirname(sandbox.state_dir) }
-  let(:state_dir) { File.join(state_home, "samagotchi", "sessions").tap { |d| FileUtils.mkdir_p(d) } }
-  let(:session) do
-    Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-                       .tap { |s| s.save(state_dir: state_dir) }
-  end
-  let(:bundle) { shipped_bundle("claude-peer", host: { session_id: session.id, cwd: tmpdir, state_dir: state_dir }) }
-  let(:presence) { Samagotchi::PeerPresence }
-  let(:project) { Samagotchi::MemoryPaths.project_key(tmpdir) }
+  let(:session_id) { sandbox.save_session(cwd: tmpdir) }
+  let(:bundle) { load_bundle(File.expand_path("..", __dir__), host: { session_id: session_id, cwd: tmpdir }) }
+  let(:peers) { bundle.ctx.peers }
+  # Where chi keeps the announced sessions, the waits and the pairings.
+  let(:here_dir) { File.join(sandbox.state_dir, "mailbox", ".here", "claude") }
   let(:servers) { [] }
   let(:now) { Time.now.utc }
   # kitty: off unless an example sets the canned windows (kitty.listen_on unset: no Show).
   let(:listen_on) { nil }
   let(:ls_dir) { File.join(tmpdir, "ls").tap { |d| FileUtils.mkdir_p(d) } }
-  let(:fake_kitty) { File.expand_path("../../fixtures/desktop/fake_kitty", __dir__) }
+  let(:fake_kitty) { File.expand_path("fixtures/fake_kitty", __dir__) }
 
   before do
-    allow(Samagotchi::Config).to receive(:get).and_call_original
-    allow(Samagotchi::Config).to receive(:get).with("kitty.listen_on").and_return(listen_on)
-    allow(Samagotchi::Config).to receive(:get).with("kitty.binary").and_return(fake_kitty)
-    stub_const("ENV", ENV.to_h.merge("FAKE_KITTY_LS" => ls_dir, "FAKE_KITTY_LOG" => File.join(tmpdir, "kitty.log")))
+    sandbox.config("kitty" => { "listen_on" => listen_on, "binary" => fake_kitty }.compact)
+    ENV.update("FAKE_KITTY_LS" => ls_dir, "FAKE_KITTY_LOG" => File.join(tmpdir, "kitty.log"))
   end
 
   after do
@@ -50,15 +40,24 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
   def claude(n, cwd: tmpdir, started: now - 120, pid: Process.pid)
     path = File.join(tmpdir, "c#{n}.sock")
     servers << UNIXServer.new(path)
-    entry = presence::PeerHere.new(peer: "claude", session: "c1aude0#{n}-0000-4000-8000-00000000000#{n}", address: path,
-                                   cwd: cwd, project: Samagotchi::MemoryPaths.project_key(cwd), pid: pid,
-                                   at: started.iso8601)
-    presence.announce!(entry, state_dir: state_dir)
-    entry
+    bundle.announce_peer("claude", session: "c1aude0#{n}-0000-4000-8000-00000000000#{n}", address: path, cwd: cwd, pid: pid,
+                                   at: started)
   end
 
-  def link = Samagotchi::PeerMailbox.link(session.id, "claude", state_dir: state_dir)
-  def mark = presence.waiting("claude", session.id, state_dir: state_dir)
+  # This session's wait, started +seconds+ ago.
+  def waiting_since(seconds)
+    allow(Time).to receive(:now).and_return(now - seconds)
+    peers.wait("claude")
+    allow(Time).to receive(:now).and_call_original
+  end
+
+  # What chi told the model of this session's pairings.
+  def notes
+    Dir[File.join(sandbox.state_dir, "sessions", session_id, "notes", "*")].sort.filter_map { |path| JSON.parse(File.read(path))["text"] }
+  end
+
+  def link = peers.link("claude")
+  def mark = peers.waiting("claude")
   def run(line, typed: false) = bundle.command(line, user_typed: typed)
 
   describe "/claude pair" do
@@ -74,7 +73,7 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
 
     it "with none here, waits for one: the next Claude that starts in this project pairs on its own" do
       expect(run("/claude pair")).to eq("waiting for a Claude Code session: start one in this project (10 min)")
-      expect(mark).to have_attributes(session: session.id, project: project, app: "Claude Code")
+      expect(mark).to have_attributes(session: session_id, project: claude(1).project, app: "Claude Code")
       expect(link).to be_nil
     end
 
@@ -130,9 +129,10 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
 
     it "never lists a dead Claude, and removes it" do
       gone = claude(1, pid: (2**22) + 4321)
+      expect(File).to exist(File.join(here_dir, "#{gone.session}.json"))
 
       expect(run("/claude pair")).to start_with("waiting for a Claude Code session")
-      expect(presence.find("claude", gone.session, state_dir: state_dir)).to be_nil
+      expect(File).not_to exist(File.join(here_dir, "#{gone.session}.json"))
     end
   end
 
@@ -151,13 +151,12 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
       one = claude(1)
       two = claude(2)
       run("/claude pair")
-      claim = presence.claim("claude", session.id, state_dir: state_dir)
-      Samagotchi::SessionAccess::Local.new(state_dir: state_dir)
-                                      .peer_pair(session.id, "claude", address: one.address, from: "x", peer_session: one.session)
+      claim = peers.claim("claude")
+      peers.pair("claude", address: one.address, from: "x", peer_session: one.session)
 
       expect(run("/claude pair #{two.session[0, 8]}")).to eq("/claude pair: a Claude just paired: #{one.session[0, 8]}")
       expect(link.peer_session).to eq(one.session)
-      presence.release(claim)
+      peers.release(claim)
     end
 
     it "ends a pairing whose Claude is gone before it pairs the row's, and says so" do
@@ -175,29 +174,29 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
       run("/claude pair")
       one = claude(1)
       claude(2)
-      claim = presence.claim("claude", session.id, state_dir: state_dir)
+      claim = peers.claim("claude")
       refusal = "/claude pair: a Claude Code session is pairing with this session now: /claude shows which"
 
       expect(run("/claude pair #{one.session[0, 8]}")).to eq(refusal)
       expect(link).to be_nil
-      presence.release(claim)
+      peers.release(claim)
       expect(mark).not_to be_nil
     end
 
     it "with the one Claude here, writes nothing either while a claim is held" do
       run("/claude pair")
       claude(1)
-      claim = presence.claim("claude", session.id, state_dir: state_dir)
+      claim = peers.claim("claude")
 
       expect(run("/claude pair")).to eq("/claude pair: a Claude Code session is pairing with this session now: /claude shows which")
       expect(link).to be_nil
-      presence.release(claim)
+      peers.release(claim)
     end
 
     it "pairs anyway when the wait had ended, and says so" do
       claude(1)
       two = claude(2)
-      presence.wait!("claude", session: session.id, project: project, state_dir: state_dir, now: now - 700)
+      waiting_since(700)
 
       expect(run("/claude pair #{two.session[0, 8]}")).to eq("the wait had ended; paired with Claude Code in #{tilde(tmpdir)}")
       expect(link.peer_session).to eq(two.session)
@@ -283,13 +282,6 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
 
     def other(n, **) = claude(n, cwd: other_dir, **)
 
-    def notes
-      dir = File.join(Samagotchi::Session.session_dir(session.id, state_dir: state_dir), "notes")
-      return [] unless Dir.exist?(dir)
-
-      Dir.children(dir).sort.filter_map { |name| JSON.parse(File.read(File.join(dir, name)))["text"] }
-    end
-
     it "lists them under a quiet heading when none is here, Wait and Start on the first row" do
       far = other(1)
       run("/claude")
@@ -318,7 +310,7 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
     it "lists them while it waits, this project's own before them" do
       other(1)
       claude(2)
-      presence.wait!("claude", session: session.id, project: project, state_dir: state_dir, now: now - 125)
+      waiting_since(125)
       run("/claude")
 
       expect(cards.last).to include(title: "Claude")
@@ -332,7 +324,7 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
 
     it "keeps the waiting card as it was with none elsewhere, one here or not" do
       claude(1)
-      presence.wait!("claude", session: session.id, project: project, state_dir: state_dir, now: now - 125)
+      waiting_since(125)
       run("/claude")
 
       expect(cards.last[:rows].size).to eq(1)
@@ -427,20 +419,21 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
 
     it "pairs one Claude with two chi sessions of two projects, neither ending the other" do
       far = other(1)
-      theirs = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: other_dir)
-                                  .tap { |s| s.save(state_dir: state_dir) }
-      Samagotchi::SessionAccess::Local.new(state_dir: state_dir)
-                                      .peer_pair(theirs.id, "claude", address: far.address, from: "x", peer_session: far.session)
+      theirs = sandbox.save_session(cwd: other_dir)
+      their_peers = load_bundle(File.expand_path("..", __dir__), host: { session_id: theirs, cwd: other_dir }).ctx.peers
+      their_peers.pair("claude", address: far.address, from: "x", peer_session: far.session)
       run("/claude pair #{far.session[0, 8]}", typed: true)
 
       expect(link.peer_session).to eq(far.session)
-      expect(Samagotchi::PeerMailbox.link(theirs.id, "claude", state_dir: state_dir).peer_session).to eq(far.session)
-      expect(presence.paired_sessions("claude", far.session, state_dir: state_dir)).to contain_exactly(session.id, theirs.id)
+      expect(their_peers.link("claude").peer_session).to eq(far.session)
+      expect(Dir.children(File.join(here_dir, "paired", far.session))).to contain_exactly(session_id, theirs)
     end
 
     it "lists none for a session whose project can't be told" do
       other(1)
-      allow(Samagotchi::MemoryPaths).to receive(:project_key).and_raise(Samagotchi::MemoryPaths::ProjectIdConflict, "x")
+      # Its marker's id names a memory folder that looks like another project's.
+      FileUtils.mkdir_p([File.join(tmpdir, ".chi"), File.join(sandbox.memory_dir, "projects", "app_0123abcd")])
+      File.write(File.join(tmpdir, ".chi", "project.yml"), "id: app_0123abcd\n")
       run("/claude")
 
       expect(cards.last[:rows]).to eq([{ title: "No Claude Code session is open in this project",
@@ -462,7 +455,7 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
         bundle.pair_peer("claude", address: far.address)
         text = posted { bundle.tool("claude_send", kind: "validate", title: "Step", text: "check lib/a.rb") }
 
-        expect(text).to match(%r{\Achi #{session.id[0, 8]} · validate · Step\nref: s-\h{6}\nfolder: #{Regexp.escape(tmpdir)}\ncheck lib/a.rb\z})
+        expect(text).to match(%r{\Achi #{session_id[0, 8]} · validate · Step\nref: s-\h{6}\nfolder: #{Regexp.escape(tmpdir)}\ncheck lib/a.rb\z})
       end
 
       it "keeps its bytes to a Claude of this project, and to one that isn't listed" do
@@ -471,7 +464,7 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
         text = posted { bundle.tool("claude_send", kind: "validate", title: "Step", text: "check") }
         expect(text).to match(/\nref: s-\h{6}\ncheck\z/)
 
-        presence.here("claude", state_dir: state_dir).each { |entry| FileUtils.rm_f(File.join(presence.peer_dir("claude", state_dir: state_dir), "#{entry.session}.json")) }
+        FileUtils.rm(File.join(here_dir, "#{near.session}.json"))
         text = posted { bundle.tool("claude_send", kind: "validate", title: "Step", text: "check") }
         expect(text).to match(/\nref: s-\h{6}\ncheck\z/)
       end
@@ -479,20 +472,13 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
   end
 
   it "says once that a wait ran out, as the bundle's line (between turns; no turn, nothing in the history)" do
-    bundle.fire(:peer_wait_ended, peer: "claude", session_id: session.id, minutes: 10)
-    bundle.fire(:peer_wait_ended, peer: "codex", session_id: session.id, minutes: 10)
+    bundle.fire(:peer_wait_ended, peer: "claude", session_id: session_id, minutes: 10)
+    bundle.fire(:peer_wait_ended, peer: "codex", session_id: session_id, minutes: 10)
 
     expect(bundle.notices.map(&:text)).to eq(["No Claude Code session came in 10 min; /claude pair to wait again."])
   end
 
   describe "the pairing note" do
-    def notes
-      dir = File.join(Samagotchi::Session.session_dir(session.id, state_dir: state_dir), "notes")
-      return [] unless Dir.exist?(dir)
-
-      Dir.children(dir).sort.filter_map { |name| JSON.parse(File.read(File.join(dir, name)))["text"] }
-    end
-
     it "says a pairing that starts, with the folder" do
       claude(1)
 
@@ -552,7 +538,7 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
     end
 
     it "says it waits, with the minutes left and Cancel (scene 4)" do
-      presence.wait!("claude", session: session.id, project: project, state_dir: state_dir, now: now - 125)
+      waiting_since(125)
       run("/claude")
 
       expect(cards.last).to include(title: "Claude", rows: [{ title: "Waiting for a Claude Code session",
@@ -561,5 +547,5 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
     end
   end
 
-  def tilde(path) = Samagotchi::Paths.tilde(path)
+  def tilde(path) = path.sub(%r{\A#{Regexp.escape(Dir.home)}(?=/|\z)}, "~")
 end

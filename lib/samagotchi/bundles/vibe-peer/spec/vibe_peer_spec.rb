@@ -9,11 +9,8 @@ RSpec.describe "The vibe-peer plugin", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:tmpdir) { File.realpath(Dir.mktmpdir("vibe-peer")) }
   let(:state_dir) { File.join(File.dirname(sandbox.state_dir), "samagotchi", "sessions") }
-  let(:session) do
-    Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-                       .tap { |s| s.save(state_dir: state_dir) }
-  end
-  let(:bundle) { load_bundle(bundle_dir, host: { session_id: session.id, cwd: tmpdir, state_dir: state_dir }) }
+  let(:session_id) { sandbox.save_session(cwd: tmpdir) }
+  let(:bundle) { load_bundle(bundle_dir, host: { session_id: session_id, cwd: tmpdir }) }
   let(:address) { "019a1b2c-3d4e-7f80-9abc-def012345678" }
 
   before { ENV["VIBE_HOME"] = File.join(tmpdir, "vibe-home") }
@@ -51,7 +48,7 @@ RSpec.describe "The vibe-peer plugin", :bundle do
   end
 
   it "shows status before a session has been saved" do
-    no_session = load_bundle(bundle_dir, host: { session_id: nil, cwd: tmpdir, state_dir: state_dir })
+    no_session = load_bundle(bundle_dir, host: { session_id: nil, cwd: tmpdir })
     expect(no_session.command("/vibe")).to be_nil
     expect(no_session.cards.last[:body]).to include("not paired")
   end
@@ -105,26 +102,26 @@ RSpec.describe "The vibe-peer plugin", :bundle do
   it "shows waiting, offered and handed over messages and clears them on unpair" do
     bundle.pair_peer("vibe", address: address)
     bundle.tool("vibe_send", kind: "question", title: "what?", text: "question")
-    rows = Samagotchi::PeerOutbox.list(session.id, "vibe", state_dir: state_dir)
-    Samagotchi::PeerOutbox.offer(session.id, "vibe", rows, turn_id: "turn", via: "start",
+    rows = Samagotchi::PeerOutbox.list(session_id, "vibe", state_dir: state_dir)
+    Samagotchi::PeerOutbox.offer(session_id, "vibe", rows, turn_id: "turn", via: "start",
                                                            address: address, state_dir: state_dir)
     bundle.command("/vibe")
     expect(bundle.cards.last[:body]).to include("offered · question · what?")
-    Samagotchi::PeerOutbox.confirm(session.id, "vibe", turn_id: "turn", address: address, state_dir: state_dir)
+    Samagotchi::PeerOutbox.confirm(session_id, "vibe", turn_id: "turn", address: address, state_dir: state_dir)
     bundle.command("/vibe")
     expect(bundle.cards.last[:body]).to match(/handed over \d\d:\d\d · question · what\?/)
     bundle.command("/vibe unpair")
-    expect(Samagotchi::PeerOutbox.list(session.id, "vibe", state_dir: state_dir)).to be_empty
+    expect(Samagotchi::PeerOutbox.list(session_id, "vibe", state_dir: state_dir)).to be_empty
   end
 
   it "limits status history to the latest ten rows" do
     bundle.pair_peer("vibe", address: address)
     12.times do |index|
       bundle.tool("vibe_send", kind: "question", title: "item #{index + 1}", text: "question")
-      message = Samagotchi::PeerOutbox.list(session.id, "vibe", state_dir: state_dir).last
-      Samagotchi::PeerOutbox.offer(session.id, "vibe", [message], turn_id: "turn-#{index}", via: "start",
+      message = Samagotchi::PeerOutbox.list(session_id, "vibe", state_dir: state_dir).last
+      Samagotchi::PeerOutbox.offer(session_id, "vibe", [message], turn_id: "turn-#{index}", via: "start",
                                                                      address: address, state_dir: state_dir)
-      Samagotchi::PeerOutbox.confirm(session.id, "vibe", turn_id: "turn-#{index}", address: address,
+      Samagotchi::PeerOutbox.confirm(session_id, "vibe", turn_id: "turn-#{index}", address: address,
                                                                    state_dir: state_dir)
     end
 

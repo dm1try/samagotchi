@@ -67,7 +67,8 @@ refusal. It sees the rspec process and its forks, not a `bin/chi` a spec spawns;
 `rake bundles:specs` runs without it (no `spec_helper`); the full suite runs the same specs with it.
 No spec reaches a running kitty either (Panes opens tabs and pastes into windows): the spec config has no
 `kitty.listen_on` and `spec_helper.rb` drops `SAMAGOTCHI_KITTY_LISTEN_ON`; a pane spec stubs `Config.get("kitty.*")`
-with `spec/fixtures/desktop/fake_kitty` (`ls`, `launch`, `focus-window`, `send-text`, `send-key`). It drops
+with `spec/fixtures/desktop/fake_kitty` (`ls`, `launch`, `focus-window`, `send-text`, `send-key`), and a bundle's spec
+writes them with `sandbox.config` and has its own copy of the fake. `spec_helper.rb` drops
 `KITTY_WINDOW_ID` too, so an attached TUI a spec runs never marks the developer's kitty window (the `chi_session`
 user var, [internals/panes.md](internals/panes.md)).
 

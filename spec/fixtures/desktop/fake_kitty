@@ -1,7 +1,8 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# A stand-in for `kitty @` in spec/panes_spec.rb and the peer bundles' specs (the desktop bundle has its copy).
+# A stand-in for `kitty @` in spec/panes_spec.rb and spec/samagotchi/plugin/panes_spec.rb (the desktop and
+# claude-peer bundles have their copies).
 # Appends {argv, stdin, kitty_env} as a JSON line to $FAKE_KITTY_LOG (kitty_env: the KITTY_* variables it got)
 # and answers `ls` from $FAKE_KITTY_LS/<socket basename>.json: no file = a dead socket (exit 1); `ls --match id:N`,
 # `focus-window`, `send-text` and `send-key --match id:N` exit 1 when that socket has no window N. A canned window

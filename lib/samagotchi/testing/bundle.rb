@@ -446,6 +446,15 @@ module Samagotchi
       # @return [String, nil]
       def prompt_text = Plugin::PromptSections.text(prompt_sections)
 
+      # The ```chi-ui blocks in +text+ (default: the prompt sections' text),
+      # each read as chi web reads it before it draws it.
+      # @return [Array<InlineWidgets::Result>] #ok?, #error, #lenient?, #type, #data
+      def widgets(text = prompt_text)
+        # Here, not at the kit's load (sandbox_spec's file budget).
+        require_relative "../inline_widgets"
+        text.to_s.scan(/^```#{InlineWidgets::LANG}\n(.*?)^```$/m).map { |source,| InlineWidgets.parse(source) }
+      end
+
       # The bundle's own command entries.
       def bundle_commands = commands.entries.select { |entry| entry.source == @name }
       # The bundle's own tool entries.
@@ -574,6 +583,14 @@ module Samagotchi
         self
       end
 
+      # The session's own context sources, as ctx.context.attach stored them
+      # (ctx.context.list, but with the command, who added it and its title).
+      # @return [Array<ContextSources::Source>] by name
+      def context_sources
+        require_relative "../context_sources"
+        ContextSources.session_location(own_session_id, state_dir: own_state_dir).sources
+      end
+
       # ── A peer's side (PeerMailbox, as `chi peer` writes it) ──────────
 
       # Pair peer +name+ with the session (+session_id+, default the
@@ -582,14 +599,29 @@ module Samagotchi
       # @return [PeerMailbox::PeerLink]
       def pair_peer(name, address:, from: nil, session_id: nil)
         require_relative "../peer_mailbox"
-        PeerMailbox.pair(session_id || peer_session_id, name.to_s, address: address, from: from,
-                                                                   state_dir: peer_state_dir)
+        PeerMailbox.pair(session_id || own_session_id, name.to_s, address: address, from: from,
+                                                                   state_dir: own_state_dir)
       end
 
       # End the pairing, as `chi peer unpair` does (the messages stay).
       def unpair_peer(name, session_id: nil)
         require_relative "../peer_mailbox"
-        PeerMailbox.unpair(session_id || peer_session_id, name.to_s, state_dir: peer_state_dir)
+        PeerMailbox.unpair(session_id || own_session_id, name.to_s, state_dir: own_state_dir)
+      end
+
+      # A session of peer +name+ open on this machine, as `chi peer announce`
+      # lists it: ctx.peers.here (of the session's project) or .elsewhere
+      # read it while +pid+ lives and a socket +address+ is there.
+      # @param session [String] the peer's own session id
+      # @param at [Time] when it started
+      # @return [PeerPresence::PeerHere]
+      def announce_peer(name, session:, address:, cwd: nil, pid: Process.pid, at: Time.now)
+        require_relative "../peer_presence"
+        cwd ||= @recorder[:cwd]
+        entry = PeerPresence::PeerHere.new(peer: name.to_s, session: session, address: address, cwd: cwd,
+                                           project: MemoryPaths.project_key(cwd), pid: pid, at: at.utc.iso8601)
+        PeerPresence.announce!(entry, state_dir: own_state_dir)
+        entry
       end
 
       # A message from peer +name+ in the session's mailbox, as `chi peer
@@ -597,15 +629,15 @@ module Samagotchi
       # @return [PeerMailbox::PeerMessage]
       def peer_says(name, text, summary: nil, wake: true, re: nil, session_id: nil)
         require_relative "../peer_mailbox"
-        PeerMailbox.post(session_id || peer_session_id, name.to_s, text: text, summary: summary, wake: wake, re: re,
-                                                                   state_dir: peer_state_dir)
+        PeerMailbox.post(session_id || own_session_id, name.to_s, text: text, summary: summary, wake: wake, re: re,
+                                                                   state_dir: own_state_dir)
       end
 
-      def peer_session_id = @recorder[:session_id] || raise(ArgumentError, "the session has no id: set(session_id: …)")
-      private :peer_session_id
+      def own_session_id = @recorder[:session_id] || raise(ArgumentError, "the session has no id: set(session_id: …)")
+      private :own_session_id
 
-      def peer_state_dir = @recorder[:state_dir] || Session.default_state_dir
-      private :peer_state_dir
+      def own_state_dir = @recorder[:state_dir] || Session.default_state_dir
+      private :own_state_dir
 
       def newest_sign_in
         sign_ins.last or raise ArgumentError, "no ctx.sign_in was started"

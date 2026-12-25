@@ -1,20 +1,19 @@
 # frozen_string_literal: true
 
-require "spec_helper"
 require "tmpdir"
 require "open3"
 require "socket"
 require "securerandom"
-require_relative "../../support/fake_executables"
-require_relative "../../support/fake_chi_peer"
+require "samagotchi/testing/rspec"
+require_relative "support/fake_chi_peer"
 
 # The claude-peer bundle's scripts/pair-remote: the id through the remote,
 # the ssh -R forward in the background with a control socket, then
 # scripts/pair --inbox-socket. ssh and chi are fakes (SSH, CHI): this checks
 # what the script asks them, in what order, and how it ends when ssh can't
 # start the forward without a prompt. scripts/pair has its own spec.
-RSpec.describe "The claude-peer pair-remote script" do
-  let(:script) { File.expand_path("../../../lib/samagotchi/bundles/claude-peer/scripts/pair-remote", __dir__) }
+RSpec.describe "The claude-peer pair-remote script", :bundle do
+  let(:script) { File.expand_path("../scripts/pair-remote", __dir__) }
   # Short (a control socket's path has a length limit): TMPDIR for the
   # script too, so its private folder is in here.
   let(:tmpdir) { File.realpath(Dir.mktmpdir("cpr", "/tmp")) }
@@ -24,12 +23,12 @@ RSpec.describe "The claude-peer pair-remote script" do
   let(:remote_sock) { "/tmp/claude-peer-#{id8}.sock" }
   let(:private_dir) { File.join(tmpdir, "claude-peer-#{Process.uid}") }
   let(:control) { File.join(private_dir, "#{id8}.ctl") }
-  let(:context) { FakeChiPeer.new(bin) }
+  let(:context) { ClaudePairFakeChi.new(bin) }
   let(:ssh_log) { File.join(tmpdir, "ssh.log") }
   # `chi sessions list --format tsv --archived` answers the listed ids;
   # every other call goes to the chi peer fake.
   let(:chi) do
-    FakeExecutables.fake_executable(bin, "chi", <<~SH)
+    sandbox.fake_executable("chi", <<~SH)
       if [ "$1" = sessions ]; then
         printf '%s\\n' "$CHI_REMOTE $*" >> '#{tmpdir}/sessions.log'
         [ -z "${FAKE_LIST_FAIL:-}" ] || { echo "no such remote" >&2; exit 1; }
@@ -43,7 +42,7 @@ RSpec.describe "The claude-peer pair-remote script" do
   # Logs each call; FAKE_SSH_FAIL fails every call but -O exit (BatchMode's
   # refusal: no key, a password or 2FA asked).
   let(:ssh) do
-    FakeExecutables.fake_executable(bin, "ssh", <<~SH)
+    sandbox.fake_executable("ssh", <<~SH)
       { for a do printf '%s\\037' "$a"; done; printf '\\n'; } >> '#{ssh_log}'
       for a do [ "$a" != -O ] || exit 0; done
       if [ -n "${FAKE_SSH_FAIL:-}" ]; then echo "$FAKE_SSH_FAIL" >&2; exit 255; fi

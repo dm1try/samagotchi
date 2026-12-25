@@ -156,11 +156,17 @@ RSpec.describe "Plugin reload with prompt sections" do
       $k1_section_raises = nil
     end
 
-    it "says the shipped inline-widgets can reload" do
-      shipped = File.expand_path("../../../lib/samagotchi/bundles/inline-widgets", __dir__)
-      Samagotchi::MemoryBundle::Installer.new(source: shipped, name: "inline-widgets", scope: "system", strict: true).run
+    it "says an installed bundle of two sections can reload" do
+      install("teacher", <<~RUBY, dev: false)
+        class Plugin
+          def register(chi)
+            chi.prompt_section("picks") { |ctx| "Draw picks." unless ctx.delegate? }
+            chi.prompt_section("walk") { |ctx| "Draw a walk." unless ctx.delegate? }
+          end
+        end
+      RUBY
       engine = build_engine
-      row = engine.plugin_runtime.state.find { |state_row| state_row.bundle == "inline-widgets" }
+      row = engine.plugin_runtime.state.find { |state_row| state_row.bundle == "teacher" }
       expect(row.to_h).to include(state: "running", registered: { prompt_sections: 2 }, reload: { can: true })
     end
 

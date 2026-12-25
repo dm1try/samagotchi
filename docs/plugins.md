@@ -2538,6 +2538,7 @@ bundle.recorder.grants.add(name: "Alex")                 # ctx.grants on a doubl
 bundle.set(history: true, context_tokens: 900)           # a model reply to restart (ctx.cache_confirm), its size
 bundle.set(model_names: %w[tiny box:gemma gemma])       # ctx.model_names (default: model_name and its id)
 bundle.prompt_text                                       # the prompt sections' text, as a build runs them
+bundle.widgets.map(&:error)                              # their ```chi-ui blocks as chi web reads them (nil: it draws); or a text's
 bundle.tool("my_tool", path: "a.txt")                    # → the text the model reads (no guardrails: the handler as given)
 bundle.tools["my_tool"].participant                      # what the pair boundary reads (:allow, :deny; a privilege: tool reads :deny)
 verdict = bundle.tool_call({ name: "execute", content: "rm -rf /" })
@@ -2566,8 +2567,10 @@ bundle.edit_answers << :allow                            # the next llm-context-
 bundle.set(turn_interactive: false)                      # ctx.turn_interactive? (default true: the owner's turn from a screen)
 bundle.set(session_settings: { "cap" => 1 })             # the session's --set values (Bundle.load takes session_settings: too)
 bundle.tool_loads.last.names                             # ctx.load_tools calls; set(load_tools_staged: [...]) limits what they stage
+bundle.context_sources.map(&:added_by)                   # the session's own sources as ctx.context.attach stored them (cmd, title… too)
 bundle.pair_peer("claude", address: "/tmp/c.sock")       # a peer's side, as chi peer pair writes it (ctx.peers.link); address: nil answers only
 bundle.peer_says("claude", "VERDICT OK", summary: "s")   # a message in the mailbox, as chi peer say writes it (ctx.peers.message)
+bundle.announce_peer("claude", session: "c1…", address: "/tmp/c.sock")   # a peer open here, as chi peer announce lists it (ctx.peers.here); cwd: another project's
 bundle.unpair_peer("claude")                             # chi peer unpair; bundle.peer_registry.names: the chi.peer declarations
 bundle.audience(:participant).sees(events: [...])        # what a role sees through the bundle's chi.audience (below)
 bundle.audience(:participant).probe                      # => [] when no probe leaks a key block, a secret, a tool's output
@@ -2584,7 +2587,10 @@ bundle.shutdown
   (`bundle.apply_staged_tools!`). No sha256 or `requires_chi` check: it loads the source as it is.
 - **More:** `bundle.plugin` (the instance `register` ran on, for its own methods), `bundle.declarations` (the
   `chi.*` calls `register` made, in order, as made), `bundle.namespace`, `bundle.hook_names(event)`,
-  `bundle.run_inits`, `sandbox.write_memory(name, text, scope:)` / `memory_dir`, `sandbox.fake_executable(name,
+  `bundle.run_inits`, `sandbox.save_session(cwd:, parent:)` (a saved session's id, for `host: { session_id: }`: what
+  `ctx.context`, `ctx.peers` and `ctx.delegate?` read; `parent:` makes it a delegate child), `sandbox.log_records(event)`
+  (what `ctx.log` wrote: `level`, `event`, `fields`), `sandbox.chi_executable` (this chi as `chi` on `PATH`, for a
+  script that calls it), `sandbox.write_memory(name, text, scope:)` / `memory_dir`, `sandbox.fake_executable(name,
   body)` (first on `PATH`).
 - **An audience** (`chi.audience`): `bundle.audience(role)` is a `Testing::Audience`, pure (no Bridge, no
   thread). `sees(events:, messages:, owner:)` runs the owner's events (symbol keys, as the Engine notifies them;

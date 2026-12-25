@@ -3,9 +3,6 @@
 require "tmpdir"
 require "json"
 require "samagotchi/testing/rspec"
-require "samagotchi/context_providers"
-require "samagotchi/answer_display"
-require "samagotchi/answer_refs"
 require "digest"
 
 # The github-pr bundle as installed: its provider resolves PR URLs, and its
@@ -16,12 +13,8 @@ require "digest"
 RSpec.describe "The github-pr bundle", :bundle do
   let(:shipped) { File.expand_path("..", __dir__) }
   let(:tmpdir) { Dir.mktmpdir("github-pr-plugin") }
-  let(:state_dir) { File.join(tmpdir, "state", "samagotchi", "sessions").tap { |d| FileUtils.mkdir_p(d) } }
   let(:bin) { sandbox.bin_dir }
-  let(:session) do
-    Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-                       .tap { |s| s.save(state_dir: state_dir) }
-  end
+  let(:session_id) { sandbox.save_session(cwd: tmpdir) }
   let(:scratch) { false }
   # The Engine's interface ctx.frontend names (nil: a worker).
   let(:interface) { nil }
@@ -31,11 +24,10 @@ RSpec.describe "The github-pr bundle", :bundle do
   let(:cards) { bundle.cards }
   let(:namespace) { bundle.namespace }
   let(:plugin) { bundle.plugin }
-  let(:own) { Samagotchi::ContextSources.session_location(session.id, state_dir: state_dir) }
 
   # The session's values the plugin's ctx reads (the kit's host).
   def host_values
-    { session_id: session.id, cwd: tmpdir, state_dir: state_dir, scratch: scratch, model_name: "host:gemma4",
+    { session_id: session_id, cwd: tmpdir, scratch: scratch, model_name: "host:gemma4",
       frontend: interface || :worker }
   end
 
@@ -52,6 +44,9 @@ RSpec.describe "The github-pr bundle", :bundle do
 
   after { FileUtils.rm_rf(tmpdir) }
 
+  # The fields of each warning +event+ the bundle logged.
+  def warned(event) = sandbox.log_records(event).select { |record| record.level == "WARN" }.map(&:fields)
+
   def fake(name, script) = sandbox.fake_executable(name, script)
 
   def on_branch_with(pr)
@@ -60,19 +55,15 @@ RSpec.describe "The github-pr bundle", :bundle do
   end
 
   it "resolves a PR URL to pr-<n>, run by its installed script" do
-    resolved = Samagotchi::ContextProviders.resolve("https://github.com/acme/app/pull/42/files")
+    ctx.context.attach(url: "https://github.com/acme/app/pull/42/files")
 
-    expect(resolved).to have_attributes(bundle: "github-pr", name: "pr-42", hint: "https://github.com/acme/app/pull/42",
-                                        cmd: "{ruby} {bundle_dir}/scripts/pr_context.rb https://github.com/acme/app/pull/42",
-                                        every_seconds: 300)
+    expect(bundle.context_sources)
+      .to match([have_attributes(provider: "github-pr", name: "pr-42", hint: "https://github.com/acme/app/pull/42",
+                                 cmd: "{ruby} {bundle_dir}/scripts/pr_context.rb https://github.com/acme/app/pull/42",
+                                 every_seconds: 300)])
   end
 
-  def delegate_child
-    parent = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-    parent.save(state_dir: state_dir)
-    Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir, parent_id: parent.id,
-                                    delegate: true).tap { |s| s.save(state_dir: state_dir) }
-  end
+  def delegate_child = sandbox.save_session(cwd: tmpdir, parent: sandbox.save_session(cwd: tmpdir))
 
   describe "proposing the branch's PR (auto_attach: propose, the default)" do
     let(:pr_url) { "https://github.com/acme/app/pull/42" }
@@ -132,7 +123,7 @@ RSpec.describe "The github-pr bundle", :bundle do
     it "proposes it as a candidate, titled and mentioned by #N, the branch and the URL; nothing is attached" do
       expect(plugin.attach_branch_pr(ctx)).to eq("proposed pr-42")
 
-      expect(own.sources).to eq([])
+      expect(bundle.context_sources).to eq([])
       expect(cards).to eq([])
       expect(ctx.context.candidates).to match([have_attributes(name: "pr-42", url: pr_url, title: "#42 Make the thing",
                                                                mentions: ["#42", "feat/x", pr_url],
@@ -146,8 +137,8 @@ RSpec.describe "The github-pr bundle", :bundle do
       bundle.set(messages: [{ role: "user", turn_id: "t1", content: "Please review #42" }])
 
       expect(plugin.attach_branch_pr(ctx)).to eq("proposed pr-42")
-      expect(own.source("pr-42")).to have_attributes(provider: "github-pr", why: "you mentioned #42", title: "#42 Make the thing",
-                                                     hint: pr_url, added_by: "plugin:github-pr")
+      expect(bundle.context_sources.first).to have_attributes(name: "pr-42", provider: "github-pr", why: "you mentioned #42", title: "#42 Make the thing",
+                                                              hint: pr_url, added_by: "plugin:github-pr")
       expect(plugin.attach_branch_pr(ctx)).to eq("pr-42 is attached already")
     end
 
@@ -156,11 +147,11 @@ RSpec.describe "The github-pr bundle", :bundle do
                             { role: "user", turn_id: "t2", content: "why?\n```\nfeat/x: Merged #42\n```" }])
 
       plugin.attach_branch_pr(ctx)
-      expect(own.sources).to eq([])
+      expect(bundle.context_sources).to eq([])
     end
 
     it "doesn't propose a PR the user removed from the session" do
-      own.decline("pr-42", pr_url)
+      ctx.context.decline(url: pr_url)
       expect(plugin.attach_branch_pr(ctx)).to eq("pr-42 was removed from this session; not proposed")
       expect(ctx.context.candidates).to eq([])
     end
@@ -200,11 +191,11 @@ RSpec.describe "The github-pr bundle", :bundle do
     end
 
     context "in a delegate child" do
-      let(:session) { delegate_child }
+      let(:session_id) { delegate_child }
 
       it "proposes it too (nothing attaches without a mention)" do
         expect(plugin.attach_branch_pr(ctx)).to eq("proposed pr-42")
-        expect(own.sources).to eq([])
+        expect(bundle.context_sources).to eq([])
       end
     end
 
@@ -235,14 +226,11 @@ RSpec.describe "The github-pr bundle", :bundle do
   describe "the slow_step record of a slow git or gh" do
     let(:pr_url) { "https://github.com/acme/app/pull/42" }
     let(:pr) { namespace::PrRef.parse(pr_url) }
-    let(:slow_steps) { [] }
     # What each command takes on the plugin's own clock seam (#run reads it
     # before and after), whatever it really took.
     let(:took) { [20.0] }
 
     before do
-      allow(Samagotchi::Log).to receive(:info).and_call_original
-      allow(Samagotchi::Log).to receive(:info).with(:plugins, "slow_step", any_args) { |*, **fields| slow_steps << fields }
       allow(plugin).to receive(:monotonic) do
         reads = Thread.current[:github_pr_spec_reads] = Thread.current[:github_pr_spec_reads].to_i + 1
         reads.odd? ? 0.0 : took[0]
@@ -262,7 +250,8 @@ RSpec.describe "The github-pr bundle", :bundle do
       SH
     end
 
-    def steps = slow_steps.map { |fields| fields.values_at(:work, :step, :result) }
+    def slow_steps = sandbox.log_records("slow_step").map(&:fields)
+    def steps = slow_steps.map { |fields| fields.values_at("work", "step", "result") }
 
     it "names each step the init task ran, with its time and result, and nothing of the command" do
       fake_gh(pr_view: JSON.generate("number" => 42, "url" => pr_url, "state" => "OPEN", "title" => "Secret"))
@@ -271,7 +260,7 @@ RSpec.describe "The github-pr bundle", :bundle do
 
       expect(steps).to eq([%w[setup branch ok], %w[setup pr_view ok], %w[setup pr_head ok], %w[setup pr_files ok]])
       # The keys and their order are the hook registry's record's too (spec/hooks/registry_spec.rb), which has no result.
-      expect(slow_steps.first.to_a).to eq([[:bundle, "github-pr"], [:work, "setup"], [:step, "branch"], [:ms, 20_000], [:result, "ok"]])
+      expect(slow_steps.first.to_a).to eq([%w[bundle github-pr], %w[work setup], %w[step branch], %w[ms 20000], %w[result ok]])
       expect(slow_steps.to_s).not_to match(%r{gh |acme|42|feat|Secret|/|--})
     end
 
@@ -283,7 +272,7 @@ RSpec.describe "The github-pr bundle", :bundle do
 
       took[0] = 1.0
       plugin.attach_branch_pr(ctx)
-      expect(slow_steps.map { |fields| fields[:ms] }).to eq([1000, 1000])
+      expect(slow_steps.map { |fields| fields["ms"] }).to eq(%w[1000 1000])
     end
 
     it "tells a gh that failed, one that is missing and one killed at the limit apart; the answer stays the same" do
@@ -297,7 +286,7 @@ RSpec.describe "The github-pr bundle", :bundle do
       stub_const("#{namespace::Plugin.name}::COMMAND_SECONDS", 0.05)
       expect(plugin.send(:run, ctx, "pr_view", "gh", "pr", "view")).to be_nil
 
-      expect(slow_steps.select { |fields| fields[:step] == "pr_view" }.map { |fields| fields[:result] })
+      expect(slow_steps.select { |fields| fields["step"] == "pr_view" }.map { |fields| fields["result"] })
         .to eq(%w[failed failed timeout])
     end
 
@@ -326,9 +315,12 @@ RSpec.describe "The github-pr bundle", :bundle do
       on_branch_with("number" => 42, "url" => "https://github.com/acme/app/pull/42", "state" => "OPEN")
 
       expect(plugin.attach_branch_pr(ctx)).to eq("attached pr-42")
-      expect(own.source("pr-42")).to have_attributes(provider: "github-pr", added_by: "plugin:github-pr",
-                                                     why: "branch feat/x has open PR #42", scope: "session")
+      expect(bundle.context_sources.first).to have_attributes(name: "pr-42", provider: "github-pr", added_by: "plugin:github-pr",
+                                                              why: "branch feat/x has open PR #42", scope: "session")
       expect(plugin.attach_branch_pr(ctx)).to eq("pr-42 is attached already")
+      # A reload or a worker restart looks again: still one source.
+      expect(load.plugin.attach_branch_pr(ctx)).to eq("pr-42 is attached already")
+      expect(bundle.context_sources.size).to eq(1)
       expect(ctx.context.candidates).to eq([])
       expect(cards).to eq([])
     end
@@ -336,14 +328,15 @@ RSpec.describe "The github-pr bundle", :bundle do
     it "doesn't attach the PR again once the user removed it (chi context rm, the web's detach)" do
       on_branch_with("number" => 42, "url" => "https://github.com/acme/app/pull/42", "state" => "OPEN")
       plugin.attach_branch_pr(ctx)
-      own.remove("pr-42")
+      sandbox.chi_executable
+      expect(system("chi", "context", "rm", "pr-42", session_id, out: File::NULL)).to be(true)
 
       expect(plugin.attach_branch_pr(ctx)).to eq("pr-42 was removed from this session; not attached again")
-      expect(own.sources).to eq([])
+      expect(bundle.context_sources).to eq([])
     end
 
     context "in a delegate child" do
-      let(:session) { delegate_child }
+      let(:session_id) { delegate_child }
 
       it "attaches nothing" do
         on_branch_with("number" => 42, "url" => "https://github.com/acme/app/pull/42", "state" => "OPEN")
@@ -366,16 +359,15 @@ RSpec.describe "The github-pr bundle", :bundle do
     end
 
     it "reads offer (the old card) as propose, warned once" do
-      expect(Samagotchi::Log).to receive(:warn).with(:plugins, "pr_auto_attach_offer_is_propose", bundle: "github-pr",
-                                                                                                  value: " Offer ").once
       expect(plugin.auto_attach_mode(ctx_with("auto_attach" => " Offer "))).to eq(:propose)
       expect(plugin.auto_attach_mode(ctx_with("auto_attach" => "offer"))).to eq(:propose)
+      expect(warned("pr_auto_attach_offer_is_propose")).to eq([{ "bundle" => "github-pr", "value" => " Offer " }])
     end
 
     it "reads an unknown value as propose, never attach (warned once)" do
-      expect(Samagotchi::Log).to receive(:warn).with(:plugins, "pr_auto_attach_unknown", bundle: "github-pr", value: "ask").once
       expect(plugin.auto_attach_mode(ctx_with("auto_attach" => "ask"))).to eq(:propose)
       expect(plugin.auto_attach_mode(ctx_with("auto_attach" => "ask"))).to eq(:propose)
+      expect(warned("pr_auto_attach_unknown")).to eq([{ "bundle" => "github-pr", "value" => "ask" }])
     end
 
     it "has no /pr-attach or /pr-decline any more" do
@@ -390,7 +382,7 @@ RSpec.describe "The github-pr bundle", :bundle do
         fake("git", "touch #{tmpdir}/git-ran; exit 1")
 
         expect(plugin.attach_branch_pr(ctx)).to eq("auto_attach: off")
-        expect(own.sources).to eq([])
+        expect(bundle.context_sources).to eq([])
         expect(ctx.context.candidates).to eq([])
         expect(File.exist?(File.join(tmpdir, "gh-ran")) || File.exist?(File.join(tmpdir, "git-ran"))).to be(false)
       end
@@ -446,17 +438,13 @@ RSpec.describe "The github-pr bundle", :bundle do
       yield.tap { kicked.each { |thread| join!(thread, "the PR refresh") } }
     end
 
-    # The after_turn hook on an answer, fired with the fire site's present:
-    # and refs: helpers (they read the event only for its hook label); the
-    # display text it leaves (the refs it added in @refs).
+    # The after_turn hook on an answer: the display text it leaves (the refs
+    # it added in @refs).
     def answer(text, user: "please review #{pr_url}")
       messages = [{ role: "user", content: user }, { role: "model", content: text }]
-      site = { hook: "plugin.rb (bundle github-pr)" }
-      display = Samagotchi::AnswerDisplay.new(messages)
-      refs = Samagotchi::AnswerRefs.new(messages, cwd: tmpdir)
-      bundle.fire(:after_turn, status: "completed", messages: messages, present: display.presenter(site), refs: refs.adder(site))
-      @refs = refs.to_a
-      display.text
+      answer = bundle.after_turn(messages)
+      @refs = answer.refs
+      answer.shown || text
     end
 
     def linker(*prs) = namespace::LineLinker.new(prs)
@@ -493,12 +481,7 @@ RSpec.describe "The github-pr bundle", :bundle do
       end
 
       context "in a delegate child" do
-        let(:session) do
-          parent = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-          parent.save(state_dir: state_dir)
-          Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir,
-                                          parent_id: parent.id, delegate: true).tap { |s| s.save(state_dir: state_dir) }
-        end
+        let(:session_id) { delegate_child }
 
         it "the init task warms an attached PR inline" do
           fake_gh
@@ -555,13 +538,12 @@ RSpec.describe "The github-pr bundle", :bundle do
       end
 
       it "without gh, links nothing and logs it once" do
-        allow(Samagotchi::Log).to receive(:info).and_call_original
         plugin.refresh(ctx, [pr])
         allow(plugin).to receive(:now).and_return(1e9)
         plugin.refresh(ctx, [pr])
 
         expect(answer("lib/foo.rb:28")).to eq("lib/foo.rb:28")
-        expect(Samagotchi::Log).to have_received(:info).with(:plugins, "pr_lines_not_fetched", hash_including(bundle: "github-pr")).once
+        expect(sandbox.log_records("pr_lines_not_fetched")).to match([have_attributes(level: "INFO", fields: include("bundle" => "github-pr"))])
       end
     end
 
@@ -752,9 +734,9 @@ RSpec.describe "The github-pr bundle", :bundle do
         mode = ->(value) { plugin.send(:line_links_mode, ctx_with(value.nil? ? {} : { "line_links" => value })) }
         expect([nil, true, false, "Always", " ALWAYS "].map(&mode)).to eq(%i[worker worker off always always])
 
-        expect(Samagotchi::Log).to receive(:warn).with(:plugins, "pr_line_links_unknown", bundle: "github-pr", value: "false").once
         expect(mode.call("false")).to eq(:worker)
         expect(mode.call("never")).to eq(:worker)
+        expect(warned("pr_line_links_unknown")).to eq([{ "bundle" => "github-pr", "value" => "false" }])
       end
 
       # A ctx with other settings for the same session (another load's).

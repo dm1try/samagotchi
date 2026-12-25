@@ -59,11 +59,6 @@ module Samagotchi
       # The kit's adapters, required by a bundle's specs.
       ALLOWED_REQUIRES = (ALLOWED.map(&:file) + %w[samagotchi/testing/rspec samagotchi/testing/minitest]).uniq.freeze
 
-      SESSION = "a saved session (context sources are keyed by its id): needs a kit helper that saves one"
-      # The peers' specs pair through the kit (Bundle#pair_peer, #peer_says);
-      # a saved session is still theirs to make.
-      PEER_SPEC = { "Samagotchi::Session.new_session" => "spec: #{SESSION}" }.freeze
-
       # bundle => {reference => why}: what each shipped bundle reaches
       # beyond ALLOWED today, its specs' (why "spec: …") included.
       EXCEPTIONS = {
@@ -71,17 +66,14 @@ module Samagotchi
           'require "samagotchi/guardrails/context"' => "for GitInfo: a ctx helper for the checkout's files could replace it",
           "Samagotchi::Guardrails::GitInfo.new" => "the work tree's top for the AGENTS.md chain (ctx.repo_root covers the top only)"
         },
-        # Both bundles' goldens live in claude-peer's spec/.
-        "claude-peer" => PEER_SPEC,
-        "codex-peer" => PEER_SPEC,
-        "vibe-peer" => PEER_SPEC.merge(
+        "vibe-peer" => {
           "Samagotchi::PeerMailbox::Invalid" => "outbox failures are reported as send errors",
           "Samagotchi::ChiShim.path" => "the installed Vibe plugin must use the chi home's shim",
           "Samagotchi::ChiShim" => "spec: substitutes a fake chi shim for the generated hooks",
           "Samagotchi::PeerOutbox.list" => "spec: reads the hook hand-over's messages",
           "Samagotchi::PeerOutbox.offer" => "spec: drives a hook offer",
           "Samagotchi::PeerOutbox.confirm" => "spec: confirms a hook offer"
-        ),
+        },
         # Its command gets chi's objects (runtime.chi, runtime.launch); its specs make them for temp folders.
         "desktop" => {
           'require "samagotchi/helper_launch"' => "spec: for HelperLaunch",
@@ -91,26 +83,6 @@ module Samagotchi
           "Samagotchi::ChiHome::Record.new" => "spec: a chi home for runtime.chi to boot",
           'require "samagotchi/context_quote"' => "spec: for ContextQuote",
           "Samagotchi::ContextQuote.block" => "spec: the app writes a quote as chi reads it"
-        },
-        "github-pr" => {
-          "Samagotchi::Session.new_session" => "spec: #{SESSION} (ctx.delegate?, ctx.fork?, ctx.context read it)",
-          "Samagotchi::ContextSources.session_location" => "spec: reads and removes the session's sources (added_by), " \
-                                                            "which ctx.context.list doesn't show",
-          'require "samagotchi/context_providers"' => "spec: for ContextProviders",
-          "Samagotchi::ContextProviders.resolve" => "spec: the manifest's URL provider through chi's own resolver",
-          'require "samagotchi/answer_display"' => "spec: for AnswerDisplay",
-          "Samagotchi::AnswerDisplay.new" => "spec: after_turn's present: helper, as chi's fire site builds it: " \
-                                             "the kit could supply after_turn's fire-site keys",
-          'require "samagotchi/answer_refs"' => "spec: for AnswerRefs",
-          "Samagotchi::AnswerRefs.new" => "spec: after_turn's refs: helper, as chi's fire site builds it",
-          "Samagotchi::Log" => "spec: stubs Log to check what ctx.log recorded: a kit log recorder could replace it"
-        },
-        "inline-widgets" => {
-          'require "samagotchi/inline_widgets"' => "spec: for InlineWidgets",
-          "Samagotchi::InlineWidgets.parse" => "spec: each example the sections teach parses strictly, as chi web " \
-                                               "parses a block (the drawing is core's, so is the parse)",
-          "Samagotchi::Plugin::PromptSections::MAX" => "spec: the prompt-section limit a section over is dropped at: " \
-                                                       "could be a stable constant"
         },
         "knowledge" => {
           'require "samagotchi/redact"' => "for Redact: a ctx helper that redacts a text as a participant's page shows it could replace it",

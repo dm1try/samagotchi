@@ -79,49 +79,26 @@ RSpec.describe "Plugin init tasks reload" do
     Samagotchi::ReloadCommand.new(engine: engine).run(line, confirm: true, user_ui: true)
   end
 
-  def github_pr_session
+  def saved_session
     Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir).tap(&:save)
   end
 
-  def install_github_pr(auto_attach:)
-    source = File.expand_path("../../../lib/samagotchi/bundles/github-pr", __dir__)
-    dir = File.join(tmpdir, "src-github-pr")
-    FileUtils.cp_r(File.join(source, "."), dir)
-    config_path = File.join(tmpdir, "config", "samagotchi", "config.yml")
-    config = YAML.safe_load_file(config_path) || {}
-    config["bundles"] = (config["bundles"] || {}).merge("github-pr" => { "auto_attach" => auto_attach })
-    File.write(config_path, YAML.dump(config))
-    Samagotchi::MemoryBundle::Installer.new(source: dir, name: "github-pr", scope: "system", strict: true,
-                                            force: true, dev: true).run
-    dir
-  end
+  # An init task that offers the session a context source, as github-pr's
+  # does: +offer+ is its ctx.context call.
+  def source_plugin(offer) = plugin_source("chi.init('looking up the source') { |ctx| ctx.context.#{offer} }")
 
-  def stub_github_pr
-    bin = File.join(tmpdir, "bin")
-    FileUtils.mkdir_p(bin)
-    File.write(File.join(bin, "git"), <<~SH)
-      #!/bin/sh
-      [ "$1" = branch ] || exit 1
-      printf 'feat/x\\n'
-    SH
-    File.write(File.join(bin, "gh"), <<~SH)
-      #!/bin/sh
-      if [ "$1" = pr ]; then
-        printf '%s\\n' '{"number":42,"url":"https://github.com/acme/app/pull/42","state":"OPEN","title":"Make the thing"}'
-      else
-        printf '[]\\n'
-      fi
-    SH
-    %w[git gh].each { |name| FileUtils.chmod(0o755, File.join(bin, name)) }
-    bin
-  end
-
-  def reload_github_pr_twice(engine, dir)
+  # The engine of +session+ with bundle "sourcer" making that +offer+ at its
+  # start, then in each of two reloads.
+  def start_and_reload_twice(session, offer)
+    dir = install("sourcer", source_plugin(offer))
+    engine = build_engine(session_id: session.id)
+    engine.start_init_tasks!
+    join_tasks(engine)
     2.times do |round|
-      plugin = File.join(dir, "plugin.rb")
-      File.write(plugin, "#{File.read(plugin)}\n# reload #{round + 1}\n")
-      output, status, = reload(engine, "github-pr")
+      File.write(File.join(dir, "plugin.rb"), "#{source_plugin(offer)}\n# reload #{round + 1}\n")
+      output, status, = reload(engine, "sourcer")
       expect(status).to eq(:ok), output
+      expect(output).to include("Its setup runs again: looking up the source.")
       join_tasks(engine)
     end
   end
@@ -362,32 +339,18 @@ RSpec.describe "Plugin init tasks reload" do
     expect(output).to include("Its setup runs: later.")
   end
 
-  it "github-pr (a copy) reloaded twice in propose mode records one proposal for the branch's PR" do
-    bin = stub_github_pr
-    dir = install_github_pr(auto_attach: "propose")
-    session = github_pr_session
-    engine = build_engine(session_id: session.id)
-    with_env("PATH" => "#{bin}:/usr/bin:/bin") do
-      engine.start_init_tasks!
-      join_tasks(engine)
-      reload_github_pr_twice(engine, dir)
-    end
+  it "a bundle whose init task proposes a context source, reloaded twice, leaves one proposal" do
+    session = saved_session
+    start_and_reload_twice(session, "propose(name: 'pr-42', cmd: 'true', title: '#42 Make the thing', mentions: ['#42'])")
 
     own = Samagotchi::ContextSources.session_location(session.id, state_dir: Samagotchi::Session.default_state_dir)
     expect(own.candidates.map(&:name)).to eq(["pr-42"])
     expect(own.sources).to be_empty
   end
 
-  it "github-pr (a copy) reloaded twice in attach mode attaches the PR once" do
-    bin = stub_github_pr
-    dir = install_github_pr(auto_attach: "attach")
-    session = github_pr_session
-    engine = build_engine(session_id: session.id)
-    with_env("PATH" => "#{bin}:/usr/bin:/bin") do
-      engine.start_init_tasks!
-      join_tasks(engine)
-      reload_github_pr_twice(engine, dir)
-    end
+  it "a bundle whose init task attaches a context source, reloaded twice, attaches it once" do
+    session = saved_session
+    start_and_reload_twice(session, "attach(name: 'pr-42', cmd: 'true', why: 'the open PR')")
 
     own = Samagotchi::ContextSources.session_location(session.id, state_dir: Samagotchi::Session.default_state_dir)
     expect(own.sources.map(&:name)).to eq(["pr-42"])

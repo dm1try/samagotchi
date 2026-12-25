@@ -100,5 +100,7 @@ Specs: `spec/panes_spec.rb` (on `spec/fixtures/desktop/fake_kitty`, which answer
 `send-text` and `send-key`, and logs the argv, stdin and `KITTY_*` env it got; its canned windows carry pids and
 `user_vars`, its tabs `layout` and `is_focused`, its OS windows `is_focused`; `launch --match window_id:N` adds the
 window to N's tab or exits 1, and `$FAKE_KITTY_SPLIT_FAILS` / `$FAKE_KITTY_LAUNCH_SLEEP` play a kitty that refuses
-`--next-to` and a slow launch), `spec/terminal_ui/attach_launcher_spec.rb` (the mark) and `spec/samagotchi/bundles/claude_peer_start_spec.rb`. No spec reaches a running kitty
+`--next-to` and a slow launch), `spec/terminal_ui/attach_launcher_spec.rb` (the mark),
+`spec/samagotchi/plugin/panes_spec.rb` (what `ctx.panes` refuses) and
+`lib/samagotchi/bundles/claude-peer/spec/start_spec.rb` (`/claude start`, `/codex start`). No spec reaches a running kitty
 ([testing.md](../testing.md)).
