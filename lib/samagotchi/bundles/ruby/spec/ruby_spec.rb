@@ -5,9 +5,7 @@ require "samagotchi/testing/rspec"
 # The ruby plugin (lib/samagotchi/bundles/ruby): an `execute` that ran RSpec
 # with no examples at all steers a hint into the turn. Its one hook, driven
 # through the bundle test kit with execute results as Execute prints them
-# (`stdout:` block, `exit: 0` last);
-# spec/samagotchi/plugin/ruby_bundle_spec.rb installs the bundle and loads
-# it in an Engine.
+# (`stdout:` block, `exit: 0` last), and once in a whole turn.
 RSpec.describe "The ruby bundle", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:bundle) { load_bundle(bundle_dir) }
@@ -108,5 +106,22 @@ RSpec.describe "The ruby bundle", :bundle do
         expect(steers).to be_empty
       end
     end
+  end
+
+  it "installs cleanly" do
+    installed = bundle.install
+
+    expect([installed.warnings, installed.plugin_failures, installed.hook_failures]).to all(be_empty)
+  end
+
+  it "steers the hint into the turn after an execute that ran rspec with no examples" do
+    sandbox.fake_executable("rspec", "echo '0 examples, 0 failures'")
+    session = start_session(bundle_dir)
+
+    session.turn("run the specs", answers: [{ tool: "execute", args: { command: "rspec" } }, "done"])
+
+    expect(session.steers.map { |steer| [steer.text, steer.hook] }).to eq([[hint, "ruby"]])
+    # The model is told before it goes on.
+    expect(session.requests.last.messages.last[:content]).to include(hint)
   end
 end

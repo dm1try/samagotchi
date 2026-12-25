@@ -26,9 +26,10 @@ module BundleReadiness
     # It lists the bundles by design.
     BOUNDARY = "lib/samagotchi/testing/boundary.rb"
 
-    # Specs that name a shipped folder only as data, and load nothing of it.
+    # Specs that name a shipped folder only as data, and load nothing of it
+    # (rerun_failures_spec's is in a made-up report of failures).
     DATA_SPECS = %w[spec/gem_contents_spec.rb spec/release/release_tools_spec.rb spec/samagotchi/memory_bundle/installer_spec.rb
-                    spec/samagotchi/memory_bundle/source_spec.rb].freeze
+                    spec/samagotchi/memory_bundle/source_spec.rb spec/script/rerun_failures_spec.rb].freeze
     # How a spec names a shipped bundle it loads ($1): lib/samagotchi/bundles/NAME,
     # whole or as File.join's parts; shipped_bundle("NAME"), Bundle.shipped("NAME");
     # File.join(shipped, "NAME").

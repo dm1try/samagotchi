@@ -235,7 +235,7 @@ RSpec.describe "chi bundle (CLI)" do
 
   context "with a fresh sandbox per example" do
     # The core profile's version: a release raises it (release:bump).
-    def btw_version = YAML.safe_load_file(File.expand_path("../lib/samagotchi/bundles/btw/manifest.yml", __dir__))["version"]
+    def check_in_version = YAML.safe_load_file(File.expand_path("../lib/samagotchi/bundles/check-in/manifest.yml", __dir__))["version"]
     def core_version = YAML.safe_load_file(File.expand_path("../lib/samagotchi/bundles/core/manifest.yml", __dir__))["version"]
 
     before { @root = self.class.sandbox }
@@ -608,13 +608,13 @@ RSpec.describe "chi bundle (CLI)" do
     end
 
     it "upgrades a shipped bundle by name from chi's own copy, not from its record" do
-      expect(chi("install", "btw")).to eq(["btw #{btw_version}\nInstalled: plugin.rb\n#{plugin_line("btw")}#{provenance_line("btw")}", "", 0])
+      expect(chi("install", "check-in")).to eq(["check-in #{check_in_version}\nInstalled: plugin.rb\n#{plugin_line("check-in")}#{provenance_line("check-in")}", "", 0])
 
-      out, err, code = chi("upgrade", "btw")
+      out, err, code = chi("upgrade", "check-in")
       expect([err, code]).to eq(["", 0])
-      expect(out).to eq("btw #{btw_version} (already current)\n#{plugin_line("btw")}#{provenance_line("btw")}")
-      record = JSON.parse(File.read(File.join(memories, ".bundles", "btw", "manifest.json")))
-      expect(record["source"]).to eq(File.expand_path("../lib/samagotchi/bundles/btw", __dir__))
+      expect(out).to eq("check-in #{check_in_version} (already current)\n#{plugin_line("check-in")}#{provenance_line("check-in")}")
+      record = JSON.parse(File.read(File.join(memories, ".bundles", "check-in", "manifest.json")))
+      expect(record["source"]).to eq(File.expand_path("../lib/samagotchi/bundles/check-in", __dir__))
     end
 
     # A record whose source no longer exists (or was never recorded as one):
@@ -814,14 +814,14 @@ Removed: hooks/guardrails.rb\n\z})
       expect(out).to match(/^  core +v\S+  .*\(loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap\)$/)
       expect(out).to match(/^  dev +v\S+  .*\(known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop\)$/)
 
-      out, err, code = chi("install", "btw")
+      out, err, code = chi("install", "check-in")
       expect([err, code]).to eq(["", 0])
-      expect(out).to end_with(provenance_line("btw"))
+      expect(out).to end_with(provenance_line("check-in"))
 
       out, err, code = chi("list")
       expect([err, code]).to eq(["", 0])
-      expect(out).to match(/\AInstalled:\n  btw +v\S+ +scope=system  files=\d+  installed=\S+\n\nAvailable/)
-      expect(out).not_to match(%r{^  btw +v\S+  /})
+      expect(out).to match(/\AInstalled:\n  check-in +v\S+ +scope=system  files=\d+  installed=\S+\n\nAvailable/)
+      expect(out).not_to match(%r{^  check-in +v\S+  /})
     end
 
     it "installs the core profile's bundles, records them, and keeps one the user uninstalled out" do

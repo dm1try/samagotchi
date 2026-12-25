@@ -521,8 +521,9 @@ These specs live **next to the bundle**, in `lib/samagotchi/bundles/<name>/spec/
 (`rspec --options /dev/null -r samagotchi/testing/rspec`), in CI's bundles job; the full suite runs them too, under
 `spec_helper`, given both roots (plain `rspec` runs `spec/` only: `.rspec` holds no `--pattern`, which would make
 `rspec FILE` run everything). They are never shipped: the gem and an install leave `spec/` out, and the release
-tools' version check ignores a bundle's `spec/` (a spec-only change needs no bump). A spec that runs real turns
-(install → Engine → `run_turn`) stays in `spec/samagotchi/plugin/<name>_bundle_spec.rb`.
+tools' version check ignores a bundle's `spec/` (a spec-only change needs no bump). A spec that needs whole turns
+(install → Engine → `run_turn`) lives there too: `start_session(dir)` runs them with the model's answers written by the
+test. Only what the kit can't reach (chi web, a worker) stays in `spec/samagotchi/plugin/<name>_bundle_spec.rb`.
 
 The kit's own specs, in `spec/samagotchi/testing/`, keep it and the bundles honest:
 
