@@ -1,0 +1,5 @@
+# The bundles that live in a git repo of their own. Their folder in
+# lib/samagotchi/bundles/ is a copy of the version named here: change the
+# bundle in its repo and tag it, then run rake 'bundles:pull[NAME,vX.Y.Z]'
+# (docs/releasing.md). That task writes this file: don't edit it by hand.
+bundles: {}

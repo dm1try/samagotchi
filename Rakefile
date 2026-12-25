@@ -61,20 +61,35 @@ namespace :lint do
 end
 
 namespace :bundles do
-  desc "Refresh the sha256 lines of the shipped bundles' manifests"
+  desc "Refresh the sha256 lines of the shipped bundles' manifests (not of the copies in bundles.lock.yml)"
   task :sha do
     changed = ReleaseTools.refresh_bundle_shas!(ROOT)
+    copies = BundleLock.problems(ROOT)
+    copies.each { |problem| puts "Not refreshed: #{problem}" }
     if changed.empty?
-      puts "All bundle sha256 lines are current."
+      puts "All bundle sha256 lines are current." if copies.empty?
     else
       changed.each do |manifest, changes|
         changes.each { |file, _old, new| puts "#{manifest}: #{file} → sha256:#{new[0, 12]}…" }
       end
       puts "Changed a bundle's content? Bump its manifest version too."
     end
+  rescue BundleLock::Error => e
+    abort "bundles:sha: #{e.message}"
   end
 
-  desc "Check the bundle manifests: sha256 lines match; a bundle changed since the last v* tag has a higher version " \
+  desc "Copy a version of a bundle that lives in its own repo into lib/samagotchi/bundles and lock it in " \
+       "bundles.lock.yml: bundles:pull[NAME,vX.Y.Z], the first time with the repo's https:// address as well"
+  task :pull, [:name, :tag, :repo] do |_t, args|
+    abort "usage: rake 'bundles:pull[NAME,vX.Y.Z]' or rake 'bundles:pull[NAME,vX.Y.Z,https://...]'" unless args[:name] && args[:tag]
+
+    puts BundleLock.pull!(ROOT, args[:name], args[:tag], repo: args[:repo])
+    ReleaseTools.low_meta_floors(ROOT).each { |low| puts "Now, or the specs fail: #{low}" }
+  rescue BundleLock::Error, BundleLock::Pin::Error => e
+    abort "bundles:pull: #{e.message}"
+  end
+
+  desc "Check the bundle manifests: sha256 lines match; a copy in bundles.lock.yml is what its pin says; a bundle changed since the last v* tag has a higher version " \
        "(and a warning when its requires_chi admits that tag); a note for a profile whose requires_chi is below a " \
        "member's. bundles:check[ci], the CI workflow's: the version " \
        "check leaves out the system bundle (release:bump moves it with VERSION)"
