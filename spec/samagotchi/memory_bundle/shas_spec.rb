@@ -153,5 +153,11 @@ RSpec.describe Samagotchi::MemoryBundle::Shas do
       write("b/manifest.yml", "name: b\nplugin:\n  file: gone.rb\n")
       expect { described_class.stale(dir) }.to raise_error(described_class::Error, /names gone.rb, which isn't there/)
     end
+
+    it "takes a file outside the bundle's folder as not there, and doesn't read it" do
+      write("outside.md", "x")
+      write("b/manifest.yml", "name: b\nfiles:\n  ../outside.md: sha256:00\n")
+      expect { described_class.stale(dir) }.to raise_error(described_class::Error, %r{names ../outside.md, which isn't there})
+    end
   end
 end
