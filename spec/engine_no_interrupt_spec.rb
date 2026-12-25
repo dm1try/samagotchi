@@ -3,7 +3,7 @@
 require "samagotchi/engine"
 require "samagotchi/session"
 require_relative "support/fake_chat_adapter"
-require "support/test_kernel"
+require "support/test_backend"
 
 # --no-interrupt raises a turn's iteration limit to 1000 for whichever loop
 # runs it: the Engine hands the backend the limit (as the worker does).
@@ -11,7 +11,6 @@ RSpec.describe Samagotchi::Engine, "with no_interrupt" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
 
   before do
@@ -20,8 +19,8 @@ RSpec.describe Samagotchi::Engine, "with no_interrupt" do
 
   # The max_iterations the chat backend was asked to run with.
   def limit_for(no_interrupt:, **turn_options)
-    engine = described_class.new(client: client, kernel: kernel, profile: "gemma4", no_interrupt: no_interrupt)
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text("ok")))
+    engine = described_class.new(client: client, profile: "gemma4", no_interrupt: no_interrupt)
+    backend = test_chat_loop(engine_tool_host(engine), adapter: FakeChatAdapter.new(FakeChatAdapter.text("ok")))
     allow(engine).to receive(:backend_for).and_return(backend)
     seen = nil
     allow(backend).to receive(:complete).and_wrap_original do |original, **options|

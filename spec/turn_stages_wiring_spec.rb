@@ -8,7 +8,7 @@ require "samagotchi/system_one/client"
 require "samagotchi/system_one/fake_backend"
 require "samagotchi/system_one/runs"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The turn stages' wiring in a real Engine (docs/internals/engine.md, "Turn
 # stages"): when each stage is called, on which thread and for which turn,
@@ -28,7 +28,7 @@ RSpec.describe Samagotchi::Engine, "turn stages' wiring" do
   let(:answer_text) { "Done: the checkout moved over. #{"It holds. " * 60}" }
   let(:prompt) { "Please also move the coffee order to the new payment provider" }
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:model_backend) { test_backend }
   let(:backend) do
     Samagotchi::SystemOne::FakeBackend.new do |_state, questions|
       Array(questions).to_h do |question|
@@ -63,7 +63,7 @@ RSpec.describe Samagotchi::Engine, "turn stages' wiring" do
       Samagotchi::SystemOne::Client.new(backend: backend, mode: mode || "audit", host: "judge", model: "jev", tag: tag)
     end
     allow(Samagotchi::PromptWarmup).to receive(:enabled?).and_return(false)
-    allow(kernel).to receive(:run) do |messages, **|
+    allow(model_backend).to receive(:complete) do |messages:, **|
       @in_generation&.call
       # The system head off, the objectives note kept.
       Samagotchi::LLM::ModelResult.new(text: answer_text, conversation: messages.drop(1) + [{ role: "model", content: answer_text }],
@@ -77,7 +77,7 @@ RSpec.describe Samagotchi::Engine, "turn stages' wiring" do
   end
 
   def engine
-    @engine ||= described_class.new(client: client, kernel: kernel, model_name: "Gemma-4B-it").tap do |e|
+    @engine ||= test_engine(model_backend, client: client, model_name: "Gemma-4B-it").tap do |e|
       e.session_state_dir = state_dir
       allow(e).to receive(:system_one_runs).and_return(runs)
       e.subscribe(observer: ->(event) { announced << [event, Thread.current] if event[:type] == :objectives_updated })

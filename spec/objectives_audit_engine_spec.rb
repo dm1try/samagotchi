@@ -6,7 +6,7 @@ require "tmpdir"
 require "samagotchi/engine"
 require "samagotchi/session"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 require_relative "support/fake_chat_adapter"
 
 # System 1 on the objectives, wired into the Engine: what reaches it from a real
@@ -20,9 +20,9 @@ RSpec.describe Samagotchi::Engine do
   let(:asks) { Queue.new }
   let(:system_one) { instance_double(Samagotchi::SystemOne::Client, host: "judge", model: "jev", mode: "audit") }
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:tool_host) { engine_tool_host(engine) }
   let(:engine) do
-    described_class.new(client: client, kernel: kernel, model_name: "Gemma-4B-it").tap do |e|
+    described_class.new(client: client, model_name: "Gemma-4B-it").tap do |e|
       e.instance_variable_set(:@session_state_dir, state_dir)
       allow(e).to receive(:effective_model_name).and_return("model")
     end
@@ -149,7 +149,7 @@ RSpec.describe Samagotchi::Engine do
   end
 
   it "a real turn reaches both, its answer after it has been stored" do
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(FakeChatAdapter.text(long_answer)))
+    backend = test_chat_loop(tool_host, adapter: FakeChatAdapter.new(FakeChatAdapter.text(long_answer)))
     allow(engine).to receive(:backend_for).and_return(backend)
 
     engine.run_turn(session, long_prompt)

@@ -3,7 +3,7 @@
 require "spec_helper"
 require "samagotchi/engine"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 # Where a card (Engine#show_card), a hook's or plugin's notice
 # (HookRoutes#notify) and a guardrails line (HookRoutes#guardrail_notify)
@@ -16,7 +16,7 @@ RSpec.describe Samagotchi::Engine, "event routes (characterization)" do
 
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
-  let(:engine) { described_class.new(client: test_client, kernel: test_kernel) }
+  let(:engine) { described_class.new(client: test_client) }
   let(:extension_load) { engine.instance_variable_get(:@extension_load) }
   let(:seen) { [] }
   let(:sink) { [] }

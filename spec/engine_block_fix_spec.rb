@@ -5,13 +5,13 @@ require "tmpdir"
 require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/llm/chat_loop"
-require_relative "support/test_kernel"
+require_relative "support/test_backend"
 require_relative "support/fake_chat_adapter"
 
 # Engine::BlockFixPart: the route's answers, the side request on its thread,
 # and the write between turns (content, display, or dropped).
 RSpec.describe Samagotchi::Engine::BlockFixPart do
-  include TestKernel
+  include TestBackend
 
   let(:tmpdir) { Dir.mktmpdir("block-fix-") }
   let(:events) { [] }
@@ -375,7 +375,7 @@ RSpec.describe Samagotchi::Engine::BlockFixPart do
 
       adapter = FakeChatAdapter.new
       def adapter.replays_content? = true
-      loop = Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter)
+      loop = test_chat_loop(adapter: adapter)
       wire = loop.wire_messages(session.messages + [{ role: "user", content: "next" }])
       sent = Samagotchi::LLM::AnthropicWire.translate(wire).messages
       expect(JSON.generate(sent)).to include(JSON.generate(good)[1..-2])

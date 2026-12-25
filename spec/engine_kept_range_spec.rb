@@ -3,7 +3,7 @@
 require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/turn_note"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The end event names the turn's own messages in what it kept:
 # kept[kept_from...kept_to] (Engine#end_turn; Bridge::TurnDrawings reads
@@ -14,8 +14,8 @@ RSpec.describe Samagotchi::Engine, "the end event's kept range" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:events) { [] }
   let(:end_types) { %i[turn_completed turn_canceled turn_failed] }
@@ -26,7 +26,7 @@ RSpec.describe Samagotchi::Engine, "the end event's kept range" do
   end
 
   def answer_with(*added, **result)
-    allow(kernel).to receive(:run) do |messages, **|
+    allow(backend).to receive(:complete) do |messages:, **|
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + added, exhausted: false,
                                        pending_tool_calls: false, tool_activity: [], canceled: false, **result)
     end
@@ -109,7 +109,7 @@ RSpec.describe Samagotchi::Engine, "the end event's kept range" do
   end
 
   it "covers a failed turn's kept steps and its note" do
-    allow(kernel).to receive(:run) do |messages, **|
+    allow(backend).to receive(:complete) do |messages:, **|
       partial = messages + [{ role: "model", content: "step" }, { role: "tool_response", content: "out" }]
       raise Samagotchi::LLM::FailedTurn.attach(RuntimeError.new("boom"), partial)
     end
@@ -123,7 +123,7 @@ RSpec.describe Samagotchi::Engine, "the end event's kept range" do
   it "gives a Continue stopped before its first step, whose note replaces the last one, no range of its own" do
     session.messages = [{ role: "user", content: "earlier" }, { role: "model", content: "before" },
                         Samagotchi::TurnNote.cancelled(:user, seconds: 1)]
-    allow(kernel).to receive(:run) { raise Interrupt }
+    allow(backend).to receive(:complete) { raise Interrupt }
 
     expect { engine.run_turn(session, nil, continue: true) }.to raise_error(Interrupt)
 

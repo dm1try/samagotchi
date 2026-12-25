@@ -2,7 +2,7 @@
 
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The session's used memories: what the turns read or preloaded, kept on
 # the session and shown in the UIs' memory line.
@@ -10,13 +10,13 @@ RSpec.describe Samagotchi::Engine, "used memories" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:backend) { test_backend }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:events) { [] }
   let(:reads) { [] }
 
   def build_engine(**options)
-    engine = described_class.new(client: client, kernel: kernel, profile: "gemma4", **options)
+    engine = test_engine(backend, client: client, profile: "gemma4", **options)
     engine.subscribe(observer: ->(event) { events << event })
     engine
   end
@@ -26,8 +26,8 @@ RSpec.describe Samagotchi::Engine, "used memories" do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call) { |name, **| name.to_s.empty? ? "" : "BODY-#{name}" }
   end
 
-  def kernel_reads(engine, *calls)
-    allow(kernel).to receive(:run) do |messages, on_stream_event:, **|
+  def backend_reads(engine, *calls)
+    allow(backend).to receive(:complete) do |messages:, on_stream_event:, **|
       calls.each { |call| on_stream_event.call({ type: :tool_call_started, call: call }) }
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: messages + [{ role: "model", content: "ok" }],
                                        exhausted: false, pending_tool_calls: false, tool_activity: [], canceled: false)
@@ -57,7 +57,7 @@ RSpec.describe Samagotchi::Engine, "used memories" do
   end
 
   it "adds the preloads in the turn and keeps the list on the session" do
-    engine = kernel_reads(build_engine(memories: ["notes"]))
+    engine = backend_reads(build_engine(memories: ["notes"]))
 
     engine.run_turn(session, "hi")
 
@@ -67,10 +67,10 @@ RSpec.describe Samagotchi::Engine, "used memories" do
   end
 
   it "counts memory_read names (a comma list) and a read of memories/*.md" do
-    engine = kernel_reads(build_engine,
-                          { name: "memory_read", content: "a, b.md, ,x" },
-                          { name: "read", content: "memories/foo.md" },
-                          { name: "read", content: "lib/foo.rb" })
+    engine = backend_reads(build_engine,
+                           { name: "memory_read", content: "a, b.md, ,x" },
+                           { name: "read", content: "memories/foo.md" },
+                           { name: "read", content: "lib/foo.rb" })
 
     engine.run_turn(session, "hi")
 
@@ -79,8 +79,8 @@ RSpec.describe Samagotchi::Engine, "used memories" do
   end
 
   it "does not count a muted memory" do
-    engine = kernel_reads(build_engine(muted_memories: ["secret"]),
-                          { name: "memory_read", content: "secret, open" })
+    engine = backend_reads(build_engine(muted_memories: ["secret"]),
+                           { name: "memory_read", content: "secret, open" })
 
     engine.run_turn(session, "hi")
 
@@ -88,9 +88,9 @@ RSpec.describe Samagotchi::Engine, "used memories" do
   end
 
   it "a repeat read still emits used_memories_updated with its read_names" do
-    engine = kernel_reads(build_engine,
-                          { name: "memory_read", content: "a" },
-                          { name: "memory_read", content: "a" })
+    engine = backend_reads(build_engine,
+                           { name: "memory_read", content: "a" },
+                           { name: "memory_read", content: "a" })
 
     engine.run_turn(session, "hi")
 
@@ -99,7 +99,7 @@ RSpec.describe Samagotchi::Engine, "used memories" do
   end
 
   it "the turn's end emits nothing when the list is empty, and still sets it on the session" do
-    engine = kernel_reads(build_engine)
+    engine = backend_reads(build_engine)
     session.used_memory_names = []
 
     engine.run_turn(session, "hi")

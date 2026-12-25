@@ -2,7 +2,7 @@
 
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 # What Engine#run_turn has to offer before the interactive TUI can drive its
 # turns through it (Phase R2 of the shared-session plan).
@@ -10,14 +10,14 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:activity) { { action: "running command", tool: "execute", params: 'command="ls"', status: "ok" } }
 
   before { allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("") }
 
-  def kernel_result(**overrides)
+  def model_result(**overrides)
     Samagotchi::LLM::ModelResult.new(
       text: "done", conversation: [{ role: "model", content: "done" }], exhausted: false,
       pending_tool_calls: false, tool_activity: [], canceled: false, **overrides
@@ -33,8 +33,8 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
   describe "turn_summary on :turn_completed" do
     it "carries the native loop's tool activity, context status and continuation flags" do
       context_status = { est_pct: 12.5, bucket: "low" }
-      allow(kernel).to receive(:run).and_return(
-        kernel_result(exhausted: true, pending_tool_calls: true, tool_activity: [activity], context_status: context_status)
+      allow(backend).to receive(:complete).and_return(
+        model_result(exhausted: true, pending_tool_calls: true, tool_activity: [activity], context_status: context_status)
       )
 
       completed = events_of.find { |e| e[:type] == :turn_completed }
@@ -48,8 +48,8 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "keeps the last reported context status for a client that attaches later" do
-      allow(kernel).to receive(:run).and_return(kernel_result(context_status: { est_pct: 7.5, bucket: "under20" }),
-                                                kernel_result)
+      allow(backend).to receive(:complete).and_return(model_result(context_status: { est_pct: 7.5, bucket: "under20" }),
+                                                      model_result)
 
       expect(engine.session_state_snapshot[:context_status]).to be_nil
       engine.run_turn(session, "hi")
@@ -60,11 +60,11 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
     it "is the estimate of the request in flight, not only the one kept at turn end" do
       mid = nil
-      allow(kernel).to receive(:run) do |_messages, on_stream_event:, **|
+      allow(backend).to receive(:complete) do |on_stream_event:, **|
         on_stream_event.call({ type: :context_status, iteration: 1, usage: { estimated_pct: 12.5, source: "estimate" },
                                bucket: "under20", window_tokens: 8192, window_source: "server" })
         mid = engine.session_state_snapshot[:context_status]
-        kernel_result
+        model_result
       end
 
       engine.run_turn(session, "hi")
@@ -74,7 +74,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "is also available on the returned result" do
-      allow(kernel).to receive(:run).and_return(kernel_result(tool_activity: [activity]))
+      allow(backend).to receive(:complete).and_return(model_result(tool_activity: [activity]))
 
       result = engine.run_turn(session, "hi")
 
@@ -91,7 +91,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
       store.register({ name: "tea", description: "Make tea", interval_minutes: 5 })
       store.instance_variable_get(:@mutex).synchronize { store.reminders["tea"][:next_fire_at] = 0 }
       sent = nil
-      allow(kernel).to receive(:run) { |messages, **| sent = messages; kernel_result }
+      allow(backend).to receive(:complete) { |messages:, **| sent = messages; model_result }
 
       events = events_of
       at = events.first[:at]
@@ -108,7 +108,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
       session.messages = [{ role: "system", content: "old" }, { role: "user", content: "go" }, { role: "tool_response", content: "r" }]
       session.last_prompt = "go"
       sent = nil
-      allow(kernel).to receive(:run) { |messages, **| sent = messages; kernel_result }
+      allow(backend).to receive(:complete) { |messages:, **| sent = messages; model_result }
 
       events = events_of(prompt: "ignored", continue: true)
 
@@ -119,7 +119,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "keeps :turn_started unchanged for a normal turn" do
-      allow(kernel).to receive(:run).and_return(kernel_result)
+      allow(backend).to receive(:complete).and_return(model_result)
 
       expect(events_of.first).to match(type: :turn_started, session_id: session.id, prompt: "hi", cut_after: 20,
                                        turn_id: a_string_matching(/\A\h{8}-/), at: message_at)
@@ -129,7 +129,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
   # An opening from a closed sender (Speaker.closed_sender?: the owner didn't
   # type it in a chi screen): the page draws it closed, as a delegate report.
   describe "a closed sender's opening" do
-    before { allow(kernel).to receive(:run).and_return(kernel_result) }
+    before { allow(backend).to receive(:complete).and_return(model_result) }
 
     it "marks :turn_started for an agent, a session's question, a schedule, a child brief, a plugin and chi send" do
       events = %w[agent:claude session:ab12cd34 system:schedule:s1 delegate:ab12cd34 plugin cli:send].map do |id|
@@ -160,7 +160,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     it "says where the turn's run started: the length of the messages the loop got" do
       session.messages = history
       sent = nil
-      allow(kernel).to receive(:run) { |messages, **| sent = messages; kernel_result(exhausted: true, pending_tool_calls: true) }
+      allow(backend).to receive(:complete) { |messages:, **| sent = messages; model_result(exhausted: true, pending_tool_calls: true) }
 
       result = engine.run_turn(session, "next")
 
@@ -171,7 +171,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     it "hands the native loop the resumed run's start as reasoning_since:, nil on any other turn" do
       session.messages = history
       seen = []
-      allow(kernel).to receive(:run) { |_messages, **options| seen << options[:reasoning_since]; kernel_result }
+      allow(backend).to receive(:complete) { |**options| seen << options[:reasoning_since]; model_result }
 
       engine.run_turn(session, nil, continue: true, resume_from: 2)
       engine.run_turn(session, nil, continue: true)
@@ -182,7 +182,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
     it "marks :turn_started and the before_turn payload resumed; a plain continue (a reminder, a wake) isn't" do
       session.messages = history
-      allow(kernel).to receive(:run).and_return(kernel_result)
+      allow(backend).to receive(:complete).and_return(model_result)
       hooked = []
       hook = -> { engine.register_hook(:before_turn) { |e| hooked << e[:resumed] } } # hooks are turn-scoped
 
@@ -202,7 +202,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     it "marks a cold step-limit Continue resumed too, and hands the loop no start" do
       session.messages = history
       seen = []
-      allow(kernel).to receive(:run) { |_messages, **options| seen << options[:reasoning_since]; kernel_result }
+      allow(backend).to receive(:complete) { |**options| seen << options[:reasoning_since]; model_result }
 
       started = events_of(continue: true, resumed: true).first
 
@@ -214,7 +214,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
   describe "turn id" do
     it "is on :turn_started and on the turn's saved prompt, so a UI pairs the prompt with its turn record" do
       sent = nil
-      allow(kernel).to receive(:run) { |messages, **| sent = messages; kernel_result }
+      allow(backend).to receive(:complete) { |messages:, **| sent = messages; model_result }
 
       started = events_of.first
       prompt = sent.find { |m| m[:role] == "user" }
@@ -227,9 +227,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
   describe "session status" do
     it "is running during the turn and idle by the time its end is announced" do
       seen = {}
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         seen[:during] = session.status
-        kernel_result
+        model_result
       end
       engine.subscribe(observer: ->(e) { seen[e[:type]] = session.status if e[:type] == :turn_completed })
 
@@ -240,15 +240,15 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "goes back to idle after a cancel, a Ctrl-C and a failure" do
-      allow(kernel).to receive(:run).and_return(kernel_result(canceled: true, cancellation_reason: :manual))
+      allow(backend).to receive(:complete).and_return(model_result(canceled: true, cancellation_reason: :manual))
       engine.run_turn(session, "hi")
       expect(session.status).to eq("idle")
 
-      allow(kernel).to receive(:run) { session.status.then { raise Interrupt } }
+      allow(backend).to receive(:complete) { session.status.then { raise Interrupt } }
       expect { engine.run_turn(session, "hi") }.to raise_error(Interrupt)
       expect(session.status).to eq("idle")
 
-      allow(kernel).to receive(:run).and_raise(RuntimeError, "boom")
+      allow(backend).to receive(:complete).and_raise(RuntimeError, "boom")
       expect { engine.run_turn(session, "hi") }.to raise_error(RuntimeError)
       expect(session.status).to eq("idle")
     end
@@ -256,7 +256,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
   describe "a failed turn's save" do
     it "is logged when it fails, and the turn's error still raises" do
-      allow(kernel).to receive(:run).and_raise(RuntimeError, "boom")
+      allow(backend).to receive(:complete).and_raise(RuntimeError, "boom")
       allow(session).to receive(:save).and_raise(Errno::ENOSPC)
       allow(Samagotchi::Log).to receive(:warn).and_call_original
       expect { engine.run_turn(session, "hi") }.to raise_error(RuntimeError, "boom")
@@ -266,7 +266,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
   describe "last_turn" do
     it "says how the turn ended, how long it took and who asked, by the time its end is announced" do
-      allow(kernel).to receive(:run).and_return(kernel_result)
+      allow(backend).to receive(:complete).and_return(model_result)
       seen = nil
       engine.subscribe(observer: ->(e) { seen = session.last_turn.to_file if e[:type] == :turn_completed })
 
@@ -278,46 +278,46 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "records a cancel, a Ctrl-C and a failure" do
-      allow(kernel).to receive(:run).and_return(kernel_result(canceled: true, cancellation_reason: :manual))
+      allow(backend).to receive(:complete).and_return(model_result(canceled: true, cancellation_reason: :manual))
       engine.run_turn(session, "hi")
       expect(session.last_turn.outcome).to eq("canceled")
 
-      allow(kernel).to receive(:run).and_raise(Interrupt)
+      allow(backend).to receive(:complete).and_raise(Interrupt)
       expect { engine.run_turn(session, "hi") }.to raise_error(Interrupt)
       expect(session.last_turn.outcome).to eq("canceled")
 
-      allow(kernel).to receive(:run).and_raise(RuntimeError, "boom")
+      allow(backend).to receive(:complete).and_raise(RuntimeError, "boom")
       expect { engine.run_turn(session, "hi") }.to raise_error(RuntimeError)
       expect(session.last_turn.outcome).to eq("failed")
     end
 
     it "says why a turn stopped: a provider error's kind, a cancel's reason; nothing for a completed turn" do
-      allow(kernel).to receive(:run).and_return(kernel_result)
+      allow(backend).to receive(:complete).and_return(model_result)
       engine.run_turn(session, "hi")
       expect(session.last_turn.to_file.keys).not_to include("error_kind", "retryable", "stopped_by", "cancel_reason")
 
-      allow(kernel).to receive(:run).and_raise(Samagotchi::LLM::OutOfCredits.new("or: no credits", host: "or", status: 402))
+      allow(backend).to receive(:complete).and_raise(Samagotchi::LLM::OutOfCredits.new("or: no credits", host: "or", status: 402))
       expect { engine.run_turn(session, "hi") }.to raise_error(Samagotchi::LLM::OutOfCredits)
       expect(session.last_turn.to_file).to include("outcome" => "failed", "error_kind" => "credits", "retryable" => false)
 
       # chi's own error: its kind, no retry to tell.
-      allow(kernel).to receive(:run).and_raise(RuntimeError, "boom")
+      allow(backend).to receive(:complete).and_raise(RuntimeError, "boom")
       expect { engine.run_turn(session, "hi") }.to raise_error(RuntimeError)
       expect(session.last_turn.to_file).to include("error_kind" => "chi_error")
       expect(session.last_turn.to_file.keys).not_to include("retryable")
 
-      allow(kernel).to receive(:run).and_return(kernel_result(canceled: true, cancellation_reason: :user))
+      allow(backend).to receive(:complete).and_return(model_result(canceled: true, cancellation_reason: :user))
       engine.run_turn(session, "hi")
       expect(session.last_turn.to_file).to include("outcome" => "canceled", "cancel_reason" => "user")
       expect(session.last_turn.to_file).not_to have_key("stopped_by")
 
-      allow(kernel).to receive(:run).and_raise(Interrupt)
+      allow(backend).to receive(:complete).and_raise(Interrupt)
       expect { engine.run_turn(session, "hi") }.to raise_error(Interrupt)
       expect(session.last_turn.to_file).to include("outcome" => "canceled", "cancel_reason" => "ctrl_c")
     end
 
     it "keeps the input's enqueued_id (a queued message's wait tells its turn by it); none without one" do
-      allow(kernel).to receive(:run).and_return(kernel_result)
+      allow(backend).to receive(:complete).and_return(model_result)
       engine.run_turn(session, "hi", origin: { client_id: "cli:send", enqueued_id: "abc-123" })
       expect(session.last_turn.enqueued_id).to eq("abc-123")
 
@@ -326,7 +326,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "maps the origin: a delegate, a delegate report, a reminder, an attached context change, a finished task, a client, none" do
-      allow(kernel).to receive(:run).and_return(kernel_result)
+      allow(backend).to receive(:complete).and_return(model_result)
       {
         { client_id: "delegate:abcd1234" } => "delegate",
         { client_id: "child:abcd1234" } => "delegate_report",
@@ -342,7 +342,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "takes no origin, nil, {} and TurnOrigin::NONE alike: no sender, no origin on the boundary events" do
-      allow(kernel).to receive(:run).and_return(kernel_result)
+      allow(backend).to receive(:complete).and_return(model_result)
       events = []
       engine.subscribe(observer: ->(e) { events << e if %i[turn_started turn_completed].include?(e[:type]) })
 
@@ -362,8 +362,8 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
   describe "when the turn's end is announced" do
     it "has the session's messages already updated, the note included" do
-      allow(kernel).to receive(:run).and_return(
-        kernel_result(text: "", conversation: [{ role: "user", content: "hi" }])
+      allow(backend).to receive(:complete).and_return(
+        model_result(text: "", conversation: [{ role: "user", content: "hi" }])
       )
       seen = nil
       engine.subscribe(observer: ->(e) { seen = session.messages.dup if e[:type] == :turn_completed })
@@ -376,7 +376,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "has the messages kept on a Ctrl-C" do
-      allow(kernel).to receive(:run).and_raise(Interrupt)
+      allow(backend).to receive(:complete).and_raise(Interrupt)
       seen = nil
       engine.subscribe(observer: ->(e) { seen = session.messages.map { |m| m[:content] } if e[:type] == :turn_canceled })
 
@@ -388,12 +388,12 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
   end
 
   it "invalidates an in-flight recap when a turn starts, for every UI", :recap do
-    engine = described_class.new(client: client, kernel: kernel, profile: "gemma4",
+    engine = test_engine(backend, client: client, profile: "gemma4",
                                  recap: { base_url: "http://127.0.0.1:1", model: "m" })
     allow(engine.recap).to receive(:invalidate!).and_call_original
-    allow(kernel).to receive(:run) do
+    allow(backend).to receive(:complete) do
       expect(engine.recap).to have_received(:invalidate!)
-      kernel_result
+      model_result
     end
 
     engine.run_turn(session, "hi")
@@ -403,7 +403,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     let(:origin) { { client_id: "web:tab-1", enqueued_id: "e1" } }
 
     it "tags the turn's boundary events with who queued it" do
-      allow(kernel).to receive(:run).and_return(kernel_result)
+      allow(backend).to receive(:complete).and_return(model_result)
 
       events = events_of(origin: origin)
 
@@ -413,30 +413,30 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "tags :turn_canceled and :turn_failed too" do
-      allow(kernel).to receive(:run).and_return(kernel_result(canceled: true, cancellation_reason: :manual))
+      allow(backend).to receive(:complete).and_return(model_result(canceled: true, cancellation_reason: :manual))
       expect(events_of(origin: origin).last).to include(type: :turn_canceled, origin: origin)
 
-      allow(kernel).to receive(:run).and_raise(Interrupt)
+      allow(backend).to receive(:complete).and_raise(Interrupt)
       events = []
       expect { engine.run_turn(session, "hi", on_event: ->(e) { events << e }, origin: origin) }.to raise_error(Interrupt)
       expect(events.last).to include(type: :turn_canceled, origin: origin)
 
-      allow(kernel).to receive(:run).and_raise(RuntimeError, "boom")
+      allow(backend).to receive(:complete).and_raise(RuntimeError, "boom")
       events = []
       expect { engine.run_turn(session, "hi", on_event: ->(e) { events << e }, origin: origin) }.to raise_error(RuntimeError)
       expect(events.last).to include(type: :turn_failed, origin: origin)
     end
 
     it "adds no origin key when none is given" do
-      allow(kernel).to receive(:run).and_return(kernel_result)
+      allow(backend).to receive(:complete).and_return(model_result)
 
       expect(events_of.select { |e| e.key?(:origin) }).to be_empty
     end
   end
 
   it "appends a cancel note, not [No response], to a canceled turn" do
-    allow(kernel).to receive(:run).and_return(
-      kernel_result(text: "", conversation: [{ role: "user", content: "hi" }], canceled: true, cancellation_reason: :ctrl_c)
+    allow(backend).to receive(:complete).and_return(
+      model_result(text: "", conversation: [{ role: "user", content: "hi" }], canceled: true, cancellation_reason: :ctrl_c)
     )
 
     result = engine.run_turn(session, "hi")
@@ -450,9 +450,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
   end
 
   it "says a cancelled reply was cut off when the tail is [interrupted]" do
-    allow(kernel).to receive(:run).and_return(
-      kernel_result(text: "", conversation: [{ role: "user", content: "hi" }, { role: "model", content: "Riv\n[interrupted]", interrupted: true }],
-                    canceled: true, cancellation_reason: :user)
+    allow(backend).to receive(:complete).and_return(
+      model_result(text: "", conversation: [{ role: "user", content: "hi" }, { role: "model", content: "Riv\n[interrupted]", interrupted: true }],
+                   canceled: true, cancellation_reason: :user)
     )
 
     engine.run_turn(session, "hi")
@@ -461,8 +461,8 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
   end
 
   it "leaves a turn that can be continued ending at its tool results, with no [No response] placeholder" do
-    allow(kernel).to receive(:run).and_return(
-      kernel_result(text: "", conversation: [{ role: "tool_response", content: "r" }], exhausted: true, pending_tool_calls: true)
+    allow(backend).to receive(:complete).and_return(
+      model_result(text: "", conversation: [{ role: "tool_response", content: "r" }], exhausted: true, pending_tool_calls: true)
     )
 
     result = engine.run_turn(session, "hi")
@@ -473,8 +473,8 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
   it "saves an ordinary empty reply as the note alone, with the marker the UIs draw from" do
     steps = [{ role: "model", content: "<think>a</think>" }, { role: "model", content: "", thinking: "b" }]
-    allow(kernel).to receive(:run).and_return(kernel_result(text: "", conversation: [{ role: "user", content: "hi" }],
-                                                            empty_steps: steps, empty_retries: 1))
+    allow(backend).to receive(:complete).and_return(model_result(text: "", conversation: [{ role: "user", content: "hi" }],
+                                                                 empty_steps: steps, empty_retries: 1))
 
     result = engine.run_turn(session, "hi")
 
@@ -487,7 +487,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
   describe "Interrupt" do
     it "keeps the prompt in the session, emits :turn_canceled and re-raises" do
-      allow(kernel).to receive(:run).and_raise(Interrupt)
+      allow(backend).to receive(:complete).and_raise(Interrupt)
       events = []
 
       expect { engine.run_turn(session, "hi", on_event: ->(e) { events << e }) }.to raise_error(Interrupt)
@@ -504,7 +504,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
   it "emits :turn_failed and closes the metrics turn when the kernel raises" do
     error = Samagotchi::Client::RetryExhausted.new(attempts: 4, last_error: Errno::ECONNREFUSED.new)
-    allow(kernel).to receive(:run).and_raise(error)
+    allow(backend).to receive(:complete).and_raise(error)
     events = []
 
     expect { engine.run_turn(session, "hi", on_event: ->(e) { events << e }) }.to raise_error(error)
@@ -515,7 +515,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
   it "says in :turn_failed what kind of provider error ended the turn" do
     error = Samagotchi::LLM::RateLimited.new("fw: HTTP 429: slow down", host: "fw", status: 429, retry_after: 20.0)
-    allow(kernel).to receive(:run).and_raise(error)
+    allow(backend).to receive(:complete).and_raise(error)
     events = []
 
     expect { engine.run_turn(session, "hi", on_event: ->(e) { events << e }) }.to raise_error(error)
@@ -525,7 +525,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
   end
 
   it "adds no provider fields for other errors: chi's own kind and line" do
-    allow(kernel).to receive(:run).and_raise(RuntimeError, "boom")
+    allow(backend).to receive(:complete).and_raise(RuntimeError, "boom")
     events = []
 
     expect { engine.run_turn(session, "hi", on_event: ->(e) { events << e }) }.to raise_error(RuntimeError)
@@ -540,7 +540,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
       partial = [{ role: "system", content: "sys" }, { role: "user", content: "hi" },
                  { role: "model", content: "calling" }, { role: "tool_response", content: "[execute]\nok" }]
       error = Samagotchi::LLM::FailedTurn.attach(RuntimeError.new("boom"), partial)
-      allow(kernel).to receive(:run).and_raise(error)
+      allow(backend).to receive(:complete).and_raise(error)
       allow(session).to receive(:save)
 
       expect { engine.run_turn(session, "hi") }.to raise_error(RuntimeError, "boom")
@@ -559,7 +559,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
       session.messages = [{ role: "user", content: "old" }, { role: "model", content: "calling" },
                           { role: "tool_response", content: "old result" }, { role: "model", content: "done" }]
       first_request = nil
-      allow(kernel).to receive(:run) do |messages, **|
+      allow(backend).to receive(:complete) do |messages:, **|
         first_request = Samagotchi::LLM::FailedTurn.attach(RuntimeError.new("boom"), messages.map(&:dup))
         raise first_request
       end
@@ -573,7 +573,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
     it "counts no step for a model message alone (a recovery nudge's, an unfinished call's)" do
       error = nil
-      allow(kernel).to receive(:run) do |messages, **|
+      allow(backend).to receive(:complete) do |messages:, **|
         tail = [{ role: "model", content: "<tool_call>{\"name\": \"read\"" }, { role: "user", content: "finish the call" }]
         error = Samagotchi::LLM::FailedTurn.attach(RuntimeError.new("boom"), messages.map(&:dup) + tail)
         raise error
@@ -589,7 +589,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     it "doesn't mark a context overflow's steps kept (the UIs roll it back), though its note counts them" do
       error = nil
       events = []
-      allow(kernel).to receive(:run) do |messages, **|
+      allow(backend).to receive(:complete) do |messages:, **|
         overflow = Samagotchi::LLM::BadRequest.new("main: HTTP 400: exceeds the context", host: "main", status: 400,
                                                                                             context_overflow: true)
         tail = [{ role: "model", content: "calling" }, { role: "tool_response", content: "[execute]\nok" }]
@@ -608,7 +608,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "keeps at least the prompt when the loop hands nothing back" do
-      allow(kernel).to receive(:run).and_raise(RuntimeError, "boom")
+      allow(backend).to receive(:complete).and_raise(RuntimeError, "boom")
       allow(session).to receive(:save)
 
       expect { engine.run_turn(session, "hi") }.to raise_error(RuntimeError)
@@ -618,7 +618,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "leaves one note when the turn fails again, and says so for a continue turn" do
-      allow(kernel).to receive(:run).and_raise(RuntimeError, "boom")
+      allow(backend).to receive(:complete).and_raise(RuntimeError, "boom")
       allow(session).to receive(:save)
       expect { engine.run_turn(session, "hi") }.to raise_error(RuntimeError)
       session.messages = session.messages.dup
@@ -636,7 +636,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
       index = "v1"
       allow(Samagotchi::Tools::MemoryRead).to receive(:call) { index }
       sent = []
-      allow(kernel).to receive(:run) { |messages, **| sent << messages.first[:content]; kernel_result(conversation: messages + [{ role: "model", content: "done" }]) }
+      allow(backend).to receive(:complete) { |messages:, **| sent << messages.first[:content]; model_result(conversation: messages + [{ role: "model", content: "done" }]) }
 
       engine.run_turn(session, "one")
       index = "v2"
@@ -648,7 +648,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
     it "rebuilds it after a model switch" do
       sent = []
-      allow(kernel).to receive(:run) { |messages, **| sent << messages.first[:content]; kernel_result(conversation: messages) }
+      allow(backend).to receive(:complete) { |messages:, **| sent << messages.first[:content]; model_result(conversation: messages) }
 
       engine.run_turn(session, "one")
       engine.switch_model!("Qwen3-14B")
@@ -683,7 +683,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
 
     it "requires a current session" do
-      expect { described_class.new(client: client, kernel: kernel).append_messages([]) }
+      expect { test_engine(backend, client: client).append_messages([]) }
         .to raise_error(ArgumentError, /no current session/)
     end
   end
@@ -693,13 +693,13 @@ RSpec.describe Samagotchi::Engine, "#run_turn's opener_source (a visitor's turn)
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow(kernel).to receive(:run) do |messages, **|
+    allow(backend).to receive(:complete) do |messages:, **|
       @sent = messages
       Samagotchi::LLM::ModelResult.new(text: "done", conversation: [{ role: "model", content: "done" }], exhausted: false,
                                        pending_tool_calls: false, tool_activity: [], canceled: false)
@@ -743,13 +743,13 @@ RSpec.describe Samagotchi::Engine, "PeerView#turn_id (ask_session's request_id)"
 
   it "is the running turn's id, nil between turns" do
     client = test_client
-    kernel = test_kernel(client: client)
-    engine = described_class.new(client: client, kernel: kernel, profile: "gemma4")
+    backend = test_backend
+    engine = test_engine(backend, client: client, profile: "gemma4")
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
     peers = Samagotchi::Engine::PeerView.new(engine)
     seen = nil
-    allow(kernel).to receive(:run) do
+    allow(backend).to receive(:complete) do
       seen = peers.turn_id
       Samagotchi::LLM::ModelResult.new(text: "done", conversation: [{ role: "model", content: "done" }], exhausted: false,
                                        pending_tool_calls: false, tool_activity: [], canceled: false)

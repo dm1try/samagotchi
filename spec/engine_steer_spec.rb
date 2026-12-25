@@ -2,7 +2,7 @@
 
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 # Engine#steer: a plugin's text into the running turn, drained with the
 # caller's steering at the loop's boundaries (Steer).
@@ -10,13 +10,13 @@ RSpec.describe Samagotchi::Engine, "#steer" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
 
   before { allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("") }
 
-  def kernel_result(output = "done")
+  def model_result(output = "done")
     Samagotchi::LLM::ModelResult.new(text: output, conversation: [{ role: "model", content: output }], exhausted: false,
                                      pending_tool_calls: false, tool_activity: [], canceled: false)
   end
@@ -28,9 +28,9 @@ RSpec.describe Samagotchi::Engine, "#steer" do
   it "is false with no turn running and queues nothing for the next one" do
     expect(engine.steer("hello", source: "check-in")).to be(false)
     drained = nil
-    allow(kernel).to receive(:run) do |_messages, pending_input:, **|
+    allow(backend).to receive(:complete) do |pending_input:, **|
       drained = drain_mid(pending_input)
-      kernel_result
+      model_result
     end
 
     engine.run_turn(session, "hi")
@@ -41,10 +41,10 @@ RSpec.describe Samagotchi::Engine, "#steer" do
   it "queues during a turn and comes out of the drain as a steer item, after the caller's lines" do
     drained = nil
     queued = nil
-    allow(kernel).to receive(:run) do |_messages, pending_input:, **|
+    allow(backend).to receive(:complete) do |pending_input:, **|
       queued = engine.steer("  how's it going?  ", source: "check-in")
       drained = drain_mid(pending_input)
-      kernel_result
+      model_result
     end
 
     engine.run_turn(session, "hi", pending_input: -> { ["user line"] })
@@ -55,10 +55,10 @@ RSpec.describe Samagotchi::Engine, "#steer" do
 
   it "passes a drain even when the caller has none (--non-interactive), so steers still merge" do
     drained = nil
-    allow(kernel).to receive(:run) do |_messages, pending_input:, **|
+    allow(backend).to receive(:complete) do |pending_input:, **|
       engine.steer("nudge", source: "check-in")
       drained = drain_mid(pending_input)
-      kernel_result
+      model_result
     end
 
     engine.run_turn(session, "hi", pending_input: nil)
@@ -68,10 +68,10 @@ RSpec.describe Samagotchi::Engine, "#steer" do
 
   it "drops steers at the after-answer site (logged) but keeps the user's lines" do
     drained = nil
-    allow(kernel).to receive(:run) do |_messages, pending_input:, **|
+    allow(backend).to receive(:complete) do |pending_input:, **|
       engine.steer("nudge", source: "check-in")
       drained = drain_at_answer(pending_input)
-      kernel_result
+      model_result
     end
     allow(Samagotchi::Log).to receive(:info).and_call_original
 
@@ -82,18 +82,18 @@ RSpec.describe Samagotchi::Engine, "#steer" do
   end
 
   it "drops what is left when the turn ends, so the next turn starts clean" do
-    allow(kernel).to receive(:run) do |_messages, **|
+    allow(backend).to receive(:complete) do
       engine.steer("too late", source: "check-in")
-      kernel_result
+      model_result
     end
     allow(Samagotchi::Log).to receive(:info).and_call_original
     engine.run_turn(session, "hi")
     expect(Samagotchi::Log).to have_received(:info).with(:turn, "steer_dropped", source: "check-in", why: "turn_ended", chars: 8)
 
     drained = nil
-    allow(kernel).to receive(:run) do |_messages, pending_input:, **|
+    allow(backend).to receive(:complete) do |pending_input:, **|
       drained = drain_mid(pending_input)
-      kernel_result
+      model_result
     end
     engine.run_turn(session, "again")
 
@@ -102,16 +102,16 @@ RSpec.describe Samagotchi::Engine, "#steer" do
   end
 
   it "clears the queue after a failed turn too" do
-    allow(kernel).to receive(:run) do |_messages, **|
+    allow(backend).to receive(:complete) do
       engine.steer("lost", source: "check-in")
       raise "boom"
     end
     expect { engine.run_turn(session, "hi") }.to raise_error(RuntimeError, "boom")
 
     drained = nil
-    allow(kernel).to receive(:run) do |_messages, pending_input:, **|
+    allow(backend).to receive(:complete) do |pending_input:, **|
       drained = drain_mid(pending_input)
-      kernel_result
+      model_result
     end
     engine.run_turn(session, "again")
 
@@ -120,11 +120,11 @@ RSpec.describe Samagotchi::Engine, "#steer" do
 
   it "a caller drain that raises still fails the drain (the loop rescues it), leaving the steer queued" do
     drained = []
-    allow(kernel).to receive(:run) do |_messages, pending_input:, **|
+    allow(backend).to receive(:complete) do |pending_input:, **|
       engine.steer("nudge", source: "check-in")
       drained << Samagotchi::Steer.drain(pending_input, at_answer: false)
       drained << Samagotchi::Steer.drain(pending_input, at_answer: false)
-      kernel_result
+      model_result
     end
     calls = 0
     flaky = lambda do
@@ -141,9 +141,9 @@ RSpec.describe Samagotchi::Engine, "#steer" do
 
   it "ignores blank text" do
     result = nil
-    allow(kernel).to receive(:run) do |_messages, **|
+    allow(backend).to receive(:complete) do
       result = engine.steer("  ", source: "check-in")
-      kernel_result
+      model_result
     end
 
     engine.run_turn(session, "hi")
@@ -154,9 +154,9 @@ RSpec.describe Samagotchi::Engine, "#steer" do
   describe "#steer_next_turn" do
     it "queues for the turn that begins next, which drains it at its first boundary (once)" do
       drains = []
-      allow(kernel).to receive(:run) do |_messages, pending_input:, **|
+      allow(backend).to receive(:complete) do |pending_input:, **|
         drains << drain_mid(pending_input) << drain_mid(pending_input)
-        kernel_result
+        model_result
       end
 
       expect(engine.steer_next_turn("  also X ", source: "parent_agent")).to be(true)
@@ -168,10 +168,10 @@ RSpec.describe Samagotchi::Engine, "#steer" do
 
     it "reaches the model: the next request carries the steer as a steer message" do
       conversation = nil
-      allow(kernel).to receive(:run) do |messages, pending_input:, **|
+      allow(backend).to receive(:complete) do |messages:, pending_input:, **|
         merge = Samagotchi::Steer.merge(drain_mid(pending_input))
         conversation = messages + merge.messages
-        kernel_result
+        model_result
       end
 
       engine.steer_next_turn("also X", source: "user")
@@ -192,7 +192,7 @@ RSpec.describe Samagotchi::Engine, "#steer" do
     def cut_during(source, thinking_for: 25, lanes: {}, between: false)
       answer = nil
       cut_detail = nil
-      allow(kernel).to receive(:run) do |_messages, on_stream_event:, cancel_controller:, **|
+      allow(backend).to receive(:complete) do |on_stream_event:, cancel_controller:, **|
         if between
           answer = engine.cut_for_steer(source)
         else
@@ -205,7 +205,7 @@ RSpec.describe Samagotchi::Engine, "#steer" do
             cut_detail = child.detail if child.cancelled?
           end
         end
-        kernel_result
+        model_result
       end
       engine.run_turn(session, "hi")
       [answer, cut_detail]
@@ -268,7 +268,7 @@ RSpec.describe Samagotchi::Engine, "#steer" do
   describe ":turn_started" do
     it "carries cut_after (the default 20 s when nothing is set)" do
       started = nil
-      allow(kernel).to receive(:run) { |_messages, **| kernel_result }
+      allow(backend).to receive(:complete) { model_result }
       engine.run_turn(session, "hi", on_event: ->(event) { started = event if event[:type] == :turn_started })
 
       expect(started).to include(cut_after: 20)
@@ -294,7 +294,7 @@ RSpec.describe Samagotchi::Engine, "#steer" do
     def play(*steps, pending: -> { ["a line"] })
       answers = []
       cuts = []
-      allow(kernel).to receive(:run) do |_messages, on_stream_event:, cancel_controller:, pending_input:, **|
+      allow(backend).to receive(:complete) do |on_stream_event:, cancel_controller:, pending_input:, **|
         steps.slice_before([:gen]).each do |generation|
           cancel_controller.generation do |child|
             generation.each do |kind, arg|
@@ -316,7 +316,7 @@ RSpec.describe Samagotchi::Engine, "#steer" do
             on_stream_event.call({ type: :generation_completed, iteration: cuts.size })
           end
         end
-        kernel_result
+        model_result
       end
       engine.run_turn(session, "hi", pending_input: pending)
       { answers: answers, cuts: cuts }

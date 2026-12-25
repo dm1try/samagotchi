@@ -3,7 +3,7 @@
 require "samagotchi/engine"
 require "samagotchi/session"
 require "support/thinking_off"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::Engine do
   include_context "thinking off"
@@ -24,7 +24,7 @@ RSpec.describe Samagotchi::Engine do
 
   def build_engine
     client = test_client
-    @engine = described_class.new(client: client, kernel: test_kernel(client: client), model_name: "Gemma-4B-it")
+    @engine = described_class.new(client: client, model_name: "Gemma-4B-it")
   end
 
   def session

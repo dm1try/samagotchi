@@ -4,7 +4,7 @@ require "fileutils"
 require "tmpdir"
 require "samagotchi/project_id_clash"
 require "samagotchi/engine"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::ProjectIdClash do
   let(:tmp) { File.realpath(Dir.mktmpdir("id-clash")) }
@@ -117,8 +117,8 @@ RSpec.describe Samagotchi::ProjectIdClash do
     around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
     let(:client) { test_client }
-    let(:kernel) { test_kernel(client: client) }
-    let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4") }
+    let(:backend) { test_backend }
+    let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
 
     it "is announced once per Engine, label memory" do
       clash = described_class.new(root: "/a/copy", other: "/a/notes", id: id)
@@ -139,7 +139,7 @@ RSpec.describe Samagotchi::ProjectIdClash do
       allow(described_class).to receive(:check).and_return(clash)
       allow(Samagotchi::MemoryOrphans).to receive(:message).and_return(nil)
       allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-      allow(kernel).to receive(:run).and_return(
+      allow(backend).to receive(:complete).and_return(
         Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [], exhausted: false, pending_tool_calls: false,
                                          tool_activity: [])
       )

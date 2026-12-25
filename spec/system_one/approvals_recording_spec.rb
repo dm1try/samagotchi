@@ -2,7 +2,7 @@
 
 require "tmpdir"
 require "samagotchi/engine"
-require "support/test_kernel"
+require "support/test_backend"
 
 # Approvals' client as the Engine builds it: its own mode key, recorded.
 RSpec.describe Samagotchi::Engine do
@@ -10,7 +10,7 @@ RSpec.describe Samagotchi::Engine do
   let(:store) { Samagotchi::SystemOne::Runs::MemoryStore.new }
   let(:engine) do
     client = test_client
-    described_class.new(client: client, kernel: test_kernel(client: client), model_name: "Gemma-4B-it")
+    described_class.new(client: client, model_name: "Gemma-4B-it")
   end
 
   after { FileUtils.rm_rf(state_dir) }

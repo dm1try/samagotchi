@@ -3,7 +3,7 @@
 require "tmpdir"
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::Engine, "#run_turn with images" do
   around do |example|
@@ -18,9 +18,9 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
   end
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
+  let(:backend) { test_backend }
   let(:engine) do
-    described_class.new(client: client, kernel: kernel, profile: "qwen36").tap do |e|
+    test_engine(backend, client: client, profile: "qwen36").tap do |e|
       e.session_state_dir = @state_dir
     end
   end
@@ -48,7 +48,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
     allow(Samagotchi::VisionSupport).to receive(:for).and_return(answer(true))
     sent = nil
     turn_context = nil
-    allow(kernel).to receive(:run) do |messages, context: nil, **|
+    allow(backend).to receive(:complete) do |messages:, context: nil, **|
       sent = messages
       turn_context = context
       result_for(messages)
@@ -69,7 +69,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
     stored = Samagotchi::ImageStore.ingest(File.join(@state_dir, session.id), path: shot, resizer: Samagotchi::ImageResizer.new(nil))
     allow(Samagotchi::VisionSupport).to receive(:for).and_return(answer(true))
     sent = nil
-    allow(kernel).to receive(:run) { |messages, **| sent = messages; result_for(messages) }
+    allow(backend).to receive(:complete) { |messages:, **| sent = messages; result_for(messages) }
 
     turn(images: [{ "file" => stored[:file], "name" => "paste.png", "width" => 9999 }])
 
@@ -78,7 +78,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
 
   it "refuses before anything is kept when the model can't see images" do
     allow(Samagotchi::VisionSupport).to receive(:for).and_return(answer(false, "the server has no vision model loaded"))
-    expect(kernel).not_to receive(:run)
+    expect(backend).not_to receive(:complete)
     expect(engine.send(:reminder_queue)).not_to receive(:inject!)
     before = session.messages.map(&:dup)
 
@@ -94,7 +94,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
   end
 
   it "fails the turn for a ref outside the session's images (traversal)" do
-    expect(kernel).not_to receive(:run)
+    expect(backend).not_to receive(:complete)
     expect { turn(images: [{ file: "../../etc/passwd" }]) }.to raise_error(Samagotchi::ImageStore::Error, /unknown image/)
     expect(events.map { |e| e[:type] }).to eq(%i[turn_started turn_failed])
     expect(events.first).not_to have_key(:images)
@@ -113,7 +113,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
     partial = session.messages + [{ role: "tool_response", content: "[shots] ok", tool_call_id: "c1", images: [ref] }]
     error = Samagotchi::LLM::VisionUnsupported.new("Ornith: HTTP 500: image input is not supported",
                                                    host: "Ornith", status: 500, provider_refused: true)
-    allow(kernel).to receive(:run) do
+    allow(backend).to receive(:complete) do
       Samagotchi::LLM::FailedTurn.attach(error, partial)
       error.kept_steps = 1
       raise error
@@ -130,7 +130,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
   it "does not remember a non-vision provider failure" do
     allow(Samagotchi::VisionSupport).to receive(:for).and_return(answer(nil))
     error = Samagotchi::LLM::ServerError.new("Ornith: HTTP 500: boom", host: "Ornith", status: 500)
-    allow(kernel).to receive(:run) { raise error }
+    allow(backend).to receive(:complete) { raise error }
 
     expect { turn }.to raise_error(Samagotchi::LLM::ServerError)
     expect(engine.send(:turn_vision, session).capability.value).to be_nil
@@ -138,7 +138,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
 
   it "doesn't ask whether the model sees images on a turn without any" do
     expect(Samagotchi::VisionSupport).not_to receive(:for)
-    allow(kernel).to receive(:run) { |messages, **| result_for(messages) }
+    allow(backend).to receive(:complete) { |messages:, **| result_for(messages) }
 
     turn
 

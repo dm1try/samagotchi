@@ -5,7 +5,7 @@ require "samagotchi/engine"
 require "samagotchi/session"
 require "fileutils"
 require "tmpdir"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::LogSubscriber do
   let(:dir) { Dir.mktmpdir("samagotchi-log") }
@@ -240,13 +240,13 @@ RSpec.describe Samagotchi::LogSubscriber do
 
     it "is subscribed, so every run_turn leaves a trail with the session's sid" do
       client = test_client
-      kernel = test_kernel
+      backend = test_backend
       allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-      allow(kernel).to receive(:run).and_return(
+      allow(backend).to receive(:complete).and_return(
         Samagotchi::LLM::ModelResult.new(text: "done", conversation: [{ role: "model", content: "done" }], exhausted: false,
                                          pending_tool_calls: false, tool_activity: [], canceled: false)
       )
-      engine = Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4")
+      engine = test_engine(backend, client: client, profile: "gemma4")
       session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)
 
       engine.run_turn(session, "hi")

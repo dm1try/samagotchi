@@ -3,7 +3,7 @@
 require "samagotchi/memory_orphans"
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 require "digest"
 require "fileutils"
 require "open3"
@@ -248,8 +248,8 @@ RSpec.describe Samagotchi::MemoryOrphans do
     around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
     let(:client) { test_client }
-    let(:kernel) { test_kernel(client: client) }
-    let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4") }
+    let(:backend) { test_backend }
+    let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
 
     it "is announced once per Engine, label memory" do
       allow(described_class).to receive(:message).and_return("no project memories in /x, but /y …")
@@ -266,7 +266,7 @@ RSpec.describe Samagotchi::MemoryOrphans do
     it "goes to the first turn's events without the load announcement (--non-interactive)" do
       allow(described_class).to receive(:message).and_return("no project memories in /x")
       allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-      allow(kernel).to receive(:run).and_return(
+      allow(backend).to receive(:complete).and_return(
         Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [], exhausted: false, pending_tool_calls: false, tool_activity: [])
       )
       session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)

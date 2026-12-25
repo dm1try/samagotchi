@@ -3,7 +3,7 @@
 require "samagotchi/engine"
 require "samagotchi/session"
 require_relative "support/fake_chat_adapter"
-require "support/test_kernel"
+require "support/test_backend"
 
 # The Engine's side of an empty-answer retry: a turn the retry answered is an
 # ordinary completed turn (the nudge kept, hidden); one whose retries ran out
@@ -12,8 +12,8 @@ RSpec.describe Samagotchi::Engine, "#run_turn with an empty-answer retry" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:tool_host) { engine_tool_host(engine) }
+  let(:engine) { described_class.new(client: client, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:nudge) { Samagotchi::TurnNote.empty_retry }
   let(:events) { [] }
@@ -23,7 +23,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with an empty-answer retry" do
   end
 
   def chat_turn(*steps)
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(*steps))
+    backend = test_chat_loop(tool_host, adapter: FakeChatAdapter.new(*steps))
     allow(engine).to receive(:backend_for).and_return(backend)
     engine.run_turn(session, "hi", on_event: ->(e) { events << e })
   end
@@ -31,7 +31,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with an empty-answer retry" do
   # A continue turn: no user message of its own, the tail it starts from is
   # the previous turn's.
   def continue_turn(*steps)
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(*steps))
+    backend = test_chat_loop(tool_host, adapter: FakeChatAdapter.new(*steps))
     allow(engine).to receive(:backend_for).and_return(backend)
     engine.run_turn(session, nil, continue: true, on_event: ->(e) { events << e })
   end
@@ -86,7 +86,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with an empty-answer retry" do
       controller.cancel!(:user)
       raise Samagotchi::LLM::RequestCancelled, :user
     })
-    allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
+    allow(engine).to receive(:backend_for).and_return(test_chat_loop(tool_host, adapter: adapter))
 
     engine.run_turn(session, "hi", on_event: ->(e) { events << e }, cancel_controller: controller)
 
@@ -101,7 +101,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with an empty-answer retry" do
   it "leaves a Stop landing on an empty reply a cancelled turn, not an empty one" do
     controller = Samagotchi::CancellationController.new
     adapter = FakeChatAdapter.new(FakeChatAdapter.text(""), FakeChatAdapter.text("PONG"))
-    allow(engine).to receive(:backend_for).and_return(Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter))
+    allow(engine).to receive(:backend_for).and_return(test_chat_loop(tool_host, adapter: adapter))
 
     engine.run_turn(session, "hi", cancel_controller: controller, on_event: lambda { |event|
       events << event

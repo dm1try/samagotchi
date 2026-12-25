@@ -3,7 +3,7 @@
 require "samagotchi/terminal_ui"
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe "Engine/TerminalUI system-prompt parity" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
@@ -13,8 +13,7 @@ RSpec.describe "Engine/TerminalUI system-prompt parity" do
   end
 
   def engine
-    Samagotchi::Engine.new(client: test_client,
-                           kernel: test_kernel, profile: "gemma4")
+    Samagotchi::Engine.new(client: test_client, profile: "gemma4")
   end
 
   it "TerminalUI's Engine builds the same system prompt as a bare Engine" do

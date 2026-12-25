@@ -3,14 +3,14 @@
 require "samagotchi/engine"
 require "samagotchi/objectives"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 RSpec.describe Samagotchi::Engine, "context notes" do
   around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
 
   let(:client) { test_client }
-  let(:kernel) { test_kernel(client: client) }
-  let(:engine) { described_class.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:backend) { test_backend }
+  let(:engine) { test_engine(backend, client: client, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:note) do
     { note_id: "20260924140200000000000-abc123", text: "deploy frozen", source: "slack",
@@ -23,7 +23,7 @@ RSpec.describe Samagotchi::Engine, "context notes" do
     engine.subscribe(observer: ->(event) { events << event })
   end
 
-  def kernel_result
+  def model_result
     Samagotchi::LLM::ModelResult.new(
       text: "done", conversation: [{ role: "model", content: "done" }], exhausted: false,
       pending_tool_calls: false, tool_activity: [], canceled: false
@@ -90,10 +90,10 @@ RSpec.describe Samagotchi::Engine, "context notes" do
     let(:proposal) { Samagotchi::Objectives::Proposal.new(change: "done", id: "O1", text: "", note: "it merged") }
 
     it "shows its card after the turn, between turns, with Apply and Dismiss; the same change once" do
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         2.times { engine.propose_objective(proposal) }
         expect(events.map { |e| e[:type] }).not_to include(:card)
-        kernel_result
+        model_result
       end
 
       engine.run_turn(session, "hi")
@@ -107,7 +107,7 @@ RSpec.describe Samagotchi::Engine, "context notes" do
     end
 
     it "shows no card when the turn is cut with Ctrl-C, and nothing carries to the next turn" do
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         engine.propose_objective(proposal)
         raise Interrupt
       end
@@ -118,26 +118,26 @@ RSpec.describe Samagotchi::Engine, "context notes" do
       end
       expect(events.select { |e| e[:type] == :card }).to be_empty
 
-      allow(kernel).to receive(:run) { kernel_result }
+      allow(backend).to receive(:complete) { model_result }
       engine.run_turn(session, "again")
       expect(events.select { |e| e[:type] == :card }).to be_empty
     end
 
     it "shows no card when the turn fails, and nothing carries to the next turn" do
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         engine.propose_objective(proposal)
         raise "provider is down"
       end
       expect { engine.run_turn(session, "hi") }.to raise_error(RuntimeError)
       expect(events.select { |e| e[:type] == :card }).to be_empty
 
-      allow(kernel).to receive(:run) { kernel_result }
+      allow(backend).to receive(:complete) { model_result }
       engine.run_turn(session, "again")
       expect(events.select { |e| e[:type] == :card }).to be_empty
     end
 
     it "shows no card when the turn was stopped by a Stop" do
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         engine.propose_objective(proposal)
         Samagotchi::LLM::ModelResult.new(text: "", conversation: [], exhausted: false, pending_tool_calls: false,
                                          tool_activity: [], canceled: true, cancellation_reason: :stop)
@@ -154,9 +154,9 @@ RSpec.describe Samagotchi::Engine, "context notes" do
 
     it "takes three, a repeat counting once, and refuses the next" do
       answers = nil
-      allow(kernel).to receive(:run) do
+      allow(backend).to receive(:complete) do
         answers = %w[O1 O1 O2 O3 O4].map { |id| engine.propose_objective(proposal(id)) }
-        kernel_result
+        model_result
       end
       engine.run_turn(session, "hi")
       expect(answers).to eq([true, true, true, true, false])
@@ -169,7 +169,7 @@ RSpec.describe Samagotchi::Engine, "context notes" do
       session.messages = [{ role: "system", content: "old" }, { role: "user", content: "a" }, { role: "model", content: "b" }]
       engine.add_context_note(session, note)
       sent = nil
-      allow(kernel).to receive(:run) { |messages, **| sent = messages; kernel_result }
+      allow(backend).to receive(:complete) { |messages:, **| sent = messages; model_result }
 
       engine.run_turn(session, "hi")
 
@@ -182,7 +182,7 @@ RSpec.describe Samagotchi::Engine, "context notes" do
     it "is not replaced by the system prompt in an empty session" do
       engine.add_context_note(session, note)
       sent = nil
-      allow(kernel).to receive(:run) { |messages, **| sent = messages; kernel_result }
+      allow(backend).to receive(:complete) { |messages:, **| sent = messages; model_result }
 
       engine.run_turn(session, "hi")
 

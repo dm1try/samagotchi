@@ -5,7 +5,7 @@ require "tmpdir"
 require "fileutils"
 require "samagotchi/engine"
 require "samagotchi/session"
-require "support/test_kernel"
+require "support/test_backend"
 
 # Hooks configured in config.yml are process-scoped: Engine#run_turn clears
 # turn-scoped hooks in its ensure block, and that must not wipe configured
@@ -45,8 +45,9 @@ RSpec.describe Samagotchi::Engine, "config.yml hooks" do
   end
 
   it "fires a configured before_turn hook on every turn, not only the first" do
-    engine = described_class.new(client: client)
-    allow(engine.instance_variable_get(:@kernel)).to receive(:run) do
+    backend = test_backend
+    engine = test_engine(backend, client: client)
+    allow(backend).to receive(:complete) do
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [], exhausted: false, pending_tool_calls: false, tool_activity: [])
     end
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)
@@ -58,8 +59,9 @@ RSpec.describe Samagotchi::Engine, "config.yml hooks" do
   end
 
   it "still clears hooks registered for a single turn via register_hook" do
-    engine = described_class.new(client: client)
-    allow(engine.instance_variable_get(:@kernel)).to receive(:run) do
+    backend = test_backend
+    engine = test_engine(backend, client: client)
+    allow(backend).to receive(:complete) do
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [], exhausted: false, pending_tool_calls: false, tool_activity: [])
     end
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd)

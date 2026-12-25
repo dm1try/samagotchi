@@ -5,13 +5,13 @@ require "samagotchi/engine"
 require "samagotchi/session_commands"
 require "samagotchi/toolkit_command"
 require "samagotchi/turn_flow"
-require "support/test_kernel"
+require "support/test_backend"
 
 # /toolkit: lists what the next turn declares, changes the session's
 # toolkit (saved at once, applied at the next turn's start), and asks first
 # once the session has a model reply.
 RSpec.describe Samagotchi::ToolkitCommand do
-  let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel, profile: "gemma4") }
+  let(:engine) { Samagotchi::Engine.new(client: test_client, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd) }
   let(:saved) { [] }
   let(:command) { described_class.new(engine: engine, save: ->(s) { saved << s }) }
