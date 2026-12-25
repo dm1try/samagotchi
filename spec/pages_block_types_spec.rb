@@ -24,9 +24,10 @@ RSpec.describe "A page's block types" do
     expect(Samagotchi::InlineWidgets.check("walk", samples["walk"]["data"]).data).to eq(samples["walk"]["data"])
   end
 
-  it "each print a summary and their lines" do
+  it "each print a summary, their lines and a node" do
     samples.each do |type, sample|
-      { summary: text_form.summary(sample), lines: text_form.block_lines(sample) }.each do |form, lines|
+      { summary: text_form.summary(sample), lines: text_form.block_lines(sample),
+        node: text_form.node(sample, 1) }.each do |form, lines|
         expect(lines).to be_an(Array).and(all(be_a(String))), "#{type} #{form}"
         expect(lines).not_to be_empty, "#{type} #{form}"
       end

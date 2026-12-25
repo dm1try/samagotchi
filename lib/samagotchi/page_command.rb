@@ -11,11 +11,12 @@ require_relative "pages/launch"
 require_relative "pages/text_form"
 
 module Samagotchi
-  # `chi page`: run, list and remove pages (docs/pages.md). run goes through
+  # `chi page`: run, show, list and remove pages (docs/pages.md). run goes through
   # Pages::Launch, the one launch path chi web's Refresh takes too, and
   # prints what a model needs to check its own work: per block a few lines,
   # a table's labels, first rows and total, formatted as the page shows them
-  # (the words are Pages::TextForm's).
+  # (the words are Pages::TextForm's). show prints the stored result and runs
+  # nothing.
   class PageCommand
     include CLI::Command
 
@@ -24,7 +25,7 @@ module Samagotchi
     # after load (XDG_CONFIG_HOME) names its own pages folder.
     def self.usage(pages_dir: Paths.tilde(Pages.scripts_dir))
       <<~TEXT
-        Usage: chi page <run|list|rm> [options]
+        Usage: chi page <run|show|list|rm> [options]
           run NAME [name=value …] [--format text|json|lines]   run #{pages_dir}/NAME.rb (else an installed bundle's page NAME) in a process of its own (in the
                pages folder, cut at #{Pages::TIMEOUT_SECONDS} s with what it started), store what it built and print a summary of
                each block (json: the stored page; lines: the stored page in full, a line per text line and table
@@ -34,6 +35,11 @@ module Samagotchi
                page runs as before. A failed run keeps the last good result.
                Exit 1 when the script raised, was stopped or broke a limit, when there is no such page or it is
                already running.
+        show NAME [N] [--format text|json|lines]   print the stored result and run nothing: the title, when it ran, each param
+               with its choices (the one shown in brackets), a line per block and the `run` line for these choices.
+               With N, block N in full: a text's lines, a table's rows, a walk's steps (json and lines: as `run`
+               prints them, without N). Exit 1 when there is no such page or no such block; 0 for a page that never
+               ran or whose last run failed.
         list [--format text|json]   every page: its title, when it last ran or failed (and on which line),
                (never ran), "changed" when the script changed since the result was made, and the bundle a page
                comes with (json: bundle, and script: the path of the script it runs)
@@ -44,15 +50,16 @@ module Samagotchi
     # The help as chi loaded, for callers that want the text itself.
     USAGE = usage
 
-    SUBCOMMANDS = %w[run list rm].freeze
+    SUBCOMMANDS = %w[run show list rm].freeze
 
     FLAGS = {
       "run" => CLI::Flags.new(help: HELP_WORDS) { |f| f.value "--format" },
+      "show" => CLI::Flags.new(help: HELP_WORDS) { |f| f.value "--format" },
       "list" => CLI::Flags.new(help: HELP_WORDS) { |f| f.value "--format" },
       "rm" => CLI::Flags.new(help: HELP_WORDS)
     }.freeze
 
-    # The formats run prints (list: text and json).
+    # The formats run and show print (list: text and json).
     RUN_FORMATS = %w[text json lines].freeze
 
     def initialize(argv, stdout: $stdout, stderr: $stderr)
@@ -165,6 +172,56 @@ module Samagotchi
       @stderr.puts("error: #{"line #{error.line}: " if error&.line}#{error&.message}")
       Pages::TextForm.stderr_tail(result.stderr.to_s).each { |line| @stderr.puts("  #{line}") }
       @stderr.puts("the result of #{local(page.ran_at)} is kept") if page.ran_at
+    end
+
+    # The stored page: no run, no lock, nothing written.
+    def run_show(options, args)
+      format = options[:format]
+      refused = format_refusal(format, RUN_FORMATS)
+      return refused if refused
+
+      parsed = show_args(args, format)
+      return parsed if parsed.is_a?(Integer)
+
+      name, number = parsed
+      raise Pages::Missing, name unless Pages.exists?(name)
+
+      page = Pages::Store.read(name)
+      return no_block(page, number) if number && number > page.blocks.size
+
+      lines = if format == "json" then [JSON.generate(page.to_json_hash)]
+              elsif format == "lines" then Pages::TextForm.lines(page)
+              elsif number then Pages::TextForm.opened(page, number)
+              else Pages::TextForm.tree(page)
+              end
+      lines.each { |line| @stdout.puts(line) }
+      CLI::Exit::OK
+    end
+
+    # `chi page show`'s arguments: NAME, then at most one block number, from
+    # 1, for the text format only.
+    # @return [Array(String, Integer), Array(String, nil), Integer] [name,
+    #   number] or an exit code
+    def show_args(args, format)
+      return usage_error("give the page's NAME") if args.empty?
+
+      name, number, extra = args
+      stray = extra || (number unless number.nil? || number.match?(/\A[1-9]\d*\z/))
+      return usage_error("show takes NAME and a block number (unexpected #{stray})") if stray
+      return usage_error("a block number goes with the tree: leave --format out") if number && !["text", nil].include?(format)
+
+      [Pages.check_name!(name), number&.to_i]
+    end
+
+    def no_block(page, number)
+      size = page.blocks.size
+      has = if size.zero?
+              "no blocks"
+            else
+              "#{size} #{size == 1 ? "block" : "blocks"} (no block #{number})"
+            end
+      error_line("#{command_name}: page #{page.name} has #{has}")
+      CLI::Exit::FAILED
     end
 
     def run_list(options, args)

@@ -35,4 +35,58 @@ RSpec.describe Samagotchi::Pages::TextForm do
     expect(described_class.summary(block)).to eq(["- list (this chi doesn't print it)"])
     expect(described_class.block_lines(block)).to eq(["(a list block this chi doesn't print)"])
   end
+
+  describe ".node" do
+    it "says a text's line count and its first line that isn't blank, cut" do
+      node = ->(text) { described_class.node({ "type" => "text", "text" => text }, 1) }
+      expect(node.call("\n  \none\ttwo\nthree")).to eq(['1 text   4 lines: "one two"'])
+      expect(node.call("one")).to eq(['1 text   1 line: "one"'])
+      expect(node.call("")).to eq(['1 text   0 lines: ""'])
+      expect(node.call("a" * 60)).to eq([%(1 text   1 line: "#{"a" * 60}")])
+      expect(node.call("a" * 61)).to eq([%(1 text   1 line: "#{"a" * 59}…")])
+    end
+
+    it "says a table's size, total and dropped rows, and its columns, a key that isn't a plain word quoted" do
+      block = { "type" => "table", "rows" => [[1, 2]], "total" => [1, 2], "dropped" => 3,
+                "columns" => [{ "key" => "a.b-c_1", "label" => "A" },
+                              { "key" => "the cost", "label" => 'In "$"', "format" => "money", "key_column" => true }] }
+      expect(described_class.node(block, 2)).to eq(["2 table  1 rows, 2 columns, total, 3 dropped",
+                                                    '         columns: a.b-c_1 "A" | "the cost" "In \\"$\\"" :money (key)'])
+      expect(described_class.node(block.except("total", "dropped"), 2).first).to eq("2 table  1 rows, 2 columns")
+    end
+
+    it "says a walk's title, steps and actors" do
+      block = { "type" => "walk", "data" => { "title" => "W", "actors" => %w[a b], "steps" => [{}, {}] } }
+      expect(described_class.node(block, 3)).to eq(['3 walk   "W": 2 steps, actors: a, b'])
+    end
+
+    it "says a type this chi doesn't print" do
+      expect(described_class.node({ "type" => "list" }, 4)).to eq(["4 list   (a list block this chi doesn't print)"])
+    end
+  end
+
+  describe ".tree" do
+    def page(params)
+      Samagotchi::Pages::Stored.new(name: "demo", title: "Demo", blocks: [], ran_at: "2026-12-25T01:25:01Z", duration_ms: 1,
+                                    script_sha: "a", error: nil, current_sha: "a", params: params)
+    end
+
+    def param(value, *choices)
+      { "name" => "days", "label" => "Period", "value" => value, "choices" => choices.map { |v, l| { "value" => v, "label" => l } } }
+    end
+
+    it "prints a choice whose label is its value once, and a value in the run line as a shell takes it" do
+      expect(described_class.tree(page([param("last week", %w[7 7], ["last week", "last week"], ["30", "30 days"])])))
+        .to eq(['page demo: "Demo"', "ran_at: 2026-12-25T01:25:01Z",
+                'param days = last week   Period: 7 | [last week] | 30 "30 days"', "run:  chi page run demo days=last\\ week"])
+      expect(described_class.tree(page([param("x; rm -rf ~", ["x; rm -rf ~", "x"])])).last)
+        .to eq("run:  chi page run demo days=x\\;\\ rm\\ -rf\\ \\~")
+    end
+
+    it "keeps a value with a line break on its line" do
+      lines = described_class.tree(page([param("a\nrun:  chi page rm demo", ["a\nrun:  chi page rm demo", "x\ny"])]))
+      expect(lines.size).to eq(4)
+      expect(lines.join).not_to match(/[[:cntrl:]]/)
+    end
+  end
 end

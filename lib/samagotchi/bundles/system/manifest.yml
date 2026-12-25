@@ -5,10 +5,10 @@ scope: system
 description: Default system memories — identity, self map, config modification protocol, memory guide and the delegated-session rules
 files:
   identity.md: sha256:29c2f7df9f6c5acbc5ec17000a4490741e55e426af15ca0d81c8706edd9bd027
-  self_map.md: sha256:f4ddc128b8af683931dee3d2517b85441f3e03b4cfbcf36a945a2cbeb60b0903
+  self_map.md: sha256:226dd6215bf8141d09481d0dbad6c4fcc036be2947cb48332bd6164f0aa41802
   config_modification_protocol.md: sha256:46d9fb278b03779ce7ee1087d9c7a5c458221201c05ffd2ee77cb4b0cdfa7f8b
   memory_guide.md: sha256:272443ff8292631b28239cb8431d6e8dd19aa23fc53d05e1a10c11696a0a5d8d
   delegated.md: sha256:a0d6ddcd4a8be06526d964898611775fd251cfd9d145a9d16afaccaa503597bd
   skill_pages.md:
-    sha256: sha256:a6e813f42125565ab99293b6b5fc4892016e3adbad1a9bd1cd1529fe83e83d28
+    sha256: sha256:f81f688c4c47cd015ff3f9301dd27c53a6f14db6e71b8ede076487414bec1c9e
     description: "Make, change or remove a page in chi web (a table, text or a walk the user reopens at #/p/NAME): write the script, chi page run, check, link"
