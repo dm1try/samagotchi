@@ -12,6 +12,10 @@ and commands may change between minor versions. How releases are made:
 
 - Pages: when chi asks you to press a choice on a page, it can now see what you pressed. The page says so under the choices ("chi sees your choice here", with a link to the session), and right before your next message chi gets one note, such as `Period: 30 days`. chi switches this on for one page and one session, for 24 hours, with `chi page expect NAME`; pressing starts no turn ([docs/pages.md](docs/pages.md#chi-expects-a-choice)).
 
+### Changed
+
+- `chi web`: with an empty field, no image and no armed choice, the desktop delivery line shows only where a message goes in (and any cutting-off reason). Typing, attaching an image or arming a choice reveals its clock, size and cut details; focus alone does not.
+
 ### Fixed
 
 - loop-guard 0.4.1: `drop_repeats: on` and `drop_repeats: off` work without quotes. Before, YAML read them as true and false, and loop-guard used `log` without saying so.

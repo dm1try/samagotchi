@@ -722,11 +722,23 @@ test("the delivery line reads the thinking step; Alt+Enter queues messages below
   test.setTimeout(60_000);
   script("long_thinking");
   const line = page.locator("#deliveryLine");
+  // innerText excludes display:none details; toHaveText/textContent would read them.
+  const visibleDeliveryText = () => line.locator(".delivery-where .long").evaluate((el) => el.innerText);
   await send(page, "Plan it");
   await expect(line.locator(".delivery-where .long")).toContainText("goes in after this thinking step", { timeout: 10_000 });
-  await expect(line.locator(".delivery-where .long")).toHaveText(/ · 0:\d\d · \d+ chars/);
+  await expect.poll(visibleDeliveryText).toBe("↳ goes in after this thinking step");
   await expect(line.locator(".delivery-link.cut")).toBeEnabled();
   await expect(line.locator(".delivery-link.queue")).toBeEnabled();
+
+  await page.locator("#prompt").fill("QUEUED-LATER please");
+  await expect.poll(visibleDeliveryText).toMatch(/ · 0:\d\d · \d+ chars/);
+  await page.locator("#prompt").fill("");
+  await expect.poll(visibleDeliveryText).toBe("↳ goes in after this thinking step");
+  await line.locator(".delivery-link.queue").click();
+  await expect(line.locator(".delivery-link.queue")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(visibleDeliveryText).toMatch(/ · Enter sends$/);
+  await line.locator(".delivery-link.queue").click();
+  await expect.poll(visibleDeliveryText).toBe("↳ goes in after this thinking step");
 
   await page.locator("#prompt").fill("QUEUED-LATER please");
   await page.locator("#prompt").press("Alt+Enter");
@@ -740,10 +752,10 @@ test("the delivery line reads the thinking step; Alt+Enter queues messages below
   await expect(stageEl(page).locator(".ts-queued .bubble.user")).toHaveText([/QUEUED-LATER please/, /QUEUED-LATER second/]);
   // Both acked (a reload mid-POST would abort the send).
   await expect(stageEl(page).locator(".ts-queued .bubble.user[data-enqueued-id]")).toHaveCount(2);
-  // A reload mid-turn: the line again (clocked from the snapshot's
-  // generation), the queued line in the same place.
+  // A reload mid-turn: the line again, quiet while the composer is empty
+  // (the snapshot's clock returns when typing), the queued line in the same place.
   await page.reload();
-  await expect(line.locator(".delivery-where .long")).toHaveText(/goes in after this thinking step · 0:\d\d/);
+  await expect.poll(visibleDeliveryText).toBe("↳ goes in after this thinking step");
   await expect(stageEl(page).locator(".ts-queued .bubble.user")).toHaveText([/QUEUED-LATER please/, /QUEUED-LATER second/]);
 
   // The second one's × takes it back before it runs: its bubble goes, the first still waits.
