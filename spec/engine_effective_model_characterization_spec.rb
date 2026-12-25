@@ -150,7 +150,7 @@ RSpec.describe "Engine effective model (characterization)" do
     body
   end
 
-  def pin_row(row, model)
+  def expect_pinned(row, model)
     engine = engine_for(model)
     session = session_for(engine, model)
     session.messages = thought_conversation
@@ -165,7 +165,7 @@ RSpec.describe "Engine effective model (characterization)" do
 
   EffectiveModelConfigs::ROWS.each do |row, model|
     it "pins every reader of the effective model on the #{row} config, and one turn's settings and request" do
-      pin_row(row, model)
+      expect_pinned(row, model)
     end
   end
 
@@ -174,7 +174,7 @@ RSpec.describe "Engine effective model (characterization)" do
   EffectiveModelConfigs::ROWS.slice("llama", "down", "alias").each do |row, model|
     it "pins every reader of the effective model on the #{row} config on a chat host, and one turn's settings and request" do
       rewrite_config { |config| EffectiveModelConfigs.chat_hosts!(config) }
-      pin_row("#{row}_chat", model)
+      expect_pinned("#{row}_chat", model)
     end
   end
 

@@ -6,6 +6,7 @@ require "samagotchi/kernel_loop"
 require "samagotchi/llm/chat_loop"
 require "tmpdir"
 require_relative "support/fake_chat_adapter"
+require_relative "support/test_backend"
 require_relative "support/test_kernel"
 
 RSpec.describe Samagotchi::LLMContextApply do
@@ -678,29 +679,28 @@ RSpec.describe Samagotchi::LLMContextApply do
       "<tool_call>\n<function=#{name}>\n#{body}\n</function>\n</tool_call>"
     end
 
-    # A run's turn under +llm_context+, on test_kernel's tools (the built-ins).
+    # A run's turn under +llm_context+, on test_tool_host's tools (the built-ins).
     def under(llm_context)
       run_context(settings: Samagotchi::LLM::TurnSettings.none.with(llm_context: llm_context),
                   tools: Samagotchi::Tools::Builtins.default)
     end
 
-    # The native loop on +steps+ (the model's answers in order): the prompts sent, the result, the kernel;
-    # the stream's events in +events+.
-    def native(llm_context, steps, events: [])
-      sent = []
-      client = test_client
-      allow(client).to receive(:complete) do |prompt, on_chunk: nil, **|
-        sent << prompt
-        text = steps.shift
-        on_chunk&.call(content: text, payload: { "content" => text })
-        text
+    # The chat loop on +steps+ (the model's answers in order: [name, args]
+    # of a call, or a text): each request's text, and the result; the
+    # stream's events in +events+.
+    def turn(llm_context, steps, events: [], messages: [head, { role: "user", content: "go" }], max_iterations: 10)
+      replies = steps.each_with_index.map do |step, at|
+        step.is_a?(Array) ? FakeChatAdapter.tools(["c#{at + 1}", *step]) : FakeChatAdapter.text(step)
       end
-      kernel = test_kernel(client: client, profile: Samagotchi::ModelProfile.qwen36)
-      [sent, kernel.run([head, { role: "user", content: "go" }], max_iterations: 10, context: under(llm_context),
-                                                                   on_stream_event: ->(event) { events << event }), kernel]
+      adapter = FakeChatAdapter.new(*replies)
+      result = test_chat_loop(adapter: adapter).complete(messages: messages, model_name: "m", max_iterations: max_iterations,
+                                                         context: under(llm_context), on_stream_event: ->(event) { events << event })
+      [adapter.requests.map { |request| adapter.message_text(request) }, result]
     end
 
-    def read_twice = [qwen_call("read", "path" => file), qwen_call("read", "path" => file), "Done."]
+    def read_file = ["read", { "path" => file }]
+    def edit_file = ["edit", { "path" => file, "old_text" => "1: line 1 of the cart", "new_text" => "1: one" }]
+    def read_twice = [read_file, read_file, "Done."]
 
     def stub_line = "[read] #{file}: superseded by a later read"
 
@@ -715,7 +715,7 @@ RSpec.describe Samagotchi::LLMContextApply do
     end
 
     it "next_request: the stub reaches the request after the second read" do
-      sent, = native(strategy(:next_request), read_twice)
+      sent, = turn(strategy(:next_request), read_twice)
 
       expect(sent.map { |prompt| prompt.include?(stub_line) }).to eq([false, false, true])
     end
@@ -724,7 +724,7 @@ RSpec.describe Samagotchi::LLMContextApply do
 
     it "shows each applied batch as one ✂ row: next_request before the request that sends it, turn_end before the end" do
       events = []
-      native(strategy(:next_request), read_twice, events: events)
+      turn(strategy(:next_request), read_twice, events: events)
       expect(rows(events).map { |row| [row[:moment], row[:why], row[:groups].map { |group| group[:kind] }] })
         .to eq([%w[request next_request] + [%w[stale]]])
       expect(rows(events).first[:text]).to start_with("✂ stubbed 1 stale read · frees ~")
@@ -732,23 +732,31 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(events.index(rows(events).first)).to be < third
 
       events = []
-      _, result, kernel = native(strategy(:turn_end), read_twice, events: events)
+      turn(strategy(:turn_end), read_twice, events: events)
       expect(rows(events).map { |row| row[:moment] }).to eq(%w[turn_end])
       expect(rows(events).first[:text]).to end_with("(at turn end)")
+    end
 
-      # The warm-up applies on its own copy: no row.
+    it "applies on the native warm-up's own copy: the stub is warmed, no row is shown" do
+      read = { role: "model", content: qwen_call("read", "path" => file) }
+      output = { role: "tool_response", content: "[read]\n#{big}", tool_ids: %w[t1] }
+      conversation = [head, { role: "user", content: "go" }, read, output, read.dup, output.merge(tool_ids: %w[t2]),
+                      { role: "model", content: "Done." }]
       allow(Samagotchi::LLMContextNotice).to receive(:event).and_call_original
-      kernel.warmup_prompt(result.conversation.map { |entry| entry.except(:edits) }, llm_context: strategy(:turn_end))
+
+      warm, = test_kernel(profile: Samagotchi::ModelProfile.qwen36).warmup_prompt(conversation, llm_context: strategy(:next_request))
+
+      expect(warm).to include(stub_line)
       expect(Samagotchi::LLMContextNotice).not_to have_received(:event)
     end
 
     it "shows no row for a batch payoff holds back, only at turn end, nor without a strategy" do
       events = []
-      native(strategy(:payoff), read_twice, events: events)
+      turn(strategy(:payoff), read_twice, events: events)
       expect(rows(events).map { |row| row[:moment] }).to eq(%w[turn_end])
 
       events = []
-      native(nil, read_twice, events: events)
+      turn(nil, read_twice, events: events)
       expect(rows(events)).to be_empty
     end
 
@@ -759,28 +767,29 @@ RSpec.describe Samagotchi::LLMContextApply do
         original.call
       end
 
-      native(strategy(:next_request), read_twice)
+      turn(strategy(:next_request), read_twice)
 
       expect(edited).to eq(1)
     end
 
-    it "turn_end: no request of the turn has it; the turn's result does, and the warm-up warms it" do
-      sent, result, kernel = native(strategy(:turn_end), read_twice)
+    it "turn_end: no request of the turn has it; the turn's result does, and the next turn's request" do
+      sent, result = turn(strategy(:turn_end), read_twice)
 
       expect(sent.none? { |prompt| prompt.include?(stub_line) }).to be(true)
       first = result.conversation.find { |entry| entry[:role] == "tool_response" }
       expect(Samagotchi::LLMContextEdit.on(first).values.map(&:applied?)).to eq([true])
-      expect(kernel.warmup_prompt(result.conversation, llm_context: strategy(:turn_end)).first).to include(stub_line)
+      following, = turn(strategy(:turn_end), ["Ok."], messages: [*result.conversation, { role: "user", content: "go on" }])
+      expect(following.first).to include(stub_line)
     end
 
     it "payoff: holds a read-driven stub back (its tail is longer) until turn end" do
-      sent, result, = native(strategy(:payoff), read_twice)
+      sent, result = turn(strategy(:payoff), read_twice)
 
       expect(sent.none? { |prompt| prompt.include?(stub_line) }).to be(true)
       expect(result.conversation.count { |entry| entry.key?(:edits) }).to eq(1)
     end
 
-    it "after a context overflow, the next request applies the held batch under turn_end" do
+    it "after the native loop's context overflow, the next request applies the held batch under turn_end" do
       sent = []
       client = test_client
       calls = 0
@@ -818,70 +827,47 @@ RSpec.describe Samagotchi::LLMContextApply do
     end
 
     it "payoff: applies an edit-driven stub mid-turn once protect_steps have passed and it frees more than the tail" do
-      steps = [qwen_call("read", "path" => file),
-               qwen_call("edit", "path" => file, "old_text" => "1: line 1 of the cart", "new_text" => "1: one"),
-               *others.map { |other| qwen_call("read", "path" => other) }, "Done."]
+      steps = [read_file, edit_file, *others.map { |other| ["read", { "path" => other }] }, "Done."]
       stub = "[read] #{file}: superseded by a later edit"
 
-      sent, = native(strategy(:payoff), steps)
+      sent, = turn(strategy(:payoff), steps)
 
       expect(sent.map { |prompt| prompt.include?(stub) }).to eq([false, false, false, false, false, true])
     end
 
     it "stubs no read an edit superseded with stale_edits off (the default)" do
-      steps = [qwen_call("read", "path" => file),
-               qwen_call("edit", "path" => file, "old_text" => "1: line 1 of the cart", "new_text" => "1: one"), "Done."]
+      steps = [read_file, edit_file, "Done."]
 
-      _, result, = native(strategy(:turn_end, protect_steps: 0, stale_edits: false), steps)
+      _, result = turn(strategy(:turn_end, protect_steps: 0, stale_edits: false), steps)
 
       expect(result.conversation.count { |entry| entry.key?(:edits) }).to eq(0)
     end
 
     it "leaves a turn that ran out of steps on an empty-answer retry as it was (not answered)" do
-      _, result, = native(strategy(:turn_end), [qwen_call("read", "path" => file), qwen_call("read", "path" => file), "", ""])
+      _, result = turn(strategy(:turn_end), [read_file, read_file, "", ""])
       expect(result.conversation.count { |entry| entry.key?(:edits) }).to eq(1)
 
-      sent = []
-      client = test_client
-      steps = [qwen_call("read", "path" => file), qwen_call("read", "path" => file), ""]
-      allow(client).to receive(:complete) do |prompt, on_chunk: nil, **|
-        sent << prompt
-        text = steps.shift || ""
-        on_chunk&.call(content: text, payload: { "content" => text })
-        text
-      end
-      kernel = test_kernel(client: client, profile: Samagotchi::ModelProfile.qwen36)
-      cut_short = kernel.run([head, { role: "user", content: "go" }], max_iterations: 3, context: under(strategy(:turn_end)))
+      _, cut_short = turn(strategy(:turn_end), [read_file, read_file, ""], max_iterations: 3)
 
       expect(cut_short.conversation.count { |entry| entry.key?(:edits) }).to eq(0)
     end
 
     it "keeps the latest read of a file the last steps edited, at turn end too" do
-      steps = [qwen_call("read", "path" => file),
-               qwen_call("edit", "path" => file, "old_text" => "1: line 1 of the cart", "new_text" => "1: one"), "Done."]
+      steps = [read_file, edit_file, "Done."]
 
-      _, kept, = native(strategy(:turn_end), steps.dup)
+      _, kept = turn(strategy(:turn_end), steps.dup)
       File.write(file, "#{big}\n")
-      _, stubbed, = native(strategy(:turn_end, protect_steps: 0), steps)
+      _, stubbed = turn(strategy(:turn_end, protect_steps: 0), steps)
 
       expect(kept.conversation.count { |entry| entry.key?(:edits) }).to eq(0)
       expect(stubbed.conversation.count { |entry| entry.key?(:edits) }).to eq(1)
     end
 
     it "leaves a turn that ran out of steps mid-task as it was" do
-      _, result, = native(strategy(:turn_end), read_twice)
+      _, result = turn(strategy(:turn_end), read_twice)
       expect(result.conversation.count { |entry| entry.key?(:edits) }).to eq(1)
 
-      sent = []
-      client = test_client
-      allow(client).to receive(:complete) do |prompt, on_chunk: nil, **|
-        sent << prompt
-        text = qwen_call("read", "path" => file)
-        on_chunk&.call(content: text, payload: { "content" => text })
-        text
-      end
-      kernel = test_kernel(client: client, profile: Samagotchi::ModelProfile.qwen36)
-      exhausted = kernel.run([head, { role: "user", content: "go" }], max_iterations: 3, context: under(strategy(:turn_end)))
+      _, exhausted = turn(strategy(:turn_end), [read_file], max_iterations: 3)
 
       expect(exhausted).to be_exhausted
       expect(exhausted.conversation.count { |entry| entry.key?(:edits) }).to eq(0)
@@ -1017,7 +1003,7 @@ RSpec.describe Samagotchi::LLMContextApply do
           sent << request[:messages].any? { |message| message[:content] == stub_line }
           original.call(**request)
         end
-        Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter).tap do |loop_|
+        test_chat_loop(adapter: adapter).tap do |loop_|
           loop_.client = double("client", context_window: window)
         end
       end
@@ -1044,8 +1030,8 @@ RSpec.describe Samagotchi::LLMContextApply do
       end
     end
 
-    # forget_outputs runs through the kernel in a chat turn too, so both
-    # loops must read one flag.
+    # forget_outputs runs through the tool host, so its handler and the loop
+    # must read one flag.
     describe "a forget_outputs call in a chat turn" do
       def forgetful(rule) = strategy(rule, protect_steps: 0).with(layers: %i[stale forget], strategy: %i[stale forget])
 
@@ -1058,10 +1044,10 @@ RSpec.describe Samagotchi::LLMContextApply do
 
       def forget_call(n) = FakeChatAdapter.tools(["g#{n}", "forget_outputs", { "ids" => ["t#{n}"], "note" => "seen" }])
 
-      # The chat turn's forget results and its ✂ rows' whys, on +kernel+.
-      def forgets(kernel, rule, *steps)
+      # The chat turn's forget results and its ✂ rows' whys, on +tool_host+.
+      def forgets(tool_host, rule, *steps)
         events = []
-        loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(*reads, *steps, FakeChatAdapter.text("Done.")))
+        loop_ = test_chat_loop(tool_host, adapter: FakeChatAdapter.new(*reads, *steps, FakeChatAdapter.text("Done.")))
         loop_.client = double("client", context_window: 100_000)
         result = loop_.complete(messages: [head, { role: "user", content: "go" }], model_name: "m", max_iterations: 20,
                                 context: under(forgetful(rule)), on_stream_event: ->(event) { events << event })
@@ -1069,14 +1055,16 @@ RSpec.describe Samagotchi::LLMContextApply do
         [lines, rows(events).map { |row| row[:why] }]
       end
 
-      it "waits for the turn's end once a chat request succeeded after the native loop's overflow" do
-        client = test_client
-        allow(client).to receive(:complete)
-          .and_raise(Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400, context_overflow: true))
-        kernel = test_kernel(client: client)
-        expect { kernel.run([head, { role: "user", content: "hi" }], max_iterations: 1) }.to raise_error(Samagotchi::LLM::BadRequest)
+      it "waits for the turn's end once a request succeeded after an earlier turn's overflow" do
+        tool_host = test_tool_host
+        overflow = Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400, context_overflow: true)
+        expect do
+          test_chat_loop(tool_host, adapter: FakeChatAdapter.new(overflow))
+            .complete(messages: [head, { role: "user", content: "hi" }], model_name: "m", max_iterations: 1, context: under(forgetful(:payoff)))
+        end.to raise_error(Samagotchi::LLM::BadRequest)
+        expect(tool_host.llm_context_overflow.for_apply).to be(true)
 
-        expect(forgets(kernel, :payoff, forget_call(1), forget_call(2)))
+        expect(forgets(tool_host, :payoff, forget_call(1), forget_call(2)))
           .to eq([["forgot t1: staged until the turn ends", "forgot t2: staged until the turn ends"], %w[turn_end]])
       end
 
@@ -1084,7 +1072,7 @@ RSpec.describe Samagotchi::LLMContextApply do
         full = forget_call(1).with(finish_reason: "length", usage: Samagotchi::LLM::Usage.new(prompt_tokens: 98_990, completion_tokens: 10,
                                                                                               source: :server))
 
-        expect(forgets(test_kernel, :turn_end, full)).to eq([["forgot t1: applied"], %w[overflow]])
+        expect(forgets(test_tool_host, :turn_end, full)).to eq([["forgot t1: applied"], %w[overflow]])
       end
     end
 
@@ -1093,10 +1081,10 @@ RSpec.describe Samagotchi::LLMContextApply do
         adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["c1", "read", { "path" => file }]),
                                       FakeChatAdapter.tools(["c2", "read", { "path" => file }]),
                                       FakeChatAdapter.text("Done."))
-        result = Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter)
-                                          .complete(messages: [head, { role: "user", content: "go" }], model_name: "m",
-                                                    max_iterations: 5, on_stream_event: ->(event) { events << event },
-                                                    context: under(llm_context))
+        result = test_chat_loop(adapter: adapter)
+                   .complete(messages: [head, { role: "user", content: "go" }], model_name: "m",
+                             max_iterations: 5, on_stream_event: ->(event) { events << event },
+                             context: under(llm_context))
         stubbed = adapter.requests.map do |request|
           request[:messages].any? { |message| message[:tool_call_id] == "c1" && message[:content] == stub_line }
         end
@@ -1134,7 +1122,7 @@ RSpec.describe Samagotchi::LLMContextApply do
 
         stubbed, result = chat(strategy(:turn_end))
         expect(stubbed).to eq([false, false, false])
-        next_turn = Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: FakeChatAdapter.new)
+        next_turn = test_chat_loop(adapter: FakeChatAdapter.new)
         allow(next_turn).to receive(:turn_context).and_return(under(strategy(:turn_end)))
         wire = next_turn.wire_messages(result.conversation)
         expect(wire.find { |message| message[:tool_call_id] == "c1" }[:content]).to eq(stub_line)
@@ -1152,7 +1140,7 @@ RSpec.describe Samagotchi::LLMContextApply do
           { role: "user", content: "now" }
         ]
         adapter = FakeChatAdapter.new(FakeChatAdapter.text("Done."))
-        loop_ = Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter)
+        loop_ = test_chat_loop(adapter: adapter)
         loop_.client = double("client", context_window: 1_000)
         loop_.complete(messages: history, model_name: "m", max_iterations: 5, context: under(strategy(:hard_edge)))
 
@@ -1166,7 +1154,7 @@ RSpec.describe Samagotchi::LLMContextApply do
           Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400, context_overflow: true)
         )
         partial = nil
-        loop_ = Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter)
+        loop_ = test_chat_loop(adapter: adapter)
         begin
           loop_.complete(messages: [head, { role: "user", content: "go" }], model_name: "m",
                          max_iterations: 5, context: under(strategy(:turn_end)))
