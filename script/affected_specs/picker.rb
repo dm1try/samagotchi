@@ -36,7 +36,8 @@ module AffectedSpecs
                  lib/samagotchi/session_metrics/cost.rb lib/samagotchi/session_metrics/usage.rb
                  lib/samagotchi/commands/params.rb lib/samagotchi/tools/tool_index.rb lib/samagotchi/tools/execute.rb
                  lib/samagotchi/task_files.rb lib/samagotchi/atomic_file.rb lib/samagotchi/log.rb lib/samagotchi/config.rb
-                 lib/samagotchi/git_env.rb lib/samagotchi/cancellation_controller.rb].freeze
+                 lib/samagotchi/git_env.rb lib/samagotchi/cancellation_controller.rb
+                 lib/samagotchi/process_group.rb lib/samagotchi/project_env.rb].freeze
 
   # Specs that read docs or source as text, or print a file's words through
   # another layer (the attached TUI's), which no name points at: a changed path

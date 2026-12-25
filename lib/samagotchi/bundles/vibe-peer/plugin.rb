@@ -38,7 +38,7 @@ class Plugin < Samagotchi::Plugin::Peer
   # Temporary transport: remove when Vibe can receive messages itself (mistral-vibe#1238).
   def deliver_post(ctx, hint, kind:, title:, text:, ref:, message:)
     ctx.peers.outbox_add(PEER, address: hint, ref: ref, kind: kind, title: title, text: text)
-  rescue Samagotchi::PeerMailbox::Invalid => e
+  rescue ArgumentError => e # why chi took nothing: the outbox is full, the message too long
     raise SendError, e.message
   end
 
@@ -53,8 +53,8 @@ class Plugin < Samagotchi::Plugin::Peer
   def peer_dir = ENV.fetch("VIBE_HOME", "").strip.empty? ? File.join(Dir.home, ".vibe") : File.expand_path(ENV["VIBE_HOME"])
 
   def setup_paragraph(_ctx)
-    say = JSON.generate("#{Samagotchi::ChiShim.path} peer say")
-    pair = JSON.generate("#{Samagotchi::ChiShim.path} peer pair")
+    say = JSON.generate("#{chi_path} peer say")
+    pair = JSON.generate("#{chi_path} peer pair")
     setup = "After installing, quit Vibe and run `vibe --resume <id>`: an open Vibe does not load new hooks, even with " \
       "`/reload-plugins`. Add these lines to `#{File.join(peer_dir, "config.toml")}` (into its existing " \
       "`[tools.bash]` section if present):\n\n```toml\n[tools.bash]\nallowlist_extra = [#{say}, #{pair}]\n```\n\n" \
@@ -62,6 +62,9 @@ class Plugin < Samagotchi::Plugin::Peer
       "chi never edits config.toml."
     [setup, launcher_warning].compact.join("\n\n")
   end
+
+  # hook_chi as a plain path, not quoted for the shell.
+  def chi_path = Shellwords.split(hook_chi).first
 
   def start_here(_ctx) = USAGE
 
@@ -74,7 +77,7 @@ class Plugin < Samagotchi::Plugin::Peer
     manifest = { "$schema" => "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
                  "name" => "chi-peer", "version" => "0.1.0",
                  "extensions" => { "ai.mistral.vibe" => { "schemaVersion" => 1 } } }
-    skill = File.read(source).gsub("__CHI_SHIM__", Shellwords.escape(Samagotchi::ChiShim.path))
+    skill = File.read(source).gsub("__CHI_SHIM__", hook_chi)
     {
       File.join(plugin_root, "plugin.json") => "#{JSON.pretty_generate(manifest)}\n",
       File.join(plugin_root, "ai.mistral.vibe", "hooks.toml") => hooks_text(ctx),
@@ -165,7 +168,7 @@ class Plugin < Samagotchi::Plugin::Peer
   end
 
   def launcher_warning
-    path = Samagotchi::ChiShim.path
+    path = chi_path
     return nil if File.file?(path) && File.executable?(path)
 
     "chi's launcher `#{path}` is missing or not executable: start a chi session worker or restart one " \

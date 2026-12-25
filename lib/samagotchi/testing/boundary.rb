@@ -51,6 +51,8 @@ module Samagotchi
         Allowed.new(name: "Samagotchi::Config.get", file: "samagotchi/config"),
         Allowed.new(name: "Samagotchi::VERSION", file: "samagotchi/version"),
         Allowed.new(name: "Samagotchi::GitEnv::UNSET", file: "samagotchi/git_env"),
+        Allowed.new(name: "Samagotchi::ProcessGroup.stop", file: "samagotchi/process_group"),
+        Allowed.new(name: "Samagotchi::ProjectEnv.spawn_env", file: "samagotchi/project_env"),
         Allowed.new(name: "Samagotchi::CancellationController", file: "samagotchi/cancellation_controller"),
         # The kit itself, for a bundle's own specs.
         Allowed.new(name: "Samagotchi::Testing", file: "samagotchi/testing")
@@ -65,14 +67,6 @@ module Samagotchi
         "agents-md" => {
           'require "samagotchi/guardrails/context"' => "for GitInfo: a ctx helper for the checkout's files could replace it",
           "Samagotchi::Guardrails::GitInfo.new" => "the work tree's top for the AGENTS.md chain (ctx.repo_root covers the top only)"
-        },
-        "vibe-peer" => {
-          "Samagotchi::PeerMailbox::Invalid" => "outbox failures are reported as send errors",
-          "Samagotchi::ChiShim.path" => "the installed Vibe plugin must use the chi home's shim",
-          "Samagotchi::ChiShim" => "spec: substitutes a fake chi shim for the generated hooks",
-          "Samagotchi::PeerOutbox.list" => "spec: reads the hook hand-over's messages",
-          "Samagotchi::PeerOutbox.offer" => "spec: drives a hook offer",
-          "Samagotchi::PeerOutbox.confirm" => "spec: confirms a hook offer"
         },
         # Its command gets chi's objects (runtime.chi, runtime.launch); its specs make them for temp folders.
         "desktop" => {
@@ -93,16 +87,6 @@ module Samagotchi
           'require "samagotchi/llm/native_tool_normalizer"' => "spec: for NativeToolNormalizer",
           "Samagotchi::LLM::NativeToolNormalizer.normalize" => "spec: replays recorded calls in the shape chi's parser gives",
           "Samagotchi::Hooks::StreamWatch::EVERY_CHARS" => "spec: the stream watch's batch size (a ctx or kit value later)"
-        },
-        "mcp" => {
-          'require "samagotchi/process_group"' => "for ProcessGroup.stop",
-          "Samagotchi::ProcessGroup.stop" => "stops a server's process group: needs a ctx process API",
-          'require "samagotchi/token_usage"' => "for CHARS_PER_TOKEN",
-          "Samagotchi::TokenUsage::CHARS_PER_TOKEN" => "estimates a tool's tokens: could be a stable constant",
-          "Samagotchi::ProjectEnv" => "checks the worker has a project env (an older chi doesn't)",
-          "Samagotchi::ProjectEnv.current" => "starts a server in the session's project env: needs a ctx tools-env API",
-          "Samagotchi::ProjectEnv.respond_to?" => "checks the worker has ProjectEnv.spawn_env (an older chi doesn't)",
-          "Samagotchi::ProjectEnv.spawn_env" => "starts a server in the session's project env: needs a ctx tools-env API"
         },
         "slow-commands" => {
           'require "samagotchi/guardrails/shell_lex"' => "for ShellLex",
