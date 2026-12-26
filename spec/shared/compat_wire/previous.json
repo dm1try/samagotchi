@@ -244,6 +244,12 @@
             "turn_id": "compat-turn"
           },
           {
+            "type": "hook_notice",
+            "hook": "config",
+            "text": "a later release removes chi's old way to talk to llama.cpp, which this session uses: add default: {host: localhost, port: 8080, api: openai} under hosts: in config.yml, then restart the session",
+            "level": "warn"
+          },
+          {
             "type": "generation_started",
             "iteration": 1
           },
@@ -304,15 +310,6 @@
             "text": "It says compat.",
             "thinking": "",
             "iteration": 2
-          },
-          {
-            "type": "generation_completed"
-          },
-          {
-            "type": "hook_notice",
-            "hook": "config",
-            "text": "a later release removes chi's old way to talk to llama.cpp, which this session uses: add default: {host: localhost, port: 8080, api: openai} under hosts: in config.yml, then restart the session",
-            "level": "warn"
           }
         ],
         "end": {

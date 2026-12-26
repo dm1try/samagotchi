@@ -308,6 +308,20 @@ RSpec.describe Samagotchi::Bridge::TurnDrawings::Synth do
       expect([notices.call(first), notices.call(again)]).to eq([1, 0])
     end
 
+    it "places an entry from before the first step first (calls 0, no iteration), in CardStore's order; one with neither key stays last" do
+      calls = [{ id: "c1", name: "read", arguments: '{"path":"a"}' }]
+      messages = [head, { role: "user", content: "go", turn_id: "t1" }, { role: "model", content: "", tool_calls: calls },
+                  { role: "tool_response", content: "[read]\na", tool_call_id: "c1" }, { role: "model", content: "ok" }]
+      notice = { "type" => "hook_notice", "hook" => "h", "of_turn" => "t1" }
+      entries = [notice.merge("text" => "older data"), notice.merge("text" => "pre 1", "calls" => 0),
+                 { "type" => "card", "id" => "pre 2", "title" => "T", "of_turn" => "t1", "calls" => 0 },
+                 notice.merge("text" => "step 1", "iteration" => 1, "calls" => 0)]
+      line = described_class.line(messages, Samagotchi::Bridge::TurnRanges.of(messages).first, entries: entries)
+
+      shown = line.drawing["parts"].map { |p| p.dig("event", "text") || (p["kind"] == "card" ? p.fetch("id") : p["kind"]) }
+      expect(shown).to eq(["pre 1", "pre 2", "generation", "step 1", "tool", "generation", "text", "older data"])
+    end
+
     it "raises out of the fold what it can't fold (the minimal line stands in, logged), never dropping a row quietly" do
       messages = [head, { role: "user", content: "go", turn_id: "t1" }, { role: "model", content: "x" }]
       range = Samagotchi::Bridge::TurnRanges.of(messages).first

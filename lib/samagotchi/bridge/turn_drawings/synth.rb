@@ -276,6 +276,7 @@ module Samagotchi
             @marker = nil
             @last_tools = false
             empties = marker_steps
+            place_before_steps
             own_messages.each do |message|
               step(message, empties)
             end
@@ -486,6 +487,14 @@ module Samagotchi
 
               place(entry)
             end
+          end
+
+          # The entries from before the turn's first step, in CardStore's order:
+          # it counts +calls+ from the turn's start, but has no +iteration+
+          # until a step starts. One with neither key (older data) has no
+          # known place: a leftover (#build).
+          def place_before_steps
+            @entries.each { |entry| place(entry) if entry[:iteration].nil? && entry[:calls] == 0 }
           end
 
           def place(entry)

@@ -38,6 +38,7 @@ and commands may change between minor versions. How releases are made:
 - knowledge 0.3.8: a search now tells you once when a folder it uses is gone, with its path and when its results were last refreshed. It also says how to remove the source or add its new path; participants do not get this warning.
 - `chi web`: the Model's view shows the line the model gets for a dropped step that keeps its tool calls. Before, it still showed the step's old text and thinking.
 - ruby 0.1.2: when a spec file fails to load, chi no longer tells the model to check the path or the filter. RSpec's own error already says what is wrong; the hint still comes when a run really found no examples.
+- `chi web`: when chi rebuilds an older or forked turn, a notice from before its first step shows at the start again, not after the last step.
 
 Update with `chi update` (check-in 0.4.1, core 0.4.7, knowledge 0.3.8, known-names 0.2.4, loop-guard 0.4.1, model-notes 0.2.1, reflect 0.4.0, ruby 0.1.2, source-links 0.7.2, web-search 0.2.1, the dev profile 0.7.22). New and installed by name: memory-history 0.1.0.
 
