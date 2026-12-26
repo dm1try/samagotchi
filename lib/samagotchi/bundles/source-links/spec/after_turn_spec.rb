@@ -8,7 +8,7 @@ require "tmpdir"
 require "yaml"
 
 # The source-links bundle on :after_turn, through the bundle test kit: its
-# hook announces the source refs (JIRA tickets, GitHub issues, …) the model's
+# hook announces the source refs (ticket keys and issue links, …) the model's
 # answer mentions as one line after the turn. Its links and refs on the answer
 # are answer_spec.rb's; :question_asked is source_links_spec.rb's.
 RSpec.describe "The source-links bundle", :bundle do
@@ -17,7 +17,7 @@ RSpec.describe "The source-links bundle", :bundle do
   let(:settings) do
     {
       "sources" => [
-        { "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" }
+        { "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" }
       ]
     }
   end
@@ -37,24 +37,24 @@ RSpec.describe "The source-links bundle", :bundle do
   def user(content) = { role: "user", content: content }
 
   it "notifies with the refs in first-occurrence order, deduped, with URLs" do
-    fire([user("hi"), model("See JIRA-123 and JIRA-10, then JIRA-123 again.")])
-    expect(notices).to eq([{ text: "sources: JIRA JIRA-123 → https://myjira.com/browse/JIRA-123, " \
-                                   "JIRA JIRA-10 → https://myjira.com/browse/JIRA-10",
+    fire([user("hi"), model("See DEMO-123 and DEMO-10, then DEMO-123 again.")])
+    expect(notices).to eq([{ text: "sources: DEMO DEMO-123 → https://example.com/browse/DEMO-123, " \
+                                   "DEMO DEMO-10 → https://example.com/browse/DEMO-10",
                              level: :info, hook: "plugin.rb (bundle source-links)" }])
   end
 
   it "scans only the last model message" do
-    fire([model("JIRA-1"), user("and?"), model("nothing here")])
+    fire([model("DEMO-1"), user("and?"), model("nothing here")])
     expect(notices).to be_empty
   end
 
   it "handles string-keyed messages" do
-    fire([{ "role" => "model", "content" => "JIRA-7" }])
-    expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-7 → https://myjira.com/browse/JIRA-7"])
+    fire([{ "role" => "model", "content" => "DEMO-7" }])
+    expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-7 → https://example.com/browse/DEMO-7"])
   end
 
   it "does not notify on a canceled turn" do
-    fire([model("JIRA-123")], status: "canceled")
+    fire([model("DEMO-123")], status: "canceled")
     expect(notices).to be_empty
   end
 
@@ -70,7 +70,7 @@ RSpec.describe "The source-links bundle", :bundle do
 
   it "is a silent no-op with no sources configured" do
     settings.replace({})
-    fire([model("JIRA-123")])
+    fire([model("DEMO-123")])
     expect(notices).to be_empty
   end
 
@@ -78,14 +78,14 @@ RSpec.describe "The source-links bundle", :bundle do
     let(:settings) do
       {
         "sources" => [
-          { "name" => "GitHub", "pattern" => '\bGH-(\d+)\b', "url" => "https://github.com/org/repo/issues/{match}" }
+          { "name" => "Example", "pattern" => '\bEX-(\d+)\b', "url" => "https://example.com/org/repo/issues/{match}" }
         ]
       }
     end
 
     it "uses the first capture group for {match}" do
-      fire([model("fixed in GH-42")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: GitHub GH-42 → https://github.com/org/repo/issues/42"])
+      fire([model("fixed in EX-42")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: Example EX-42 → https://example.com/org/repo/issues/42"])
     end
 
     it "uses the full match when the pattern has no group" do
@@ -95,88 +95,88 @@ RSpec.describe "The source-links bundle", :bundle do
     end
 
     it "honours case_insensitive" do
-      settings.replace("sources" => [{ "name" => "GH", "pattern" => "gh-(\\d+)", "url" => "https://x/{match}",
+      settings.replace("sources" => [{ "name" => "EX", "pattern" => "ex-(\\d+)", "url" => "https://x/{match}",
                                        "case_insensitive" => true }])
-      fire([model("see GH-5")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: GH GH-5 → https://x/5"])
+      fire([model("see EX-5")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: EX EX-5 → https://x/5"])
     end
 
     it "is case-sensitive by default" do
-      settings.replace("sources" => [{ "name" => "GH", "pattern" => "gh-(\\d+)", "url" => "https://x/{match}" }])
-      fire([model("see GH-5")])
+      settings.replace("sources" => [{ "name" => "EX", "pattern" => "ex-(\\d+)", "url" => "https://x/{match}" }])
+      fire([model("see EX-5")])
       expect(notices).to be_empty
     end
   end
 
   describe "the URL-skip rule" do
     it "skips a ref inside a bare URL and links one after a space" do
-      fire([model("https://x.com/JIRA-123 and see https://x.com JIRA-10")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-10 → https://myjira.com/browse/JIRA-10"])
+      fire([model("https://x.com/DEMO-123 and see https://x.com DEMO-10")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-10 → https://example.com/browse/DEMO-10"])
     end
 
     it "stops a bare URL at an unbalanced closing paren" do
-      fire([model("(https://x.com/a)JIRA-4")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-4 → https://myjira.com/browse/JIRA-4"])
+      fire([model("(https://x.com/a)DEMO-4")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-4 → https://example.com/browse/DEMO-4"])
     end
 
     it "keeps a balanced paren inside a bare URL" do
-      fire([model("see https://en.wikipedia.org/wiki/JIRA-8_(bar) and JIRA-9")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-9 → https://myjira.com/browse/JIRA-9"])
+      fire([model("see https://en.wikipedia.org/wiki/DEMO-8_(bar) and DEMO-9")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-9 → https://example.com/browse/DEMO-9"])
     end
 
     it "skips a ref in a markdown link's label when the target names the same ref" do
-      fire([model("[JIRA-123](https://x.com/JIRA-123) plus JIRA-10")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-10 → https://myjira.com/browse/JIRA-10"])
+      fire([model("[DEMO-123](https://x.com/DEMO-123) plus DEMO-10")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-10 → https://example.com/browse/DEMO-10"])
     end
 
     it "links a ref in a markdown link's label when the target is something else" do
-      fire([model("[fix for JIRA-123](https://github.com/o/r/pull/9)")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-123 → https://myjira.com/browse/JIRA-123"])
+      fire([model("[fix for DEMO-123](https://example.com/o/r/pull/9)")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-123 → https://example.com/browse/DEMO-123"])
     end
 
-    it "announces a label ref when the target names a different ref (JIRA-1 vs JIRA-12)" do
-      fire([model("[JIRA-1](https://myjira.com/browse/JIRA-12)")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-1 → https://myjira.com/browse/JIRA-1"])
+    it "announces a label ref when the target names a different ref (DEMO-1 vs DEMO-12)" do
+      fire([model("[DEMO-1](https://example.com/browse/DEMO-12)")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-1 → https://example.com/browse/DEMO-1"])
     end
 
     it "skips a label ref whose target names it in another case, for a case_insensitive source" do
-      settings.replace("sources" => [{ "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/",
+      settings.replace("sources" => [{ "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/",
                                        "case_insensitive" => true }])
-      fire([model("[jira-123](https://x.com/JIRA-123) plus JIRA-10")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-10 → https://myjira.com/browse/JIRA-10"])
+      fire([model("[demo-123](https://x.com/DEMO-123) plus DEMO-10")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-10 → https://example.com/browse/DEMO-10"])
     end
 
     it "keeps the label ref when only the case matches the target, for a case-sensitive pattern" do
-      settings.replace("sources" => [{ "name" => "GH", "pattern" => "gh-(\\d+)", "url" => "https://x/{1}" }])
-      fire([model("[gh-5](https://x.com/GH-5)")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: GH gh-5 → https://x/5"])
+      settings.replace("sources" => [{ "name" => "EX", "pattern" => "ex-(\\d+)", "url" => "https://x/{1}" }])
+      fire([model("[ex-5](https://x.com/EX-5)")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: EX ex-5 → https://x/5"])
     end
 
     it "skips a ref in a markdown link's target" do
-      fire([model("[the fix](https://x.com/JIRA-123)")])
+      fire([model("[the fix](https://x.com/DEMO-123)")])
       expect(notices).to be_empty
     end
 
     it "skips a ref in a query string" do
-      fire([model("?key=JIRA-123")])
+      fire([model("?key=DEMO-123")])
       expect(notices).to be_empty
     end
 
     it "skips a ref in a relative path" do
-      fire([model("/browse/JIRA-123")])
+      fire([model("/browse/DEMO-123")])
       expect(notices).to be_empty
     end
 
     it "skips a ref followed by a slash" do
-      fire([model("JIRA-123/foo")])
+      fire([model("DEMO-123/foo")])
       expect(notices).to be_empty
     end
 
     it "links a ref after a colon or a hash (plain-text ticket shapes)" do
-      fire([model("Ticket:JIRA-5 and #JIRA-6")])
+      fire([model("Ticket:DEMO-5 and #DEMO-6")])
       expect(notices.map { |n| n[:text] }).to eq(
-        ["sources: JIRA JIRA-5 → https://myjira.com/browse/JIRA-5, " \
-         "JIRA JIRA-6 → https://myjira.com/browse/JIRA-6"]
+        ["sources: DEMO DEMO-5 → https://example.com/browse/DEMO-5, " \
+         "DEMO DEMO-6 → https://example.com/browse/DEMO-6"]
       )
     end
   end
@@ -185,25 +185,25 @@ RSpec.describe "The source-links bundle", :bundle do
     let(:settings) do
       {
         "sources" => [
-          { "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" },
-          { "name" => "GitHub", "pattern" => '\bGH-(\d+)\b', "url" => "https://github.com/org/repo/issues/{match}" }
+          { "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" },
+          { "name" => "Example", "pattern" => '\bEX-(\d+)\b', "url" => "https://example.com/org/repo/issues/{match}" }
         ]
       }
     end
 
     it "lists refs in first-occurrence order, not config order" do
-      fire([model("GH-1 then JIRA-2")])
+      fire([model("EX-1 then DEMO-2")])
       expect(notices.map { |n| n[:text] }).to eq(
-        ["sources: GitHub GH-1 → https://github.com/org/repo/issues/1, " \
-         "JIRA JIRA-2 → https://myjira.com/browse/JIRA-2"]
+        ["sources: Example EX-1 → https://example.com/org/repo/issues/1, " \
+         "DEMO DEMO-2 → https://example.com/browse/DEMO-2"]
       )
     end
 
     it "dedupes case-insensitively" do
-      settings.replace("sources" => [{ "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/",
+      settings.replace("sources" => [{ "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/",
                                        "case_insensitive" => true }])
-      fire([model("JIRA-123 and jira-123")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-123 → https://myjira.com/browse/JIRA-123"])
+      fire([model("DEMO-123 and demo-123")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-123 → https://example.com/browse/DEMO-123"])
     end
   end
 
@@ -211,10 +211,10 @@ RSpec.describe "The source-links bundle", :bundle do
     def texts = notices.map { |n| n[:text] }
 
     it "fills numbered groups" do
-      settings.replace("sources" => [{ "name" => "GH", "pattern" => '\b([a-z]+)/([a-z]+)!(\d+)\b',
-                                       "url" => "https://gh.test/{1}/{2}/pull/{3}" }])
+      settings.replace("sources" => [{ "name" => "EX", "pattern" => '\b([a-z]+)/([a-z]+)!(\d+)\b',
+                                       "url" => "https://ex.test/{1}/{2}/pull/{3}" }])
       fire([model("see acme/web!7")])
-      expect(texts).to eq(["sources: GH acme/web!7 → https://gh.test/acme/web/pull/7"])
+      expect(texts).to eq(["sources: EX acme/web!7 → https://ex.test/acme/web/pull/7"])
     end
 
     it "fills named groups" do
@@ -247,24 +247,24 @@ RSpec.describe "The source-links bundle", :bundle do
     end
 
     it "skips a {repo} with an empty, . or .. segment" do
-      settings.replace("sources" => [{ "name" => "GH", "pattern" => '(?<repo>[\w./]+)#(?<num>\d+)',
-                                       "url" => "https://gh.test/{repo}/issues/{num}" }])
+      settings.replace("sources" => [{ "name" => "EX", "pattern" => '(?<repo>[\w./]+)#(?<num>\d+)',
+                                       "url" => "https://ex.test/{repo}/issues/{num}" }])
       fire([model("../x#6 a//b#7 ./c#8 ok/repo#9")])
-      expect(texts).to eq(["sources: GH ok/repo#9 → https://gh.test/ok/repo/issues/9"])
+      expect(texts).to eq(["sources: EX ok/repo#9 → https://ex.test/ok/repo/issues/9"])
     end
 
     it "{match} is the first named group when the pattern has named groups, else the whole ref" do
-      settings.replace("sources" => [{ "name" => "GH", "pattern" => '(?:(?<repo>[a-z]+/[a-z]+))?#(?<num>\d+)',
-                                       "url" => "https://gh.test/{match}" }])
+      settings.replace("sources" => [{ "name" => "EX", "pattern" => '(?:(?<repo>[a-z]+/[a-z]+))?#(?<num>\d+)',
+                                       "url" => "https://ex.test/{match}" }])
       fire([model("o/r#1 and #2")])
-      expect(texts).to eq(["sources: GH o/r#1 → https://gh.test/o%2Fr, GH #2 → https://gh.test/%232"])
+      expect(texts).to eq(["sources: EX o/r#1 → https://ex.test/o%2Fr, EX #2 → https://ex.test/%232"])
     end
 
     it "lists one URL once: two refs to the same URL, the first wins" do
-      settings.replace("sources" => [{ "name" => "GH", "pattern" => '(?:(?<repo>[a-z]+/[a-z]+))?#(?<num>\d+)',
-                                       "url" => "https://gh.test/o/r/issues/{num}" }])
+      settings.replace("sources" => [{ "name" => "EX", "pattern" => '(?:(?<repo>[a-z]+/[a-z]+))?#(?<num>\d+)',
+                                       "url" => "https://ex.test/o/r/issues/{num}" }])
       fire([model("#12 is o/r#12, and x/y#12 too")])
-      expect(texts).to eq(["sources: GH #12 → https://gh.test/o/r/issues/12"])
+      expect(texts).to eq(["sources: EX #12 → https://ex.test/o/r/issues/12"])
     end
 
     it "lets another source link a ref the first one left unlinked" do
@@ -283,21 +283,21 @@ RSpec.describe "The source-links bundle", :bundle do
     end
 
     {
-      "https://user:pw@github.com:8443/o/r.git" => { host: "github.com", repo: "o/r" },
+      "https://user:pw@example.com:8443/o/r.git" => { host: "example.com", repo: "o/r" },
       "http://git.example.com/o/r" => { host: "git.example.com", repo: "o/r" },
-      "ssh://git@github.com:22/o/r.git/" => { host: "github.com", repo: "o/r" },
-      "git://github.com/o/r.git" => { host: "github.com", repo: "o/r" },
-      "git@github.com:dm1try/samagotchi.git" => { host: "github.com", repo: "dm1try/samagotchi" },
-      "gh:o/r" => { host: "gh", repo: "o/r" },
-      "git@github-work:o/r" => { host: "github-work", repo: "o/r" },
-      "https://gitlab.com/group/sub/proj.git" => { host: "gitlab.com", repo: "group/sub/proj" },
+      "ssh://git@example.com:22/o/r.git/" => { host: "example.com", repo: "o/r" },
+      "git://example.com/o/r.git" => { host: "example.com", repo: "o/r" },
+      "git@example.com:o/r.git" => { host: "example.com", repo: "o/r" },
+      "ex:o/r" => { host: "ex", repo: "o/r" },
+      "git@example-work:o/r" => { host: "example-work", repo: "o/r" },
+      "https://example.com/group/sub/proj.git" => { host: "example.com", repo: "group/sub/proj" },
       "/srv/git/r.git" => nil,
       "./r" => nil,
       "../r" => nil,
       "file:///srv/git/r.git" => nil,
-      "https://github.com/" => nil,
-      "https://github.com/a/../b" => nil,
-      "git@github.com:a/./b.git" => nil,
+      "https://example.com/" => nil,
+      "https://example.com/a/../b" => nil,
+      "git@example.com:a/./b.git" => nil,
       "" => nil
     }.each do |url, expected|
       it "#{url.inspect} → #{expected.inspect}" do
@@ -307,9 +307,9 @@ RSpec.describe "The source-links bundle", :bundle do
   end
 
   describe "{repo} and {host} from the project's git remote" do
-    let(:github_pattern) { '(?<![\w/&])(?:(?<repo>[A-Za-z0-9][\w-]*/[\w.-]*\w))?#(?<num>\d+)\b' }
-    let(:github) { { "name" => "GitHub", "pattern" => github_pattern, "url" => "https://github.com/{repo}/issues/{num}" } }
-    let(:settings) { { "sources" => [github] } }
+    let(:example_pattern) { '(?<![\w/&])(?:(?<repo>[A-Za-z0-9][\w-]*/[\w.-]*\w))?#(?<num>\d+)\b' }
+    let(:example) { { "name" => "Example", "pattern" => example_pattern, "url" => "https://example.com/{repo}/issues/{num}" } }
+    let(:settings) { { "sources" => [example] } }
     let(:tmp) { Dir.mktmpdir("source-links-remote-") }
 
     # The user's own git config (insteadOf rewrites) stays out of it. The kit's
@@ -327,88 +327,88 @@ RSpec.describe "The source-links bundle", :bundle do
     def texts = notices.map { |n| n[:text] }
 
     it "reads the checkout's remote, whatever repo the environment names" do
-      repo_with("origin" => "git@github.com:dm1try/samagotchi.git")
+      repo_with("origin" => "git@example.com:o/r.git")
       other = File.join(tmp, "other")
       system("git", "init", "-q", other, exception: true)
-      system("git", "-C", other, "remote", "add", "origin", "git@github.com:x/other.git", exception: true)
+      system("git", "-C", other, "remote", "add", "origin", "git@example.com:x/other.git", exception: true)
 
       ENV["GIT_COMMON_DIR"] = File.join(other, ".git")
       Dir.chdir(tmp) { fire([model("See #12.")]) }
 
-      expect(texts).to eq(["sources: GitHub #12 → https://github.com/dm1try/samagotchi/issues/12"])
+      expect(texts).to eq(["sources: Example #12 → https://example.com/o/r/issues/12"])
     end
 
     it "keeps a url rewrite given with git -c around chi" do
-      repo_with("origin" => "git@github.com:dm1try/samagotchi.git")
+      repo_with("origin" => "git@example.com:o/r.git")
 
-      ENV["GIT_CONFIG_PARAMETERS"] = "'url.git@github.com:x/.insteadOf=git@github.com:dm1try/'"
+      ENV["GIT_CONFIG_PARAMETERS"] = "'url.git@example.com:x/.insteadOf=git@example.com:o/'"
       Dir.chdir(tmp) { fire([model("See #12.")]) }
 
-      expect(texts).to eq(["sources: GitHub #12 → https://github.com/x/samagotchi/issues/12"])
+      expect(texts).to eq(["sources: Example #12 → https://example.com/x/r/issues/12"])
     end
 
     it "links #12 to the origin's repo, and a qualified ref to its own" do
-      repo_with("origin" => "git@github.com:dm1try/samagotchi.git")
+      repo_with("origin" => "git@example.com:o/r.git")
       Dir.chdir(tmp) { fire([model("See #12 and rails/rails#5.")]) }
-      expect(texts).to eq(["sources: GitHub #12 → https://github.com/dm1try/samagotchi/issues/12, " \
-                           "GitHub rails/rails#5 → https://github.com/rails/rails/issues/5"])
+      expect(texts).to eq(["sources: Example #12 → https://example.com/o/r/issues/12, " \
+                           "Example rails/rails#5 → https://example.com/rails/rails/issues/5"])
     end
 
     it "fills {repo} and {host} from the remote for a pattern with no repo group" do
-      repo_with("origin" => "https://gitlab.example.com/group/proj.git")
-      github["pattern"] = '(?<![\w/&])#(\d+)\b'
-      github["url"] = "https://{host}/{repo}/-/issues/{1}"
+      repo_with("origin" => "https://example.com/group/proj.git")
+      example["pattern"] = '(?<![\w/&])#(\d+)\b'
+      example["url"] = "https://{host}/{repo}/-/issues/{1}"
       Dir.chdir(tmp) { fire([model("#7")]) }
-      expect(texts).to eq(["sources: GitHub #7 → https://gitlab.example.com/group/proj/-/issues/7"])
+      expect(texts).to eq(["sources: Example #7 → https://example.com/group/proj/-/issues/7"])
     end
 
     it "reads the remote named by remote:" do
-      repo_with("origin" => "git@github.com:me/fork.git", "upstream" => "https://github.com/them/proj.git")
-      github["remote"] = "upstream"
+      repo_with("origin" => "git@example.com:me/fork.git", "upstream" => "https://example.com/them/proj.git")
+      example["remote"] = "upstream"
       Dir.chdir(tmp) { fire([model("#3")]) }
-      expect(texts).to eq(["sources: GitHub #3 → https://github.com/them/proj/issues/3"])
+      expect(texts).to eq(["sources: Example #3 → https://example.com/them/proj/issues/3"])
     end
 
     it "fills {host} from the remote" do
-      repo_with("origin" => "https://gitlab.example.com/group/sub/proj.git")
-      github["url"] = "https://{host}/{repo}/-/issues/{num}"
+      repo_with("origin" => "https://example.com/group/sub/proj.git")
+      example["url"] = "https://{host}/{repo}/-/issues/{num}"
       Dir.chdir(tmp) { fire([model("#4")]) }
-      expect(texts).to eq(["sources: GitHub #4 → https://gitlab.example.com/group/sub/proj/-/issues/4"])
+      expect(texts).to eq(["sources: Example #4 → https://example.com/group/sub/proj/-/issues/4"])
     end
 
     it "does not fill {host} from the remote for a ref that names its own repo" do
-      repo_with("origin" => "https://gitlab.example.com/group/sub/proj.git")
-      github["url"] = "https://{host}/{repo}/-/issues/{num}"
+      repo_with("origin" => "https://example.com/group/sub/proj.git")
+      example["url"] = "https://{host}/{repo}/-/issues/{num}"
       Dir.chdir(tmp) { fire([model("#4 and other/repo#12")]) }
-      expect(texts).to eq(["sources: GitHub #4 → https://gitlab.example.com/group/sub/proj/-/issues/4"])
+      expect(texts).to eq(["sources: Example #4 → https://example.com/group/sub/proj/-/issues/4"])
     end
 
     it "fills {host} for such a ref when the remote's host is remote_host:" do
-      repo_with("origin" => "https://gitlab.example.com/group/sub/proj.git")
-      github["url"] = "https://{host}/{repo}/-/issues/{num}"
-      github["remote_host"] = "gitlab.example.com"
+      repo_with("origin" => "https://example.com/group/sub/proj.git")
+      example["url"] = "https://{host}/{repo}/-/issues/{num}"
+      example["remote_host"] = "example.com"
       Dir.chdir(tmp) { fire([model("other/repo#12")]) }
-      expect(texts).to eq(["sources: GitHub other/repo#12 → https://gitlab.example.com/other/repo/-/issues/12"])
+      expect(texts).to eq(["sources: Example other/repo#12 → https://example.com/other/repo/-/issues/12"])
     end
 
     it "does not link a remote-derived ref when the remote's host is not remote_host:" do
-      repo_with("origin" => "git@gitlab.com:o/r.git")
-      github["remote_host"] = "github.com"
+      repo_with("origin" => "git@example-work:o/r.git")
+      example["remote_host"] = "example.com"
       Dir.chdir(tmp) { fire([model("#12 and rails/rails#5")]) }
-      expect(texts).to eq(["sources: GitHub rails/rails#5 → https://github.com/rails/rails/issues/5"])
+      expect(texts).to eq(["sources: Example rails/rails#5 → https://example.com/rails/rails/issues/5"])
     end
 
     it "compares remote_host case-insensitively and takes a list" do
-      repo_with("origin" => "git@GitHub-Work:o/r.git")
-      github["remote_host"] = ["github.com", "github-work"]
+      repo_with("origin" => "git@Example-Work:o/r.git")
+      example["remote_host"] = ["example.com", "example-work"]
       Dir.chdir(tmp) { fire([model("#1")]) }
-      expect(texts).to eq(["sources: GitHub #1 → https://github.com/o/r/issues/1"])
+      expect(texts).to eq(["sources: Example #1 → https://example.com/o/r/issues/1"])
     end
 
     it "never calls git for a qualified ref" do
       expect(Open3).not_to receive(:capture2)
       Dir.chdir(tmp) { fire([model("rails/rails#5")]) }
-      expect(texts).to eq(["sources: GitHub rails/rails#5 → https://github.com/rails/rails/issues/5"])
+      expect(texts).to eq(["sources: Example rails/rails#5 → https://example.com/rails/rails/issues/5"])
     end
 
     it "does not link #12 outside a git repo, and git says nothing on stderr" do
@@ -428,13 +428,13 @@ RSpec.describe "The source-links bundle", :bundle do
     end
 
     it "asks git once per worker, across turns" do
-      repo_with("origin" => "git@github.com:o/r.git")
+      repo_with("origin" => "git@example.com:o/r.git")
       expect(Open3).to receive(:capture2).once.and_call_original
       Dir.chdir(tmp) do
         fire([model("#1")])
         fire([model("#2 and #3")])
       end
-      expect(texts.last).to eq("sources: GitHub #2 → https://github.com/o/r/issues/2, GitHub #3 → https://github.com/o/r/issues/3")
+      expect(texts.last).to eq("sources: Example #2 → https://example.com/o/r/issues/2, Example #3 → https://example.com/o/r/issues/3")
     end
 
     it "remembers no remote too" do
@@ -447,18 +447,18 @@ RSpec.describe "The source-links bundle", :bundle do
     end
 
     it "the documented pattern links PR #12, and not PR#12, &#123;, x/#1 or a/b/c#1" do
-      repo_with("origin" => "git@github.com:o/r.git")
+      repo_with("origin" => "git@example.com:o/r.git")
       Dir.chdir(tmp) { fire([model("PR #12, PR#13, &#123; x/#1 a/b/c#1")]) }
-      expect(texts).to eq(["sources: GitHub #12 → https://github.com/o/r/issues/12"])
+      expect(texts).to eq(["sources: Example #12 → https://example.com/o/r/issues/12"])
     end
 
-    it "never calls git for a JIRA-only config" do
-      settings.replace("sources" => [{ "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" },
+    it "never calls git for a DEMO-only config" do
+      settings.replace("sources" => [{ "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" },
                                      { "name" => "Wiki", "pattern" => '\bW-(\d+)', "url" => "https://w.test/{match}" }])
-      repo_with("origin" => "git@github.com:o/r.git")
+      repo_with("origin" => "git@example.com:o/r.git")
       expect(Open3).not_to receive(:capture2)
-      Dir.chdir(tmp) { fire([model("JIRA-1 W-2 #3")]) }
-      expect(texts).to eq(["sources: JIRA JIRA-1 → https://myjira.com/browse/JIRA-1, Wiki W-2 → https://w.test/2"])
+      Dir.chdir(tmp) { fire([model("DEMO-1 W-2 #3")]) }
+      expect(texts).to eq(["sources: DEMO DEMO-1 → https://example.com/browse/DEMO-1, Wiki W-2 → https://w.test/2"])
     end
   end
 
@@ -472,8 +472,8 @@ RSpec.describe "The source-links bundle", :bundle do
 
   describe "the 20k scan cap" do
     it "finds a ref before the cap and misses one after it" do
-      fire([model("JIRA-1 #{"x" * 20_000} JIRA-2")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-1 → https://myjira.com/browse/JIRA-1"])
+      fire([model("DEMO-1 #{"x" * 20_000} DEMO-2")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-1 → https://example.com/browse/DEMO-1"])
     end
   end
 
@@ -482,7 +482,7 @@ RSpec.describe "The source-links bundle", :bundle do
       {
         "sources" => [
           { "name" => "Evil", "pattern" => "(a{0,10}){10}$", "url" => "https://x/{match}" },
-          { "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" }
+          { "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" }
         ]
       }
     end
@@ -492,26 +492,26 @@ RSpec.describe "The source-links bundle", :bundle do
       # its partial hit must not be reported.
       settings.replace("sources" => [
         { "name" => "Evil", "pattern" => "EVIL-\\d+|(a{0,10}){10}$", "url" => "https://x/{match}" },
-        { "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" }
+        { "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" }
       ])
-      fire([model("EVIL-1 JIRA-123 #{"a" * 20_000}")])
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-123 → https://myjira.com/browse/JIRA-123"])
+      fire([model("EVIL-1 DEMO-123 #{"a" * 20_000}")])
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-123 → https://example.com/browse/DEMO-123"])
     end
   end
 
   describe "the max cap" do
     let(:settings) do
       {
-        "sources" => [{ "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" }],
+        "sources" => [{ "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" }],
         "max" => 2
       }
     end
 
     it "caps the line and appends the overflow count" do
-      fire([model("JIRA-1 JIRA-2 JIRA-3 JIRA-4")])
+      fire([model("DEMO-1 DEMO-2 DEMO-3 DEMO-4")])
       expect(notices.map { |n| n[:text] }).to eq(
-        ["sources: JIRA JIRA-1 → https://myjira.com/browse/JIRA-1, " \
-         "JIRA JIRA-2 → https://myjira.com/browse/JIRA-2, … +2 more"]
+        ["sources: DEMO DEMO-1 → https://example.com/browse/DEMO-1, " \
+         "DEMO DEMO-2 → https://example.com/browse/DEMO-2, … +2 more"]
       )
     end
   end
@@ -522,22 +522,22 @@ RSpec.describe "The source-links bundle", :bundle do
         { "name" => "Empty" },
         { "name" => "Bad", "pattern" => "(" },
         "not a mapping",
-        { "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" }
+        { "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" }
       ])
-      expect { fire([model("JIRA-123")]) }.not_to raise_error
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-123 → https://myjira.com/browse/JIRA-123"])
+      expect { fire([model("DEMO-123")]) }.not_to raise_error
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-123 → https://example.com/browse/DEMO-123"])
     end
 
     it "is a no-op when every entry is invalid" do
       settings.replace("sources" => [{ "name" => "Empty" }, { "pattern" => "(" }])
-      expect { fire([model("JIRA-123")]) }.not_to raise_error
+      expect { fire([model("DEMO-123")]) }.not_to raise_error
       expect(notices).to be_empty
     end
   end
 
   describe "the links in the answer (event[:present])" do
     it "does nothing on a chi without event[:present] but the note, unmarked" do
-      expect { fire([model("see JIRA-1")]) }.not_to raise_error
+      expect { fire([model("see DEMO-1")]) }.not_to raise_error
       expect(notices.size).to eq(1)
       expect(notices.first).not_to have_key(:fallback_for)
     end
@@ -545,16 +545,16 @@ RSpec.describe "The source-links bundle", :bundle do
     describe "the note's fallback_for: :display (a UI that renders the links leaves it out)" do
       it "leaves it unmarked when the display rejected the links (present returns the old text)" do
         present = lambda { |&block|
-          block.call("see JIRA-1")
-          "see JIRA-1"
+          block.call("see DEMO-1")
+          "see DEMO-1"
         }
-        fire([user("q"), model("see JIRA-1")], present: present)
+        fire([user("q"), model("see DEMO-1")], present: present)
         expect(notices.size).to eq(1)
         expect(notices.first).not_to have_key(:fallback_for)
       end
 
       it "leaves it unmarked when the turn has nothing to present (present returns nil)" do
-        fire([model("see JIRA-1")], present: ->(&_block) {})
+        fire([model("see DEMO-1")], present: ->(&_block) {})
         expect(notices.size).to eq(1)
         expect(notices.first).not_to have_key(:fallback_for)
       end

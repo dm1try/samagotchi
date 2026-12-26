@@ -726,8 +726,12 @@ installs or loads them:
 chi bundle install source-links    # or chi bundle install dev
 ```
 
-installs a plugin with one hook on `after_turn` and `question_asked` (`chi.on`, priority 90; a
-`hooks/source_links.rb` file before source-links 0.7.0) and a short memory. When the model's answer
+installs a plugin with one hook on `after_turn` and `question_asked` (`chi.on`, priority 90) and a short memory. It
+lives in its own repo, which has its settings and issues:
+[chi-source-links](https://github.com/dm1try/chi-source-links#readme). chi ships a copy of one tagged version, so
+install it by name, not from the repo's address: `chi update` then keeps it current.
+
+When the model's answer
 mentions a known source ref — a JIRA ticket, a GitHub issue, an internal
 wiki page — the web links it in the answer (below), and every UI shows one
 line right after the message:
@@ -752,22 +756,6 @@ link. The line names each URL once (compared case-insensitively: `#12` and
 `JIRA-1` and `jira-1` are one ticket), in first-occurrence order, whatever
 order the sources are configured in. With no sources configured the hook is a
 silent no-op.
-
-```yaml
-bundles:
-  source-links:
-    sources:
-      - name: JIRA
-        prefix: JIRA              # simple form: \bJIRA-(\d+)\b
-        base_url: https://myjira.com/browse/
-      - name: GitHub
-        pattern: '\bGH-(\d+)\b'   # full form: a regex
-        url: 'https://github.com/org/repo/issues/{match}'
-        case_insensitive: false   # optional, default false
-        kind: issue               # optional: the refs' kind, default issue
-    max: 10                       # optional: refs per line, default 10
-    note: false                   # optional: no sources line, default true
-```
 
 **In the web** the refs are also links in the answer itself: each
 occurrence becomes `[JIRA-123](https://myjira.com/browse/JIRA-123)` through
