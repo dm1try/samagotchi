@@ -112,7 +112,8 @@ module Samagotchi
                                         thinking_chars: event[:thinking_chars], finish_reason: event[:finish_reason],
                                         stopped_by: event[:stopped_by], prompt: event[:prompt_tokens],
                                         cached: event[:cached_tokens], cache_write: event[:cache_write_tokens],
-                                        reprefill: event[:reprefill_tokens])
+                                        reprefill: event[:reprefill_tokens], out: event[:out],
+                                        draft_n: event[:draft_n], draft_accepted: event[:draft_accepted])
       return unless event[:stopped_by]
 
       # A plugin (stop_generation) or a steer (Engine#cut_for_steer, by

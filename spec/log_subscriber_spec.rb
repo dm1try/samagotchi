@@ -99,6 +99,18 @@ RSpec.describe Samagotchi::LogSubscriber do
     ])
   end
 
+  it "logs out without draft counts and keeps sent zero draft counts" do
+    feed({ type: :generation_started, iteration: 1 },
+         { type: :generation_completed, iteration: 1, out: 0 },
+         { type: :generation_started, iteration: 2 },
+         { type: :generation_completed, iteration: 2, out: 4, draft_n: 0, draft_accepted: 0 })
+
+    expect(records.map { |r| r.fields.slice("out", "draft_n", "draft_accepted") }).to eq([
+      { "out" => "0" },
+      { "out" => "4", "draft_n" => "0", "draft_accepted" => "0" }
+    ])
+  end
+
   it "writes an empty-answer retry and a generation's finish reason" do
     feed({ type: :generation_started, iteration: 1 },
          { type: :generation_completed, iteration: 1, content_length: 0, thinking_chars: 240_000, finish_reason: "length" },

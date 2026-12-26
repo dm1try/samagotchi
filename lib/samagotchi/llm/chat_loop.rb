@@ -712,6 +712,7 @@ module Samagotchi
           emit(type: :generation_completed, iteration: iteration, content_length: response.text.length,
                thinking_chars: response.reasoning.to_s.length, served_model: response.model,
                served_provider: response.provider, requested_model: @model_name, finish_reason: response.finish_reason,
+               out: response.usage&.out, **(response.usage&.draft_fields || {}),
                **(response.usage&.cache_fields || {}), **reprefill_field(response.usage),
                **(dropped.positive? ? { thinking_dropped: dropped } : {}))
           dump_response(response, iteration)
@@ -786,7 +787,7 @@ module Samagotchi
         # stream never sent its last chunk).
         def cut_response(iteration, thought, cut)
           emit(type: :generation_completed, iteration: iteration, content_length: 0, thinking_chars: thought.length,
-               requested_model: @model_name, finish_reason: "stopped", stopped_by: cut.by, stop_reason: cut.reason)
+               requested_model: @model_name, finish_reason: "stopped", stopped_by: cut.by, stop_reason: cut.reason, out: nil)
           response = ChatResponse.new(text: "", reasoning: thought, tool_calls: [], usage: nil, finish_reason: "stopped",
                                       cut: cut)
           [response, nil]

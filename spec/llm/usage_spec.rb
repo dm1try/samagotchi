@@ -11,6 +11,25 @@ RSpec.describe Samagotchi::LLM::Usage do
     expect(usage.total_tokens).to eq(389)
   end
 
+  it "keeps draft counts and a reported zero, but not absent fields" do
+    usage = described_class.from_payload(
+      "usage" => { "prompt_tokens" => 10, "completion_tokens" => 4 },
+      "timings" => { "draft_n" => 3, "draft_n_accepted" => 2 }
+    )
+    expect(usage).to have_attributes(out: 4, draft_n: 3, draft_accepted: 2)
+
+    zero = described_class.from_payload(
+      "usage" => { "prompt_tokens" => 10, "completion_tokens" => 0 },
+      "timings" => { "draft_n" => 0, "draft_n_accepted" => 0 }
+    )
+    expect(zero).to have_attributes(out: 0, draft_n: 0, draft_accepted: 0)
+
+    absent = described_class.from_payload("usage" => { "prompt_tokens" => 10 })
+    expect(absent).to have_attributes(out: nil, draft_n: nil, draft_accepted: nil)
+    expect(absent.draft_fields).to be_empty
+    expect(described_class.none.out).to be_nil
+  end
+
   it "keeps the prompt-cache counts, as the event and log fields" do
     usage = described_class.from_payload({ "usage" => { "prompt_tokens" => 15_000, "completion_tokens" => 5,
                                                         "prompt_tokens_details" => { "cached_tokens" => 14_728,
