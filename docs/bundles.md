@@ -489,6 +489,7 @@ schedules). It is read-only and runs no model: the script reads `runtime.session
 - **Your own version.** Copy the script (`chi page list --format json` gives its path as `script`) to
   `~/.config/samagotchi/pages/reflect.rb` and change it: yours runs instead (a user's page gets no `runtime.settings`).
 - **Your corrections** are a page of their own ([below](#your-corrections)): the text of your messages never shows here.
+- **What your guards blocked** is a page of its own too ([below](#the-guards-page)).
 - **Removing it.** `chi page rm reflect` refuses (the page comes with the bundle); uninstall the bundle instead.
 
 ### A nightly reflect session
@@ -578,6 +579,35 @@ start of your next message, both cut, read by `runtime.follow_ups` ([pages.md](p
   reflect session (its messages and its `tool_output/` files, which have the usual file permissions). To remove them:
   delete that folder, and the session (`chi sessions delete ID`). Known key shapes are redacted; other private text is
   not.
+
+### The Guards page
+
+A guard (known-names, loop-guard, slow-commands, a rule, a hook) can block a call that was fine. The **Guards** page
+(`#/p/guards`, `chi page run guards`; from the chi after 0.225.0) shows what each one blocked in all your projects, what
+the model did next, and how many of the blocks look wrong. Read-only, no model: it reads the results your sessions already
+keep, through `runtime.guard_blocks` ([pages.md](pages.md#reading-chis-data-runtime)).
+
+- **Choices**: `days` (`14`, `30`, `90`; at most `session.retention_days`, and the page prints the days it really read)
+  and `show`: `counts` (the default) or `cases`.
+- **The table** has a row for each guard: its blocks, in how many sessions, and the model's next step in that turn (the
+  same call again, the same tool with other arguments, another tool, or the turn ended). `config.yml`'s own rules are
+  "your rules", chi's own checks are "chi". Under 10 blocks the row says "few: read the cases".
+- **"Looks wrong" is a hint to read the case, never a verdict.** The signs:
+  - known-names: the blocked word was already in an earlier result of the session, as a whole word; or it is the known
+    name but for case, dots or dashes;
+  - loop-guard: the turn had fewer than 2 earlier results of the same call (with `deny_after: 1` every first repeat
+    shows here); or a file was written after the last of them, so a new result was possible (the same file for a read,
+    any file for a command). A file that a command changed isn't seen;
+  - slow-commands has no sign. The page says how long the tasks started in its place ran.
+- **`show=cases`** adds at most 20 blocks, those that look wrong first, then the newest: the day, the session, why it looks
+  wrong, the guard's reason, the blocked call and the next one. This is text from your sessions, cut, with known key
+  shapes redacted. A case shows no text ("not shown") in a participant's turn, or when you hid a message of that step or the
+  next one (`/edits`). The guard's advice to the model is left out: loop-guard quotes the earlier result there. The text
+  stays in the page's saved result (`~/.local/state/samagotchi/pages/guards/`) until the next run with `show=counts`.
+- **Not counted**: what a guard only asked about, corrected or warned about (its mode is ask, correct or notify), and calls
+  you or a parent agent declined. A block doesn't say which version of the guard made it, so an old one may be fixed already.
+- **`mask_names: true`** leaves the cases out and shows every guard but known-names, loop-guard and slow-commands as
+  `guard 1`, `guard 2`….
 
 ## The loop-guard bundle
 

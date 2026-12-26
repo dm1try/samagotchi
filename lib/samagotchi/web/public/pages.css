@@ -98,10 +98,11 @@ button.pg-row-main:focus-visible{outline:2px solid var(--accent);outline-offset:
 .pg-lab{display:block;font-size:10.5px;color:var(--text-faint)}
 .pg-total .pg-row-main{font-weight:650}
 .pg-cells{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;padding:0 12px 9px;font-size:12px;color:var(--text-2)}
-.pg-cells span{display:flex;justify-content:space-between;gap:8px;min-width:0}
+/* A long word (a path in a command) breaks: it would run past the screen. */
+.pg-cells span{display:flex;justify-content:space-between;gap:8px;min-width:0;overflow-wrap:anywhere}
 /* A line with a session's taller link: its label and its neighbour stand on the link's baseline. */
 .pg-cells,.pg-cells span{align-items:baseline}
-.pg-cells em{font-style:normal;color:var(--text-muted)}
+.pg-cells em{font-style:normal;color:var(--text-muted);overflow-wrap:normal}
 @media(max-width:600px){
   .pg-head{gap:6px 8px}
   .pg-title{flex:1 1 0}
