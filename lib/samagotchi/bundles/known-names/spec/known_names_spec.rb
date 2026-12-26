@@ -127,11 +127,97 @@ RSpec.describe "The known-names bundle", :bundle do
       expect(shell("echo !CoffeeAssistant")).to be_allow
     end
 
-    it "still rejects the name with other separators or none" do
-      { "cd coffee-assistant" => ["coffee-assistant", "1 edit"], "ls coffeeassistant" => ["coffeeassistant", "1 edit"],
+    it "still rejects removed or extra separators" do
+      { "ls coffeeassistant" => ["coffeeassistant", "1 edit"], "cd coffee--assistant" => ["coffee--assistant", "2 edits"],
         "echo CofeeAssistant" => ["CofeeAssistant", "2 edits"] }.each do |command, (miss, edits)|
         expect(shell(command).reason).to include("\"#{miss}\" in the command is #{edits} away from the known name \"coffee_assistant\""), command
       end
+    end
+  end
+
+  context 'with glued options, backslashes and separator variants' do
+    let(:settings) { { 'names' => %w[johndoe coffee_assistant release_kit], 'derive' => [] } }
+
+    [
+      'ruby -rjohndoe', 'ruby -rjohndoe/x', 'ruby -Ilib -rjohndoe -e 1',
+      'ruby -rcoffee_assistant/x', 'ruby -rcoffee_assistant', "ruby -Ilib -rcoffee_assistant -e 'puts 1'"
+    ].each do |command|
+      it "lets through -r plus an exact known name: #{command}" do
+        expect(shell(command)).to be_allow, command
+        expect(notices).to be_empty
+      end
+    end
+
+    [
+      "rg '\\bjohndoe\\b'", "rg '\\bcoffee_assistant\\b'",
+      'echo johndoe\\n', 'echo johndoe\\t', 'echo coffee_assistant\\n', 'echo coffee_assistant\\t',
+      'johndoe\\ x', 'coffee_assistant\\ x', '/Users/johndoe\\/x', '/Users/coffee_assistant\\/x',
+      "rg 'johndoe\\.rb'", "rg 'coffee_assistant\\.rb'",
+      'ls johndoe-', 'ls coffee_assistant-', 'ls /Users/johndoe/x', 'ls /Users/coffee_assistant/x',
+      'rspec -release_kit', 'ls -release_kit', 'ruby -rjohndo', 'ruby -rjhondoe'
+    ].each do |command|
+      it "lets through a rule-like command: #{command}" do
+        expect(shell(command)).to be_allow, command
+        expect(notices).to be_empty
+      end
+    end
+
+    it 'accepts separator-only variants' do
+      ['cd coffee-assistant', 'cd coffee.assistant'].each do |command|
+        expect(shell(command)).to be_allow, command
+        expect(notices).to be_empty
+      end
+    end
+
+    it 'still rejects other separator and spelling variants' do
+      {
+        'cd cofee-assistant' => ['cofee-assistant', '2 edits', 'coffee_assistant'],
+        'cd coffee-asistant' => ['coffee-asistant', '2 edits', 'coffee_assistant'],
+        'cd john-doe' => ['john-doe', '1 edit', 'johndoe']
+      }.each do |command, (miss, edits, name)|
+        expect(shell(command).reason).to include("\"#{miss}\" in the command is #{edits} away from the known name \"#{name}\""),
+                                         command
+      end
+    end
+
+    it 'keeps -r in rejection advice when v0.2.3 blocked the misspelling' do
+      expect(shell('ruby -rcofee_assistant/x').deny_text).to include('Retry with "-rcoffee_assistant"')
+    end
+
+    it 'keeps -r in correct mode when v0.2.3 blocked the misspelling' do
+      settings.merge!('mode' => 'correct')
+      v = shell('ruby -rcofee_assistant/x')
+      expect(v).to be_allow
+      expect(v.call[:content]).to eq('ruby -rcoffee_assistant/x')
+      expect(notices).to eq([{ text: 'corrected "cofee_assistant" → "coffee_assistant" in execute', level: :info,
+                               hook: 'plugin.rb (bundle known-names)' }])
+    end
+
+    it 'rejects a single-dash misspelling of an r-prefixed name without doubling r' do
+      settings.merge!('names' => ['release_kit'])
+      v = shell('x -relese_kit')
+      expect(v).to be_deny
+      expect(v.deny_text).to include('"relese_kit" in the command is 1 edit away from the known name "release_kit"')
+      expect(v.deny_text).to include('Retry with "release_kit"')
+    end
+
+    it 'corrects a single-dash misspelling of an r-prefixed name without doubling r' do
+      settings.merge!('names' => ['release_kit'], 'mode' => 'correct')
+      v = shell('x -relese_kit')
+      expect(v).to be_allow
+      expect(v.call[:content]).to eq('x -release_kit')
+      expect(notices).to eq([{ text: 'corrected "relese_kit" → "release_kit" in execute', level: :info,
+                               hook: 'plugin.rb (bundle known-names)' }])
+    end
+
+    it 'still rejects a misspelling without the option prefix' do
+      expect(shell('ruby cofee_assistant/x').reason)
+        .to include('"cofee_assistant" in the command is 1 edit away from the known name "coffee_assistant"')
+    end
+
+    it 'still rejects a name with all separators removed' do
+      expect(shell('ls coffeeassistant').reason)
+        .to include('"coffeeassistant" in the command is 1 edit away from the known name "coffee_assistant"')
     end
   end
 
