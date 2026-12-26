@@ -22,7 +22,7 @@ module AffectedSpecs
 
     def start
       @log = Tempfile.create("page-tests-")
-      @pid = Process.spawn(*@command, chdir: @root, in: File::NULL, %i[out err] => @log.path)
+      @pid = Process.spawn(*@command, chdir: @root, in: File::NULL, pgroup: true, %i[out err] => @log.path)
     rescue SystemCallError => e
       @error = "can't start #{@command.join(" ")}: #{e.message}"
     end
@@ -40,7 +40,7 @@ module AffectedSpecs
     # Ends the tests when nobody will #finish them, and removes the log.
     def close
       if @pid
-        Process.kill("TERM", @pid)
+        Process.kill("TERM", -@pid)
         Process.wait(@pid)
       end
     rescue SystemCallError

@@ -646,10 +646,13 @@ picks beyond it; `--why` and `--run` add `no spec map
 runs the script passes one of them).
 
 **`--run`** is the whole required run but for `npm run lint` and `npm run e2e`, which a hint asks for. It runs the list
-with `bundle exec rspec`. Above 15 recorded seconds the list's best 15 seconds go first in one rspec, so a break there
-shows at once, and the rest follows whatever they said, with `bundle exec parallel_rspec` in one process per two cores, 8 at most (`--jobs N` wins; 36 cores, a wide merge: 4
-82 s, 8 54 s, 12 44 s; not 12, since several checkouts run theirs at once) and `--format progress`, which leaves
-`tmp/parallel_runtime_rspec.log` and `tmp/parallel_failures.log` as the last full run left them. Beside the specs it
+with `bundle exec rspec`. Above 15 recorded seconds the list's best 15 seconds go first in one rspec and the rest starts
+at the same time with `bundle exec parallel_rspec`; the first batch's output is printed first, then the rest's, so an
+early break shows before the later output. The first batch counts as one process: the rest gets one fewer worker than
+`--jobs N` (one per two cores, 8 at most; 36 cores, a wide merge: 4 82 s, 8 54 s, 12 44 s; not 12, since several
+checkouts run theirs at once). With `--jobs 1` the two batches stay sequential to keep that cap. Ctrl-C stops both
+batches and their process groups. `--format progress` leaves `tmp/parallel_runtime_rspec.log` and
+`tmp/parallel_failures.log` as the last full run left them. Beside the specs it
 runs the page tests, all of them (`npm test`, 15 s: picking some is not worth its rules), when the change has one of
 `PAGE_FILES` (`script/affected_specs/picker.rb`): the page's files, the page tests' own, the shared cases and fixtures,
 the Bridge's files. A page test that reads another file of the repo adds it there (`page_files_spec.rb` finds it). Only

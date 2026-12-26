@@ -21,7 +21,7 @@ module AffectedSpecs
     SPEC_PATH = %r{(?:\./)?((?:spec|lib/samagotchi/bundles/[\w-]+/spec)/[\w/.-]*?_spec\.rb)}
 
     # +shell+, +env+ and +page_command+: what --run starts its commands with.
-    def initialize(argv, out: $stdout, err: $stderr, dir: Dir.pwd, shell: method(:system), env: ENV, page_command: PageTests::COMMAND)
+    def initialize(argv, out: $stdout, err: $stderr, dir: Dir.pwd, shell: ProcessShell.new, env: ENV, page_command: PageTests::COMMAND)
       @argv = argv.dup
       @out = out
       @err = err
@@ -85,7 +85,7 @@ module AffectedSpecs
 
           options[:cap] = n
         end
-        o.on("--run", "Run the picks (parallel_rspec above #{MapPicks::PARALLEL_SECONDS} recorded seconds) and the page tests; the last line says green or RED") do
+        o.on("--run", "Run the picks (both batches together above #{MapPicks::PARALLEL_SECONDS} recorded seconds) and the page tests; the last line says green or RED") do
           options[:run] = true
         end
         o.on("--jobs N", Integer, "Processes for a parallel --run (default #{SpecProcesses.picked}: one per two cores, #{SpecProcesses::MOST_PICKED} at most)") do |n|
@@ -180,7 +180,7 @@ module AffectedSpecs
       Run.new(root: @root, files: ruby.map(&:path), changed: changed, map_picks: map_picks,
               page_tests: (PageTests.new(@root, command: @page_command) if result.page.any?),
               map_file: (SpecMap.path(@root) if map_picks && !options[:map]),
-              jobs: options[:jobs] || SpecProcesses.picked, err: @err, shell: @shell, env: @env).call
+              jobs: options[:jobs] || SpecProcesses.picked, err: @err, shell: @shell, env: @env, out: @out).call
     end
 
     def page_line(files, options)

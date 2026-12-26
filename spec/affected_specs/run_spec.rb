@@ -25,14 +25,15 @@ RSpec.describe AffectedSpecs::Run do
   end
 
   # Runs +files+; the block answers for each command (default: green).
-  def run(files, map: nil, page_tests: nil, changed: [], map_file: nil, env: {}, &answer)
-    shell = lambda do |recorder, *argv, **|
+  def run(files, map: nil, page_tests: nil, changed: [], map_file: nil, env: {}, jobs: 3, out: StringIO.new, shell: nil, &answer)
+    shell ||= lambda do |recorder, *argv, **options|
       commands << argv
+      File.write(options[:out], "#{argv.join(" ")}\n") if options[:out]
       answer ? yield(recorder, argv) : true
     end
     picks = AffectedSpecs::MapPicks.new(map: map, tree: nil, files: []) if map
     described_class.new(root: root, files: files, changed: changed, page_tests: page_tests, map_picks: picks, map_file: map_file,
-                        jobs: 3, err: err, shell: shell, env: env).call
+                        jobs: jobs, err: err, shell: shell, env: env, out: out).call
   end
 
   def pages(script) = AffectedSpecs::PageTests.new(root, command: [RbConfig.ruby, "-e", script])
@@ -53,8 +54,43 @@ RSpec.describe AffectedSpecs::Run do
 
       expect(run(rows.keys, map: map(rows))).to eq(0)
       expect(commands).to match([%w[bundle exec rspec spec/a_spec.rb spec/c_spec.rb],
-                                 ["bundle", "exec", "parallel_rspec", "-n", "3", "--runtime-log", a_kind_of(String), "-o", "--format progress",
+                                 ["bundle", "exec", "parallel_rspec", "-n", "2", "--runtime-log", a_kind_of(String), "-o", "--format progress",
                                   "spec/slow_spec.rb", "spec/b_spec.rb"]])
+    end
+
+    it "start both batches together and print the first batch's output first" do
+      rows = { "spec/slow_spec.rb" => [40.0], "spec/a_spec.rb" => [9.0], "spec/b_spec.rb" => [9.0] }
+      ready = Queue.new
+      out = StringIO.new
+      shell = lambda do |_, *argv, **options|
+        if argv.include?("parallel_rspec")
+          ready << true
+          label = "rest"
+        else
+          pop!(ready, "the rest batch to start", timeout: 1)
+          label = "first"
+        end
+        File.write(options[:out], "#{label}\n") if options[:out]
+        true
+      end
+
+      expect(run(rows.keys, map: map(rows), shell: shell, out: out)).to eq(0)
+      expect(out.string).to eq("first\nrest\n")
+    end
+
+    it "are red when only the rest is red" do
+      rows = { "spec/a_spec.rb" => [9.0], "spec/b_spec.rb" => [9.0] }
+
+      expect(run(rows.keys, map: map(rows)) { |_, argv| !argv.include?("parallel_rspec") }).to eq(1)
+      expect(last_line).to eq("affected-specs: RED: Ruby specs failed, see above (ran 2 spec files)")
+    end
+
+    it "keep one process when --jobs is one" do
+      rows = { "spec/a_spec.rb" => [9.0], "spec/b_spec.rb" => [9.0] }
+
+      expect(run(rows.keys, map: map(rows), jobs: 1)).to eq(0)
+      expect(commands.map { |argv| argv[2] }).to eq(%w[rspec parallel_rspec])
+      expect(commands.last).to include("-n", "1")
     end
 
     it "all run when the first are red: said before the rest, and in the last line" do
@@ -103,6 +139,25 @@ RSpec.describe AffectedSpecs::Run do
     end
   end
 
+  describe "process cleanup" do
+    it "stop_all ends both children and leaves none behind" do
+      shell = AffectedSpecs::ProcessShell.new
+      files = Array.new(2) { |index| File.join(root, "child-#{index}.pid") }
+      threads = files.map do |file|
+        Thread.new do
+          shell.call({}, RbConfig.ruby, "-e", "File.write(#{file.inspect}, Process.pid); sleep 60", chdir: root)
+        end
+      end
+      wait_for("both child pid files", timeout: 2) { files.all? { |file| File.exist?(file) } }
+      pids = files.map { |file| Integer(File.read(file)) }
+
+      shell.stop_all
+      threads.each(&:join)
+
+      pids.each { |pid| expect { Process.kill(0, pid) }.to raise_error(Errno::ESRCH) }
+    end
+  end
+
   describe "the spec map's rows" do
     # A stand-in recorded run: a part with a row per spec file.
     def record(recorder, rows, failures: 0)
@@ -124,6 +179,16 @@ RSpec.describe AffectedSpecs::Run do
       expect([row("spec/a_spec.rb"), row("spec/new_spec.rb")]).to eq([["lib/a.rb#x"], ["lib/a.rb#y"]])
       expect(err.string).to include("the spec map got the rows of spec/new_spec.rb\n")
       expect(Dir.children(File.join(root, "tmp"))).to contain_exactly("spec_map.json", "spec_map.json.lock")
+    end
+
+    it "are still added when the batches run together" do
+      old = map("spec/a_spec.rb" => [9.0], "spec/b_spec.rb" => [9.0])
+
+      expect(run(%w[spec/a_spec.rb spec/b_spec.rb spec/new_spec.rb], map: old, map_file: map_file) do |recorder, _|
+        record(recorder, { "spec/new_spec.rb" => ["lib/a.rb#y"] }) if recorder["SPEC_MAP_DIR"]
+        true
+      end).to eq(0)
+      expect(row("spec/new_spec.rb")).to eq(["lib/a.rb#y"])
     end
 
     it "are not added by a red run, nor without a map file, and nothing is recorded when every spec has one" do
