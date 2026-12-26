@@ -108,11 +108,15 @@ namespace :bundles do
     dirs = Dir[File.join(ROOT, "lib/samagotchi/bundles/*/spec")].sort
     abort "No bundle has a spec/ folder." if dirs.empty?
 
-    # The failed examples, with their full descriptions, for CI's flake
-    # check (script/rerun_failures.rb --log).
+    # The failed examples, in FailuresLogger's rerun-line format, for CI's
+    # flake check (script/rerun_failures.rb --log). Never reuse an old log.
     FileUtils.mkdir_p(File.join(ROOT, "tmp"))
-    sh "bundle", "exec", "rspec", "--options", File::NULL, "-r", "samagotchi/testing/rspec", "--format", "progress",
-       "--format", "json", "--out", File.join(ROOT, "tmp/bundle_failures.json"), *dirs
+    FileUtils.rm_f(File.join(ROOT, "tmp/bundle_failures.log"))
+    SpecProcesses.balanced(SpecMap.load(ROOT)) do |balance|
+      sh "bundle", "exec", "parallel_rspec", "-n", SpecProcesses.picked.to_s, *balance,
+         "--exec-args", "bundle exec rspec --options #{File::NULL} -r samagotchi/testing/rspec -r ./script/bundle_specs_guard " \
+                        "--format progress --format ParallelTests::RSpec::FailuresLogger --out tmp/bundle_failures.log", *dirs
+    end
   end
 end
 
