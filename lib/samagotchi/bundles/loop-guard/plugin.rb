@@ -12,7 +12,8 @@
 # deny_after times this turn, the next identical call is denied. A denied
 # call records no result, so the deny sticks. The counts are per turn:
 # before_turn resets them (a new user message can make an old call right
-# again); steering merged mid-turn does not.
+# again); steering merged mid-turn does not. A file change makes the reads
+# of that file and every execute right again too (see #forget).
 #
 # It also watches the model's thinking while it streams (the
 # :generation_progress hook): thinking that goes round in the same few
@@ -292,6 +293,10 @@ class Plugin
   NOT_COMPARED = %i[name called_as via].freeze
   # Arguments that change neither what a call does nor what it returns.
   LABELS = { "execute" => %i[description] }.freeze
+  # chi's tools that change a file, and the ones that read one.
+  CHANGES = %w[write edit memory_write].freeze
+  READS = %w[read memory_read].freeze
+  MEMORY_SCOPES = %w[project system].freeze
   # What a notice and the stop card show of a built-in's call.
   SHOWN_FIELDS = %i[content path start_line end_line cwd env scope old_text new_text].freeze
   SHORT_CHARS = 60
@@ -400,7 +405,7 @@ class Plugin
 
   def reset
     @last_result = {}  # key => result hash
-    @results = Hash.new(0) # [key, result hash] => times it ran with that result
+    @results = Hash.new { |hash, key| hash[key] = Hash.new(0) } # key => { result hash => times it ran with that result }
     @previews = {}     # key => a short form of its last result
     @shown = {}        # key => a short form of its call
     @attempts = Hash.new(0) # key => calls this turn, denied ones too
@@ -429,7 +434,7 @@ class Plugin
     return if verdict.deny?
 
     last = @last_result[key]
-    times = last ? @results[[key, last]] : 0
+    times = last ? @results[key][last] : 0
     return if times < @deny_after
 
     if @mode == :notify
@@ -458,9 +463,56 @@ class Plugin
     output = event[:output].to_s
     hash = Digest::SHA1.hexdigest(output)
     @last_result[key] = hash
-    @results[[key, hash]] += 1
+    @results[key][hash] += 1
     @previews[key] = preview(output)
-    @repeats[event[:tool_id]] = true if event[:tool_id] && @results[[key, hash]] > 1
+    @repeats[event[:tool_id]] = true if event[:tool_id] && @results[key][hash] > 1
+    forget(event[:call], ctx) if CHANGES.include?(event[:tool].to_s) && event[:status] == "ok"
+  end
+
+  # A file changed: a read of it, and any command, may return something else
+  # now, so what they returned is forgotten and they start from zero. The
+  # rest of the turn stays: reads of other files, the change's own count (the
+  # same edit again is a repeat) and @denials, so a turn that keeps earning
+  # denies between its edits is still stopped.
+  def forget(change, ctx)
+    project = ctx.project
+    place = { cwd: ctx.cwd, "project" => project.memories_dir, "system" => project.system_memories_dir }.compact
+    changed = files(key_for(change), place)
+    # chi keeps a memory folder's index up to date with its files.
+    memories = place.values_at(*MEMORY_SCOPES).compact.map { |dir| real(dir, place) }
+    changed += (changed.map { |path| File.dirname(path) } & memories).map { |dir| File.join(dir, "index.md") }
+    @attempts.each_key.to_a.each do |key|
+      next unless key.first == "execute" || (READS.include?(key.first) && files(key, place).intersect?(changed))
+
+      [@last_result, @results, @attempts, @warned].each { |known| known.delete(key) }
+    end
+  end
+
+  # The files a read or a change names, as real paths. A memory is its file
+  # and its model overlays (`name.<model>.md`), in both scopes when the call
+  # gives none; a memory_read with no name reads the indexes.
+  def files(key, place)
+    tool, fields = key
+    case tool
+    when "read" then [real(fields["content"], place)]
+    when "write", "edit" then [real(fields["path"], place)]
+    else
+      names = fields[tool == "memory_read" ? "content" : "path"].to_s.split(",").map(&:strip).reject(&:empty?)
+      names = ["index"] if names.empty?
+      scope = fields["scope"].to_s
+      dirs = place.values_at(*(scope.empty? ? MEMORY_SCOPES : [scope])).compact
+      dirs.product(names).flat_map do |dir, name|
+        ["#{name}.md", *Dir.glob("#{name}.*.md", base: dir)].map { |file| real(File.join(dir, file), place) }
+      end
+    end
+  end
+
+  # Absolute, `~` and symlinks followed; the file itself may be gone.
+  def real(path, place)
+    path = File.expand_path(path.to_s, place[:cwd])
+    File.realdirpath(path)
+  rescue SystemCallError, ArgumentError
+    path.to_s
   end
 
   # The steps whose every call repeated an earlier one with the same
@@ -494,7 +546,7 @@ class Plugin
   # shows it under that call's row, not before it.
   def stop(ctx)
     ctx.stop_turn("the model kept repeating the same calls")
-    repeated = @attempts.select { |key, n| n > 1 && @last_result[key] && @results[[key, @last_result[key]]] >= @deny_after }
+    repeated = @attempts.select { |key, n| n > 1 && @last_result[key] && @results[key][@last_result[key]] >= @deny_after }
     lines = repeated.map do |key, n|
       "- `#{@shown[key]}`: #{n} times, the same result each time (#{@previews[key]})"
     end
