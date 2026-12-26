@@ -571,6 +571,9 @@ module Samagotchi
       # file, under the lock (+running_tasks+): REFUSE refuses on any, a stop
       # stops them (RunningTasks.stop!, up to about 4 s with the lock held:
       # meanwhile a send, a schedule or a resume is refused as deleting).
+      # Every delete ends here, so its log record is written here: one
+      # session_deleted for each session (a leftover folder with no session
+      # file is none).
       # @return [Array<String>] the paths removed
       # @raise [DeleteRefused] a worker took the lock, or a start was
       #   claimed, after the caller's check, a storage migration holds it
@@ -616,6 +619,7 @@ module Samagotchi
           FileUtils.rm_rf(dir)
           removed << dir
         end
+        Log.info(:worker, "session_deleted", sid: id) if removed.include?(path)
         removed
       ensure
         lock&.release

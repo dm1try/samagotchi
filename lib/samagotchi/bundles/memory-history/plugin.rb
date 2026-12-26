@@ -21,7 +21,8 @@ require "samagotchi/process_group"
 # /memory-history reads the history and forgets a memory (command.rb).
 #
 # A failure never reaches the tool call or the turn, and doesn't slow every
-# later one: the plugin rests for a while after it.
+# later one: the plugin rests for a while after it. A file it can't read is no
+# failure: it is left out, said once, and the others are recorded.
 class Plugin
   WRITERS = %w[memory_write write edit].freeze
 
@@ -30,9 +31,14 @@ class Plugin
   REST_BUSY = 10
   REST_FAILED = 60
 
+  # Files named in one line about what is left out.
+  NAMES_SHOWN = 5
+
   def initialize(_settings = {})
     @resting_until = 0
     @warned = false
+    # The files said to be left out.
+    @left_out = []
     @tidied = false
     # The writing call that runs now ({tool:, paths:}): calls run one at a time.
     @pending = nil
@@ -124,17 +130,31 @@ class Plugin
     return unless File.directory?(memories)
 
     from = now
-    commits = yield History.new(ctx.data_dir, memories, session_id: ctx.session_id)
+    history = History.new(ctx.data_dir, memories, session_id: ctx.session_id)
+    commits = yield history
     commits.each do |commit|
       ctx.log.info(:memory_history_commit, source: commit.source, files: commit.files, commit: commit.id, ms: ms_since(from))
       failed(ctx, commit.problem) if commit.problem
     end
+    left_out(ctx, history.left_out)
   rescue History::Busy
     rest(REST_BUSY)
     ctx.log.info(:memory_history_busy, ms: ms_since(from))
   rescue StandardError => e
     rest(REST_FAILED)
     failed(ctx, e.message)
+  end
+
+  # Says it once in a worker for each file.
+  def left_out(ctx, paths)
+    paths -= @left_out
+    return if paths.empty?
+
+    @left_out += paths
+    names = paths.first(NAMES_SHOWN).join(", ").scrub("?")
+    names += " and #{paths.size - NAMES_SHOWN} more" if paths.size > NAMES_SHOWN
+    ctx.log.warn(:memory_history_left_out, files: paths.size, paths: names)
+    ctx.notify("the memory history leaves out #{names}: no right to read #{paths.size > 1 ? "them" : "it"}", level: :warn)
   end
 
   def failed(ctx, why)

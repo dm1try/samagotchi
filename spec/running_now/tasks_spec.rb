@@ -81,6 +81,21 @@ RSpec.describe Samagotchi::RunningNow::Tasks do
       expect(source.jobs.map(&:state)).to eq([:stopping])
     end
 
+    # The worker's folder deleted under it (a removed worktree): Dir.pwd raises there.
+    context "when the folder is gone" do
+      let(:source) { described_class.new(own_ids: -> { ids }, root: -> { raise Errno::ENOENT, "getcwd" }) }
+
+      it "is empty for a conversation that started no task: the folder is not asked" do
+        expect(source.jobs).to eq([])
+      end
+
+      it "still raises for one that did: nobody knows whether they run" do
+        ids << "20261004120000-0a1b2c3d"
+
+        expect { source.jobs }.to raise_error(Errno::ENOENT)
+      end
+    end
+
     it "never refreshes, writes, signals or logs" do
       start
       hand_record(pid: nil)

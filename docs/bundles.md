@@ -1134,10 +1134,15 @@ later, not a backup. It adds nothing to the prompt and shows nothing for a norma
 - **Not in it:** the bundle trash (removed memories), lock and temporary files, and what a `.gitignore` in the memories
   folder leaves out. A memory that is a link is kept as a link, without the text it points to. A folder that is a git
   repo of its own is left out, except for files that were in the history before it became one.
+- **A rename that changes only the case** (`Notes` to `notes`), on a disk that ignores case (macOS): the history goes on
+  under the old name, and `log`, `diff` and `forget` want that one.
+- **A file chi has no right to read** is left out until it can be read; the others are recorded as always. One line warns
+  you, once for each such file in a session's worker, and the debug log has it (`memory_history_left_out`).
 - **When it fails** (no git, a full disk), the memory is saved as always. One line warns you, once in a session's
   worker; the debug log has each failure (`memory_history_failed`). The change is in a later commit, once it works again.
 - **Cost:** a few git calls for each change, and one or two for each turn. Each commit's time is in the debug log
-  (`memory_history_commit`, `ms`).
+  (`memory_history_commit`, `ms`). The first commit takes every memory, and the first turn waits for it: 1 to 7 s
+  measured with 3,000 small files on a Mac. Past 30 s it is given up, and tried again later.
 
 **Reading a commit.** The last lines of its message are its facts, as git trailers, for scripts and evals too. The
 folder is a normal git repo:

@@ -15,6 +15,7 @@ module Samagotchi
   class LogSubscriber
     TAG = :turn
     # One line each, with a few of their own fields (never text).
+    # (:question_requested has its id inside its question: its own method.)
     ANNOUNCED = {
       turn_enqueued: %i[enqueued_id client_id],
       turn_dequeued: %i[enqueued_id client_id],
@@ -27,7 +28,6 @@ module Samagotchi
       continue_resolved: [],
       context_added: %i[note_id source],
       reminder_injected: [],
-      question_requested: [],
       question_answered: %i[id],
       question_cancelled: %i[id reason],
       question_relay: %i[id reason],
@@ -65,9 +65,15 @@ module Samagotchi
       @turn_started_at = @clock.call
       @generation_started_at.clear
       @tool_started_at.clear
-      log(:info, :turn_started, session: event[:session_id], prompt_chars: event[:prompt].to_s.length,
+      # turn_id: the turn's id in the session's analytics; enqueued_id: its turn_enqueued's.
+      log(:info, :turn_started, session: event[:session_id], turn_id: event[:turn_id],
+                                enqueued_id: TurnOrigin.from(event[:origin])&.enqueued_id, prompt_chars: event[:prompt].to_s.length,
                                 continue: event[:continue] || nil, resumed: event[:resumed] || nil, **items(event),
                                 **origin(event))
+    end
+
+    def on_question_requested(event)
+      log(:info, :question_requested, id: event.dig(:pending_question, :id), **origin(event))
     end
 
     def on_turn_completed(event)
@@ -143,6 +149,7 @@ module Samagotchi
                                        ms: ms, waited_ms: (waited if waited.positive?),
                                        output_chars: output.length, truncated: event[:output_truncated] || nil,
                                        saved: (true if event[:output_file]),
+                                       status: failed_status(event, output),
                                        error: tool_error?(output) || nil)
     end
 
@@ -177,6 +184,17 @@ module Samagotchi
       log(:info, :recap_ready, chars: event[:recap].to_s.length, generation: event[:generation], covered: event[:covered])
     end
 
+    # How a call that didn't go well ended ("error", "blocked", "stopped"),
+    # nil for ok: its activity's status, which SessionMetrics counts and the
+    # UIs show. A dispatcher that raised left no activity: its text says so.
+    def failed_status(event, output)
+      status = event.dig(:activity, :status) || ("error" if tool_error?(output))
+      status unless status == "ok"
+    end
+
+    # The record's error=, narrower than status=: the call's answer is an
+    # "Error:" text. A command that ran and exited non-zero, or a task_wait
+    # on a failed task, is status=error without it.
     # "[read] Error: …" (the dispatch failed) or "[read]\nError: …" (the
     # tool said so), and an unknown tool's bare "Error: …".
     def tool_error?(output)

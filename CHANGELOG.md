@@ -11,11 +11,17 @@ and commands may change between minor versions. How releases are made:
 ### Added
 
 - `generation_completed` log records include server-reported written tokens (`out`) and draft counts (`draft_n`, `draft_accepted`) when sent.
+- The debug log has one `session_deleted` record for each deleted session, however it went.
+- `tool_call_completed` log records say how a call that didn't go well ended: `status=error`, `blocked` or `stopped`, as the session's own numbers count it. A command that exited non-zero had no mark before; `error=true` still means an `Error:` answer.
+- `turn_started` log records have the turn's id (`turn_id`) and its message's (`enqueued_id`), and `question_requested` the question's (`id`), to join them with the records that follow and the session's analytics.
 
 ### Fixed
 
+- The Running now list works again in a session whose folder was deleted (a removed worktree), when the session started no background tasks.
 - loop-guard 0.4.2: an edit that differs from earlier ones only in its indentation is no longer denied as a repeat. Before, a model that tried a third indentation for a Python or YAML line could be denied with "You already ran this exact call 2 times". The same goes for the texts of `write` and `memory_write`, and for commands of several lines. In a command of one line, extra spaces still make no difference ([docs/bundles.md](docs/bundles.md#the-loop-guard-bundle)).
 - When a finished task, a peer's message or a changed attached context starts a turn right after the session's worker restarted, the note about changed memories now comes before that news. Before, it came after it, so the last thing the model read was about the memory list, not what it was woken for.
+- memory-history 0.1.1: on macOS, after a memory was renamed only in case (`Notes` to `notes`), the next write is recorded with its session, tool and author.
+- memory-history 0.1.1: a memory file chi has no right to read is left out, with one warning, and every other change is recorded as always. Before, it stopped the history for a minute at a time, and changes made then lost their author.
 
 ## [0.226.0] - 2026-12-26
 
