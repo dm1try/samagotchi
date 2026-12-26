@@ -31,6 +31,7 @@ and commands may change between minor versions. How releases are made:
 - knowledge 0.3.8: after a project folder moved, its knowledge results could still point to the old path. They now follow the folder, and existing knowledge stays searchable; if the old folder still exists, chi leaves it unchanged.
 - knowledge 0.3.8: a search now tells you once when a folder it uses is gone, with its path and when its results were last refreshed. It also says how to remove the source or add its new path; participants do not get this warning.
 - `chi web`: the Model's view shows the line the model gets for a dropped step that keeps its tool calls. Before, it still showed the step's old text and thinking.
+- ruby 0.1.2: when a spec file fails to load, chi no longer tells the model to check the path or the filter. RSpec's own error already says what is wrong; the hint still comes when a run really found no examples.
 
 ## [0.225.0] - 2026-12-25
 

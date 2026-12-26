@@ -83,6 +83,16 @@ RSpec.describe "The ruby bundle", :bundle do
       expect(steers).to be_empty
     end
 
+    it "stays quiet when a spec file failed to load (errors outside of examples)" do
+      ["0 examples, 0 failures, 1 error occurred outside of examples",
+       "0 examples, 0 failures, 2 errors occurred outside of examples",
+       "0 examples, 0 failures, 1 pending, 1 error occurred outside of examples"].each do |summary|
+        execute("rspec", output: result("An error occurred while loading ./spec/x_spec.rb.\n\n#{summary}", exit_code: 1))
+      end
+
+      expect(steers).to be_empty
+    end
+
     it "stays quiet when the output has no summary line (it crashed)" do
       execute("rspec", output: result("An error occurred while loading ./spec/x_spec.rb.\nFailure/Error: require \"x\"",
                                       exit_code: 1))
@@ -102,6 +112,13 @@ RSpec.describe "The ruby bundle", :bundle do
       it "stays quiet when the total isn't 0" do
         execute("bundle exec parallel_rspec spec",
                 output: zero(["5 examples, 0 failures", "0 examples, 0 failures"]))
+
+        expect(steers).to be_empty
+      end
+
+      it "stays quiet when one process had an error outside of examples" do
+        execute("bundle exec parallel_rspec spec",
+                output: zero(["0 examples, 0 failures, 1 error occurred outside of examples", "0 examples, 0 failures"]))
 
         expect(steers).to be_empty
       end
