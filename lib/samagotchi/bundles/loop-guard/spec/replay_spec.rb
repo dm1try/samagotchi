@@ -129,4 +129,70 @@ RSpec.describe "The loop-guard plugin, replayed", :bundle do
     seen = replay(plugin, { "prompt" => "x", "calls" => [a, changed, b] })
     expect(seen.map { |s| s[:verdict].deny? }).to eq([false, false, false])
   end
+
+  # Whether the third call is denied, after two runs of the first one with
+  # the same result; each is a tool and its arguments, as the model gives them.
+  def third_denied?(name, first, third)
+    calls = [first, first, third].map.with_index do |arguments, i|
+      { "message" => i, "name" => name, "arguments" => arguments, "output" => "[#{name}]\nok" }
+    end
+    @guard ||= plugin("ignore_tools" => []) # one load; each replay is a new turn
+    replay(@guard, { "prompt" => "x", "calls" => calls }).last[:verdict].deny?
+  end
+
+  # Per tool: a call, and arguments that make it another call.
+  {
+    "memory_write" => [{ "name" => "notes", "scope" => "project", "content" => "text", "description" => "one" },
+                       { "description" => "two" }, { "current_model_only" => true }, { "remove" => true }],
+    "task_wait" => [{ "id" => "t1" }, { "timeout" => 5 }, { "tail_lines" => 50 }, { "done_pattern" => "done" }],
+    "register_reminder" => [{ "name" => "r", "description" => "one", "interval_minutes" => 5 },
+                            { "description" => "two" }, { "interval_minutes" => 10 }],
+    "schedule_task" => [{ "prompt" => "check", "every" => "1h" },
+                        { "every" => "2h" }, { "title" => "t" }, { "weekday" => 1 }, { "time" => "09:00" },
+                        { "date" => "2026-11-20T09:00" }, { "mode" => "same" }, { "keep_links" => 2 }],
+    "list_schedules" => [{}, { "all" => true }, { "include_disabled" => true }],
+    "cancel_schedule" => [{ "name" => "s" }, { "all" => true }],
+    "send_note" => [{ "session" => "a1", "text" => "hi" }, { "session" => "b2" }],
+    "ask_session" => [{ "session" => "a1", "question" => "why?" }, { "session" => "b2" }, { "token" => "w1" }],
+    "context_read" => [{ "name" => "log" }, { "offset" => 50 }, { "limit" => 10 }],
+    "delegate" => [{ "task" => "look" }, { "model" => "m" }, { "session" => "a1" }, { "toolkit" => "lean" },
+                   { "wait" => false }, { "timeout" => 5 }],
+    "delegate_result" => [{}, { "session" => "a1" }, { "timeout" => 5 }],
+    "ask_user_question" => [{ "question" => "Which?", "options" => %w[a b] },
+                            { "options" => %w[a c] }, { "header" => "h" }, { "multi_select" => true }, { "allow_freeform" => true }],
+    "objectives" => [{ "action" => "move", "id" => "O1", "note" => "built" },
+                     { "action" => "propose" }, { "id" => "O2" }, { "evidence" => "abc" }, { "state" => "done" },
+                     { "change" => "add" }, { "text" => "new" }],
+    "plugin_reload" => [{ "bundle" => "b" }, { "from" => "/x" }, { "back" => true }, { "to" => "ab" }, { "out" => true }],
+    "forget_outputs" => [{ "ids" => ["t1"], "note" => "n" }, { "ids" => ["t2"] }, { "keep" => ["t1:1-2"] }, { "restore" => ["t3"] },
+                         { "steps" => ["t4"] }, { "list" => "true" }, { "dry_run" => true }]
+  }.each do |name, (arguments, *others)|
+    it "compares every argument of #{name}" do
+      expect(third_denied?(name, arguments, arguments)).to be(true)
+      others.each { |other| expect(third_denied?(name, arguments, arguments.merge(other))).to be(false), other.inspect }
+    end
+  end
+
+  it "counts executes that differ only in their description as repeats" do
+    expect(third_denied?("execute", { "command" => "ls", "description" => "List" }, { "command" => "ls", "description" => "Look again" })).to be(true)
+  end
+
+  it "counts a call as the same one however the model reached the tool" do
+    bundle = plugin
+    bundle.fire(:before_turn, prompt: "x")
+    denied = [{}, { called_as: "bash" }, { via: "call_tool" }].map do |reached|
+      call = { name: "execute", content: "ls", path: nil, scope: nil }.merge(reached)
+      verdict = Samagotchi::Testing::Verdict.new(call: call)
+      bundle.tool_call(call, verdict: verdict)
+      bundle.fire(:after_tool_call, tool: "execute", output: "[execute]\nok") unless verdict.deny?
+      verdict.deny?
+    end
+    expect(denied).to eq([false, false, true])
+  end
+
+  it "shows a call by its main arguments only, as the notice always did" do
+    write = { "name" => "notes", "scope" => "project", "content" => "text", "description" => "one", "current_model_only" => true }
+    expect(third_denied?("memory_write", write, write)).to be(true)
+    expect(notices).to eq([["loop: memory_write text notes project repeated, denied", :warn]])
+  end
 end

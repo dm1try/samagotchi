@@ -6,8 +6,9 @@
 # and after a few such denies the turn is stopped with a card that lists
 # the repeated calls.
 #
-# A call is keyed by its tool and its arguments (whitespace collapsed), its
-# result by a SHA1 of the output. Once a key has returned the same result
+# A call is keyed by its tool and every argument the model gave it but a
+# plain label (whitespace collapsed; see NOT_COMPARED), its result by a SHA1
+# of the output. Once a key has returned the same result
 # deny_after times this turn, the next identical call is denied. A denied
 # call records no result, so the deny sticks. The counts are per turn:
 # before_turn resets them (a new user message can make an old call right
@@ -284,9 +285,15 @@ end
 
 class Plugin
   DEFAULT_IGNORE = %w[task_wait task_get delegate_result list_sessions list_reminders context_read forget_outputs].freeze
-  # Built-in tools carry flat fields; plugin and unknown tools carry args:.
-  # An edit's text is its old_text/new_text.
-  KEY_FIELDS = %i[content path start_line end_line cwd env scope old_text new_text].freeze
+  # A built-in tool's call is flat: a field per argument, and these, which
+  # chi sets (the name the model reached the tool by). A plugin's or an
+  # unknown tool's arguments are on args:. Every field not named here is
+  # compared, so a new parameter of a tool is too.
+  NOT_COMPARED = %i[name called_as via].freeze
+  # Arguments that change neither what a call does nor what it returns.
+  LABELS = { "execute" => %i[description] }.freeze
+  # What a notice and the stop card show of a built-in's call.
+  SHOWN_FIELDS = %i[content path start_line end_line cwd env scope old_text new_text].freeze
   SHORT_CHARS = 60
   THOUGHT_CHARS = 80
   SOURCE = "bundle loop-guard"
@@ -395,6 +402,7 @@ class Plugin
     @last_result = {}  # key => result hash
     @results = Hash.new(0) # [key, result hash] => times it ran with that result
     @previews = {}     # key => a short form of its last result
+    @shown = {}        # key => a short form of its call
     @attempts = Hash.new(0) # key => calls this turn, denied ones too
     @warned = {}       # key => true once notified this turn
     @denials = 0
@@ -414,6 +422,7 @@ class Plugin
     return if @ignore.include?(call[:name].to_s)
 
     key = key_for(call)
+    @shown[key] ||= short_call(call)
     @pending = { key: key, verdict: verdict }
     @attempts[key] += 1
     # Another voter denied it already: it won't run, and isn't ours to count.
@@ -487,7 +496,7 @@ class Plugin
     ctx.stop_turn("the model kept repeating the same calls")
     repeated = @attempts.select { |key, n| n > 1 && @last_result[key] && @results[[key, @last_result[key]]] >= @deny_after }
     lines = repeated.map do |key, n|
-      "- `#{short_key(key)}`: #{n} times, the same result each time (#{@previews[key]})"
+      "- `#{@shown[key]}`: #{n} times, the same result each time (#{@previews[key]})"
     end
     @stop_card = { title: "loop-guard stopped the turn",
                    body: "The model kept repeating these calls:\n\n#{lines.join("\n")}\n\n" \
@@ -505,7 +514,7 @@ class Plugin
     return if @warned[key]
 
     @warned[key] = true
-    ctx.notify("loop: #{short_key(key)} #{what}", level: :warn)
+    ctx.notify("loop: #{@shown[key]} #{what}", level: :warn)
   end
 
   def advice(key, times)
@@ -514,8 +523,9 @@ class Plugin
   end
 
   def key_for(call)
-    fields = call[:args].is_a?(Hash) ? call[:args] : call.slice(*KEY_FIELDS).compact
-    [call[:name].to_s, normalize(fields)]
+    name = call[:name].to_s
+    fields = call[:args].is_a?(Hash) ? call[:args] : call.except(*NOT_COMPARED, *LABELS[name]).compact
+    [name, normalize(fields)]
   end
 
   # Strings stripped and their whitespace collapsed; keys as strings.
@@ -528,10 +538,10 @@ class Plugin
     end
   end
 
-  def short_key(key)
-    name, fields = key
-    text = fields.is_a?(Hash) ? fields.values.map(&:to_s).reject(&:empty?).join(" ") : fields.to_s
-    "#{name} #{cut(text)}".strip
+  def short_call(call)
+    fields = call[:args].is_a?(Hash) ? call[:args] : call.slice(*SHOWN_FIELDS).compact
+    text = normalize(fields).values.map(&:to_s).reject(&:empty?).join(" ")
+    "#{call[:name]} #{cut(text)}".strip
   end
 
   # The output without its "[tool]" label, on one line.
