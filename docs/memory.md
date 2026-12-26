@@ -68,7 +68,9 @@ the folder is left as is: it is created when missing, nothing is marked).
   has that id, chi warns and refuses to use the folder's memories or project context sources.
   `chi project init --new-id` in the copy gives it a fresh id, but does not copy an id folder claimed
   by another project; knowledge's `projects/<key>` is left where it is, so the new project starts with its own default sources. After a move, the new path takes `.root` over when the old path no longer has
-  that id, with no warning.
+  that id, with no warning. **Sessions are not shared**: a copy's sessions are the copy's, in the counts of pages
+  (`runtime.sessions`) and in the knowledge bundle's past sessions and attached context. After a move the old path's sessions stay
+  the project's, as long as the old path is gone or is no project of its own.
 - **Restart what runs there.** A session running in the folder when it is marked keeps the old memories
   folder and AGENTS.md chain in its prompt until `chi sessions restart ID` (init names them); a running
   `chi web` groups the folder's older sessions under the project after its restart.

@@ -70,7 +70,7 @@ test("a page: the pill appears live, opens the Pages list, a card opens the page
 // and a reload shows the same stored result and choice.
 const PERIODS_RB = `days = param "days", { "7" => "7 days", "30" => "30 days" }, label: "Period"
 page "Periods" do |ui|
-  ui.table [{ "day" => "last #{days} days", "n" => days.to_i * 2 }], columns: { "day" => "Days", "n" => "Sessions" }
+  ui.table [{ "day" => "last #{days} days", "n" => days.to_i * 2, "id" => 1739284756102938625 }], columns: { "day" => "Days", "n" => "Sessions", "id" => "Id" }
 end
 `;
 
@@ -85,6 +85,7 @@ test("a page's param: a tap runs the script with that choice, it is pressed, and
     const pressed = group.locator('.pg-choice[aria-pressed="true"]');
     await expect(pressed).toHaveText("7 days");
     await expect(view.locator("tbody td").first()).toHaveText("last 7 days");
+    await expect(view.locator("tbody td").last()).toHaveText("1739284756102938625"); // past 2^53, not rounded
 
     await group.getByRole("button", { name: "30 days" }).click();
     await expect(view.locator("tbody td").first()).toHaveText("last 30 days");

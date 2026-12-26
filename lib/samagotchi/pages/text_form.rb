@@ -160,11 +160,23 @@ module Samagotchi
         "#{"-" if value.negative?}#{whole}#{".#{tenth}" unless tenth.zero?}#{unit}"
       end
 
-      # A number with no format: a whole Float without its .0, as JS prints it.
+      # A number with no format, a Float as JS prints it: the same digits as
+      # Ruby's (the shortest that read back), a whole one without its .0, and
+      # an exponent only below 0.000001 and from 1e21 (Ruby's starts below
+      # 0.0001 and at 1e16).
       def plain(value)
-        return value.to_s if value.is_a?(Integer) || !value.finite? || value != value.floor
+        return "0" if value.zero?
 
-        value.to_i.to_s
+        digits, exponent = value.to_s.split("e")
+        digits = digits.delete_suffix(".0")
+        return digits unless exponent
+
+        exponent = exponent.to_i
+        return "#{digits}e#{"+" if exponent.positive?}#{exponent}" unless exponent.between?(-6, 20)
+
+        sign = "-" if digits.delete_prefix!("-")
+        digits = digits.delete(".")
+        exponent.negative? ? "#{sign}0.#{"0" * (-exponent - 1)}#{digits}" : "#{sign}#{digits.ljust(exponent + 1, "0")}"
       end
 
       # A cell as `--format lines` prints it: one line, `\` and `|` escaped,

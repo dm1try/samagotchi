@@ -396,6 +396,8 @@ module Samagotchi
       #   before a run
       # @param files [Array<String>] files whose note goes whatever it says: the run
       #   just merged or replaced them. Another file's, a worker's meanwhile, stays.
+      # @return [String, nil] why this chi may not write the record (a newer
+      #   format), nil otherwise: what `chi update`'s row adds
       def clear_merge_notes(notes, files: [])
         return if notes.empty? && files.empty?
 
@@ -409,6 +411,7 @@ module Samagotchi
           MERGE_NOTE_FIELDS.each { |field| entry.delete(field) } if entry
         end
         write_manifest(raw)
+        nil
       rescue StateFormat::InvalidDocument => e
         e.message
       rescue JSON::ParserError, SystemCallError

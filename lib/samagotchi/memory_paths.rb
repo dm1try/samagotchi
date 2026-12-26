@@ -137,6 +137,24 @@ module Samagotchi
       ProjectIdConflict.new(folder)
     end
 
+    # Whether +other+, a folder that had project id +id+ once, is a project
+    # apart from the one at +root+ that has it: a copy (both hold the id now),
+    # or a copy given its own id since (`chi project init --new-id`, git init).
+    # False when +other+ is gone (moved, or on a disk that isn't mounted) or
+    # no project's root any more, when both paths reach one folder (a link
+    # left at the old path), and when +root+ is the one that is gone.
+    def apart?(root, other, id:, home: default_home)
+      return false if [root, other].any? { |dir| dir.to_s.empty? } || File.identical?(root, other)
+      return false unless File.directory?(other)
+
+      found = lookup(other, home: home)
+      return false unless found.project? && found.root == File.realpath(other)
+
+      found.id != id || same_project?(root, id, home)
+    rescue SystemCallError
+      false
+    end
+
     # The path key: basename + 8 hex chars of MD5(full root path). Pure: it
     # reads no file.
     def key_for_root(root) = "#{File.basename(root)}_#{Digest::MD5.hexdigest(root)[0..7]}"

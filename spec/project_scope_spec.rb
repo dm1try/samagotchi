@@ -98,6 +98,63 @@ RSpec.describe Samagotchi::ProjectScope do
     end
   end
 
+  describe "Members" do
+    let(:id) { "notes-1a2b3c4d" }
+
+    def marked(name, id: self.id)
+      dir = File.join(real_tmp, name)
+      FileUtils.mkdir_p(File.join(dir, ".chi"))
+      File.write(File.join(dir, Samagotchi::MemoryPaths::MARKER), "id: #{id}\n")
+      dir
+    end
+
+    def session(root, id: self.id) = instance_double(Samagotchi::Session, project_root: root, project_id: id)
+    def member?(root, of:, id: self.id) = described_class::Members.new(root: of, id: id).include?(session(root))
+
+    it "has a copy's sessions apart, each way, and a project's own" do
+      first = marked("notes")
+      copy = marked("copy")
+
+      expect([member?(first, of: first), member?(copy, of: first)]).to eq([true, false])
+      expect([member?(copy, of: copy), member?(first, of: copy)]).to eq([true, false])
+    end
+
+    it "has a copy's older sessions apart once the copy has its own id, or is a repository" do
+      first = marked("notes")
+      expect(member?(marked("copy", id: "copy-00000000"), of: first)).to be false
+      expect(member?(repo_root.tap { repo }, of: first)).to be false
+    end
+
+    it "has the sessions of a moved folder: its old path gone (or unmounted), or a plain folder now" do
+      moved = marked("moved")
+      expect(member?(File.join(real_tmp, "gone"), of: moved)).to be true
+      expect(member?(plain, of: moved)).to be true
+    end
+
+    it "has the sessions of the same folder by another path: a link left at the old one, a link in the root" do
+      moved = marked("moved")
+      link = File.join(real_tmp, "old").tap { |path| File.symlink(moved, path) }
+      expect([member?(link, of: moved), member?(moved, of: link)]).to eq([true, true])
+    end
+
+    it "has both paths' sessions when the asking root itself is gone: it moved to the other" do
+      expect(member?(marked("moved"), of: File.join(real_tmp, "gone"))).to be true
+    end
+
+    it "matches no other root without an id, and none of another id" do
+      moved = marked("moved")
+      expect(described_class::Members.new(root: moved).include?(session("/gone", id: nil))).to be false
+      expect(described_class::Members.new(root: moved, id: id).include?(session("/gone", id: "other-00000000"))).to be false
+    end
+
+    it "looks at another root once, however many sessions have it" do
+      members = described_class::Members.new(root: marked("notes"), id: id)
+      copy = marked("copy")
+      expect(Samagotchi::MemoryPaths).to receive(:apart?).once.and_call_original
+      expect(Array.new(50) { members.include?(session(copy)) }.uniq).to eq([false])
+    end
+  end
+
   describe "the session's project" do
     def session_in(dir, preview: "")
       Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: dir, now: next_stamp).tap do |s|

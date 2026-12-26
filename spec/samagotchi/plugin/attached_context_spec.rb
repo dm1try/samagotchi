@@ -333,7 +333,7 @@ RSpec.describe Samagotchi::Plugin::AttachedContext do
       with_text(Samagotchi::ContextSources.session_location(copy_session.id, state_dir: state_dir), "copy-pr", "copy text")
       memories = Samagotchi::MemoryPaths.scope_dir("project", cwd: original)
       FileUtils.mkdir_p(memories)
-      File.write(File.join(memories, ".root"), "#{original}\n")
+      File.write(File.join(memories, ".root"), "#{File.realpath(original)}\n")
       host.cwd = -> { copy }
 
       project = Samagotchi::Plugin::Project.for(copy)
@@ -341,6 +341,11 @@ RSpec.describe Samagotchi::Plugin::AttachedContext do
       expect(project.key).to be_nil
       expect(rows.map { |row| row[:name] }).to include("copy-pr")
       expect(rows.map { |row| row[:name] }).not_to include("original-pr")
+
+      # Nor the copy's for the original, which holds the claim.
+      host.cwd = -> { original }
+      rows = Samagotchi::Plugin::Context.new(bundle: "k", label: "k", settings: {}, host: host).context.snapshots
+      expect(rows.map { |row| row[:name] }).to eq(["original-pr"])
     end
 
     it "reads the sessions in no project's for a folder in none" do

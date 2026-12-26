@@ -192,7 +192,8 @@ module Samagotchi
     #   sessions in no project (Session#project_root nil); a root, the
     #   sessions of that project (a worktree's session has its repository's)
     # @param project_id [String, nil] the asking project's id, when it has one;
-    #   old sessions with the same id match even after its root moved
+    #   old sessions with the same id match even after its root moved, a
+    #   copied folder's don't (ProjectScope::Members)
     # @param changed_since [Time, nil] only the files written after it
     #   (Session.list's changed_since:, before any is parsed)
     # @return [Array<Session>]
@@ -223,9 +224,8 @@ module Samagotchi
       when :all then kept
       when :none then kept.select { |s| s.project_root(cache: cache).nil? }
       else
-        kept.select do |s|
-          s.project_root(cache: cache) == project.to_s || (!project_id.nil? && s.project_id == project_id)
-        end
+        members = ProjectScope::Members.new(root: project.to_s, id: project_id, cache: cache)
+        kept.select { |s| members.include?(s) }
       end
     end
 

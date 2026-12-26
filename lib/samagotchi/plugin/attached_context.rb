@@ -181,9 +181,9 @@ module Samagotchi
         rows = []
         rows.concat(texts(ContextSources.project_location(project.key, state_dir: state_dir), nil)) if project.key
         dir = File.join(ContextSources.root(state_dir: state_dir), "sessions")
-        cache = {}
+        members = ProjectScope::Members.new(root: project.root, id: project_id)
         (Dir.exist?(dir) ? Dir.children(dir).sort : []).each do |id|
-          next unless SessionPaths.valid_id?(id) && project_session?(id, project.root, cache, project_id: project_id)
+          next unless SessionPaths.valid_id?(id) && project_session?(id, members)
 
           rows.concat(texts(ContextSources.session_location(id, state_dir: state_dir), id))
         end
@@ -194,13 +194,13 @@ module Samagotchi
 
       def state_dir = @host.state_dir&.call || Session.default_state_dir
 
-      # Whether saved session +id+ is of +root+ (nil: of no project), or of
-      # +project_id+ when the asking project has one; not a test_run or scratch one.
-      def project_session?(id, root, cache, project_id: nil)
+      # Whether saved session +id+ is one of +members+ (ProjectScope::Members);
+      # not a test_run or scratch one.
+      def project_session?(id, members)
         summary = Session.summary_from_file(SessionPaths.session_file(id, state_dir: state_dir))
         return false if summary.nil? || summary.test_run || summary.scratch
 
-        summary.project_root(cache: cache) == root || (!project_id.nil? && summary.project_id == project_id)
+        members.include?(summary)
       end
 
       def texts(location, session_id)

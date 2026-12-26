@@ -22,6 +22,10 @@ and commands may change between minor versions. How releases are made:
 - When a finished task, a peer's message or a changed attached context starts a turn right after the session's worker restarted, the note about changed memories now comes before that news. Before, it came after it, so the last thing the model read was about the memory list, not what it was woken for.
 - memory-history 0.1.1: on macOS, after a memory was renamed only in case (`Notes` to `notes`), the next write is recorded with its session, tool and author.
 - memory-history 0.1.1: a memory file chi has no right to read is left out, with one warning, and every other change is recorded as always. Before, it stopped the history for a minute at a time, and changes made then lost their author.
+- `chi update` no longer ends the row of a bundle whose new version it merged into your edited memory with the path of an internal file (`…/manifest.json`), as if something had gone wrong. The update itself was right.
+- When you copied a chi project folder (`chi project init`), the sessions of the copy counted as the first folder's too, in reflect's numbers and the knowledge bundle's past sessions and attached context. Each folder has its own again, also after `chi project init --new-id` in the copy. A moved folder still keeps its older sessions ([docs/memory.md](docs/memory.md)). What the knowledge bundle already took from a copy's sessions stays in its index until you remove the `sessions` source and add it again.
+- Pages: a very small number, such as a price per token, reads the same in the terminal as in chi web: `0.00005`. Before, `chi page run` and `chi page show` printed `5.0e-05`.
+- `chi web`: a long whole number on a page, such as the id of a post, shows all its digits. Before, a number over 2^53 was rounded (`1739284756102938624` read `1739284756102938600`), so an id copied from the page was wrong. A page needs no new run ([docs/pages.md](docs/pages.md#what-ui-takes)).
 
 ## [0.226.0] - 2026-12-26
 

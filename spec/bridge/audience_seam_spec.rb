@@ -31,6 +31,9 @@ RSpec.describe "Bridge audiences" do
   after do
     @clients.each(&:stop)
     @bridges.each(&:stop)
+    # An instance that detached itself is joined by nobody: none is left for the next example.
+    wait_for("the audience threads to end") { audience_threads.empty? }
+  ensure
     WebMock.disable_net_connect! if defined?(WebMock)
   end
 
@@ -881,7 +884,8 @@ RSpec.describe "Bridge audiences" do
       expect(get("snapshot")).to eq([404, { "error" => "no_audience" }])
       bridge.audiences_tick
       expect(get("snapshot").first).to eq(404)
-      expect(audience_threads).to be_empty
+      # It struck itself out on its own thread, which may still be on its way out.
+      wait_for("the struck out thread to end") { audience_threads.empty? }
     end
   end
 
@@ -981,7 +985,8 @@ RSpec.describe "Bridge audiences" do
       bridge.stop
       expect(SpecWaiting.mono - started).to be < Samagotchi::Bridge::REQUEST_GRACE_SECONDS + 1
       expect(live.wait_closed).to be(true)
-      expect(audience_threads).to be_empty
+      # Its thread may see the stop first and detach itself: then #stop doesn't join it.
+      wait_for("the instance's thread to end") { audience_threads.empty? }
     end
 
     it "never makes a turn wait on a slow audience client" do

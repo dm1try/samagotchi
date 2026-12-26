@@ -73,7 +73,8 @@ the script adds them, at most 20.
     the first two columns whose cells are all numbers or empty.
   - `total:` a Hash by column key, shown as a last row.
   - A cell: a number stays a number, `nil` shows blank (`—` in the terminal), `true`/`false` stay, anything else is
-    its text (NaN and Infinity too). A cell over 300 characters is cut with `…`.
+    its text (NaN and Infinity too). A whole number of any size keeps all its digits, in chi web too (a post's or a
+    message's long id); a browser older than Safari 18.4 or Chrome 114 rounds one over 2^53. A cell over 300 characters is cut with `…`.
 - **`ui.walk(title:, actors:, steps:)`** (or one Hash): a scenario walk, the same data and rules as a `chi-ui` walk in
   an answer ([inline widgets](internals/inline-widgets.md#the-schemas)), drawn by the same widget. A walk the schema
   refuses fails the run with its reason.
