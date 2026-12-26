@@ -101,12 +101,12 @@ jobs:
       - name: Bundle specs (rake bundles:specs)
         id: specs
         run: bundle exec rake bundles:specs
-      # As the rspec jobs' flake check, from the specs' --format json
+      # As the rspec jobs' flake check, from the specs' FailuresLogger
       # report, rerun on the bundle test kit alone (docs/testing.md, "Flakes").
       - name: Rerun the failed examples (flake check)
         if: failure() && steps.specs.outcome == 'failure'
         run: >-
-          ruby script/rerun_failures.rb --job "bundles:check" --log tmp/bundle_failures.json
+          ruby script/rerun_failures.rb --job "bundles:check" --log tmp/bundle_failures.log
           --rspec "bundle exec rspec --options /dev/null -r samagotchi/testing/rspec"
 
   web:

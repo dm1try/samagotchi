@@ -52,5 +52,24 @@ RSpec.describe SpecProcesses do
     it "gives no argument without a map" do
       expect(described_class.balanced(nil) { |args| args }).to eq([])
     end
+
+    it "keys bundle spec folders by the runtime log" do
+      root = File.expand_path("../..", __dir__)
+      dirs = described_class.bundle_spec_dirs(root)
+      expect(dirs).not_to be_empty
+      specs = dirs.flat_map do |dir|
+        Dir.glob("**/*_spec.rb", base: File.join(root, dir)).map { |spec| "#{dir}/#{spec}" }
+      end
+      map = SpecMap.new("specs" => specs.to_h { |spec| [spec, { "t" => 1.0 }] })
+
+      described_class.balanced(map) do |args|
+        Dir.chdir(root) do
+          groups = ParallelTests::RSpec::Runner.tests_in_groups(dirs.dup, 2, runtime_log: args[1], quiet: true)
+          times = File.read(args[1])
+          expect(groups.flatten).not_to be_empty
+          groups.flatten.each { |spec| expect(times).to include("#{spec}:") }
+        end
+      end
+    end
   end
 end

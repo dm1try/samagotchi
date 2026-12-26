@@ -427,8 +427,9 @@ only the failed examples, once, with plain `rspec`. It reads their ids from `tmp
 (`.rspec_parallel`'s `FailuresLogger`) and writes the job summary: **Flaky: passed on rerun** or **Failed twice**,
 with the example ids, the Ruby version and the job. It skips the rerun when no ids were logged (a load error) or more
 than 20 failed (a real breakage). The job fails either way: a flake is a bug to fix, not a pass. The `bundles` job
-does the same after `rake bundles:specs`: that run writes rspec's `--format json` report to
-`tmp/bundle_failures.json` (the failed examples' ids and full descriptions, as the main suite's summary has), and the rerun (`--rspec`) runs on the bundle test kit alone, as the specs ran.
+does the same after `rake bundles:specs`: that run writes `tmp/bundle_failures.log` with `FailuresLogger`'s rerun
+lines, and the rerun (`--rspec`) runs on the bundle test kit alone, as the specs ran. An old log is removed before
+each run, so it cannot supply ids to a later failure.
 
 The e2e jobs are the one exception: under `CI` Playwright retries a failed test once (`retries` in
 `spec/e2e/playwright.config.js`; a local `npm run e2e` has none). A test that passes on its retry passes the job,
@@ -517,10 +518,11 @@ tested against another chi must not test that chi's copy.
 
 These specs live **next to the bundle**, in `lib/samagotchi/bundles/<name>/spec/` (their fixtures in its
 `spec/fixtures/`), and require only `samagotchi/testing/rspec` (tagged `:bundle` by their path): no `spec_helper`, no
-`spec/support`, as an external bundle's specs would run. `rake bundles:specs` runs them that way
-(`rspec --options /dev/null -r samagotchi/testing/rspec`), in CI's bundles job; the full suite runs them too, under
-`spec_helper`, given both roots (plain `rspec` runs `spec/` only: `.rspec` holds no `--pattern`, which would make
-`rspec FILE` run everything). They are never shipped: the gem and an install leave `spec/` out, and the release
+`spec/support`, as an external bundle's specs would run. `rake bundles:specs` runs them that way in several
+processes (`parallel_rspec` with `rspec --options /dev/null -r samagotchi/testing/rspec`, plus a guard that fails
+if `spec_helper` was loaded), in CI's bundles job; the full suite runs them too, under `spec_helper`, given both
+roots (plain `rspec` runs `spec/` only: `.rspec` holds no `--pattern`, which would make `rspec FILE` run everything).
+They are never shipped: the gem and an install leave `spec/` out, and the release
 tools' version check ignores a bundle's `spec/` (a spec-only change needs no bump). A spec that needs whole turns
 (install → Engine → `run_turn`) lives there too: `start_session(dir)` runs them with the model's answers written by the
 test. Only what the kit can't reach (chi web, a worker) stays in `spec/samagotchi/plugin/<name>_bundle_spec.rb`.
@@ -644,10 +646,13 @@ picks beyond it; `--why` and `--run` add `no spec map
 runs the script passes one of them).
 
 **`--run`** is the whole required run but for `npm run lint` and `npm run e2e`, which a hint asks for. It runs the list
-with `bundle exec rspec`. Above 15 recorded seconds the list's best 15 seconds go first in one rspec, so a break there
-shows at once, and the rest follows whatever they said, with `bundle exec parallel_rspec` in one process per two cores, 8 at most (`--jobs N` wins; 36 cores, a wide merge: 4
-82 s, 8 54 s, 12 44 s; not 12, since several checkouts run theirs at once) and `--format progress`, which leaves
-`tmp/parallel_runtime_rspec.log` and `tmp/parallel_failures.log` as the last full run left them. Beside the specs it
+with `bundle exec rspec`. Above 15 recorded seconds the list's best 15 seconds go first in one rspec and the rest starts
+at the same time with `bundle exec parallel_rspec`; the first batch's output is printed first, then the rest's, so an
+early break shows before the later output. The first batch counts as one process: the rest gets one fewer worker than
+`--jobs N` (one per two cores, 8 at most; 36 cores, a wide merge: 4 82 s, 8 54 s, 12 44 s; not 12, since several
+checkouts run theirs at once). With `--jobs 1` the two batches stay sequential to keep that cap. Ctrl-C stops both
+batches and their process groups. `--format progress` leaves `tmp/parallel_runtime_rspec.log` and
+`tmp/parallel_failures.log` as the last full run left them. Beside the specs it
 runs the page tests, all of them (`npm test`, 15 s: picking some is not worth its rules), when the change has one of
 `PAGE_FILES` (`script/affected_specs/picker.rb`): the page's files, the page tests' own, the shared cases and fixtures,
 the Bridge's files. A page test that reads another file of the repo adds it there (`page_files_spec.rb` finds it). Only
