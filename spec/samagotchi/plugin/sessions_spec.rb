@@ -373,12 +373,17 @@ RSpec.describe Samagotchi::Plugin::Sessions do
       copy_session = saved(copy)
       memories = Samagotchi::MemoryPaths.scope_dir("project", cwd: original)
       FileUtils.mkdir_p(memories)
-      File.write(File.join(memories, ".root"), "#{original}\n")
+      File.write(File.join(memories, ".root"), "#{File.realpath(original)}\n")
       host.cwd = -> { copy }
 
       expect(Samagotchi::Plugin::Project.for(copy).key).to be_nil
       expect(sessions.list.map { |row| row[:id] }).to eq([copy_session.id])
       expect(sessions.list.map { |row| row[:id] }).not_to include(original_session.id)
+
+      # Nor the copy's for the original, which holds the claim.
+      host.cwd = -> { original }
+      in_original = Samagotchi::Plugin::Context.new(bundle: "b", label: "l", settings: {}, host: host).sessions
+      expect(in_original.list.map { |row| row[:id] }).to eq([original_session.id])
     end
 
     it "passes changed_since: through to SessionStats.summaries" do

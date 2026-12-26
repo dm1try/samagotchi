@@ -1983,7 +1983,7 @@ ctx.sessions.present_ids   # => ["3f2a9c1e-…", …]  every saved session's id
   `waiting_schedules`: guard with `ctx.sessions.respond_to?(:waiting_schedules)` and
   degrade (the note just names no schedule).
 - `list(changed_since: nil)` lists this project's saved sessions
-  (`ctx.project.root`'s, or its `ctx.project.key` for a marked project after a move; a session in no project lists the ones in none),
+  (`ctx.project.root`'s, or its `ctx.project.key` for a marked project after a move, never a copied folder's; a session in no project lists the ones in none),
   newest updated first, archived ones included, never a scratch or test_run
   one: the listing `SessionStats.summaries` gives (reflect's counts read it
   too). Each file is parsed, so call it from your own thread, not every
@@ -2065,7 +2065,7 @@ gets a note when its text changes.
   (nil before any text; chi 0.63.0).
 - `snapshots` (read-only) gives the latest texts of this project's sources
   and of the sources this project's sessions keep as their own (including old
-  sessions after a marked project moves, matched by its memories key; a session in no project: the sessions in none), project ones first, then by session id
+  sessions after a marked project moves, matched by its memories key, not a copied folder's; a session in no project: the sessions in none), project ones first, then by session id
   and name; `session_id` is nil for a project's. A source with no text yet
   is left out, and it never runs a command. It reads every snapshot file, so
   call it from your own thread (the knowledge bundle's context source does).

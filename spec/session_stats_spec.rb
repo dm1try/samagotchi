@@ -462,6 +462,20 @@ RSpec.describe Samagotchi::SessionStats do
       expect(described_class.summaries(project: new, project_id: project_id).map(&:id)).to eq([sid(2), sid(1)])
     end
 
+    it "counts a copied marked project's sessions as the copy's, and names it as another project" do
+      first, copy = %w[notes notes-copy].map do |name|
+        File.join(File.realpath(@tmp), name).tap do |dir|
+          FileUtils.mkdir_p(File.join(dir, ".chi"))
+          File.write(File.join(dir, ".chi", "project.yml"), "id: notes-1a2b3c4d\n")
+        end
+      end
+      write_session(1, root: first, "project_id" => "notes-1a2b3c4d")
+      write_session(2, root: copy, "project_id" => "notes-1a2b3c4d")
+
+      counts = [first, copy].map { |dir| read(project: dir).then { |l| [l.sessions.map(&:id), l.projects.map(&:name)] } }
+      expect(counts).to eq([[[sid(1)], ["notes-copy"]], [[sid(2)], ["notes"]]])
+    end
+
     it "does not match two nil project ids across different roots" do
       write_session(1, root: "/work/old")
       write_session(2, root: "/work/new")

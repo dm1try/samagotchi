@@ -23,6 +23,7 @@ and commands may change between minor versions. How releases are made:
 - memory-history 0.1.1: on macOS, after a memory was renamed only in case (`Notes` to `notes`), the next write is recorded with its session, tool and author.
 - memory-history 0.1.1: a memory file chi has no right to read is left out, with one warning, and every other change is recorded as always. Before, it stopped the history for a minute at a time, and changes made then lost their author.
 - `chi update` no longer ends the row of a bundle whose new version it merged into your edited memory with the path of an internal file (`…/manifest.json`), as if something had gone wrong. The update itself was right.
+- When you copied a chi project folder (`chi project init`), the sessions of the copy counted as the first folder's too, in reflect's numbers and the knowledge bundle's past sessions and attached context. Each folder has its own again, also after `chi project init --new-id` in the copy. A moved folder still keeps its older sessions ([docs/memory.md](docs/memory.md)). What the knowledge bundle already took from a copy's sessions stays in its index until you remove the `sessions` source and add it again.
 
 ## [0.226.0] - 2026-12-26
 
