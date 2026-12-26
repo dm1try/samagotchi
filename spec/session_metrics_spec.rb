@@ -362,6 +362,19 @@ RSpec.describe Samagotchi::SessionMetrics do
     expect(snap[:tokens]).to include(prompt_sum: 0, completion_sum: 3, source: "estimate")
   end
 
+  it "keeps the estimate when a chunk's usage reports only zeros" do
+    feed([
+      { type: :turn_started, session_id: "zeros", prompt: "x" },
+      { type: :generation_started, iteration: 1 },
+      { type: :generation_chunk, iteration: 1, content: "hello world",
+        payload: { "content" => "hello world", "usage" => { "prompt_tokens" => 0, "completion_tokens" => 0 } } },
+      { type: :generation_completed, iteration: 1 },
+      { type: :turn_completed, status: "completed" }
+    ])
+
+    expect(metrics.snapshot[:tokens]).to include(prompt_sum: 0, completion_sum: 3, source: "estimate")
+  end
+
   it "sums completion tokens across multiple generations in a tool-call loop" do
     feed([
       { type: :turn_started, session_id: "sess-multi", prompt: "x" },

@@ -16,7 +16,7 @@ module Samagotchi
   # `completion_tokens_details.reasoning_tokens` breakdowns (cache writes:
   # Anthropic models, prompt caching's first request). Those fields are nil when a payload doesn't carry them.
   #
-  # from_payload returns nil when no server token counts are present, so a
+  # from_payload returns nil when a payload has no token counts or only zeros, so a
   # caller can fall back to a chars/4 heuristic. The reported values are
   # cumulative per request, so callers should take the running MAX across
   # chunks (see SessionMetrics).
@@ -48,7 +48,7 @@ module Samagotchi
           *both(usage, :completion_tokens), *both(payload_hash, :completion_tokens),
           *both(payload_hash, :predicted_n), *both(payload_hash, :tokens_predicted), *both(timings, :predicted_n)
         )
-        return nil unless prompt_tokens || completion_tokens || reported_completion_tokens
+        return nil unless prompt_tokens || completion_tokens
 
         details = hash_at(usage, :prompt_tokens_details)
         new(

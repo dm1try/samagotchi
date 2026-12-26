@@ -96,6 +96,17 @@ RSpec.describe "Usage parsing" do
     expect(context({})).to be_nil
   end
 
+  # A server count, even 0, stops SessionMetrics' chars/4 estimate.
+  {
+    "OpenAI usage" => { "usage" => { "prompt_tokens" => 0, "completion_tokens" => 0 } },
+    "llama.cpp final counts" => { "tokens_predicted" => 0 },
+    "llama.cpp streamed timings" => { "timings" => { "predicted_n" => 0 } }
+  }.each do |shape, payload|
+    it "has no counts for #{shape} that report only zeros" do
+      expect(Samagotchi::TokenUsage.from_payload(payload)).to be_nil
+    end
+  end
+
   # ContextUsage used Integer() and read "010" as octal 8 and skipped "50.0".
   it "reads numeric strings as decimal in both" do
     payload = { "usage" => { "prompt_tokens" => "010", "completion_tokens" => "50.0", "total_tokens" => "060" } }
