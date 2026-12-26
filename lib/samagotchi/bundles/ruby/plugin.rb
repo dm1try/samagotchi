@@ -8,7 +8,8 @@
 # --pattern hid the specs (a nested project's .rspec overrides one). The
 # summary reads green, so the model takes the suite as passing and moves on
 # with code no test ever loaded. after_tool_call checks the run: the command
-# runs rspec, and every summary line in its output counted 0 examples.
+# runs rspec, and every summary line in its output counted 0 examples and no
+# error outside of them.
 #
 # The command: one of its simple commands (split at &&, ||, ;, | and a
 # newline, so after a leading `cd x &&` too) starts with `rspec`,
@@ -20,9 +21,11 @@
 # The output: every `<N> examples, <M> failures` line (RSpec's summary,
 # `0 examples, 0 failures` or `, 3 pending` after it) counts, and the hint
 # comes when all of them are 0: parallel_rspec prints one per process, so a
-# single process with examples leaves its 0 out of the total. An output with
-# no summary line (a spec that fails to load, a missing path, a killed run)
-# says what is wrong already: the hint doesn't repeat it.
+# single process with examples leaves its 0 out of the total. A spec file that
+# fails to load, or a path that doesn't exist, ends in a summary too: `0
+# examples, 0 failures, 1 error occurred outside of examples`. One such line
+# is enough for no hint, and so is an output with no summary line (a killed
+# run): it says what is wrong already, and the hint would give another reason.
 #
 # The hint is a steer: its own user message in the conversation at the
 # loop's next boundary, shown as `ruby> nudged: …`, dropped (logged) if the
@@ -31,7 +34,8 @@
 class Plugin
   HINT = "rspec ran 0 examples: check the path, the filter (-e/--tag) or the .rspec --pattern"
   PROGRAMS = %w[rspec parallel_rspec].freeze
-  SUMMARY = /\b(\d+) examples?, (\d+) failures?\b/
+  # RSpec's summary: the examples, and the errors outside of them if any.
+  SUMMARY = /\b(\d+) examples?, \d+ failures?\b(?:, \d+ pending)?(, \d+ errors? occurred outside of examples)?/
   # Where a simple command ends: the next one runs its own program.
   SEGMENTS = /&&|\|\||[;|\n]/
   ASSIGNMENT = /\A[A-Za-z_][A-Za-z0-9_]*=/
@@ -66,9 +70,9 @@ class Plugin
   end
 
   # Whether the output has summary lines and every one of them counts 0
-  # examples.
+  # examples and no error outside of them.
   def self.zero_examples?(output)
-    counts = output.to_s.scan(SUMMARY).map { |examples, _failures| examples.to_i }
-    !counts.empty? && counts.all?(&:zero?)
+    summaries = output.to_s.scan(SUMMARY)
+    !summaries.empty? && summaries.all? { |examples, errors| examples.to_i.zero? && errors.nil? }
   end
 end

@@ -1,11 +1,11 @@
 ---
 name: ruby
-version: 0.1.1
+version: 0.1.2
 scope: system
 description: "An RSpec run with no examples at all (`0 examples, 0 failures`) steers a hint into the turn: check the path, the filter (-e/--tag) or the .rspec --pattern"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:4a4c73d44c807759fafc6531714e890d4e70c6b4548ea88ad88c30b3f73fe57f
+  sha256: sha256:46790f3d37659482e8fdba375cebeb08d86f92e25f066fa64346a48e285d6556
 # after_tool_call's result: (0.57.0)
 requires_chi: ">= 0.57.0"

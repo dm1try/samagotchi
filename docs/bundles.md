@@ -1709,9 +1709,11 @@ can say why the run was empty. It never runs anything.
   output counts (RSpec's summary, with or without `, N pending`), and the
   hint comes when all of them are 0. `parallel_rspec` prints one per
   process, so a single process with examples leaves its 0 out of the total.
-- **No summary line, no hint.** A spec that fails to load, a path that
-  doesn't exist, a command killed at its limit: the output already says what
-  is wrong, and the hint would only repeat it.
+- **An error, no hint.** A spec file that fails to load, or a path that
+  doesn't exist, ends in `0 examples, 0 failures, 1 error occurred outside
+  of examples`; a command killed at its limit has no summary line. The
+  output already says what is wrong, and the hint would give another reason.
+  With `parallel_rspec`, one process with such an error is enough.
 
 Nothing is remembered, so the next 0-example run hints again: it can be
 the same mistake on another command, or a different one. A hint the model
