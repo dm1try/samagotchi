@@ -435,6 +435,18 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
                                                                                      requested_model: "m")
   end
 
+  it "puts written and draft counts on :generation_completed" do
+    usage = Samagotchi::LLM::Usage.from_payload(
+      "usage" => { "prompt_tokens" => 10, "completion_tokens" => 4 },
+      "timings" => { "draft_n" => 3, "draft_n_accepted" => 2 }
+    )
+    backend.adapter = FakeChatAdapter.new(text("hi", usage: usage))
+    run
+
+    expect(events.find { |event| event[:type] == :generation_completed })
+      .to include(out: 4, draft_n: 3, draft_accepted: 2)
+  end
+
   it "puts the response's prompt-cache counts on :generation_completed" do
     usage = Samagotchi::LLM::Usage.new(prompt_tokens: 15_000, completion_tokens: 3, source: :server, cached_tokens: 14_728,
                                        cache_write_tokens: 40)

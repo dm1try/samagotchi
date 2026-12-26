@@ -16,12 +16,13 @@ module Samagotchi
   # `completion_tokens_details.reasoning_tokens` breakdowns (cache writes:
   # Anthropic models, prompt caching's first request). Those fields are nil when a payload doesn't carry them.
   #
-  # from_payload returns nil when no server token counts are present, so a
+  # from_payload returns nil when a payload has no token counts or only zeros, so a
   # caller can fall back to a chars/4 heuristic. The reported values are
   # cumulative per request, so callers should take the running MAX across
   # chunks (see SessionMetrics).
   class TokenUsage < Data.define(:prompt_tokens, :completion_tokens, :cached_tokens, :cache_write_tokens,
-                                 :reasoning_tokens, :cost, :predicted_per_second, :prompt_per_second, :predicted_ms, :source)
+                                 :reasoning_tokens, :cost, :predicted_per_second, :prompt_per_second, :predicted_ms, :source,
+                                 :draft_n, :draft_accepted, :reported_completion_tokens)
     CHARS_PER_TOKEN = 4.0
     # Re-prefilled tokens under this are none (ReprefillMeter#tokens,
     # SessionMetrics): servers count the cache in blocks (OpenAI's 128).
@@ -43,12 +44,17 @@ module Samagotchi
           *both(usage, :completion_tokens), *both(payload_hash, :completion_tokens),
           *both(payload_hash, :predicted_n), *both(payload_hash, :tokens_predicted), *both(timings, :predicted_n)
         )
+        reported_completion_tokens = first_nonnegative(
+          *both(usage, :completion_tokens), *both(payload_hash, :completion_tokens),
+          *both(payload_hash, :predicted_n), *both(payload_hash, :tokens_predicted), *both(timings, :predicted_n)
+        )
         return nil unless prompt_tokens || completion_tokens
 
         details = hash_at(usage, :prompt_tokens_details)
         new(
           prompt_tokens: prompt_tokens,
           completion_tokens: completion_tokens,
+          reported_completion_tokens: reported_completion_tokens,
           cached_tokens: first_positive(*both(details, :cached_tokens), *both(timings, :cache_n)),
           cache_write_tokens: first_positive(*both(details, :cache_write_tokens)),
           reasoning_tokens: first_positive(*both(hash_at(usage, :completion_tokens_details), :reasoning_tokens)),
@@ -56,7 +62,9 @@ module Samagotchi
           predicted_per_second: positive_number(*both(timings, :predicted_per_second)),
           prompt_per_second: positive_number(*both(timings, :prompt_per_second)),
           predicted_ms: positive_number(*both(timings, :predicted_ms)),
-          source: :server
+          source: :server,
+          draft_n: first_nonnegative(*both(timings, :draft_n)),
+          draft_accepted: first_nonnegative(*both(timings, :draft_n_accepted))
         )
       end
 
@@ -90,6 +98,11 @@ module Samagotchi
         end
 
         nil
+      end
+
+      # A reported zero is data; an absent or invalid count is nil.
+      def first_nonnegative(*values)
+        number(*values)&.to_i
       end
 
       private
