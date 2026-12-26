@@ -67,7 +67,7 @@ RSpec.describe "The web-search bundle", :bundle do
       expect(bundle.found).not_to include(kind: "url", url: "https://example.com/2")
     end
 
-    it "still answers when the host context has no found API" do
+    it "still answers when the chi context has no found API" do
       bundle = plugin
       bundle.http.stub(:get, base, json: searxng(results: [result(1)]))
       legacy_context = Object.new

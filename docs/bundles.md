@@ -346,7 +346,10 @@ bundles:
 
 ## The web-search bundle
 
-`chi bundle install web-search` installs the bundle shipped with chi (`lib/samagotchi/bundles/web-search/plugin.rb`).
+`chi bundle install web-search` installs the bundle. It lives in its own repo, which has its settings and issues:
+[chi-web-search](https://github.com/dm1try/chi-web-search#readme). chi ships a copy of one tagged version, so
+install it by name, not from the repo's address: `chi update` then keeps it current.
+
 No profile includes it, since it needs a running [SearXNG](https://docs.searxng.org), so `chi update` lists it as
 not installed until you install it. It gives the model one tool, `web_search`, which asks your SearXNG through its
 JSON API. `web_fetch` fetches a URL but can't find one; `web_search` finds them, and the model then reads the ones it
@@ -370,29 +373,9 @@ them; older chi versions keep working without the mark.
   reached, a 403 (JSON not enabled), a 429 (its limiter) or an answer that isn't JSON each give an `Error:` line that
   says what to fix.
 
-```yaml
-# config.yml
-bundles:
-  web-search:
-    url: http://127.0.0.1:8888   # the SearXNG root
-    max_results: 8               # results listed, 1..20
-    timeout: 10                  # seconds per read
-    # optional, sent only when set:
-    language: en
-    safesearch: 0                # 0, 1 or 2
-    categories: general          # comma-separated
-    engines: duckduckgo,brave    # comma-separated
-```
-
-| key | default | |
-|---|---|---|
-| `url` | `http://127.0.0.1:8888` | the SearXNG root, `http` or `https` with a host; a trailing `/` is fine |
-| `max_results` | `8` | clamped to 1..20 |
-| `timeout` | `10` | seconds; a value that isn't a positive number uses the default |
-| `language` | unset | unset (the default): SearXNG picks the language from the query; set it (e.g. `en`) to force one; dates and some results may follow your region |
-| `safesearch` | unset | `0`, `1` or `2` |
-| `categories`, `engines` | unset | comma-separated. SearXNG silently drops names it doesn't know, so a typo gives its defaults |
-
+- **Settings:** all optional. With no `language`, SearXNG picks it from the query (dates and some results may follow
+  your region); set it (e.g. `en`) to force one. SearXNG silently drops `categories` and `engines` it doesn't know, so
+  a typo gives its defaults.
 - **Privacy:** the query goes to your SearXNG and on to the engines it is configured with. No guardrail rule asks
   about it by default; add one (`tool: web_search`, `verdict: ask`) if you want to approve each search.
 - **Toolkits:** every toolkit declares `web_search` ([Toolkits](configuration.md#toolkits)), `lean` and `child`
