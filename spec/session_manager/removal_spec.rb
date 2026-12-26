@@ -11,6 +11,7 @@ require "samagotchi/schedules"
 require "samagotchi/bridge"
 require "samagotchi/reminder_store"
 require "samagotchi/audience_view_store"
+require_relative "../support/cache_log"
 require_relative "../support/session_manager_context"
 require "samagotchi/tools/task_runtime"
 require "support/task_dirs"
@@ -84,6 +85,39 @@ RSpec.describe Samagotchi::SessionManager do
       expect(result).to eq(id: session.id, removed: [session_file, session_dir], stopped: false)
       expect(File.exist?(session_file)).to be false
       expect(Dir.exist?(session_dir)).to be false
+    end
+
+    describe "the log record" do
+      include CacheLog
+
+      before { log_to(File.join(tmpdir, "chi.log")) }
+
+      def deleted_records = log_records.select { |record| record.event == "session_deleted" }
+
+      it "is one session_deleted for the session, with its id only" do
+        described_class.delete_session(session.id, state_dir: tmpdir)
+
+        expect(deleted_records.map { |r| [r.level, r.tag, r.sid, r.fields] }).to eq([["INFO", "worker", session.id[0, 8], {}]])
+      end
+
+      it "is not written for a refused delete, nor for a leftover folder with no session file" do
+        expect { described_class.delete_session(session.id, state_dir: tmpdir, still: -> { false }) }
+          .to raise_error(described_class::DeleteRefused)
+        FileUtils.mkdir_p(session_dir)
+        FileUtils.rm_f(session_file)
+        described_class.delete_session(session.id, state_dir: tmpdir)
+
+        expect(Dir.exist?(session_dir)).to be(false)
+        expect(deleted_records).to eq([])
+      end
+
+      it "is one for each session of a tree" do
+        other = new_session_in(tmpdir)
+
+        described_class.delete_ids([session.id, other.id], state_dir: tmpdir)
+
+        expect(deleted_records.map(&:sid)).to eq([session.id[0, 8], other.id[0, 8]])
+      end
     end
 
     it "removes an outbox and its waiting flag with the session" do
