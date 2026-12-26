@@ -1494,7 +1494,9 @@ One record is one line, plus indented payload lines at debug level:
 
 - time (UTC, milliseconds), level, tag, the process id, the session's first
   8 characters (`sid=`, when the record is about one; `turn_started` has the
-  full id as `session=`), the event, then `key=value` fields. A value with a
+  full id as `session=`, the turn's id in the session's analytics as
+  `turn_id=` and its message's, the one `turn_enqueued` has, as
+  `enqueued_id=`), the event, then `key=value` fields. A value with a
   space, quote or `=` is a JSON string, so a record never spans lines;
   control characters (terminal colours in tool output) are escaped.
 - Tags: `turn` (a session's event trail), `http` (model requests),
@@ -1521,6 +1523,8 @@ What each level adds:
   `chi web` start, a hook or a github-pr command that took 1 s or more (`slow_step`, [Hooks](hooks.md#watching-the-stream)),
   what chi changed in the prompt it had already sent and why (`prompt_changed`), and a lost prompt cache with whose
   it is (`cache_miss`; [Reading the numbers](internals/prompt-caching.md#reading-the-numbers)).
+  A `tool_call_completed` that didn't end well has `status=error`, `blocked` or `stopped`, the status the session's
+  analytics count (a command that exited non-zero is `error`); `error=true` is only for an answer that is an `Error:` text.
 - `debug`: payload dumps (each model answer with its thinking, tool calls
   and results, context status), probes and model lists, every web API and
   bridge request.
@@ -1551,6 +1555,8 @@ grep 'sid=6f1c2a9b' ~/.local/state/samagotchi/samagotchi.log
 # model requests only, or warnings and errors
 awk '$3 == "http"' ~/.local/state/samagotchi/samagotchi.log
 awk '$2 == "WARN" || $2 == "ERROR"' ~/.local/state/samagotchi/samagotchi.log
+# the tool calls that failed, were blocked or were stopped
+grep -E ' tool_call_completed .* status=(error|blocked|stopped)' ~/.local/state/samagotchi/samagotchi.log
 # how long each tool call took
 grep ' tool_call_completed ' ~/.local/state/samagotchi/samagotchi.log | grep -o 'tool=[^ ]* ms=[0-9]*'
 ```

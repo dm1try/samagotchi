@@ -426,6 +426,17 @@ RSpec.describe Samagotchi::SessionRetention do
       expect(result[:kept]).to contain_exactly(fresh_empty.id, used.id)
     end
 
+    it "logs one session_deleted for each session it takes, none for a leftover folder" do
+      old_empty = saved
+      orphan("0000-orphan")
+      allow(Samagotchi::Log).to receive(:info).and_call_original
+
+      expect(described_class.prune(state_dir: tmpdir)[:deleted]).to contain_exactly(old_empty.id, "0000-orphan")
+
+      expect(Samagotchi::Log).to have_received(:info).with(:worker, "session_deleted", sid: old_empty.id).once
+      expect(Samagotchi::Log).not_to have_received(:info).with(:worker, "session_deleted", sid: "0000-orphan")
+    end
+
     it "keeps them all with session.keep_empty" do
       allow(Samagotchi::SessionManager).to receive(:discard_empty?).and_return(false)
       old_empty = saved

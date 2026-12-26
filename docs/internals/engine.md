@@ -340,6 +340,7 @@ long as the Engine (tools, hooks, the gate). The rules an edit gets wrong:
   failed `task_wait`, and an execute that exited non-zero, **except** a grep-family search that found nothing
   (`ToolActivity.no_match?`, conservative: when unsure, not a no-match), which stays `ok` with `no_match: true`
   (kept by SessionMetrics and the TurnAccumulator for the web's "no match" word). The model's text is unchanged.
+  The debug log's `tool_call_completed` has it as `status=` when it isn't `ok` (`LogSubscriber`).
 
 The two events' payloads are in "Events" below.
 
