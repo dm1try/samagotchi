@@ -96,6 +96,12 @@ RSpec.describe Samagotchi::Engine, "the log's prompt_changed and cache_miss" do
     File.write(File.join(dir, "index.md"), text)
   end
 
+  # memory.index_on_restart, for the Engines built after this.
+  def lists_after_restart(value)
+    path = File.join(tmp, "config", "samagotchi", "config.yml")
+    File.write(path, YAML.dump(YAML.load_file(path).merge("memory" => { "index_on_restart" => value })))
+  end
+
   # The session as a new worker finds it.
   def restarted(name = model)
     session.save(state_dir: state_dir)
@@ -184,6 +190,7 @@ RSpec.describe Samagotchi::Engine, "the log's prompt_changed and cache_miss" do
       end
 
       it "compares a new worker's first prompt with the saved one, though the listing empties the session's parts" do
+        lists_after_restart("fresh")
         write_index("- **one** · project · 2026-12-01 — a note\n")
         reply
         turn
@@ -193,6 +200,19 @@ RSpec.describe Samagotchi::Engine, "the log's prompt_changed and cache_miss" do
         turn(on: fresh, with: loaded)
         expect(cache_lines).to eq(["prompt_changed iteration=1 at=system changed=indexes@project why=new_worker",
                                    "cache_miss iteration=1 by=chi at=system changed=indexes@project why=new_worker prompt=100100 cached=9000"])
+      end
+
+      it "keeps the memory lists a new worker's session sent, though the listing empties the session's parts" do
+        write_index("- **one** · project · 2026-12-01 — a note\n")
+        reply
+        turn
+        write_index("- **two** · project · 2026-12-02 — another\n")
+        fresh, loaded = restarted
+        reply(usage: [100_100, 9_000])
+        turn(on: fresh, with: loaded)
+        expect(cache_lines).to eq(["cache_miss iteration=1 by=unknown prompt=100100 cached=9000"])
+        sent = server.requests.select { |request| request.path == "/v1/chat/completions" }.map { |request| request.json["messages"].first }
+        expect(sent.last).to eq(sent.first)
       end
     end
   end
@@ -208,6 +228,7 @@ RSpec.describe Samagotchi::Engine, "the log's prompt_changed and cache_miss" do
     end
 
     it "names another chi version, and a kit's own start isn't a reason" do
+      lists_after_restart("fresh")
       session.toolkit = Samagotchi::Toolkit.new(name: "lean")
       write_index("- **one** · project · 2026-12-01 — a note\n")
       reply

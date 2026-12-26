@@ -138,6 +138,7 @@ require_relative "engine/hooks"
 require_relative "engine/guardrails"
 require_relative "engine/participants"
 require_relative "engine/session"
+require_relative "engine/memory_list"
 require_relative "engine/verify"
 require_relative "engine/questions"
 require_relative "engine/toolkit"
@@ -176,6 +177,7 @@ module Samagotchi
     include GuardrailsPart
     include ParticipantsPart
     include SessionPart
+    include MemoryListPart
     include VerifyPart
     include QuestionsPart
     include ToolkitPart
@@ -332,6 +334,7 @@ module Samagotchi
       Log.debug(:model, "backend", provider: backend.provider) if Log.level?(:debug)
       @resume_session = session_id ? Session.load(session_id) : nil
       @prompt_builder = build_system_prompt(memories, appended_prompt_files)
+      @index_on_restart = Config.get("memory.index_on_restart")
       # The session's participants (participants.json), read at each turn's
       # start: their names for the messages they wrote.
       @participants = SessionParticipants.new(state_dir: -> { session_state_dir })
@@ -1165,7 +1168,10 @@ module Samagotchi
       turn.messages = session.messages.dup
       # Built once per Engine (and again after a model switch) so the prompt
       # prefix, and the model server's KV cache for it, stay stable.
-      turn.messages = ContextNote.with_system_head(turn.messages, { role: "system", content: system_prompt })
+      head = { role: "system", content: system_prompt }
+      # A note about the prompt's memory lists is history, before this turn.
+      turn.messages = session.messages.dup if note_memory_lists(session, at: turn.at)
+      turn.messages = ContextNote.with_system_head(turn.messages, head)
       # Where the turn's own messages start (the end event's kept_from):
       # after the head this may have added, before the reminders and prompt.
       turn.history_size = turn.messages.size

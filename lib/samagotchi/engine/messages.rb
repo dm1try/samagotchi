@@ -52,7 +52,8 @@ module Samagotchi
         replaced.tap { recap_after_hide }
       end
 
-      # Add a context note to the session's conversation, between turns: a
+      # Add a context note to the session's conversation, between turns (or
+      # as one starts, before it takes its messages: #note_memory_lists): a
       # tail system message the next turn sees, announced as :context_added.
       # The array is replaced, not mutated, and the append and the event
       # happen under the event lock, so a joining UI sees both or neither.

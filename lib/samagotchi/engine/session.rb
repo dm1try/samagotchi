@@ -9,7 +9,7 @@ module Samagotchi
     # The bound session and its prompt: #session= (its recap, metrics and
     # memories), its state dir, the relay's view, and the system prompt with
     # the memory names it holds. Writes @session, @session_state_dir,
-    # @running_turn_messages; reads @prompt_builder, @reprefill, @metrics,
+    # @running_turn_messages, @memory_list_changes; reads @prompt_builder, @reprefill, @metrics,
     # @used_memories, @question_desk, @state_dir.
     module SessionPart
       # @return [Array<String>] deduped used memory names (thread-safe copy)
@@ -88,8 +88,12 @@ module Samagotchi
         # The resets so far are this build's reasons (ReprefillMeter).
         @reprefill.take_words if record
         # One Built: a #reset! on another thread right after the build leaves it whole.
-        built = @prompt_builder.built_for(chat: chat, thinking: level, layers: layers, record: record)
-        return built.prompt unless record
+        build = -> { @prompt_builder.built_for(chat: chat, thinking: level, layers: layers, record: record) }
+        return build.call.prompt unless record
+
+        built = built_to_send(build)
+        # What the turn's note says of the memory lists (#note_memory_lists): this build's.
+        @memory_list_changes = built.index_changes
 
         @reprefill.head(parts: built.prompt_parts, layers: layers, thinking: level)
         # The memory indexes this prompt holds: /stats, the snapshot, analytics.json.
@@ -176,6 +180,7 @@ module Samagotchi
         written_by = session.written_by
         @reprefill.saved(parts: session.prompt_parts.to_a.dup, new_version: !written_by.nil? && written_by != VERSION,
                          cached: @metrics.snapshot.dig(:tokens, :cached_sum).to_i.positive?)
+        keep_sent_prompt_text(session)
       end
       private :keep_sent_prompt
     end
