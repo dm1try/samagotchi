@@ -338,8 +338,9 @@ module Samagotchi
         when :reminder_injected
           mark_activity
           @screen.commit(reminder_line(event[:reminders]))
-        # A context note joined the conversation (between turns). One dim
-        # line in the scrollback; the notes slot is for question choices.
+        # A context note joined the conversation (between turns, or as a
+        # turn starts: the memory list's, under its prompt). One dim line
+        # in the scrollback; the notes slot is for question choices.
         when :context_added
           mark_activity
           @screen.commit(context_note_line(event[:label], event[:text], event[:peer]))

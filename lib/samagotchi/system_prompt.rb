@@ -12,7 +12,7 @@ require_relative "tools/tool_surface"
 require_relative "muted_memories"
 require_relative "model_notes"
 require_relative "bundle_needs"
-require_relative "memory_index/size"
+require_relative "system_prompt/memory_lists"
 require_relative "thinking"
 require_relative "prompt_files"
 require_relative "plugin/prompt_sections"
@@ -38,7 +38,10 @@ module Samagotchi
   # with each one's place in the prompt (PromptLayout), so the saved head
   # (messages[0]) can be sliced back into them (docs/internals/working-set.md,
   # Prompt parts as sent). #built_for answers the whole Built.
+  # Its memory lists: MemoryLists (system_prompt/memory_lists.rb).
   class SystemPrompt
+    include MemoryLists
+
     # The model a session runs on, as the prompt names it: the resolved
     # ref, its host ("name, host:port" or url), the memory overlay key, and
     # what a llama.cpp server says it serves when that differs (else nil).
@@ -93,6 +96,9 @@ module Samagotchi
       @cli_appended = Array(appended_files).map { |path| File.expand_path(path.to_s) }
       # { [chat, thinking, layers] => Built }, swapped for a new one by #reset!
       @cache = {}
+      # The memory lists to use in place of the files' (#keep_index), nil
+      # without; dropped by #reset!.
+      @kept_index = nil
       # The Built #build returned last; nil before a build and after #reset!.
       @last = nil
     end
@@ -113,8 +119,10 @@ module Samagotchi
     # volatile ones), in prompt order; Gemma's tail declarations are not one.
     # prompt_parts: the same as sizes, one PromptPart per Item, the tools
     # part first (#prompt_parts).
+    # index_changes: what changed since the memory lists it holds, nil when
+    # they are the files' own.
     Built = Data.define(:prompt, :memory_index, :notes, :files, :sections, :stable_length, :surface, :memory_names, :parts,
-                        :prompt_parts, :prompt_memories)
+                        :prompt_parts, :prompt_memories, :index_changes)
 
     # One item of a section, recorded by the builder where it renders it: a
     # memory (identity, a note, a preload), a file, a plugin's section, an
@@ -246,10 +254,22 @@ module Samagotchi
     # Drops the built prompts: the next #build reads the profile, tools,
     # indexes and memories again (a model or profile switch, changed tools).
     def reset!
-      # Single assignments: a build in flight keeps the cache it read
-      # (#build), so it neither fails nor is kept.
-      @cache = {}
-      @last = nil
+      # Before the cache: no build kept from here on holds the old lists.
+      @kept_index = nil
+      drop_built
+    end
+
+    # Builds from now on hold these memory lists, the ones an earlier worker
+    # of the session sent, until #reset!: the prompt keeps its bytes though
+    # another session changed a memory (Engine#system_prompt decides). They
+    # were sent with the mutes, the model notes' lines and the needs marks
+    # applied, so they are used as they are.
+    # @param texts [Hash{String => String}] scope => the list as sent
+    # @param changes [MemoryIndex::Changes] from them to the lists now
+    def keep_index(texts, changes)
+      kept = texts.to_h { |scope, text| [scope.to_sym, text.dup.freeze] }.freeze
+      @kept_index = KeptIndex.new(texts: kept, changes: changes)
+      drop_built
     end
 
     # The length of +prompt+'s stable part when it is a chat prompt #build
@@ -280,6 +300,13 @@ module Samagotchi
 
     private
 
+    # Single assignments: a build in flight keeps the cache it read
+    # (#build), so it neither fails nor is kept.
+    def drop_built
+      @cache = {}
+      @last = nil
+    end
+
     # One #build's work: the prompt and what it read, in a Built. Each
     # builder returns its Section with its Items; nothing is kept between
     # builds (#reset! never touches a build in flight).
@@ -296,7 +323,7 @@ module Samagotchi
       Built.new(prompt: composed.prompt, memory_index: composed.memory_index, notes: Array(by_kind[:notes]&.ref),
                 files: files.freeze, sections: Array(by_kind[:plugins]&.ref).freeze, stable_length: composed.stable_length,
                 surface: surface, memory_names: memory_names.freeze, parts: sections.freeze, prompt_parts: prompt_parts.freeze,
-                prompt_memories: prompt_memories_for(sections))
+                prompt_memories: prompt_memories_for(sections), index_changes: composed.index_changes)
     end
 
     def prompt_memories_for(sections)
@@ -507,12 +534,15 @@ module Samagotchi
     end
 
     # #system_prompt_with_index's prompt with what its build measured: the
-    # Sections in prompt order, the indexes' sizes and the stable length.
-    Composed = Data.define(:prompt, :sections, :memory_index, :stable_length)
+    # Sections in prompt order, the indexes' sizes, what changed since them
+    # (Built's index_changes) and the stable length.
+    Composed = Data.define(:prompt, :sections, :memory_index, :index_changes, :stable_length)
 
     def compose(base, chat:, thinking:, surface:)
       thinking_token = chat ? "" : Thinking.native(thinking || turn_thinking, profile).system_token
-      indexes = { project: read_memory_index("project"), system: read_memory_index("system") }
+      # Read once: a #reset! may drop it meanwhile.
+      kept = @kept_index
+      indexes = kept ? kept.texts : index_texts
       memory_index = measure_indexes(indexes)
       # Built eagerly and in this order (the warnings, the activated names).
       base_text = [thinking_token + base, not_loaded_line(surface), rg_guidance].compact.join("\n")
@@ -533,12 +563,12 @@ module Samagotchi
       sections = (stable + volatile).freeze
       if volatile.empty?
         return Composed.new(prompt: with_tail_declarations(stable_text, chat: chat, surface: surface), sections: sections,
-                            memory_index: memory_index, stable_length: nil)
+                            memory_index: memory_index, index_changes: kept&.changes, stable_length: nil)
       end
 
       prompt = "#{stable_text}\n#{volatile.map(&:text).join("\n")}"
       Composed.new(prompt: with_tail_declarations(prompt, chat: chat, surface: surface), sections: sections,
-                   memory_index: memory_index, stable_length: chat ? stable_text.length + 1 : nil)
+                   memory_index: memory_index, index_changes: kept&.changes, stable_length: chat ? stable_text.length + 1 : nil)
     end
 
     # One scope's block of the indexes section: "Project memories:" and the text.
@@ -685,25 +715,6 @@ module Samagotchi
 
         { model_key: model.key, fallback_model_key: model.fallback_key }
       end
-    end
-
-    # { system: { tokens:, lines: }, project: { … } } of the index texts
-    # the prompt holds; nil when they can't be measured.
-    def measure_indexes(indexes)
-      Degrade.call(:prompt, "index_size_failed") do
-        chars_per_token = MemoryIndex::Size.chars_per_token
-        %i[system project].to_h do |scope|
-          [scope, MemoryIndex::Size.of_text(scope, indexes[scope], chars_per_token: chars_per_token).figures]
-        end
-      end
-    end
-
-    # The scope's index text without the muted memories' lines, nor the
-    # model notes' (their bodies are in their own section, or not for this
-    # model).
-    def read_memory_index(scope)
-      index = MutedMemories.filter_index(Tools::MemoryRead.call("", scope: scope), @muted_memory_names)
-      BundleNeeds.annotate_index(ModelNotes.filter_index(index, scope), scope)
     end
 
     # Merge the config.yml `memories:` baseline with the explicit `--memory`

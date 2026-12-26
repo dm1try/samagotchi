@@ -249,7 +249,8 @@ module Samagotchi
     end
 
     # The part's sent text when +messages+' head is the one the parts were
-    # built with, else nil.
+    # built with, else nil (Engine#system_prompt reads the sent memory lists
+    # with it too).
     def sent_text(part, parts, messages)
       head = Array(messages).first
       text = head.is_a?(Hash) && ContextNote.system_head?(head) ? head[:content] : nil
@@ -269,6 +270,6 @@ module Samagotchi
       part.params.is_a?(Hash) ? WorkingSet::MemoryGuard.field(part.params, key) : nil
     end
 
-    private_class_method :sent_of, :now_of, :by_chi, :unchanged_but_own?, :edits_undo?, :sides, :split, :sent_text, :memory_dirs, :param
+    private_class_method :sent_of, :now_of, :by_chi, :unchanged_but_own?, :edits_undo?, :sides, :split, :memory_dirs, :param
   end
 end

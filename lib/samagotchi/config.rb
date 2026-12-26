@@ -240,6 +240,9 @@ module Samagotchi
       # The tokens one scope's memory index (sent with every prompt) may hold before a write that crosses it gets a note
       # (MemoryIndex::Size); 0: no note. `memory:` is its own section, not the `memories:` preload list.
       Entry.new(key: "memory.index_warn_tokens", yaml_path: %w[memory index_warn_tokens], type: :integer, default: 2500,            expose: %i[env config cli], lifecycle: :next_matching_turn_display_poll_write),
+      # The memory lists in the first prompt of a restarted worker: as the session sent them when only they changed, with a
+      # note of the changes (keep), or always as they are now (fresh). Engine::MemoryListPart.
+      Entry.new(key: "memory.index_on_restart",  yaml_path: %w[memory index_on_restart],  type: :enum,    default: "keep",          expose: %i[env config cli], enum_values: %w[keep fresh], lifecycle: :worker_start),
       # The most characters one memory_read result holds (ToolOutputCut cuts it with a line naming the memory file); 0: no
       # fixed cap. memory_read is not cut by max_tool_output_chars (ToolRunner).
       Entry.new(key: "memory.read_max_chars",    yaml_path: %w[memory read_max_chars],    type: :integer, default: 0,               expose: %i[env config cli], lifecycle: :next_matching_use),

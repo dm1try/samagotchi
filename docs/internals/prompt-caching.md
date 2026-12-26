@@ -41,8 +41,8 @@ right-hand column happens.
 │   appended files (append_system_prompt:, --append-system-prompt)         │  process or a rebuild)
 │   kit prompt (per toolkit: its kit's prompt: text, only when it has one) │
 │   plugin prompt sections (chi.prompt_section, by (bundle, name))         │  chi.prompt_changed!
-│   project + system memory indexes                                        │
-│                ◄── remote Claude / Messages: cache_control breakpoint #1 │
+│   project + system memory indexes                                        │  a rebuild; a new process, but
+│                ◄── remote Claude / Messages: cache_control breakpoint #1 │  not for memory lines alone
 ├──────────────────────────────────────────────────────────────────────────┤
 │ SYSTEM, volatile tail (per session, least → most changing)               │
 │   Participants: … (only while the session has participants)              │  first joins / last leaves
@@ -82,6 +82,16 @@ right-hand column happens.
   `toolkit`), or the first participant joining and the last leaving (`participants`). A per-turn rebuild would break everything below it. `reset!` swaps in a new cache
   (no lock; it runs on plugin and Bridge threads, and inside a build through the profile lookup): a build it lands
   in returns the same bytes but is not kept, so the next build reads the sources again.
+- **The memory list after a restart.** A new worker's first build would read the memory indexes again, and one line
+  another session changed would cost the whole conversation's cache. So with `memory.index_on_restart: keep` (the
+  default) `Engine::MemoryListPart#built_to_send` compares that build with the parts the session saved
+  (`PromptPart.changes`). When only `indexes@` parts differ, and in them only memory lines (`MemoryIndex::Changes`),
+  at most 20, it cuts the old lists out of `messages[0]` (`WorkingSetPart.sent_text`) and builds again with them
+  (`SystemPrompt#keep_index`); the result must have the saved `head` digest, else the current lists are sent. The
+  kept lists stay until a `reset!`, and the next worker compares again. What changed goes to the model as a context
+  note from "memory list" in the history, before the turn's prompt: once per state (its id carries the state's
+  digest), with all the changes since the kept lists, and one closing note when the prompt holds the current lists
+  again. Nothing else that changed (tools, AGENTS.md, a preload…) is kept back.
 - The tools layer is shared **per toolkit** (configuration.md, "Toolkits"): sessions on the same toolkit share it,
   and a chain's links keep theirs. A session's toolkit is saved when it is created and never resolved again from
   config. A change (`/toolkit`, `ctx.use_toolkit`) is applied only at a turn's start (`Engine#apply_toolkit!`,
@@ -317,6 +327,13 @@ is prefilled once. The native and the chat loop use the same plan.
   - A Messages host's adapter may ask again by itself after a 400 with another form of the request
     (`AnthropicMessages#chat`: tools, thinking, `cache_control`). That is not seen here, so a miss from it says
     `by=server`; the fix logs its own line.
+- **Was the memory list kept?** One `info` line, tag `model`, at a new worker's first request, only when a memory
+  list changed since the last one: `index_restart kept=yes why=only_list new=1 edited=2 removed=0`. With `kept=no`,
+  `why` is the first of these that holds: `other_change` (another part of the prompt changed too), `no_head` (the
+  old lists can't be cut out of the saved prompt; no counts then), `lines` (a line that names no memory changed),
+  `cap` (more than 20 memories), `setting` (`memory.index_on_restart: fresh`: `keep` would have kept them), `digest`
+  (the prompt with the old lists was not the sent one). With `kept=yes` there is no `prompt_changed`, and a miss
+  says `by=unknown`.
 - The warm-up logs `model warmup` with `cached=`, `prefilled=` and `prefill_ms=`.
 - `/stats`: "cached N (P%)", "cache writes" and "re-prefilled" for the session, and this worker's last `cache_miss`
   in words (`last cache miss:`, from `ReprefillMeter#last_miss`; not saved).

@@ -278,6 +278,7 @@ Working habits for this model:
     with the new version, or leaves your file as it is on a real conflict.
 - Without a model note the system prompt is what it was.
 
+### The memory lists in the prompt
 
 At startup, the agent reads both scope indexes with blank-name memory reads
 and injects them into the system prompt as `Project memories` and
@@ -288,6 +289,17 @@ names of a comma list are read). Its file and index line are untouched.
 
 These startup index reads are harness-injected context assembly and are not
 rendered as `tool>` activity lines.
+
+A running session keeps the lists it started with: a memory another session
+saves meanwhile isn't in them. When the session's worker stops (it was unused
+for a while) and starts again, and only memories changed in between, the lists
+still stay as they were, so the model server can go on from its cache instead
+of reading the whole conversation again. A context note from `memory list`
+right before your next message then tells the model which memories are new,
+edited or removed. The current lists go into the prompt when more than 20
+memories changed, when anything else in the prompt changed too (AGENTS.md, the
+tools, a preloaded memory), or after a `/model`. Set
+`memory.index_on_restart: fresh` to always start with the current lists.
 
 ### The index's size
 
