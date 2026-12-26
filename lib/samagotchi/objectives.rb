@@ -8,6 +8,7 @@ require_relative "atomic_file"
 require_relative "context_note"
 require_relative "llm_context_stale"
 require_relative "log"
+require_relative "memory_index/changes"
 require_relative "message_time"
 require_relative "objectives_backing"
 require_relative "objectives_check"
@@ -42,9 +43,10 @@ module Samagotchi
     # Cards a turn may leave: a model's proposals are for reading.
     PROPOSALS_PER_TURN = 3
     # Notes that say nothing new from outside: the list's own, a continue's
-    # carry note, which holds the agent's last answer, and plugins' (a
-    # /reload's answer, a hook's failure line) (#outside_note?).
-    NOT_OUTSIDE = [SOURCE, SessionChain::NOTE_SOURCE, Plugin::ReloadWords::NOTE_SOURCE].freeze
+    # carry note, which holds the agent's last answer, plugins' (a
+    # /reload's answer, a hook's failure line) and the memory list's
+    # changes (#outside_note?).
+    NOT_OUTSIDE = [SOURCE, SessionChain::NOTE_SOURCE, Plugin::ReloadWords::NOTE_SOURCE, MemoryIndex::Changes::NOTE_SOURCE].freeze
     # Beside the session's notes/: what #with_lock takes.
     LOCK_FILE = "objectives.lock"
     # Proposal cards answered, {card id => APPLIED | DISMISSED}, so that a repeat
