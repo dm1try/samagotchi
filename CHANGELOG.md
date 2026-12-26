@@ -15,7 +15,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
-- check-in 0.4.1 and model-notes 0.2.1 live in repos of their own, [chi-check-in](https://github.com/dm1try/chi-check-in) and [chi-model-notes](https://github.com/dm1try/chi-model-notes). chi still ships them: install and update them by name, as before.
+- check-in 0.4.1, model-notes 0.2.1 and known-names 0.2.3 live in repos of their own, [chi-check-in](https://github.com/dm1try/chi-check-in), [chi-model-notes](https://github.com/dm1try/chi-model-notes) and [chi-known-names](https://github.com/dm1try/chi-known-names). chi still ships them: install and update them by name, as before.
 - check-in 0.4.0 is off by default and is not in the core profile: install it with `chi bundle install check-in`; with no `bundles: check-in:` section (or an empty one), there are no cards, nudges, notices or System 1 questions. Turn it on with a section such as `check-in: {after: 50}`, or run `/checkin 30` / `/checkin on` for the current session. After adding the section to config.yml, restart a running session; `/reload` keeps the settings read at the worker's start.
 - `chi web`: with an empty field, no image and no armed choice, the desktop delivery line shows only where a message goes in (and any cutting-off reason). Typing, attaching an image or arming a choice reveals its clock, size and cut details; focus alone does not.
 

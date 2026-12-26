@@ -91,12 +91,12 @@ RSpec.describe "The known-names bundle", :bundle do
   end
 
   it "lets through an exact protected name followed by a URL fragment" do
-    expect(shell("curl https://github.com/dm1try/samagotchi#a")).to be_allow
+    expect(shell("curl https://github.com/acme/samagotchi#a")).to be_allow
     expect(notices).to be_empty
   end
 
   it "rejects a misspelled protected name before a URL fragment" do
-    v = shell("curl https://github.com/dm1try/samagothci#a")
+    v = shell("curl https://github.com/acme/samagothci#a")
     expect(v).to be_deny
     expect(v.reason).to include('"samagothci" in the command is 1 edit away from the known name "samagotchi"')
   end
@@ -230,8 +230,8 @@ RSpec.describe "The known-names bundle", :bundle do
     end
   end
 
-  # A chi started from a hook or `rebase --exec`: the git name is the session's
-  # repo's, not the repo the environment names.
+  # When the host starts from a hook or `rebase --exec`: the git name is the
+  # session's repo's, not the repo the environment names.
   it "reads the git name from the session's repo, whatever repo the environment names" do
     other = File.join(File.dirname(repo), "other")
     system("git", "init", "-q", other, exception: true)
@@ -267,7 +267,7 @@ RSpec.describe "The known-names bundle", :bundle do
     end
 
     it "leaves an edit's old and new text and a write's content as they are" do
-      # As chi's parsers give an edit (its spec/tool_call_parser_spec.rb).
+      # The host supplies an edit with these fields.
       edit = { name: "edit", content: "", path: "/home/johndeo/a.txt", scope: nil, old_text: "johndeo", new_text: "johndeo!",
                start_line: nil, end_line: nil }
       expect(verdict_for(edit).call).to include(path: "/home/johndoe/a.txt", old_text: "johndeo", new_text: "johndeo!")
