@@ -12,6 +12,10 @@ and commands may change between minor versions. How releases are made:
 
 - `generation_completed` log records include server-reported written tokens (`out`) and draft counts (`draft_n`, `draft_accepted`) when sent.
 
+### Fixed
+
+- memory-history 0.1.1: on macOS, after a memory was renamed only in case (`Notes` to `notes`), the next write is recorded with its session, tool and author.
+
 ## [0.226.0] - 2026-12-26
 
 ### Added

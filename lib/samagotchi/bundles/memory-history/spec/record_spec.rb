@@ -156,6 +156,46 @@ RSpec.describe "The memory-history bundle's commits", :bundle do
     expect(commits.size).to eq(2)
   end
 
+  # On a disk that folds case (macOS) git still calls the file N.md; on one
+  # that doesn't (Linux), n.md is a new file.
+  describe "after a rename that changes only the case" do
+    let(:git_name) { File.exist?(File.join(memories, "N.md")) ? "N.md" : "n.md" }
+
+    before do
+      sandbox.write_memory("N", "one\n")
+      turn
+      File.rename(File.join(memories, "N.md"), File.join(memories, "n.md"))
+    end
+
+    def tool_commit = commits.find { |commit| commit[:source] == "tool" }
+
+    it "commits the next write with who made it" do
+      turn { write("n", "two\n") }
+      expect(tool_commit).to include(files: [git_name, "index.md"].sort, lines: a_hash_including("Author" => "owner", "Tool-Id" => "t1"))
+      expect(text_at("HEAD", git_name)).to eq("two\n")
+    end
+
+    it "commits its removal with who made it" do
+      name = git_name # asked while the file is there
+      turn do
+        tool("memory_write", path: "n", scope: "system", remove: true) { FileUtils.rm(File.join(memories, "n.md")) }
+      end
+      expect(tool_commit).to include(files: [name], lines: a_hash_including("Author" => "owner"))
+      expect(git("ls-tree", "--name-only", "HEAD").split).to eq(%w[index.md old.md])
+    end
+  end
+
+  it "keeps two memories apart whose names differ only in case, where the disk does" do
+    edit("N", "big\n")
+    skip "this disk folds case" if File.exist?(File.join(memories, "n.md"))
+    turn do
+      edit("N", "by a script\n")
+      write("n", "small\n")
+    end
+    expect(commits.drop(1).map { |commit| [commit[:source], commit[:files]] })
+      .to eq([["tool", %w[index.md n.md]], ["turn", %w[N.md]]])
+  end
+
   it "records names git would read as a pattern" do
     turn { write("w[x]*:y", "one\n") }
     expect(git("-c", "core.quotepath=off", "show", "--name-only", "--format=")).to include("w[x]*:y.md")

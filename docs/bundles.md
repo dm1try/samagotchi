@@ -1132,6 +1132,8 @@ later, not a backup. It adds nothing to the prompt and shows nothing for a norma
 - **Not in it:** the bundle trash (removed memories), lock and temporary files, and what a `.gitignore` in the memories
   folder leaves out. A memory that is a link is kept as a link, without the text it points to. A folder that is a git
   repo of its own is left out, except for files that were in the history before it became one.
+- **A rename that changes only the case** (`Notes` to `notes`), on a disk that ignores case (macOS): the history goes on
+  under the old name, and `log`, `diff` and `forget` want that one.
 - **When it fails** (no git, a full disk), the memory is saved as always. One line warns you, once in a session's
   worker; the debug log has each failure (`memory_history_failed`). The change is in a later commit, once it works again.
 - **Cost:** a few git calls for each change, and one or two for each turn. Each commit's time is in the debug log

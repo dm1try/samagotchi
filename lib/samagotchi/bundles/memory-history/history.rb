@@ -88,7 +88,7 @@ class Plugin
         first = File.directory?(repo) ? nil : start(lock)
         git = open_repo(lock)
         paths = changed(git)
-        paths = paths.select(&with_targets(targets.filter_map { |path| relative(path) })) if targets
+        paths = paths.select(&with_targets(git, targets.filter_map { |path| relative(path) })) if targets
         [first, (commit(git, source, lines, paths, whole: targets.nil?) unless paths.empty?)].compact
       end
     end
@@ -273,14 +273,24 @@ class Plugin
     # Picks, of the changed paths, +targets+ (relative), the index.md beside
     # each, and a removed memory's model overlays (NAME.<model>.md), which
     # memory_write takes away with it.
-    def with_targets(targets)
-      folders = targets.map { |path| File.dirname(path) }
-      removed = targets.reject { |path| present?(path) }.map { |path| path.delete_suffix(".md") }
+    def with_targets(git, targets)
+      same = if folds_case?(git)
+               ->(path) { path.valid_encoding? ? path.downcase : path }
+             else
+               :itself.to_proc
+             end
+      removed = targets.reject { |path| present?(path) }.map { |path| same.call(path.delete_suffix(".md")) }
+      folders = targets.map { |path| same.call(File.dirname(path)) }
+      targets = targets.map(&same)
       lambda do |path|
-        targets.include?(path) || (folders.include?(File.dirname(path)) && File.basename(path) == INDEX) ||
-          (path.scrub("?").match?(/\.[a-z0-9-]+\.md\z/) && removed.include?(path.sub(/\.[a-z0-9-]+\.md\z/, "")) && !present?(path))
+        targets.include?(same.call(path)) || (folders.include?(same.call(File.dirname(path))) && File.basename(path) == INDEX) ||
+          (path.scrub("?").match?(/\.[a-z0-9-]+\.md\z/) && removed.include?(same.call(path.sub(/\.[a-z0-9-]+\.md\z/, ""))) && !present?(path))
       end
     end
+
+    # Whether git takes N.md and n.md for one file, as the disk does (`git init`
+    # asked it). After a rename from one to the other it goes on with the old name.
+    def folds_case?(git) = File.read(File.join(git.dir, "config")).match?(/^\s*ignorecase = true$/)
 
     def behind_link?(path)
       folder = File.dirname(path)
