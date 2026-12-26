@@ -621,12 +621,20 @@ test("the stage folds to its status row, and stays folded across a reload; a tur
   await page.clock.install();
   await page.reload();
   script("hold");
+  // The quiet count starts over at the step's generation_started, which can
+  // land after the stage shows, and nothing on the page says it came: wait
+  // for the event itself, so the jump below is all in the quiet time.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.enable");
+  const stepStarted = new Promise((resolve) => {
+    cdp.on("Network.eventSourceMessageReceived", ({ eventName }) => { if (eventName === "generation_started") resolve(); });
+  });
   await send(page, "Take your time");
   await expect(stageEl(page)).toBeVisible();
+  await stepStarted;
   await page.clock.runFor(40000);
   await expect(stageEl(page).locator(".ts-stall")).toHaveCount(0);
-  // A second at a time: the count starts at the step's generation_started,
-  // which lands a moment after the stage shows.
+  // A second at a time, to read the line as it comes.
   const stallText = () => page.evaluate(() => document.querySelector("#turnStage .ts-now .ts-stall .long")?.textContent || "");
   await expect.poll(async () => { await page.clock.runFor(1000); return stallText(); }).toMatch(/^thinking quietly 0:4[5-9] · no tokens yet$/);
   await expect(stageEl(page)).toHaveAttribute("data-stall", "1");
