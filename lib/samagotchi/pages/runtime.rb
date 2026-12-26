@@ -20,6 +20,9 @@ module Samagotchi
     #   runtime.follow_ups(project:, days:) the end of each answer and the
     #                                start of your next message
     #                                (FollowUps::Result)
+    #   runtime.guard_blocks(project:, days:) the calls a guard blocked and
+    #                                what the model did next
+    #                                (GuardBlocks::Result)
     #   runtime.launch_dir           the folder `chi page run` was typed in
     #   runtime.settings             a bundle page's own config.yml settings
     #   runtime.data_dir             a bundle page's own plugin data folder
@@ -136,6 +139,20 @@ module Samagotchi
       def follow_ups(project: nil, days: 7)
         require_relative "../follow_ups"
         FollowUps.read(project: project, days: days)
+      end
+
+      # The calls a guard (a rule or a hook) blocked over the last days, with
+      # facts about each and what the model did next: GuardBlocks.read's
+      # value as it is.
+      # @param project [String, :all, nil] as #sessions takes it
+      # @param days [Integer] 1 to 366; the retention may give fewer
+      #   (Result#days)
+      # @param include_text [Boolean] true adds each block's reason, its call
+      #   and the next one, redacted and cut: text from your sessions
+      # @return [GuardBlocks::Result]
+      def guard_blocks(project: nil, days: 14, include_text: false)
+        require_relative "../guard_blocks"
+        GuardBlocks.read(project: project, days: days, include_text: include_text == true)
       end
 
       # The folder `chi page run` was typed in (absolute), nil when chi

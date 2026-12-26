@@ -93,10 +93,11 @@ order: `recap`, else the asking bundle's name). It has no records: the block its
 by the turn's end during one) and loaded; it is never in `tokens` or `model_segments`. `chi sessions stats --format
 json` has it in `metrics.side`; a file without it (older, or no side requests) has none.
 
-Three read-only readers outside the worker read the session file, `analytics.json` and `cards.json` too: `SessionStats`
-(a page's `runtime.sessions`: counts), `TurnExcerpts` (`runtime.turn_excerpts`: a turn's failing calls) and
-`FollowUps` (`runtime.follow_ups`: the end of an answer and your next message; no `analytics.json`), all treating every field as optional ([pages.md](pages.md#reading-chis-data-runtime)). A shape change to those files must
-keep them working (`spec/session_stats_spec.rb`, `spec/turn_excerpts_spec.rb`, `spec/follow_ups_spec.rb`). `SessionStats.summaries` (archived
+Four read-only readers outside the worker read the session file, `analytics.json` and `cards.json` too: `SessionStats`
+(a page's `runtime.sessions`: counts), `TurnExcerpts` (`runtime.turn_excerpts`: a turn's failing calls),
+`FollowUps` (`runtime.follow_ups`: the end of an answer and your next message; no `analytics.json`) and `GuardBlocks`
+(`runtime.guard_blocks`: the calls a guard blocked; no `cards.json`), all treating every field as optional ([pages.md](pages.md#reading-chis-data-runtime)). A shape change to those files must
+keep them working (`spec/session_stats_spec.rb`, `spec/turn_excerpts_spec.rb`, `spec/follow_ups_spec.rb`, `spec/guard_blocks_spec.rb`). `SessionStats.summaries` (archived
 included, no test_run or scratch session, by project) is the one listing both its counts and the knowledge bundle's
 sessions source (`ctx.sessions.list`) read; `Session.list(changed_since:)` skips an unchanged file before parsing it.
 

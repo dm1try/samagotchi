@@ -10,7 +10,7 @@ require_relative "speaker"
 module Samagotchi
   # The failing tool calls of given turns, with their error results, cut:
   # a page's reader of session text (Pages::Runtime#turn_excerpts,
-  # docs/pages.md; FollowUps is the other). SessionStats picks the turns and keeps no text; this
+  # docs/pages.md; FollowUps and GuardBlocks are the others). SessionStats picks the turns and keeps no text; this
   # reads only the turns it is given. Read-only, without a lock.
   #
   # A turn's excerpt is its records (analytics.json) whose status is error
