@@ -422,6 +422,27 @@ RSpec.describe Samagotchi::UpdateCommand do
     expect(row).to have_attributes(status: "failed (boom; merged 2 into your b.md)", merged: ["b.md"], earlier: [])
   end
 
+  it "says only what merged once a real record's note is cleared" do
+    source = File.join(tmp, "a.md").tap { |path| File.write(path, "A\n") }
+    system = Samagotchi::MemoryBundle::SystemBundle
+    mine, systems = ["x", system::BUNDLE_NAME].map do |name|
+      Samagotchi::MemoryBundle::Provenance.new(name: name).tap do |provenance|
+        provenance.write(files: { "a.md" => source }, scope: "system", version: "2", source_path: tmp)
+      end
+    end
+    mine.note_merged(["a.md"], version: "2", trash: nil)
+    update = Samagotchi::MemoryBundle::ShippedUpdate::Row.new(name: "x", from: "1", to: "2", status: :updated, merged: ["a.md"], behind: [], replaced: [])
+    allow(system).to receive(:sync) do
+      systems.note_merged(["a.md"], version: "2", trash: nil)
+      system::Result.new(from: "1", to: "2", status: :updated, merged: ["a.md"], behind: [], warnings: [])
+    end
+    command = described_class.new(["--no-gem"], stdout: out, stderr: err)
+
+    expect(command.send(:bundle_row, update).status).to eq("updated (merged 2 into your a.md)")
+    expect(command.send(:system_bundle_row).status).to eq("updated (merged 2 into your a.md)")
+    expect([mine, systems].map { |provenance| provenance.record.merge_notes }).to eq([[], []])
+  end
+
   it "names a note on a skip row, and clears it" do
     note = Samagotchi::InstalledBundles::FileStanding::MergeNote.new(file: "a.md", version: "1", at: nil, trash: nil)
     behind = Samagotchi::InstalledBundles::FileStanding::Behind.new(file: "b.md", version: "1")

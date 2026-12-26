@@ -22,6 +22,7 @@ and commands may change between minor versions. How releases are made:
 - When a finished task, a peer's message or a changed attached context starts a turn right after the session's worker restarted, the note about changed memories now comes before that news. Before, it came after it, so the last thing the model read was about the memory list, not what it was woken for.
 - memory-history 0.1.1: on macOS, after a memory was renamed only in case (`Notes` to `notes`), the next write is recorded with its session, tool and author.
 - memory-history 0.1.1: a memory file chi has no right to read is left out, with one warning, and every other change is recorded as always. Before, it stopped the history for a minute at a time, and changes made then lost their author.
+- `chi update` no longer ends the row of a bundle whose new version it merged into your edited memory with the path of an internal file (`…/manifest.json`), as if something had gone wrong. The update itself was right.
 
 ## [0.226.0] - 2026-12-26
 
