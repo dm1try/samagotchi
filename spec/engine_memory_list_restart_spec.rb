@@ -225,6 +225,17 @@ RSpec.describe Samagotchi::Engine, "the memory lists after a worker's restart" d
     expect(restart_records.map { |line| line[/kept=\w+/] }).to eq(["kept=yes"] * 3)
   end
 
+  it "still compares after a /model (or a served model's first listing) emptied the session's parts" do
+    session = ran_once
+    write_index(two)
+    engine, loaded = worker(session)
+    engine.switch_model!(model)
+    expect(loaded.prompt_parts).to eq([])
+    turn(engine, loaded)
+    expect(loaded.messages.first[:content]).to include(one)
+    expect(restart_records).to eq(["kept=yes why=only_list new=1 edited=0 removed=1"])
+  end
+
   it "tells the model once when the current lists are in the prompt again" do
     session = ran_once
     write_index(two)

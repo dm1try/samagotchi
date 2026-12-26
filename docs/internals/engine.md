@@ -926,6 +926,7 @@ are in [architecture.md](../architecture.md)'s file table.
 | `engine/events.rb` | `Engine::EventsPart`: observers, `#announce`, the event lock, held announcements |
 | `engine/cards.rb` | `Engine::CardsPart`: `#show_card` (and `between_turns:`), anytime commands |
 | `engine/objectives.rb` | `Engine::ObjectivesPart`: the objectives stage's builder and forwards (`announce_objectives`, `show_objective_proposals`, `track_objectives_after`), Check this's and the tracker's side requests (`ask_objective_check`, `ask_objective_track`) |
+| `engine/memory_list.rb` | `Engine::MemoryListPart`: the memory lists in a restarted worker's first prompt, the note of what changed |
 | `engine/messages.rb` | `Engine::MessagesPart`: out-of-turn message edits, checkpoints, the live conversation |
 | `engine/plugins.rb` | `Engine::PluginsPart`: plugins, init tasks, staged tools, `Plugin::Host`; what runs (`#plugin_runtime`: `Plugin::Runtime`) and the `Plugin::Registries` (`#plugin_registries`) kept for a reload, `#reload_plugin` (`/reload NAME`: `Plugin::Reload`) ([bundles.md](bundles.md)) |
 | `engine/hooks.rb` | `Engine::HooksPart`: turn-scoped hooks, the hook runtime, reminders |
