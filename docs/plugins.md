@@ -2505,7 +2505,7 @@ that calls it, or for a real external bundle that does. No method on the chance 
      `ui.walk`, `param` ([Parameters](pages.md#parameters-choices-on-the-page): from the chi after 0.200.0), and `runtime` with what it returns (`runtime.schedules`: its members, `rows`, `warning`,
      `unreadable_ids`, `Pages::Runtime::Unreadable`) ([pages.md](pages.md)). A page runs in the page runner, not as a
      plugin, so the scan below doesn't see it either. `runtime.sessions(project:, days:)`, `runtime.turn_excerpts`,
-     `runtime.follow_ups`, `runtime.launch_dir`, `runtime.settings` and `runtime.data_dir` are **experimental**: their members may still change
+     `runtime.follow_ups`, `runtime.guard_blocks`, `runtime.launch_dir`, `runtime.settings` and `runtime.data_dir` are **experimental**: their members may still change
      ([pages.md](pages.md#reading-chis-data-runtime)).
 
 `Samagotchi::Testing::Boundary::ALLOWED` is the checked copy of items 1-6,

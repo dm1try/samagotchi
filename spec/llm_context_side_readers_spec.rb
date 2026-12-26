@@ -18,6 +18,7 @@ require "samagotchi/broadcast/scope_card"
 require "samagotchi/broadcast/recipients"
 require "samagotchi/turn_excerpts"
 require "samagotchi/follow_ups"
+require "samagotchi/guard_blocks"
 require "support/thinking_off"
 require "support/test_backend"
 require_relative "support/fake_chat_adapter"
@@ -311,6 +312,30 @@ RSpec.describe "Hidden and masked text and the side requests" do
         result = Samagotchi::FollowUps.read(project: :all)
 
         expect(result.pairs.map(&:message)).to match([include("My key is [redacted]"), "And who calls it?"])
+        expect_no_marks(result.to_h)
+      end
+    end
+  end
+
+  it "12. a page's guard blocks (runtime.guard_blocks), their text too: a block in the dropped step and one before it" do
+    Dir.mktmpdir("side-guard-blocks") do |tmp|
+      with_env("XDG_STATE_HOME" => File.join(tmp, "state")) do
+        id = "33333333-aaaa-4aaa-8aaa-000000000003"
+        now = Time.now
+        messages = JSON.parse(JSON.generate(chat))
+        %w[t1 t2 t3].each do |call|
+          reply = messages.find { |m| m["tool_call_id"] == call }
+          reply["content"] = "[execute] Error: denied by guardrail (bundle x): no #{call} #{step_mark if call == "t2"}"
+        end
+        dir = Samagotchi::SessionPaths.default_state_dir
+        FileUtils.mkdir_p(File.join(dir, id))
+        File.write(File.join(dir, "#{id}.json"),
+                   JSON.generate("id" => id, "mode" => "assist", "model_name" => "m", "working_directory" => tmp,
+                                 "created_at" => now.iso8601, "updated_at" => now.iso8601, "messages" => messages))
+
+        result = Samagotchi::GuardBlocks.read(project: :all, include_text: true)
+
+        expect(result.blocks.map(&:reason)).to eq([nil, nil, "no t3"])
         expect_no_marks(result.to_h)
       end
     end

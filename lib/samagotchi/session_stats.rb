@@ -35,8 +35,8 @@ module Samagotchi
   # words (thinking, llm_context, toolkit), the project's name and tilded
   # path, failure_kind words and the keys of the name-keyed Hashes:
   # no message text, tool output, command, title or failure message
-  # (spec/session_stats_spec.rb's allow-list). TurnExcerpts and FollowUps
-  # read text.
+  # (spec/session_stats_spec.rb's allow-list). TurnExcerpts, FollowUps
+  # and GuardBlocks read text.
   #
   # The window: the turns that started in the last +days+ days (capped by
   # session.retention_days, SessionWindow), and what belongs to them (tool

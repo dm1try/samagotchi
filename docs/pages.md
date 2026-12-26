@@ -146,7 +146,7 @@ it. On an older chi `runtime` is a `NameError`, and the run fails with it (the l
     remove it before changing schedules`). The read takes no lock and writes nothing, though chi's debug log may get a
     line for an entry that doesn't read.
 
-The next ones are **experimental** (from the chi after 0.194.0; `runtime.follow_ups` from the chi after 0.222.0): their
+The next ones are **experimental** (from the chi after 0.194.0; `runtime.follow_ups` from the chi after 0.222.0, `runtime.guard_blocks` from the chi after 0.225.0): their
 members may change while the first page that uses them (the reflect bundle's) settles.
 
 - **`runtime.sessions(project: nil, days: 14)`**: one project's sessions, or every project's, over the
@@ -237,6 +237,25 @@ members may change while the first page that uses them (the reflect bundle's) se
     least, as a session's cards keep only the last 20) and `reflect_sessions` (sessions with a turn that asked for a
     `skill_reflect…` skill, skipped whole).
   - `project`, `picked_by`, `days`, `since`, `sessions_capped`, `unreadable`: as `runtime.sessions` gives them.
+- **`runtime.guard_blocks(project: nil, days: 14, include_text: false)`**: the calls a guard (a rule or a hook) blocked in
+  the turns that started in the last days, and what the model did next. `project:` and `days:` as `runtime.sessions` takes
+  them. Facts, no text, unless `include_text: true`. A `GuardBlocks::Result`:
+  - `blocks`, oldest first, each with `session_id`, `at` (when its turn started; nil when nothing says: such a block is
+    always in), `guard` (the bundle's name; `your rules` for `config.yml`'s, `chi` for chi's own, `hook` for one without a
+    name), `tool` and `next_step`: `same` (the same call again), `changed` (the same tool), `other` (another tool) or
+    `ended` (no more calls in the turn).
+  - Facts to judge a block by, nil where they don't apply: `repeats` (the turn's earlier calls with the same arguments that
+    got a result), `written_between` (a file was written after the last of them: for a read the same file, for `execute`
+    any), `word_seen` and `same_letters` (known-names: the blocked word stands in an earlier result; it is the known name
+    but for case and punctuation), `task_seconds` (how long the turn's next task ran, to the end of the wait for it:
+    what slow-commands asks for instead of the call).
+  - `reason`, `call` and `next_call`: nil unless `include_text: true`, then **text from your sessions**, redacted and cut at
+    300 characters. Still nil in a participant's turn, and when a message of the block's step or the next one is hidden or
+    masked with `/edits`. `reason` leaves out the guard's advice to the model (loop-guard quotes the earlier result there).
+  - A call you or a parent agent declined is not in it, nor what a guard asked about, corrected or only warned about. A
+    block a fork copied counts once.
+  - `unpaired` (blocks whose call couldn't be found, not in `blocks`), `project`, `picked_by`, `days`, `since`,
+    `sessions_capped`, `unreadable`: as `runtime.sessions` gives them.
 - **`runtime.launch_dir`**: the folder `chi page run` was typed in, an absolute path; nil when chi web's Refresh ran
   the page, or when the folder is gone. The run itself still happens in the pages folder
   ([Where a run happens](#where-a-run-happens)).

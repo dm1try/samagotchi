@@ -39,6 +39,7 @@ lib/samagotchi/engine/turn_end.rb
 lib/samagotchi/engine_snapshots.rb
 lib/samagotchi/events.rb
 lib/samagotchi/grants.rb
+lib/samagotchi/guard_blocks.rb
 lib/samagotchi/guardrail_wiring.rb
 lib/samagotchi/guardrails.rb
 lib/samagotchi/guardrails/approval.rb

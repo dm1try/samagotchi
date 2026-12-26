@@ -1,10 +1,11 @@
 ---
 name: reflect
-version: 0.3.1
+version: 0.4.0
 scope: system
-description: "A Reflect page in chi web (#/p/reflect, chi page run reflect): how one project's sessions went over 14 days and the last 24 hours (failures, cancels, tool errors, approvals, plugins, cost, context) and the worst turns' failing calls; read-only, no model. And skill_reflect, the steps of a nightly reflect session that suggests changes and never applies them. And a Corrections page (chi page run corrections: your messages after chi's answers, text from your sessions) with skill_reflect_corrections, which looks there for what you had to correct or repeat, when you ask"
+description: "A Reflect page in chi web (#/p/reflect, chi page run reflect): how one project's sessions went over 14 days and the last 24 hours (failures, cancels, tool errors, approvals, plugins, cost, context) and the worst turns' failing calls; read-only, no model. And skill_reflect, the steps of a nightly reflect session that suggests changes and never applies them. And a Corrections page (chi page run corrections: your messages after chi's answers, text from your sessions) with skill_reflect_corrections, which looks there for what you had to correct or repeat, when you ask. And a Guards page (chi page run guards): what known-names, loop-guard and other guards blocked, what the model did next, and which blocks look wrong; counts, and the text of single cases when you choose it"
 trust_level: reviewed
 requires_chi: ">= 0.225.0"
+requires_chi_next: true
 # A table's :session format is new: release:bump raises requires_chi.
 files:
   skill_reflect.md:
@@ -15,7 +16,8 @@ files:
     description: "Reflect on the user's corrections, when they ask: read what they wrote after chi's answers, find what repeats, suggest at most 3 exact changes; never apply"
 scripts:
   corrections.rb: sha256:49efa7937f05e4b992560944fd5c53b519fab62d9b1e2d07e4db78209761bb60
+  guards.rb: sha256:d87a9f01fe2a60533bf4dc786b85049989d14e913239de9caf5c8cc54a2537bf
   reflect.rb: sha256:cd66342512a24577a0d984cc17614154016958f413b5e21da7e4e408ece6d37e
-pages: [reflect.rb, corrections.rb]
+pages: [reflect.rb, corrections.rb, guards.rb]
 # config.yml bundles: reflect: (another key warns)
 settings: [include_text, mask_names]

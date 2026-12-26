@@ -38,6 +38,11 @@ module Samagotchi
       SCOPES = %w[once session repo rule].freeze
       # Who answered an ask when it was a parent agent, not the user.
       PARENT_AGENT = "parent agent"
+      # How a deny's text opens, before "(who decided): why". Saved in the
+      # session with the result, where GuardBlocks finds it.
+      DENIED = "denied by guardrail"
+      # What parts a deny's reason from its advice to the model.
+      NOT_ASKED = "The user was not asked."
       DO_NOT_RETRY = "Do not retry it or reach the same result another way; ask the user how to proceed."
 
       attr_reader :decision, :reason, :rule, :source, :scopes, :decided_by
@@ -177,7 +182,7 @@ module Samagotchi
         parts = if ["user", PARENT_AGENT].include?(@decided_by) && @note
                   [@note, "It needed approval (#{decider}):", reason]
                 else
-                  ["denied by guardrail (#{decider}):", reason, @note || "The user was not asked."]
+                  ["#{DENIED} (#{decider}):", reason, @note || NOT_ASKED]
                 end
         (parts << (@advice || DO_NOT_RETRY)).reject(&:empty?).join(" ")
       end

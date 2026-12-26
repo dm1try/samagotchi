@@ -150,6 +150,19 @@ RSpec.describe Samagotchi::Pages::Runtime do
     end
   end
 
+  describe "#guard_blocks" do
+    it "returns GuardBlocks.read's Result as it is, include_text only when true" do
+      require "samagotchi/guard_blocks"
+      result = described_class.new.guard_blocks
+      expect(result).to be_a(Samagotchi::GuardBlocks::Result).and have_attributes(blocks: [], days: 14)
+      allow(Samagotchi::GuardBlocks).to receive(:read).and_return(result)
+      expect(described_class.new.guard_blocks(include_text: "yes")).to be(result)
+      described_class.new.guard_blocks(project: :all, days: 30, include_text: true)
+      expect(Samagotchi::GuardBlocks).to have_received(:read).with(project: nil, days: Samagotchi::GuardBlocks::DAYS, include_text: false)
+      expect(Samagotchi::GuardBlocks).to have_received(:read).with(project: :all, days: 30, include_text: true)
+    end
+  end
+
   describe "#launch_dir" do
     it "is CHI_PAGE_LAUNCH_DIR, else nil" do
       with_env(Samagotchi::Pages::LAUNCH_DIR_KEY => "/work/proj") { expect(described_class.new.launch_dir).to eq("/work/proj") }
@@ -216,7 +229,7 @@ RSpec.describe Samagotchi::Pages::Runtime do
       Samagotchi::Pages::Store.read(name).blocks.first["text"]
     end
 
-    loaded = 'ui.text $LOADED_FEATURES.grep(%r{/samagotchi/(schedules|config|pages/runtime|session_stats|turn_excerpts|follow_ups|pages/launch)\.rb\z})' \
+    loaded = 'ui.text $LOADED_FEATURES.grep(%r{/samagotchi/(schedules|config|pages/runtime|session_stats|turn_excerpts|follow_ups|guard_blocks|pages/launch)\.rb\z})' \
              '.map { |f| File.basename(f) }.sort.join(",")'
 
     it "loads none of the runtime, the readers, the schedules, the config or the launcher for a page that never calls runtime" do
@@ -254,6 +267,11 @@ RSpec.describe Samagotchi::Pages::Runtime do
       text = run_page("calls", "page 'Calls' do |ui|\n  ui.text runtime.turn_excerpts([]).excerpts.size.to_s\n  #{loaded}\nend\n")
       expect(text).to eq("0")
       expect(Samagotchi::Pages::Store.read("calls").blocks.last["text"]).to eq("runtime.rb,turn_excerpts.rb")
+    end
+
+    it "loads the blocks' reader for runtime.guard_blocks, with the counts' window and the follow-ups' cleaning" do
+      expect(run_page("guards", "page 'Guards' do |ui|\n  ui.text runtime.guard_blocks.blocks.size.to_s\n  #{loaded}\nend\n")).to eq("0")
+      expect(Samagotchi::Pages::Store.read("guards").blocks.last["text"]).to eq("config.rb,follow_ups.rb,guard_blocks.rb,runtime.rb,session_stats.rb")
     end
   end
 end
