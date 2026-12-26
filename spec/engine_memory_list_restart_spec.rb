@@ -259,6 +259,42 @@ RSpec.describe Samagotchi::Engine, "the memory lists after a worker's restart" d
     expect(notes(loaded).size).to eq(1)
   end
 
+  # A wake turn (a finished task, a peer's mail): a continue turn whose
+  # opening is in the conversation already, with the notes that came with it.
+  it "puts the note before the opening of a turn chi starts itself" do
+    session = ran_once
+    write_index(two)
+    engine, loaded = worker(session)
+    before = loaded.messages.dup
+    engine.add_context_note(loaded, { note_id: "wake", source: "task x", text: "done", turn_start: true, turn_id: "T-wake" })
+    engine.add_context_note(loaded, { note_id: "beside", source: "task y", text: "done too" })
+    reply
+    engine.run_turn(loaded, nil, continue: true, id: "T-wake")
+
+    expect(loaded.messages.first(before.size)).to eq(before)
+    expect(loaded.messages.drop(before.size).map { |message| message[:source] || message[:role] })
+      .to eq(["memory list", "task x", "task y", "model"])
+    first, second = requests
+    expect(second.first(first.size)).to eq(first)
+    expect(second.last["content"]).to include("done too")
+  end
+
+  it "keeps the note last when a continue goes on from an earlier turn: what was sent stays in place" do
+    session = ran_once
+    engine, loaded = worker(session)
+    engine.add_context_note(loaded, { note_id: "wake", source: "task x", text: "done", turn_start: true, turn_id: "T-old" })
+    reply
+    engine.run_turn(loaded, nil, continue: true, id: "T-old")
+    sent = loaded.messages.dup
+    write_index(two)
+    engine, loaded = worker(loaded)
+    reply
+    engine.run_turn(loaded, nil, continue: true)
+
+    expect(loaded.messages.first(sent.size)).to eq(sent)
+    expect(loaded.messages.drop(sent.size).map { |message| message[:source] || message[:role] }).to eq(["memory list", "model"])
+  end
+
   it "adds a note again that was removed, under a new number" do
     session = ran_once
     write_index(two)

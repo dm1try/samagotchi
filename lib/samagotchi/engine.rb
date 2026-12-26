@@ -1170,7 +1170,7 @@ module Samagotchi
       # prefix, and the model server's KV cache for it, stay stable.
       head = { role: "system", content: system_prompt }
       # A note about the prompt's memory lists is history, before this turn.
-      turn.messages = session.messages.dup if note_memory_lists(session, at: turn.at)
+      turn.messages = session.messages.dup if note_memory_lists(session, at: turn.at, turn_id: turn.id)
       turn.messages = ContextNote.with_system_head(turn.messages, head)
       # Where the turn's own messages start (the end event's kept_from):
       # after the head this may have added, before the reminders and prompt.

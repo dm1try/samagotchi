@@ -115,8 +115,9 @@ module Samagotchi
       # something else: a note with all the changes, or, with the current
       # lists in the prompt again, one that says so.
       # @param at [String] the turn's time
+      # @param turn_id [String] the turn's id: a wake's opening stays last
       # @return [Hash, nil] the note added
-      def note_memory_lists(session, at:)
+      def note_memory_lists(session, at:, turn_id:)
         changes = @memory_list_changes
         digest = changes ? changes.digest : PromptPart.digest_of("")
         last = session.messages.to_a.reverse_each.find { |message| NOTE_ID.match?(message[:note_id].to_s) }
@@ -125,7 +126,8 @@ module Samagotchi
         # The highest number, not a count: a note may have been removed.
         number = session.messages.to_a.filter_map { |message| message[:note_id].to_s[NOTE_ID, 1]&.to_i }.max.to_i + 1
         add_context_note(session, { note_id: "memory-list-#{number}-#{digest}", source: MemoryIndex::Changes::NOTE_SOURCE,
-                                    text: changes ? changes.note_text : MemoryIndex::Changes::CURRENT_NOTE, created_at: at })
+                                    text: changes ? changes.note_text : MemoryIndex::Changes::CURRENT_NOTE, created_at: at },
+                         before_turn: turn_id)
       end
     end
   end

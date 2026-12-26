@@ -127,4 +127,16 @@ RSpec.describe "The loop-guard bundle's call key", :bundle do
     end
     expect(left_out).to eq(["execute description"])
   end
+
+  # The texts the row passes as given (verbatim:) are what goes in the file.
+  it "compares the whitespace of every text a file tool writes" do
+    collapsed = %w[write edit memory_write].flat_map do |name|
+      Samagotchi::Tools::BuiltinCalls.row(name).verbatim.select do |field|
+        two, four = ["  x", "    x"].map { |text| Samagotchi::Tools::BuiltinCalls.build(name, { field => text }) }
+        expect(last_denied?([two, two, two])).to be(true), "#{name} #{field}"
+        last_denied?([two, two, four])
+      end
+    end
+    expect(collapsed).to eq([])
+  end
 end
