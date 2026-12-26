@@ -131,6 +131,27 @@ RSpec.describe "The loop-guard plugin, replayed", :bundle do
     expect(seen.map { |s| s[:verdict].deny? }).to eq([false, false, false])
   end
 
+  # An edit by line numbers answers the same whatever the new text is.
+  it "takes an edit that differs only in its indentation for another edit" do
+    steps = [2, 6, 4].flat_map do |spaces|
+      [["edit", { "path" => "a.py", "start_line" => 2, "end_line" => 2, "new_text" => "#{" " * spaces}return x" },
+        "Edited a.py: replaced lines 2-2 (1 lines) with 1 lines"],
+       ["execute", { "command" => "python3 a.py" }, "exit: 1\nstderr:\nIndentationError: unexpected indent"]]
+    end
+    calls = steps.map.with_index(1) do |(name, arguments, output), i|
+      { "message" => i, "name" => name, "arguments" => arguments, "output" => "[#{name}]\n#{output}" }
+    end
+    expect(by_guard(replay(plugin, { "prompt" => "x", "calls" => calls }))).to be_empty
+    expect(by_guard(replay(plugin, { "prompt" => "x", "calls" => [calls[0]] * 3 }))).to eq([1])
+  end
+
+  it "compares a command of several lines with its whitespace: a script or a file's text may be in it" do
+    script = ->(indent) { { "command" => "cat > a.py <<'EOF'\nif x:\n#{indent}y()\nEOF" } }
+    expect(third_denied?("execute", script.call("  "), script.call("    "))).to be(false)
+    expect(third_denied?("execute", script.call("  "), script.call("  "))).to be(true)
+    expect(third_denied?("execute", { "command" => "rake  lint" }, { "command" => "rake lint\n" })).to be(true)
+  end
+
   # Whether the third call is denied, after two runs of the first one with
   # the same result; each is a tool and its arguments, as the model gives them.
   def third_denied?(name, first, third)

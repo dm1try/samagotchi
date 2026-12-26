@@ -623,9 +623,11 @@ step's thinking starts over, so it never notices it already tried. (A real
 one ran `find . -name 'config.yml'` ten times, getting nothing each time.)
 loop-guard breaks that:
 
-- A call is keyed by its tool and all its arguments (whitespace collapsed), and
-  its result by a hash of the output. So a `memory_write` with another
-  `description` is another call. Only `execute`'s `description` is left out: it
+- A call is keyed by its tool and all its arguments, and its result by a hash
+  of the output. Whitespace is collapsed, so `git  status` is `git status`, but
+  not in the text a `write`, `edit` or `memory_write` puts in a file, nor in a
+  command of several lines: there another indentation is another call. So is a
+  `memory_write` with another `description`. Only `execute`'s `description` is left out: it
   is a label and changes nothing. When a call has already returned the
   same result `deny_after` times this turn (default 2), the next identical
   call is **denied** with advice, so the 3rd one is caught:

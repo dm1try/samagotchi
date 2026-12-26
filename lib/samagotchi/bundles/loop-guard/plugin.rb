@@ -7,13 +7,14 @@
 # the repeated calls.
 #
 # A call is keyed by its tool and every argument the model gave it but a
-# plain label (whitespace collapsed; see NOT_COMPARED), its result by a SHA1
-# of the output. Once a key has returned the same result
-# deny_after times this turn, the next identical call is denied. A denied
-# call records no result, so the deny sticks. The counts are per turn:
-# before_turn resets them (a new user message can make an old call right
-# again); steering merged mid-turn does not. A file change makes the reads
-# of that file and every execute right again too (see #forget).
+# plain label (whitespace collapsed, but not in a file's text or a script;
+# see NOT_COMPARED and FILE_TEXTS), its result by a SHA1 of the output.
+# Once a key has returned the same result deny_after times this turn, the
+# next identical call is denied. A denied call records no result, so the
+# deny sticks. The counts are per turn: before_turn resets them (a new
+# user message can make an old call right again); steering merged mid-turn
+# does not. A file change makes the reads of that file and every execute
+# right again too (see #forget).
 #
 # It also watches the model's thinking while it streams (the
 # :generation_progress hook): thinking that goes round in the same few
@@ -293,6 +294,9 @@ class Plugin
   NOT_COMPARED = %i[name called_as via].freeze
   # Arguments that change neither what a call does nor what it returns.
   LABELS = { "execute" => %i[description] }.freeze
+  # The arguments that go into a file as they are: their whitespace is
+  # compared too (a line's indentation may be all that an edit changes).
+  FILE_TEXTS = { "write" => %w[content], "edit" => %w[old_text new_text], "memory_write" => %w[content] }.freeze
   # chi's tools that change a file, and the ones that read one.
   CHANGES = %w[write edit memory_write].freeze
   READS = %w[read memory_read].freeze
@@ -577,7 +581,17 @@ class Plugin
   def key_for(call)
     name = call[:name].to_s
     fields = call[:args].is_a?(Hash) ? call[:args] : call.except(*NOT_COMPARED, *LABELS[name]).compact
-    [name, normalize(fields)]
+    as_given = fields.transform_keys(&:to_s).select { |field, value| whitespace_counts?(name, field, value) }
+    [name, normalize(fields).merge(as_given)]
+  end
+
+  # Whether an argument is compared as the model gave it: a file's text, or
+  # a command of several lines (a script, a heredoc). In a command of one
+  # line extra spaces make no other call.
+  def whitespace_counts?(name, field, value)
+    return value.to_s.strip.include?("\n") if name == "execute" && field == "content"
+
+    FILE_TEXTS.fetch(name, []).include?(field)
   end
 
   # Strings stripped and their whitespace collapsed; keys as strings.
