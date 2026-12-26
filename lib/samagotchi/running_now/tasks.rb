@@ -41,10 +41,16 @@ module Samagotchi
       # Reads each task's record and asks ps once per live one: call it with
       # no lock held. Never through TaskRuntime.get_record, whose refresh
       # writes records and may stop leftover processes.
+      # The folder is asked for only when there is a task to look for: in a
+      # deleted one Dir.pwd raises. With tasks that raise stays: their
+      # records went with the folder, so nobody knows whether they run.
       # @return [Array<Job>]
       def jobs
+        ids = @own_ids.call
+        return [] if ids.empty?
+
         root = @root.call
-        @own_ids.call.filter_map do |id|
+        ids.filter_map do |id|
           reading = SessionManager::RunningTasks.read_task(id, root: root)
           reading && job(id, reading)
         end

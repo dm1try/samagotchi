@@ -12,6 +12,10 @@ and commands may change between minor versions. How releases are made:
 
 - `generation_completed` log records include server-reported written tokens (`out`) and draft counts (`draft_n`, `draft_accepted`) when sent.
 
+### Fixed
+
+- The Running now list works again in a session whose folder was deleted (a removed worktree), when the session started no background tasks.
+
 ## [0.226.0] - 2026-12-26
 
 ### Added
