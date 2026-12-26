@@ -35,6 +35,12 @@ module SpecProcesses
   # @return [Integer]
   def picked(cores: Etc.nprocessors) = (cores / 2).clamp(1, MOST_PICKED)
 
+  # Repo-relative bundle spec folders for `rake bundles:specs`. Absolute
+  # folders expand to absolute spec paths, which don't match the map's keys.
+  def bundle_spec_dirs(root)
+    Dir.glob("lib/samagotchi/bundles/*/spec", base: root).sort
+  end
+
   # Yields parallel_rspec's arguments that balance its groups by the seconds
   # +map+ (SpecMap, the whole clone's) recorded per spec file. Without them it
   # reads the checkout's own tmp/parallel_runtime_rspec.log, which a new

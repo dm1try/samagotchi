@@ -86,6 +86,8 @@ RSpec.describe RerunFailures do
 
     expect(steps[specs]["run"]).to eq("bundle exec rake bundles:specs")
     expect(rakefile).to include("FileUtils.rm_f(File.join(ROOT, \"tmp/bundle_failures.log\"))")
+    expect(rakefile).to include("dirs = SpecProcesses.bundle_spec_dirs(ROOT)")
+    expect(rakefile).to include("chdir: ROOT")
     expect(rakefile).to include('"--exec-args"')
     expect(rakefile).to include("ParallelTests::RSpec::FailuresLogger --out tmp/bundle_failures.log")
     expect(steps[specs + 1]).to include("if" => "failure() && steps.specs.outcome == 'failure'")
