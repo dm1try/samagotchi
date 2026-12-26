@@ -7,7 +7,7 @@ files:
   identity.md: sha256:29c2f7df9f6c5acbc5ec17000a4490741e55e426af15ca0d81c8706edd9bd027
   self_map.md: sha256:a7c0336d10cdd90b74084a4616a9dbf7bf6fd1cc0e23b736a2df996b344eb5c6
   config_modification_protocol.md: sha256:300f19c095b5a80ee4a14a16ac1cceb9dab7d8fbc1ab27a91ebc0072b864619f
-  memory_guide.md: sha256:b0c8ec6dedfad1317bc87d059bb0d18745b28db6f2ac5081634ce7b61fb861e5
+  memory_guide.md: sha256:5ff289aea5128ae3ab3e9293331f425c9639b16c78d2b44f0003df4aacdf4ea8
   delegated.md: sha256:a0d6ddcd4a8be06526d964898611775fd251cfd9d145a9d16afaccaa503597bd
   skill_pages.md:
     sha256: sha256:6e56989e01f17559b6da36e4b66d3aaaad7668ef69273ed567814dc993ef3742

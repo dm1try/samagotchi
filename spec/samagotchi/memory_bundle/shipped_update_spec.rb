@@ -679,7 +679,7 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
     install(old_copy("participants"), "participants")
     expect(described_class.plan.map(&:name)).to eq(["participants"])
     expect(described_class.not_installed.map(&:name)).not_to include("participants", "samagotchi-system")
-    expect(described_class.not_installed.map(&:name)).to eq(%w[check-in core dev reflect schedules vibe-peer web-search])
+    expect(described_class.not_installed.map(&:name)).to eq(%w[check-in core dev memory-history reflect schedules vibe-peer web-search])
     expect(described_class.not_installed.find { |s| s.name == "core" }.includes).to eq(%w[loop-guard guardrails slow-commands agents-md cost-cap work-cap])
   end
 

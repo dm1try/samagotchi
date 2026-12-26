@@ -29,8 +29,9 @@ RSpec.describe "The shipped bundle profiles" do
 
   # Bundles no profile installs: check-in is opt-in (off by default); web-search needs a service the user runs
   # (a SearXNG), they are a page the user opts into (schedules, reflect), or they open the owner's
-  # sessions to other people (participants: sharing is the owner's choice), or pair with Vibe on request.
-  in_no_profile = %w[check-in participants reflect schedules vibe-peer web-search]
+  # sessions to other people (participants: sharing is the owner's choice), or pair with Vibe on request;
+  # memory-history is new and tried by hand first.
+  in_no_profile = %w[check-in memory-history participants reflect schedules vibe-peer web-search]
 
   it "puts every shipped bundle but the system bundle, the profiles and the ones in no profile in exactly one profile" do
     members = metas.values.flat_map(&:includes)
