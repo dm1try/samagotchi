@@ -67,6 +67,10 @@ class Plugin
 
     attr_reader :root
 
+    # @return [Array<String>] the changed files #record left out, because
+    #   this process may not read them (relative to the root)
+    attr_reader :left_out
+
     # @param data_dir [String] the bundle's data folder
     # @param memories_dir [String] the memories folder (it exists)
     # @param session_id [String, nil] for the first commit
@@ -74,6 +78,7 @@ class Plugin
       @data_dir = data_dir
       @root = File.realpath(memories_dir)
       @session_id = session_id
+      @left_out = []
     end
 
     # Commits what changed since the last commit; makes the repo first when
@@ -217,10 +222,14 @@ class Plugin
     FROM_STDIN = ["--pathspec-from-file=-", "--pathspec-file-nul"].freeze
     NOTHING = /nothing to commit|nothing added to commit|no changes added to commit/
 
-    # @param whole [Boolean] commit everything staged: a file git can't read
+    # Leaves a file that can't be read out (#left_out): git would refuse it
+    # each time, and with it every other path of an --only commit.
+    # @param whole [Boolean] commit everything staged: a file git can't take
     #   doesn't stop the others. Else +paths+ alone.
     # @return [Commit, nil] nil when the change was undone meanwhile
     def commit(git, source, lines, paths, whole:, allow_empty: false)
+      unreadable, paths = paths.partition { |path| unreadable?(path) }
+      @left_out |= unreadable
       paths, problem = stage(git, paths)
       return if paths.empty? && !allow_empty
 
@@ -300,6 +309,17 @@ class Plugin
     def present?(path)
       file = File.join(@root, path)
       File.exist?(file) || File.symlink?(file)
+    end
+
+    # Whether +path+ is there without the right to read it. A link's own text
+    # always can be read, and a file that is gone is a change like any other.
+    def unreadable?(path)
+      file = File.join(@root, path)
+      !File.lstat(file).symlink? && !File.readable?(file)
+    rescue Errno::EACCES # its folder
+      true
+    rescue SystemCallError
+      false
     end
 
     # +path+ as git names it: relative to the root, with the links in its

@@ -49,6 +49,13 @@ RSpec.describe "The memory-history bundle's commits", :bundle do
     tool("memory_write", plugin: plugin, path: name, content: text, scope: scope, **) { sandbox.write_memory(name, text, scope: scope) }
   end
 
+  # The memory +name+, there but not readable.
+  def lock_memory(name)
+    path = File.join(memories, "#{name}.md")
+    File.chmod(0o000, path)
+    skip "this user reads a file without read rights (root)" if File.readable?(path)
+  end
+
   def turn(plugin: bundle)
     plugin.fire(:before_turn)
     yield if block_given?
@@ -214,16 +221,75 @@ RSpec.describe "The memory-history bundle's commits", :bundle do
     expect(text_at("HEAD", "mine.md")).to eq("a\r\nb $Id$\n")
   end
 
-  it "goes on beside a folder that is a git repo and a file it can't read" do
+  it "goes on beside a folder that is a git repo" do
     turn
     FileUtils.mkdir_p(File.join(memories, "projects", "p"))
     system("git", "init", "-q", File.join(memories, "projects", "p"), exception: true)
-    edit("locked", "x\n")
-    File.chmod(0o000, File.join(memories, "locked.md"))
     edit("old", "new text\n")
     turn
     expect(commits.last).to include(source: "outside", files: ["old.md"])
-    expect(bundle.notices.map(&:text)).to contain_exactly(a_string_including("Permission denied"))
+    expect(bundle.notices).to be_empty
+  end
+
+  describe "with a file it can't read" do
+    def left_out = sandbox.log_records("memory_history_left_out").map { |record| record.fields["paths"] }
+
+    it "records the other files with who made them, and says it once" do
+      turn
+      edit("locked", "x\n")
+      lock_memory("locked")
+      turn # nothing else changed
+      turn { write("notes", "one\n") }
+      expect(commits.drop(1)).to match([a_hash_including(source: "tool", files: %w[index.md notes.md],
+                                                         lines: a_hash_including("Author" => "owner"))])
+      expect(left_out).to eq(["locked.md"])
+      expect(bundle.notices.map { |notice| [notice.text, notice.level] })
+        .to eq([["the memory history leaves out locked.md: no right to read it", :warn]])
+      expect(sandbox.log_records("memory_history_failed")).to be_empty
+    end
+
+    it "starts without it, and commits it once it can be read" do
+      edit("locked", "x\n")
+      lock_memory("locked")
+      turn
+      expect(commits.map { |commit| commit[:files] }).to eq([%w[index.md old.md]])
+      File.chmod(0o600, File.join(memories, "locked.md"))
+      turn
+      expect(commits.last).to include(source: "outside", files: ["locked.md"])
+    end
+
+    it "keeps the text it has of one that was readable before" do
+      sandbox.write_memory("locked", "kept\n")
+      turn
+      lock_memory("locked")
+      turn { write("notes", "one\n") }
+      expect(sources).to eq(%w[start tool])
+      expect(text_at("HEAD", "locked.md")).to eq("kept\n")
+    end
+
+    it "commits a write beside an index.md that can't be read" do
+      turn
+      lock_memory("index")
+      turn { tool("write", path: File.join(memories, "old.md"), content: "x") { edit("old", "x\n") } }
+      expect(commits.last).to include(source: "tool", files: ["old.md"], lines: a_hash_including("Author" => "owner"))
+      expect(left_out).to eq(["index.md"])
+    end
+
+    it "commits the rest when git finds it unreadable only as it takes it" do
+      turn
+      edit("old", "new text\n")
+      edit("locked", "x\n")
+      lock_memory("locked")
+      File.chmod(0o600, File.join(memories, "locked.md"))
+      real = ENV.fetch("PATH").split(":").map { |dir| File.join(dir, "git") }.find { |file| File.executable?(file) }
+      sandbox.fake_executable("git", <<~SH)
+        case "$*" in *" add "*) chmod 000 "#{memories}/locked.md";; esac
+        exec #{real} "$@"
+      SH
+      turn
+      expect(commits.last).to include(source: "outside", files: include("old.md"))
+      expect(bundle.notices.map(&:text)).to include(a_string_including("Permission denied"))
+    end
   end
 
   it "follows a folder that becomes a link or a file, and a link that becomes a folder" do

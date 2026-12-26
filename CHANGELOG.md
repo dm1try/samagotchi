@@ -15,6 +15,7 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - memory-history 0.1.1: on macOS, after a memory was renamed only in case (`Notes` to `notes`), the next write is recorded with its session, tool and author.
+- memory-history 0.1.1: a memory file chi has no right to read is left out, with one warning, and every other change is recorded as always. Before, it stopped the history for a minute at a time, and changes made then lost their author.
 
 ## [0.226.0] - 2026-12-26
 
