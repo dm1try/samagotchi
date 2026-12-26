@@ -1069,7 +1069,9 @@ cache:
 server reports writes) and `reprefill=` (of the previous request's prompt on the same model through the same host,
 what the server prefilled again: an `llm_context` edit's cache break, or anything else that rewrote the prompt's
 middle; only when the server reports a cached count, and not on the first request after a warm-up; a `/model` to the
-same model on another host is the switch's prefill, not a re-prefill); recap and side requests log theirs as `recap request_usage`.
+same model on another host is the switch's prefill, not a re-prefill). It also has what the server reports of the
+answer: `out=` (the tokens it wrote) and, from a server that drafts tokens ahead (llama.cpp's `timings`), `draft_n=`
+(drafted) and `draft_accepted=` (kept); each is left out when the server doesn't report it. Recap and side requests log theirs as `recap request_usage`.
 
 ## Llama Model Routing
 
