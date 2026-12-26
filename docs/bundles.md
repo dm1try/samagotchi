@@ -1118,10 +1118,34 @@ $ git --git-dir ~/.local/state/samagotchi/plugins/memory-history/history.git log
 | `tool` | what one `memory_write`, `write` or `edit` changed: the memory, its line in `index.md`, and a removed memory's model overlays | `Session`, `Model`, `Tool`, `Tool-Id`, `Author` (`owner`, or a participant's `p:<id>`) |
 | `turn` | what else had changed at a turn's end: a shell command, a script, maybe another program | `Seen-by-session`, `Seen-by-model` |
 | `outside` | what had changed before a turn started, or before a tool wrote the same file: your own edit, `chi memory rm`, a bundle's install | `Seen-by-session`; `Turn-before: unfinished` when the session's turn before failed, so the change may be that turn's |
+| `forget` | today's version of a memory you took out of the history (below) | `Seen-by-session` |
 
 Only `Source: tool` says who **made** a change. The other lines say who **saw** it. When two sessions work at the same
 time, one can see the other's change first: that change is then in a `turn` or `outside` commit, and an `index.md` in a
 `tool` commit can hold the other session's line too. A line with no value is left out.
+
+**`/memory-history`** (works while a turn runs):
+
+| | |
+|---|---|
+| `/memory-history status` | where the history is, how many commits, from when to when, its size, and how many files are not committed yet |
+| `/memory-history log [NAME] [--scope project\|system] [--since 7d] [N]` | the newest N commits (20), or the ones of one memory: time, commit id, source, tool, model, session, files |
+| `/memory-history diff NAME [N]` | the memory now against its N-th older text (default 1), unified |
+| `/memory-history export WHEN DIR` | all memories as they were at WHEN, into the new folder DIR |
+| `/memory-history forget NAME [--scope project\|system]` | says what it would take out; with `--yes` it does it |
+| `/memory-history forget --all` | the same for the whole history |
+
+- Without `--scope`, the project's memory is looked up first, then the system's. A project whose folder got a new name
+  from `chi project init` keeps its memories' history.
+- WHEN is a time ago (`3h`, `7d`, `2w`), a day (its end), a minute (`2026-12-20T14:30`) or a commit id. An export has the
+  files' bytes as they were, not empty folders or file modes; a link is written as a link. To run an eval on it, export
+  to `DIR/samagotchi/memories`, put a `config.yml` in `DIR/samagotchi`, and set `XDG_CONFIG_HOME=DIR`.
+- To get an old text back, read it with `diff` or `export` and save the memory again.
+- **Forget** is for a text that should not be kept, such as a password. First take it out of the memory itself. Forget
+  then removes every old version of the memory and of its model overlays; today's file stays and starts a new history.
+  The repo is written new, so the commits get other ids. Only you can do it, not an agent. It does not touch the bundle
+  trash, the skills bundle's own older versions, sessions, folders you exported, the same text under another name, or
+  the memory's name and one-line description in old versions of `index.md` (`forget index` takes those out).
 
 ## The github-pr bundle
 

@@ -20,6 +20,8 @@ class Plugin
     LOCK = "history.lock"
     # In REPO: the memories folder it is the history of.
     ROOT_FILE = "memories-root"
+    # In REPO: git's list of files for an export, apart from its own.
+    EXPORT_INDEX = "export.index"
     INDEX = "index.md"
 
     LOCK_WAIT = 2
@@ -109,13 +111,55 @@ class Plugin
       end
     end
 
-    private
+    # Runs the block with a Git to read the repo.
+    # @return the block's value; nil when there is no history yet
+    def read(seconds: LIMIT)
+      locked { |lock| yield open_repo(lock, seconds: seconds) if File.directory?(repo) }
+    end
+
+    # Writes the files of +commit+ into the new folder +dir+.
+    def export(git, commit, dir)
+      FileUtils.mkdir_p(File.dirname(dir))
+      Dir.mkdir(dir, 0o700)
+      index = { "GIT_INDEX_FILE" => File.join(repo, EXPORT_INDEX) }
+      git.run("read-tree", commit, env: index)
+      git.run("checkout-index", "--all", "--prefix=#{dir}/", env: index)
+    ensure
+      FileUtils.rm_f(File.join(repo, EXPORT_INDEX))
+    end
+
+    # A memories folder as the history names it, and the names it had before:
+    # `chi project init` renames a project's folder and leaves a link.
+    # @param dir [String] absolute
+    # @return [Array<String>] relative to the root ("." for the root), today's first
+    def folders(dir)
+      return ["."] if File.directory?(dir) && File.realpath(dir) == @root
+
+      today = File.directory?(dir) ? File.realpath(dir) : dir
+      links = Dir.glob("projects/*", base: @root).select do |path|
+        link = File.join(@root, path)
+        File.symlink?(link) && File.directory?(link) && File.realpath(link) == today
+      end
+      [relative(today), *links].compact
+    end
+
+    # Every changed path, relative to the root, less what git can't take by name:
+    # - "folder/", a git repo of its own: git can't look into it;
+    # - a file gone because its folder is a link now (`chi project init`):
+    #   adding the link takes the folder's files out.
+    def changed(git)
+      out, = git.run("status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=all")
+      git.names(out).map { |entry| entry.byteslice(3..) }.reject { |path| path.b.end_with?("/") || behind_link?(path) }
+    end
 
     def repo = File.join(@data_dir, REPO)
+
+    private
 
     # Runs the block with the lock held, and the repo folders in order.
     # @raise [Busy]
     def locked
+      FileUtils.mkdir_p(@data_dir) # someone may have deleted it while this worker runs
       File.open(File.join(@data_dir, LOCK), File::RDWR | File::CREAT, 0o600) do |lock|
         deadline = now + LOCK_WAIT
         until lock.flock(File::LOCK_EX | File::LOCK_NB)
@@ -170,28 +214,20 @@ class Plugin
       File.binwrite(File.join(git.dir, ROOT_FILE), @root)
     end
 
-    # Every changed path, relative to the root. A folder that is a git repo of
-    # its own shows as "folder/": git can't look into it, so it is left out.
-    def changed(git)
-      out, = git.run("status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=all")
-      out.split("\0").map { |entry| entry.byteslice(3..) }.reject { |path| path.b.end_with?("/") }
-    end
-
+    FROM_STDIN = ["--pathspec-from-file=-", "--pathspec-file-nul"].freeze
     NOTHING = /nothing to commit|nothing added to commit|no changes added to commit/
 
     # @param whole [Boolean] commit everything staged: a file git can't read
     #   doesn't stop the others. Else +paths+ alone.
     # @return [Commit, nil] nil when the change was undone meanwhile
     def commit(git, source, lines, paths, whole:, allow_empty: false)
-      from_stdin = ["--pathspec-from-file=-", "--pathspec-file-nul"]
-      list = paths.map { |path| "#{path}\0" }.join
-      code = 0
-      _, problem, code = git.run("add", "--all", "--ignore-errors", *from_stdin, input: list, ok: [0, 1]) unless paths.empty?
-      problem = code.zero? ? nil : problem.scrub("?").lines.first.to_s.strip
+      paths, problem = stage(git, paths)
+      return if paths.empty? && !allow_empty
+
       args = ["commit", "--cleanup=verbatim", "-m", title(source, lines, paths), "-m", trailers({ "Source" => source, **lines })]
       args << "--allow-empty" if allow_empty
-      args.push("--only", *from_stdin) unless whole
-      out, err, code = git.run(*args, input: whole ? "" : list, ok: [0, 1])
+      args.push("--only", *FROM_STDIN) unless whole
+      out, err, code = git.run(*args, input: whole ? "" : list(paths), ok: [0, 1])
       if code == 1
         raise Git::Error, "git add: #{problem}" if problem
         return if "#{out}#{err}".scrub("?").match?(NOTHING)
@@ -200,6 +236,22 @@ class Plugin
       end
       Commit.new(source: source, files: paths.size, id: out[/\A\[[^\]]* (\h+)\]/, 1], problem: problem)
     end
+
+    # @return [Array(Array<String>, String)] the paths staged, and why git
+    #   left one out (nil: it took them all)
+    def stage(git, paths)
+      return [paths, nil] if paths.empty?
+
+      add = ["add", "--all", "--ignore-errors", *FROM_STDIN]
+      _, problem, code = git.run(*add, input: list(paths), ok: [0, 1, 128])
+      if code == 128 # nothing is staged: a new file is gone again since git listed it
+        paths &= changed(git)
+        _, problem, code = git.run(*add, input: list(paths), ok: [0, 1])
+      end
+      [paths, (problem.scrub("?").lines.first.to_s.strip unless code.zero?)]
+    end
+
+    def list(paths) = paths.map { |path| "#{path}\0" }.join
 
     # "tool: memory_write notes.md", "turn: a.md and 2 more": for a reader of
     # `git log`; the lines below it are the contract.
@@ -228,6 +280,11 @@ class Plugin
         targets.include?(path) || (folders.include?(File.dirname(path)) && File.basename(path) == INDEX) ||
           (path.scrub("?").match?(/\.[a-z0-9-]+\.md\z/) && removed.include?(path.sub(/\.[a-z0-9-]+\.md\z/, "")) && !present?(path))
       end
+    end
+
+    def behind_link?(path)
+      folder = File.dirname(path)
+      folder != "." && (File.symlink?(File.join(@root, folder)) || behind_link?(folder))
     end
 
     def present?(path)

@@ -186,6 +186,41 @@ RSpec.describe "The memory-history bundle's commits", :bundle do
     expect(bundle.notices.map(&:text)).to contain_exactly(a_string_including("Permission denied"))
   end
 
+  it "follows a folder that becomes a link or a file, and a link that becomes a folder" do
+    folder = File.join(memories, "projects", "p")
+    FileUtils.mkdir_p(folder)
+    File.write(File.join(folder, "a.md"), "a\n")
+    turn
+    File.rename(folder, "#{folder}2")
+    File.symlink("p2", folder)
+    turn
+    expect(git("ls-tree", "-r", "--name-only", "HEAD", "projects").split).to eq(%w[projects/p projects/p2/a.md])
+    FileUtils.rm(folder)
+    FileUtils.mkdir_p(folder)
+    File.write(File.join(folder, "b.md"), "b\n")
+    turn
+    expect(git("ls-tree", "-r", "--name-only", "HEAD", "projects").split).to eq(%w[projects/p/b.md projects/p2/a.md])
+    FileUtils.rm_r(folder)
+    File.write(folder, "a file\n")
+    turn
+    expect(git("ls-tree", "-r", "--name-only", "HEAD", "projects").split).to eq(%w[projects/p projects/p2/a.md])
+    expect(bundle.notices).to be_empty
+  end
+
+  it "commits the rest when a new file is gone again before git takes it" do
+    turn
+    edit("old", "new text\n")
+    edit("passing", "x\n")
+    real = ENV.fetch("PATH").split(":").map { |dir| File.join(dir, "git") }.find { |file| File.executable?(file) }
+    sandbox.fake_executable("git", <<~SH)
+      case "$*" in *" add "*) rm -f "#{memories}/passing.md";; esac
+      exec #{real} "$@"
+    SH
+    turn
+    expect(commits.last).to include(source: "outside", files: ["old.md"])
+    expect(bundle.notices).to be_empty
+  end
+
   it "reads none of the user's git settings" do
     File.write(ENV.fetch("GIT_CONFIG_GLOBAL"), <<~TEXT)
       [commit]
@@ -230,7 +265,7 @@ RSpec.describe "The memory-history bundle's commits", :bundle do
       ENV["PATH"] = path
       expect(File.read(File.join(memories, "notes.md"))).to eq("one\n")
       expect(bundle.notices.map { |notice| [notice.text, notice.level] })
-        .to eq([["this change is not in the memory history: git not found. Your memories are saved as always.", :warn]])
+        .to eq([["the memory history missed something: git not found. Your memories are saved as always.", :warn]])
       expect(failures).to eq(["git not found"])
     end
 
@@ -297,10 +332,10 @@ RSpec.describe "The memory-history bundle's commits", :bundle do
     end
 
     it "works after a git killed in the middle of a commit" do
-      git_path = ENV.fetch("PATH").split(":").map { |dir| File.join(dir, "git") }.find { |file| File.executable?(file) }
+      real = ENV.fetch("PATH").split(":").map { |dir| File.join(dir, "git") }.find { |file| File.executable?(file) }
       fake = sandbox.fake_executable("git", <<~SH)
         case "$*" in *" commit "*) touch "#{repo}/index.lock"; kill -9 $$;; esac
-        exec #{git_path} "$@"
+        exec #{real} "$@"
       SH
       turn { write("notes", "one\n") }
       expect(bundle.notices.size).to eq(1)
@@ -308,6 +343,26 @@ RSpec.describe "The memory-history bundle's commits", :bundle do
       turn(plugin: load_bundle(bundle_dir))
       expect(commits.last).to include(source: "outside", files: %w[index.md notes.md])
       git("fsck", "--strict")
+    end
+
+    it "keeps the history locked until the git of a killed worker has ended" do
+      real = ENV.fetch("PATH").split(":").map { |dir| File.join(dir, "git") }.find { |file| File.executable?(file) }
+      started = File.join(sandbox.work_dir, "started")
+      sandbox.fake_executable("git", <<~SH)
+        case "$*" in --git-dir=*" status "*) touch "#{started}"; sleep 0.6;; esac
+        exec #{real} "$@"
+      SH
+      edit("old", "new text\n")
+      worker = fork { bundle.fire(:before_turn) }
+      wait_for("the worker's git") { File.exist?(started) }
+      Process.kill("KILL", worker)
+      Process.wait(worker)
+      File.open(File.join(data_dir, "history.lock")) do |lock|
+        expect(lock.flock(File::LOCK_EX | File::LOCK_NB)).to be(false)
+        wait_for("the lock") { lock.flock(File::LOCK_EX | File::LOCK_NB) }
+      end
+      turn
+      expect(commits.last).to include(source: "outside", files: ["old.md"])
     end
 
     it "throws away a half-built repo, and finishes a swap" do
@@ -342,8 +397,8 @@ RSpec.describe "The memory-history bundle's commits", :bundle do
       end
       abort bundle.notices.map(&:text).join("\\n") if bundle.notices.any?
     RUBY
-    load_path = File.expand_path("../../../..", bundle_dir)
-    pids = %w[a b].map { |worker| spawn(RbConfig.ruby, "-I", load_path, "-e", script, bundle_dir, worker) }
+    load_path = $LOAD_PATH.flat_map { |dir| ["-I", dir] }
+    pids = %w[a b].map { |worker| spawn(RbConfig.ruby, *load_path, "-e", script, bundle_dir, worker) }
     expect(pids.map { |pid| Process.wait2(pid).last.success? }).to eq([true, true])
 
     turn

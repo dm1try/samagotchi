@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "samagotchi/commands/params"
 require "samagotchi/git_env"
 require "samagotchi/process_group"
 
@@ -16,6 +17,8 @@ require "samagotchi/process_group"
 # Only a tool commit knows who made the change; the others say who saw it. So
 # a change this plugin misses (a busy lock, a failure, a reload in the middle
 # of a call) isn't lost: the next scan commits it with less to say about it.
+#
+# /memory-history reads the history and forgets a memory (command.rb).
 #
 # A failure never reaches the tool call or the turn, and doesn't slow every
 # later one: the plugin rests for a while after it.
@@ -41,6 +44,9 @@ class Plugin
     chi.on(:before_tool_call) { |event, ctx| before_tool_call(event, ctx) }
     chi.on(:after_tool_call) { |event, ctx| after_tool_call(event, ctx) }
     chi.on(:after_turn) { |_event, ctx| after_turn(ctx) }
+    chi.command("/memory-history", "how your memories changed: status, log, diff, export, forget", anytime: true) do |args, ctx|
+      command(args, ctx)
+    end
   end
 
   private
@@ -99,6 +105,17 @@ class Plugin
     end
   end
 
+  # Not #recording: a rest after a failure is for the hooks, and the user
+  # reads the failure as the answer.
+  def command(args, ctx)
+    memories = ctx.project.system_memories_dir
+    return "no memories folder yet: #{memories}" unless File.directory?(memories)
+
+    Command.new(ctx, History.new(ctx.data_dir, memories, session_id: ctx.session_id)).run(args)
+  rescue History::Busy, Git::Error, SystemCallError => e
+    raise Samagotchi::Plugin::CommandError, e.message
+  end
+
   # Runs the block with the history and logs the commits it returns.
   def recording(ctx)
     return if now < @resting_until
@@ -125,7 +142,7 @@ class Plugin
     return if @warned
 
     @warned = true
-    ctx.notify("this change is not in the memory history: #{why}. Your memories are saved as always.", level: :warn)
+    ctx.notify("the memory history missed something: #{why}. Your memories are saved as always.", level: :warn)
   end
 
   def rest(seconds) = @resting_until = now + seconds

@@ -21,7 +21,7 @@ class Plugin
     # What a killed git leaves behind, relative to the git folder. Only
     # removed under the history's lock, which a running git holds too
     # (#spawn), so no live git owns one.
-    LEFTOVERS = %w[index.lock next-index-*.lock HEAD.lock config.lock packed-refs.lock gc.pid gc.pid.lock refs/**/*.lock].freeze
+    LEFTOVERS = %w[index.lock next-index-*.lock HEAD.lock config.lock packed-refs.lock gc.pid gc.pid.lock refs/**/*.lock export.index*].freeze
 
     attr_reader :dir
 
@@ -36,12 +36,16 @@ class Plugin
       @deadline = now + seconds
     end
 
+    # The same work tree, lock and deadline on another git folder.
+    def for_dir(dir) = dup.tap { |git| git.instance_variable_set(:@dir, dir) }
+
     # @param input [String] its stdin
     # @param ok [Array<Integer>] the exit statuses that aren't a failure
     # @param env [Hash] laid over #env
+    # @param from [IO, nil] its stdin instead of +input+
     # @return [Array(String, String, Integer)] stdout (UTF-8, maybe not valid), stderr, exit status
-    def run(*args, input: "", ok: [0], env: {})
-      stdin, stdin_w = IO.pipe
+    def run(*args, input: "", ok: [0], env: {}, from: nil)
+      stdin, stdin_w = from ? [from, nil] : IO.pipe
       stdout_r, stdout = IO.pipe
       stderr_r, stderr = IO.pipe
       pid = spawn(args, env, in: stdin, out: stdout, err: stderr)
@@ -55,6 +59,25 @@ class Plugin
     ensure
       stop(pid) if pid
       [stdin, stdin_w, stdout_r, stdout, stderr_r, stderr].each { |io| io&.close }
+    end
+
+    # The file names a `-z` command prints, as #run's stdout. A name may hold
+    # bytes that aren't UTF-8, and splitting such a String raises.
+    def names(out) = out.b.split("\0").map { |name| name.force_encoding(Encoding::UTF_8) }
+
+    # Runs this git with +args+ and +other+ with +other_args+ reading its output.
+    # @raise [Error] when either fails
+    def pipe(args, other, other_args, env: {})
+      reader, writer = IO.pipe
+      pid = spawn(args, env, in: File::NULL, out: writer, err: File::NULL)
+      writer.close
+      other.run(*other_args, from: reader)
+      code = wait(pid)
+      pid = nil
+      raise Error, "git #{args.first}: exit #{code}" unless code.zero?
+    ensure
+      stop(pid) if pid
+      [reader, writer].each { |io| io&.close }
     end
 
     def remove_leftovers
@@ -100,8 +123,8 @@ class Plugin
       texts = outputs.to_h { |io| [io, String.new(encoding: Encoding::BINARY)] }
       open = outputs.dup
       until open.empty?
-        stdin.close if !stdin.closed? && input.empty?
-        writable = stdin.closed? ? [] : [stdin]
+        stdin.close if stdin && !stdin.closed? && input.empty?
+        writable = stdin && !stdin.closed? ? [stdin] : []
         ready = IO.select(open, writable, nil, [@deadline - now, 0].max) or raise TimedOut, "git took too long"
         input = feed(stdin, input) if ready[1].any?
         ready[0].each do |io|
