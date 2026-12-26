@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.226.0] - 2026-12-26
+
 ### Added
 
 - For bundle authors: whole-turn test answers can be callables, and `session.command(line)` runs a bundle command between turns or mid-turn, including private commands; a bundle chi ships can now run whole-turn tests from its own repo ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
@@ -19,7 +21,7 @@ and commands may change between minor versions. How releases are made:
 
 - When an unused session starts again, its first answer is no longer slow only because another session saved or edited a memory. chi keeps the memory list the session already sent, so the model server doesn't read the whole conversation again, and adds one note that tells the model which memories are new, edited or removed. With more than 20 changed memories, or when something else in the prompt changed too, chi sends the current list as before; `memory.index_on_restart: fresh` always does ([docs/memory.md](docs/memory.md#the-memory-lists-in-the-prompt)).
 - check-in 0.4.1, model-notes 0.2.1, known-names 0.2.4, source-links 0.7.2 and web-search 0.2.1 live in repos of their own, [chi-check-in](https://github.com/dm1try/chi-check-in), [chi-model-notes](https://github.com/dm1try/chi-model-notes), [chi-known-names](https://github.com/dm1try/chi-known-names), [chi-source-links](https://github.com/dm1try/chi-source-links) and [chi-web-search](https://github.com/dm1try/chi-web-search). chi still ships them: install and update them by name, as before.
-- check-in 0.4.0 is off by default and is not in the core profile: install it with `chi bundle install check-in`; with no `bundles: check-in:` section (or an empty one), there are no cards, nudges, notices or System 1 questions. Turn it on with a section such as `check-in: {after: 50}`, or run `/checkin 30` / `/checkin on` for the current session. After adding the section to config.yml, restart a running session; `/reload` keeps the settings read at the worker's start.
+- **check-in is off by default** and is not in the core profile: install it with `chi bundle install check-in`; with no `bundles: check-in:` section (or an empty one), there are no cards, nudges, notices or System 1 questions. Turn it on with a section such as `check-in: {after: 50}`, or run `/checkin 30` / `/checkin on` for the current session. After adding the section to config.yml, restart a running session; `/reload` keeps the settings read at the worker's start.
 - `chi web`: with an empty field, no image and no armed choice, the desktop delivery line shows only where a message goes in (and any cutting-off reason). Typing, attaching an image or arming a choice reveals its clock, size and cut details; focus alone does not.
 
 ### Fixed
@@ -36,6 +38,8 @@ and commands may change between minor versions. How releases are made:
 - knowledge 0.3.8: a search now tells you once when a folder it uses is gone, with its path and when its results were last refreshed. It also says how to remove the source or add its new path; participants do not get this warning.
 - `chi web`: the Model's view shows the line the model gets for a dropped step that keeps its tool calls. Before, it still showed the step's old text and thinking.
 - ruby 0.1.2: when a spec file fails to load, chi no longer tells the model to check the path or the filter. RSpec's own error already says what is wrong; the hint still comes when a run really found no examples.
+
+Update with `chi update` (check-in 0.4.1, core 0.4.7, knowledge 0.3.8, known-names 0.2.4, loop-guard 0.4.1, model-notes 0.2.1, reflect 0.4.0, ruby 0.1.2, source-links 0.7.2, web-search 0.2.1, the dev profile 0.7.22). New and installed by name: memory-history 0.1.0.
 
 ## [0.225.0] - 2026-12-25
 
@@ -8235,7 +8239,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.225.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.226.0...HEAD
+[0.226.0]: https://github.com/dm1try/samagotchi/compare/v0.225.0...v0.226.0
 [0.225.0]: https://github.com/dm1try/samagotchi/compare/v0.224.0...v0.225.0
 [0.224.0]: https://github.com/dm1try/samagotchi/compare/v0.223.0...v0.224.0
 [0.223.0]: https://github.com/dm1try/samagotchi/compare/v0.222.0...v0.223.0

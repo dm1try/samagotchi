@@ -1590,6 +1590,10 @@ digit, a token that differs from it only in digits (`ISSUE-8932` next to a
 repo named `ISSUE-8926`, `run-3` for `run-2`) is a numbered sibling, not a
 near miss. A name without digits still catches a digit typo (`j0hndoe` or
 `johndoe2` for `johndoe`).
+Three right spellings are let through: a known name after a glued `-r`
+(`ruby -rNAME/x`), one followed by a backslash (`NAME\.rb`), and one with
+another separator (`coffee-assistant` for `coffee_assistant`; with no
+separator, `coffeeassistant` is still a near miss).
 
 By default (`mode: reject`) the call is denied with advice in place of the
 usual tail, so the model retries it corrected:
