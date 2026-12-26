@@ -214,6 +214,19 @@ RSpec.describe Samagotchi::LogSubscriber do
                                            "error" => "Samagotchi::LLM::BadRequest", "msg" => "main: HTTP 400: too long" }])
   end
 
+  it "names a turn and a question by the ids their other records use" do
+    feed({ type: :turn_enqueued, enqueued_id: "e1", client_id: "web:1", prompt: "queued text" },
+         { type: :turn_started, session_id: "s", prompt: "queued text", turn_id: "t1", origin: { client_id: "web:1", enqueued_id: "e1" } },
+         { type: :question_requested, pending_question: { id: "q1", question: "private words", options: ["a"] } },
+         { type: :question_answered, id: "q1", answer: { text: "a" } })
+
+    expect(records.map { |r| [r.event, r.fields.slice("turn_id", "enqueued_id", "id")] }).to eq([
+      ["turn_enqueued", { "enqueued_id" => "e1" }], ["turn_started", { "turn_id" => "t1", "enqueued_id" => "e1" }],
+      ["question_requested", { "id" => "q1" }], ["question_answered", { "id" => "q1" }]
+    ])
+    expect(File.read(path)).not_to include("private words", "queued text")
+  end
+
   it "writes announced events with their ids, not their text, and skips the noisy ones" do
     feed({ type: :turn_enqueued, enqueued_id: "e1", client_id: "tui:1", prompt: "queued text" },
          { type: :command_started, command_id: "c1", client_id: "web:1", line: "!cat a-secret", at: "T1" },

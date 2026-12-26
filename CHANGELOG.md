@@ -13,6 +13,7 @@ and commands may change between minor versions. How releases are made:
 - `generation_completed` log records include server-reported written tokens (`out`) and draft counts (`draft_n`, `draft_accepted`) when sent.
 - The debug log has one `session_deleted` record for each deleted session, however it went.
 - `tool_call_completed` log records say how a call that didn't go well ended: `status=error`, `blocked` or `stopped`, as the session's own numbers count it. A command that exited non-zero had no mark before; `error=true` still means an `Error:` answer.
+- `turn_started` log records have the turn's id (`turn_id`) and its message's (`enqueued_id`), and `question_requested` the question's (`id`), to join them with the records that follow and the session's analytics.
 
 ### Fixed
 

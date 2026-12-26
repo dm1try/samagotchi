@@ -1492,7 +1492,9 @@ One record is one line, plus indented payload lines at debug level:
 
 - time (UTC, milliseconds), level, tag, the process id, the session's first
   8 characters (`sid=`, when the record is about one; `turn_started` has the
-  full id as `session=`), the event, then `key=value` fields. A value with a
+  full id as `session=`, the turn's id in the session's analytics as
+  `turn_id=` and its message's, the one `turn_enqueued` has, as
+  `enqueued_id=`), the event, then `key=value` fields. A value with a
   space, quote or `=` is a JSON string, so a record never spans lines;
   control characters (terminal colours in tool output) are escaped.
 - Tags: `turn` (a session's event trail), `http` (model requests),
