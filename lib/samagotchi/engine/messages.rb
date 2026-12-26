@@ -59,15 +59,20 @@ module Samagotchi
       # happen under the event lock, so a joining UI sees both or neither.
       # The caller saves the session.
       # @param note [Hash] SessionInbox.read_note's shape
+      # @param before_turn [String, nil] a turn's id: a turn whose opening is
+      #   in the conversation already (a wake's note), and not sent yet, gets
+      #   the note before that opening; any other at the end
       # @return [Hash, nil] the message, or nil when the conversation already
       #   holds this note (a note file re-read after a crash)
-      def add_context_note(session, note)
+      def add_context_note(session, note, before_turn: nil)
         synchronize_events do
           next nil if Array(session.messages).any? { |m| m[:note_id] == note[:note_id] }
 
           message = ContextNote.message(**note)
           entry = note[:objectives] && Objectives.entry(note[:objectives], before: Objectives.build(session.messages))
-          replace_session_messages(session, Array(session.messages) + [message])
+          messages = Array(session.messages)
+          opening = before_turn && messages.index { |m| m[:turn_start] && m[:turn_id] == before_turn }
+          replace_session_messages(session, messages.dup.insert(opening || messages.size, message))
           announce({ type: :context_added, session_id: session.id, note_id: note[:note_id], source: note[:source],
                      label: ContextNote.label_of(message), from_session: note[:from_session],
                      from_cwd: note[:from_cwd], text: note[:text], context_source: note[:context_source],
