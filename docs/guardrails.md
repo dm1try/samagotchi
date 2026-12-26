@@ -1570,8 +1570,11 @@ denies every call until the bundle is reinstalled.
 chi bundle install known-names    # or chi bundle install dev
 ```
 
-installs a plugin with one `before_tool_call` hook (`chi.on`, priority 50; a
-`hooks/known_names.rb` file before known-names 0.2.0, which chi no longer loads) and a short memory. A local model that
+installs a plugin with one `before_tool_call` hook (`chi.on`, priority 50) and a short memory. It lives in its own repo,
+which has its settings and issues: [chi-known-names](https://github.com/dm1try/chi-known-names#readme). chi ships a copy
+of one tagged version, so install it by name, not from the repo's address: `chi update` then keeps it current.
+
+A local model that
 once misspells a name inside a path (`jonathandoe` → `jonathndoe`)
 keeps copying the wrong spelling from its context, and every call after
 that fails. The hook knows the right names and compares strings: the
@@ -1596,17 +1599,6 @@ usual tail, so the model retries it corrected:
 ```
 
 and the user sees one line: `known-names> rejected execute: "johndeo" looks like "johndoe"`.
-
-```yaml
-bundles:
-  known-names:
-    names: [jonathandoe]      # protected besides the derived ones
-    mode: reject              # reject | correct | ask
-    derive: [home, user, git, repo]
-    ignore: [jondoe]          # a real name that is near a protected one
-    min_length: 6
-    max_distance: 2           # default: 1 under 10 characters, else 2
-```
 
 `mode: correct` rewrites the call (whole tokens, everywhere they appear in
 the command, the `cwd` and the paths; never in file text: a write's content
