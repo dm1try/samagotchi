@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The web-search bundle (docs/bundles.md, The web-search bundle): one tool,
+# The web-search bundle provides one tool,
 # web_search, that asks a SearXNG instance through its JSON API and returns
 # a short list of results (title, URL, snippet). The model reads the ones it
 # wants with web_fetch. The query goes to that SearXNG and on to the engines

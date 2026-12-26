@@ -23,3 +23,8 @@ bundles:
     tag: v0.7.2
     commit: be104805052f84bd273cb4d5493fd930ce170b16
     digest: sha256:d5fe605a6d8a26f316532a88f97e1c3baa3f7174f4f8d61d827b8540e7c100c0
+  web-search:
+    repo: https://github.com/dm1try/chi-web-search
+    tag: v0.2.1
+    commit: 76253641e42e402e517c05e48048f0bbdf6f5478
+    digest: sha256:90beceadb6b83535d5651ed151227f3acd208c041ac3b7c92e814d378da23cac
