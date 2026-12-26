@@ -25,10 +25,11 @@ jobs:
       contents: read
       actions: read # the CI workflow's runs
     steps:
-      # The suites already ran in ci.yml on this commit when it was pushed to
-      # main (runbook step 6), so this job asks for that run's result instead
-      # of running them again. A run still going is waited for; one that
-      # failed, or none at all, stops the release.
+      # Core's suites already ran in ci.yml on this commit when it was pushed
+      # to main (runbook step 6), so this job asks for that run's result
+      # instead of running them again. A run still going is waited for; one
+      # that failed, or none at all, stops the release. The bundles' own specs
+      # don't run on a push: the bundle-specs job below runs them.
       - name: CI result for ${{ github.sha }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -79,9 +80,13 @@ jobs:
           bundler-cache: true
       - run: bundle exec rake bundles:check
 
+  # A ./ workflow runs at the caller's commit: the tagged one.
+  bundle-specs:
+    uses: ./.github/workflows/bundle-specs.yml
+
   publish:
     name: publish to rubygems.org
-    needs: checks
+    needs: [checks, bundle-specs]
     runs-on: ubuntu-latest
     environment: release
     permissions:

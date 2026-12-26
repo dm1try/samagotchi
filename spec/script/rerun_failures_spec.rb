@@ -78,10 +78,10 @@ RSpec.describe RerunFailures do
     expect(summaries.join).to start_with("### Failed: 21 examples, not rerun (more than 20)")
   end
 
-  it "runs in the bundles job after failed bundle specs, from their failures log, on the bundle test kit" do
-    workflow = YAML.safe_load_file(File.expand_path("../../.github/workflows/ci.yml", __dir__))
+  it "runs in bundle-specs.yml after failed bundle specs, from their failures log, on the bundle test kit" do
+    workflow = YAML.safe_load_file(File.expand_path("../../.github/workflows/bundle-specs.yml", __dir__))
     rakefile = File.read(File.expand_path("../../Rakefile", __dir__))
-    steps = workflow.dig("jobs", "bundles", "steps")
+    steps = workflow.dig("jobs", "bundle-specs", "steps")
     specs = steps.index { |step| step["id"] == "specs" }
 
     expect(steps[specs]["run"]).to eq("bundle exec rake bundles:specs")
@@ -93,6 +93,16 @@ RSpec.describe RerunFailures do
     expect(steps[specs + 1]).to include("if" => "failure() && steps.specs.outcome == 'failure'")
     expect(steps[specs + 1]["run"]).to include("--log tmp/bundle_failures.log")
     expect(steps[specs + 1]["run"]).to include('--rspec "bundle exec rspec --options /dev/null -r samagotchi/testing/rspec"')
+  end
+
+  it "has a release publish only after the bundle specs" do
+    release, bundle_specs = %w[release.yml bundle-specs.yml].map do |file|
+      YAML.safe_load_file(File.expand_path("../../.github/workflows/#{file}", __dir__))
+    end
+
+    expect(release.dig("jobs", "bundle-specs", "uses")).to eq("./.github/workflows/bundle-specs.yml")
+    expect(release.dig("jobs", "publish", "needs")).to include("checks", "bundle-specs")
+    expect(bundle_specs[true]).to have_key("workflow_call") # YAML reads the key `on` as true
   end
 
   it "runs in both rspec jobs (ci.yml's, the nightly macOS one), right after a failed parallel_rspec" do

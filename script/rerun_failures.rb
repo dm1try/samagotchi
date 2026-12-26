@@ -10,7 +10,7 @@
 # The ids are the rerun lines parallel_tests' FailuresLogger appends to
 # tmp/parallel_failures.log (.rspec_parallel) or rake bundles:specs'
 # tmp/bundle_failures.log: `rspec ./spec/x_spec.rb:12 # …`, colour stripped.
-# --rspec is the rerun's command (default `bundle exec rspec`; the bundles job
+# --rspec is the rerun's command (default `bundle exec rspec`; bundle-specs.yml
 # reruns on the bundle test kit alone). The summary goes to $GITHUB_STEP_SUMMARY
 # (stdout without one): "Flaky: passed on rerun" or "Failed twice", with the ids,
 # the Ruby version and the job. It always exits 1: a flake still fails the job.

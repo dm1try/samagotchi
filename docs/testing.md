@@ -390,7 +390,7 @@ timed out after 5 s waiting for task 20261023-0a1b to end
 timed out after 10.0 s (5 s × SPEC_TIME_SCALE 2) waiting for task 20261023-0a1b to end; last saw: "running"
 ```
 
-**`SPEC_TIME_SCALE`** (default 1, at least 1; CI's `rspec` and `bundles` jobs and the nightly `rspec-macos` set 2) multiplies
+**`SPEC_TIME_SCALE`** (default 1, at least 1; ci.yml's `rspec` jobs, bundle-specs.yml and the nightly `rspec-macos` set 2) multiplies
 every helper deadline, explicit `timeout:` values included: a positive wait only gets more headroom, and a passing
 run is no slower. Set it locally to reproduce a CI timing (`SPEC_TIME_SCALE=2 bundle exec rspec FILE`). It does not
 scale the lib's own timeouts a spec passes in (`wait: 0.05`, `grace: 0.1`): those are the code's deadlines, and a
@@ -426,7 +426,7 @@ When `parallel_rspec` fails in CI's `rspec` job or the nightly macOS one, the ne
 only the failed examples, once, with plain `rspec`. It reads their ids from `tmp/parallel_failures.log`
 (`.rspec_parallel`'s `FailuresLogger`) and writes the job summary: **Flaky: passed on rerun** or **Failed twice**,
 with the example ids, the Ruby version and the job. It skips the rerun when no ids were logged (a load error) or more
-than 20 failed (a real breakage). The job fails either way: a flake is a bug to fix, not a pass. The `bundles` job
+than 20 failed (a real breakage). The job fails either way: a flake is a bug to fix, not a pass. `bundle-specs.yml`
 does the same after `rake bundles:specs`: that run writes `tmp/bundle_failures.log` with `FailuresLogger`'s rerun
 lines, and the rerun (`--rspec`) runs on the bundle test kit alone, as the specs ran. An old log is removed before
 each run, so it cannot supply ids to a later failure.
@@ -520,8 +520,8 @@ These specs live **next to the bundle**, in `lib/samagotchi/bundles/<name>/spec/
 `spec/fixtures/`), and require only `samagotchi/testing/rspec` (tagged `:bundle` by their path): no `spec_helper`, no
 `spec/support`, as an external bundle's specs would run. `rake bundles:specs` runs them that way in several
 processes (`parallel_rspec` with `rspec --options /dev/null -r samagotchi/testing/rspec`, plus a guard that fails
-if `spec_helper` was loaded), in CI's bundles job; the full suite runs them too, under `spec_helper`, given both
-roots (plain `rspec` runs `spec/` only: `.rspec` holds no `--pattern`, which would make `rspec FILE` run everything).
+if `spec_helper` was loaded). CI does it nightly and at a release (`bundle-specs.yml`), not on a push; the full suite
+runs them too, under `spec_helper`, given both roots (plain `rspec` runs `spec/` only: `.rspec` holds no `--pattern`, which would make `rspec FILE` run everything).
 They are never shipped: the gem and an install leave `spec/` out, and the release
 tools' version check ignores a bundle's `spec/` (a spec-only change needs no bump). A spec that needs whole turns
 (install → Engine → `run_turn`) lives there too: `start_session(dir)` runs them with the model's answers written by the
@@ -734,11 +734,14 @@ writes nothing. A second recording of the same commit, both clean and green, fil
   tmp/parallel_failures.log` (or a pasted CI log), then the fix by kind: a text reader gets a rule, a recorder gap a
   recorder fix, a stale map a recording.
 
-CI on main is the last border; it never records. Each push to main gets its own full run at once, beside the runs of
-earlier pushes (a pull request's new push cancels its older run). The macOS suite is not part of it: `.github/workflows/macos.yml`
-(`rspec-macos`, the same steps as `rspec` on `macos-latest`) runs once a night on main (03:17 UTC) and by hand
-(`gh workflow run macos.yml`), because GitHub's macOS runners were often not handed out and a push's run went red
-with no test run. A release doesn't wait for it when `rake release:check` ran on a Mac (docs/releasing.md, runbook step 1).
+CI on main is the last border; it never records. Each push to main gets its own run at once, beside the runs of
+earlier pushes (a pull request's new push cancels its older run). A push and a pull request run core's specs only
+(`spec`, the bundle contract specs in it included). The bundles' own specs run in `.github/workflows/bundle-specs.yml`:
+nightly on main (02:43 UTC, on Linux), at a release on the tagged commit, and by hand
+(`gh workflow run bundle-specs.yml --ref BRANCH`). The macOS suite doesn't run on a push either:
+`.github/workflows/macos.yml` (`rspec-macos`, the steps of `rspec` on `macos-latest`, over both spec roots) runs once
+a night on main (03:17 UTC) and by hand (`gh workflow run macos.yml`), because GitHub's macOS runners were often not
+handed out and a push's run went red with no test run. A release doesn't wait for it when `rake release:check` ran on a Mac (docs/releasing.md, runbook step 1).
 
 ## Worktrees
 
@@ -956,7 +959,7 @@ The shipped bundles stay in this repo but are treated as if they lived outside i
 row per bundle that says how far each is from that; `script/bundle-readiness NAME` adds the files and changes behind
 the numbers. It reads git, `Testing::Boundary::EXCEPTIONS` and the source as text, and runs no spec. A bundle may leave when:
 
-1. no change on main needed a new chi (added `requires_chi_next` to its manifest) for **6 weeks**;
+1. no change on main needed a new chi (added `requires_chi_next` to its manifest) for **2 weeks**;
 2. it has no boundary exception, in its code or its specs;
 3. no core file names it, and no core spec loads it;
 4. it is not in the `core` profile, and no chi command needs it (`chi bundle try`: guardrails and cost-cap; `chi share`:

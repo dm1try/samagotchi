@@ -1,0 +1,47 @@
+name: Bundle specs
+
+# The shipped bundles' own specs on the bundle test kit alone (no spec_helper),
+# as an external bundle's run: once a night on main, by hand
+# (`gh workflow run bundle-specs.yml --ref BRANCH`), and at a release, where
+# release.yml calls this file on the tagged commit. Not on a push or a pull
+# request: ci.yml runs core's specs only (docs/testing.md, "When the full
+# suite runs").
+on:
+  schedule:
+    - cron: "43 2 * * *" # 02:43 UTC, off the hour
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle-specs:
+    name: bundle specs (Ruby ${{ matrix.ruby }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Spec helper deadlines (wait_for, wait_until, join!, pop!, eventually)
+    # × 2 on the shared runners: headroom, not a slower pass (docs/testing.md,
+    # "Waiting and time").
+    env:
+      SPEC_TIME_SCALE: "2"
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.3", "4.0"] # the oldest and the newest of ci.yml's
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - name: Bundle specs (rake bundles:specs)
+        id: specs
+        run: bundle exec rake bundles:specs
+      # As the rspec jobs' flake check, from the specs' FailuresLogger
+      # report, rerun on the bundle test kit alone (docs/testing.md, "Flakes").
+      - name: Rerun the failed examples (flake check)
+        if: failure() && steps.specs.outcome == 'failure'
+        run: >-
+          ruby script/rerun_failures.rb --job "bundle specs (Ruby ${{ matrix.ruby }})" --log tmp/bundle_failures.log
+          --rspec "bundle exec rspec --options /dev/null -r samagotchi/testing/rspec"

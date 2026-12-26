@@ -84,7 +84,7 @@ RSpec.describe BundleReadiness do
       commit("Release 0.9.0", { bundle("nah") => "# no requires_chi_next: here\n#{manifest("nah")}" }, day: "2026-11-22")
 
       expect(changes.needs("nah").map(&:date)).to eq(%w[2026-11-20 2026-11-01])
-      expect(changes.needs_in_window("nah").map(&:date)).to eq(["2026-11-20"])
+      expect(changes.needs_since("nah", "2026-11-12").map(&:date)).to eq(["2026-11-20"])
       expect(changes.needs("tidy")).to eq([])
     end
 
@@ -153,21 +153,22 @@ RSpec.describe BundleReadiness do
 
       before do
         commit("Needs a new chi", { bundle("nah") => manifest("nah", requires_chi_next: true), "lib/samagotchi/plugin/api.rb" => "x = \"nah\"\n",
-                                    "spec/nah_spec.rb" => "shipped_bundle(\"nah\")\n" }, day: "2026-11-12")
+                                    "spec/nah_spec.rb" => "shipped_bundle(\"nah\")\n" }, day: "2026-12-10")
       end
 
       it "names each in the row, and lists them with NAME" do
         expect(report.stays("nah")).to eq(["needed a new chi", "exceptions", "core files name it", "core specs load it"])
         detail = report.detail("nah")
-        expect(detail.lines[1]).to match(%r{\Anah +2026-11-12, 1 +1 / 1 +1 +1 +1 / 1 / 1 +stays: })
+        expect(detail.lines[1]).to match(%r{\Anah +2026-12-10, 1 +1 / 1 +1 +1 +1 / 1 / 1 +stays: })
         expect(detail).to include("exceptions in its code:\n  Samagotchi::A\n", "exceptions in its specs:\n  Samagotchi::B\n",
                                   "core files that name it:\n  lib/samagotchi/plugin/api.rb\n", "core specs that load it:\n  spec/nah_spec.rb\n")
-        expect(detail).to match(/^  2026-11-12 \h+ API  Needs a new chi$/)
+        expect(detail).to match(/^  2026-12-10 \h+ API  Needs a new chi$/)
       end
 
-      it "forgets a need after 6 weeks" do
+      it "forgets a need after 2 weeks, and still counts its change" do
         later = described_class.new(root: root, now: now + 86_400, exceptions: {})
         expect(later.stays("nah")).to eq(["core files name it", "core specs load it"])
+        expect(later.table(["nah"]).lines.last).to match(%r{\Anah +2026-12-10, 0 .* 1 / 1 / 1 +stays: })
       end
     end
   end

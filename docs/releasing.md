@@ -76,7 +76,7 @@ as the GitHub release body.
 | `rake 'bundles:pull[NAME,vX.Y.Z]'` | Copies a version of a bundle that lives in its own repo into `lib/samagotchi/bundles/NAME` and writes its pin to `bundles.lock.yml`; review and commit both. The first pull of a bundle needs the repo's address too: `rake 'bundles:pull[NAME,vX.Y.Z,https://...]'`. It takes only a higher version (the locked one again repairs a damaged copy), a released `requires_chi` and a folder without uncommitted changes, and writes nothing when it refuses. |
 | `rake bundles:check` | Every copy in `bundles.lock.yml` is what its pin says (no network; one that differs is reported alone, before the rest is checked). Sha lines match; every top-level `*.md` of a bundle is listed in its `files:` (an install takes only the listed ones); a bundle changed since the last `v*` tag has a higher version (skipped, with a note, before the first tag). Warns (doesn't fail) when such a bundle's `requires_chi` still admits the tagged chi: mark it `requires_chi_next` if the change uses anything new. Notes a bundle marked `requires_chi_next`, and a profile (`core`, `dev`) whose `requires_chi` is below a member's. The release workflow and `release:check` run it in full. |
 | `rake 'bundles:check[ci]'` | The CI workflow's (every push and PR): the same, except the version check leaves out the system bundle, which is changed and unbumped between releases (`release:bump` moves its version with VERSION). A task argument, not `CI=1`: GitHub sets `CI` in the release workflow too. |
-| `rake bundles:specs` | The shipped bundles' own specs (`lib/samagotchi/bundles/*/spec`) on the bundle test kit alone (no `spec_helper`), as an external bundle's run, in `SpecProcesses.picked` parallel processes balanced by the spec map. Its guard fails if `spec_helper` was loaded; CI runs it as its own step. |
+| `rake bundles:specs` | The shipped bundles' own specs (`lib/samagotchi/bundles/*/spec`) on the bundle test kit alone (no `spec_helper`), as an external bundle's run, in `SpecProcesses.picked` parallel processes balanced by the spec map. Its guard fails if `spec_helper` was loaded; `bundle-specs.yml` runs it, nightly and at a release. |
 | `rake lint` / `rake lint:fix` | RuboCop over the repo (must report no offenses; CI runs it) / its safe autocorrect (`rubocop -a`). |
 | `rake gem:validate`, `gem:build`, `gem:install`, `gem:clean` | Check the gemspec; build the gem into `pkg/`; build and install it locally; remove the built gems. |
 | `rake release:draft_changelog` | A draft Unreleased section from the commit subjects since the last tag, grouped. Stdout only. |
@@ -94,8 +94,12 @@ The agent does each step and stops where the user has to say yes.
    failed there is fixed first. A run GitHub gave no machine (the job has no
    steps) says nothing and holds nothing up: `rake release:check` on a Mac
    (step 5) covers macOS. Releasing from another system, start one
-   (`gh workflow run macos.yml`) and wait for it. The release workflow checks
-   only ci.yml's run on the tag.
+   (`gh workflow run macos.yml`) and wait for it. Look at the last nightly run
+   of the bundles' own specs too
+   (`gh run list --workflow bundle-specs.yml --branch main --limit 1`): CI on a
+   push doesn't run them, so fix a red one before tagging. The release workflow
+   checks ci.yml's run on the tag and runs the bundle specs itself, not the
+   macOS suite.
 2. **Draft the notes.** `bundle exec rake release:draft_changelog`, then edit
    `## [Unreleased]` in CHANGELOG.md into short user-facing lines. End with
    "Update with `chi update`", naming the bundles whose version moved since
@@ -157,10 +161,13 @@ The agent does each step and stops where the user has to say yes.
 8. **The user approves the `release` environment** in the Actions run
    (Review deployments → Approve).
 9. **Watch the run.** `gh run watch` (or `gh run list --workflow release.yml`).
-   It doesn't run the suites again: it checks that the CI workflow succeeded
+   It doesn't run core's suites again: it checks that the CI workflow succeeded
    on the tagged commit as a push to main (waiting while that run is still
    going, stopping if it failed or never ran) and runs the full
-   `bundles:check`. Then it checks that the tag is `v` + VERSION and on main,
+   `bundles:check`. Beside that it runs the bundles' own specs on the tagged
+   commit (`bundle-specs.yml`); a red one stops the publish. If it was a flake,
+   `gh run rerun RUN_ID --failed` runs the same commit again, with no new tag.
+   Then it checks that the tag is `v` + VERSION and on main,
    builds the gem, pushes it with a trusted-publishing token and creates the
    GitHub release with the notes and the .gem attached.
 10. **Verify the published gem** in a clean GEM_HOME:
