@@ -3,7 +3,7 @@
 require "samagotchi/testing/rspec"
 
 # The source-links bundle's links and refs on a finished answer, through the
-# bundle test kit's #after_turn (chi's own event[:present] and event[:refs]),
+# bundle test kit's after_turn hook (chi's event[:present] and event[:refs]),
 # its warnings and where a bare URL ends. The note after the turn is
 # after_turn_spec.rb's.
 RSpec.describe "The source-links bundle on an answer", :bundle do
@@ -11,7 +11,7 @@ RSpec.describe "The source-links bundle on an answer", :bundle do
   let(:settings) do
     {
       "sources" => [
-        { "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" }
+        { "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" }
       ]
     }
   end
@@ -30,8 +30,8 @@ RSpec.describe "The source-links bundle on an answer", :bundle do
   # The debug log's lines about +event+.
   def logged(event) = Dir.glob(File.join(sandbox.root, "**", "*.log")).flat_map { |file| File.readlines(file) }.grep(/\b#{event}\b/)
 
-  # chi web's links on the note line end the same way
-  # (chi's spec/fixtures/url_ends.json).
+  # The web's links on the note line end the same way.
+  # These are the URL-ending test cases.
   it "ends a bare URL before trailing punctuation and unbalanced brackets, keeping balanced parentheses" do
     source_links = bundle.namespace.const_get(:SourceLinks, false).allocate
     {
@@ -70,15 +70,15 @@ RSpec.describe "The source-links bundle on an answer", :bundle do
       {
         "sources" => [
           { "name" => "Evil", "pattern" => "(a{0,10}){10}$", "url" => "https://x/{match}" },
-          { "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" }
+          { "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" }
         ]
       }
     end
 
     it "skips the timed-out source, still reports the others, and leaves Regexp.timeout alone" do
       before = Regexp.timeout
-      expect { answered("JIRA-123 #{"a" * 20_000}") }.to output(/source-links: Evil timed out; skipped/).to_stderr
-      expect(notices.map { |n| n[:text] }).to eq(["sources: JIRA JIRA-123 → https://myjira.com/browse/JIRA-123"])
+      expect { answered("DEMO-123 #{"a" * 20_000}") }.to output(/source-links: Evil timed out; skipped/).to_stderr
+      expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-123 → https://example.com/browse/DEMO-123"])
       expect(logged("source_links_timeout")).not_to be_empty
       expect(Regexp.timeout).to eq(before)
     end
@@ -88,53 +88,53 @@ RSpec.describe "The source-links bundle on an answer", :bundle do
     # The display text (nil: nothing to present).
     def present(content, **fields) = answered(content, **fields).shown
 
-    def jira(ref) = "[#{ref}](https://myjira.com/browse/#{ref})"
+    def demo(ref) = "[#{ref}](https://example.com/browse/#{ref})"
 
     it "links every occurrence, the note still lists each ref once" do
-      expect(present("See JIRA-1, then JIRA-2 and JIRA-1 again.")).to eq("See #{jira("JIRA-1")}, then #{jira("JIRA-2")} and #{jira("JIRA-1")} again.")
-      expect(notices.map { |n| n[:text] }.first).to start_with("sources: JIRA JIRA-1 → ")
+      expect(present("See DEMO-1, then DEMO-2 and DEMO-1 again.")).to eq("See #{demo("DEMO-1")}, then #{demo("DEMO-2")} and #{demo("DEMO-1")} again.")
+      expect(notices.map { |n| n[:text] }.first).to start_with("sources: DEMO DEMO-1 → ")
     end
 
     it "leaves a ref in a code span, a fenced block (``` or ~~~, closed or not) or a markdown link alone" do
       text = <<~MD
-        Plain JIRA-1, `JIRA-2`, ``a `JIRA-3` b``, [JIRA-4](https://x.test/JIRA-4), [fix for JIRA-5](https://gh.test/pull/9).
+        Plain DEMO-1, `DEMO-2`, ``a `DEMO-3` b``, [DEMO-4](https://x.test/DEMO-4), [fix for DEMO-5](https://ex.test/pull/9).
 
         ```ruby
-        JIRA-6
+        DEMO-6
         ```
 
         ~~~
-        JIRA-7
+        DEMO-7
         ~~~
 
-        After JIRA-8 and https://x.test/JIRA-9 and /browse/JIRA-10.
+        After DEMO-8 and https://x.test/DEMO-9 and /browse/DEMO-10.
 
         ````
-        JIRA-11
+        DEMO-11
       MD
 
-      expect(present(text)).to eq(text.sub("Plain JIRA-1", "Plain #{jira("JIRA-1")}").sub("After JIRA-8", "After #{jira("JIRA-8")}"))
+      expect(present(text)).to eq(text.sub("Plain DEMO-1", "Plain #{demo("DEMO-1")}").sub("After DEMO-8", "After #{demo("DEMO-8")}"))
       # The note is as before: a ref in code or in another link's label is still named.
-      expect(notices.map { |n| n[:text] }.first.scan(/JIRA JIRA-\d+/)).to eq(
-        ["JIRA JIRA-1", "JIRA JIRA-2", "JIRA JIRA-3", "JIRA JIRA-5", "JIRA JIRA-6", "JIRA JIRA-7", "JIRA JIRA-8", "JIRA JIRA-11"]
+      expect(notices.map { |n| n[:text] }.first.scan(/DEMO DEMO-\d+/)).to eq(
+        ["DEMO DEMO-1", "DEMO DEMO-2", "DEMO DEMO-3", "DEMO DEMO-5", "DEMO DEMO-6", "DEMO DEMO-7", "DEMO DEMO-8", "DEMO DEMO-11"]
       )
     end
 
     it "links a ref after a lone backtick (no closing run: not code)" do
-      expect(present("a ` JIRA-1")).to eq("a ` #{jira("JIRA-1")}")
+      expect(present("a ` DEMO-1")).to eq("a ` #{demo("DEMO-1")}")
     end
 
     it "leaves the text beyond the 20k scan cap as it is" do
-      tail = "#{"x" * 20_000} JIRA-2 end"
-      expect(present("JIRA-1 #{tail}")).to eq("#{jira("JIRA-1")} #{tail}")
+      tail = "#{"x" * 20_000} DEMO-2 end"
+      expect(present("DEMO-1 #{tail}")).to eq("#{demo("DEMO-1")} #{tail}")
     end
 
     it "presents nothing when there is no ref to link" do
-      expect(present("nothing here, `JIRA-1` only in code")).to be_nil
+      expect(present("nothing here, `DEMO-1` only in code")).to be_nil
     end
 
     it "builds on an earlier hook's display" do
-      expect(present("see JIRA-1", display: "**see** JIRA-1")).to eq("**see** #{jira("JIRA-1")}")
+      expect(present("see DEMO-1", display: "**see** DEMO-1")).to eq("**see** #{demo("DEMO-1")}")
     end
 
     it "keeps the link target in one piece: spaces and parentheses are percent-encoded" do
@@ -144,47 +144,47 @@ RSpec.describe "The source-links bundle on an answer", :bundle do
 
     it "links one ref two sources match once, by the first configured" do
       settings["sources"] << { "name" => "Any", "pattern" => "\\b[A-Z]+-\\d+\\b", "url" => "https://any.test/{match}" }
-      expect(present("JIRA-1 and ABC-2")).to eq("#{jira("JIRA-1")} and [ABC-2](https://any.test/ABC-2)")
+      expect(present("DEMO-1 and ABC-2")).to eq("#{demo("DEMO-1")} and [ABC-2](https://any.test/ABC-2)")
     end
 
     it "with a timed-out source still links the others" do
       settings["sources"].unshift({ "name" => "Evil", "pattern" => "(a{0,10}){10}$", "url" => "https://x/{match}" })
       tail = "a" * 20_000
-      expect(present("JIRA-1 #{tail}")).to eq("#{jira("JIRA-1")} #{tail}")
+      expect(present("DEMO-1 #{tail}")).to eq("#{demo("DEMO-1")} #{tail}")
     end
 
     it "note: false drops the line and keeps the links" do
       settings["note"] = false
-      expect(present("see JIRA-1")).to eq("see #{jira("JIRA-1")}")
+      expect(present("see DEMO-1")).to eq("see #{demo("DEMO-1")}")
       expect(notices).to be_empty
     end
 
     describe "the note's fallback_for: :display (a UI that renders the links leaves it out)" do
       it "marks the note when the display links every ref it names" do
-        present("See JIRA-1, then JIRA-2 and JIRA-1 again.")
+        present("See DEMO-1, then DEMO-2 and DEMO-1 again.")
         expect(notices.map { |n| n[:fallback_for] }).to eq([:display])
       end
 
       it "marks it on an earlier hook's display too, when that links every ref" do
-        present("see JIRA-1", display: "**see** JIRA-1")
+        present("see DEMO-1", display: "**see** DEMO-1")
         expect(notices.map { |n| n[:fallback_for] }).to eq([:display])
       end
 
       it "leaves it unmarked when a ref is only in code (named, not linked)" do
-        present("See JIRA-1 and `JIRA-2`.")
+        present("See DEMO-1 and `DEMO-2`.")
         expect(notices.size).to eq(1)
         expect(notices.first).not_to have_key(:fallback_for)
       end
 
       it "marks it when a ref in code is linked elsewhere in the answer" do
-        present("See JIRA-1 and `JIRA-1`.")
+        present("See DEMO-1 and `DEMO-1`.")
         expect(notices.map { |n| n[:fallback_for] }).to eq([:display])
       end
 
       it "leaves it unmarked when two sources name one ref (the display links the first only)" do
         settings["sources"] << { "name" => "Any", "pattern" => "\\b[A-Z]+-\\d+\\b", "url" => "https://any.test/{match}" }
-        present("see JIRA-1")
-        expect(notices.first[:text]).to include("https://any.test/JIRA-1")
+        present("see DEMO-1")
+        expect(notices.first[:text]).to include("https://any.test/DEMO-1")
         expect(notices.first).not_to have_key(:fallback_for)
       end
     end
@@ -198,40 +198,40 @@ RSpec.describe "The source-links bundle on an answer", :bundle do
       answer.refs
     end
 
-    def jira_ref(key, kind: "issue")
-      { match: key, kind: kind, target: { id: key }, label: "JIRA #{key}",
-        actions: [{ id: "open", label: "Open in JIRA", url: "https://myjira.com/browse/#{key}" }] }
+    def demo_ref(key, kind: "issue")
+      { match: key, kind: kind, target: { id: key }, label: "DEMO #{key}",
+        actions: [{ id: "open", label: "Open in DEMO", url: "https://example.com/browse/#{key}" }] }
     end
 
     it "adds each linked ref once, an issue with an Open in <source> action; the display is as without refs" do
-      expect(refs_for("See JIRA-1, then JIRA-2 and JIRA-1 again.")).to eq([jira_ref("JIRA-1"), jira_ref("JIRA-2")])
+      expect(refs_for("See DEMO-1, then DEMO-2 and DEMO-1 again.")).to eq([demo_ref("DEMO-1"), demo_ref("DEMO-2")])
       expect(@display)
-        .to eq("See [JIRA-1](https://myjira.com/browse/JIRA-1), then [JIRA-2](https://myjira.com/browse/JIRA-2) and " \
-               "[JIRA-1](https://myjira.com/browse/JIRA-1) again.")
+        .to eq("See [DEMO-1](https://example.com/browse/DEMO-1), then [DEMO-2](https://example.com/browse/DEMO-2) and " \
+               "[DEMO-1](https://example.com/browse/DEMO-1) again.")
     end
 
     it "adds none for a ref it doesn't link (in code, in a link, two sources on one ref: the first)" do
       settings["sources"] << { "name" => "Any", "pattern" => "\\b[A-Z]+-\\d+\\b", "url" => "https://any.test/{match}" }
-      expect(refs_for("`JIRA-2` [JIRA-4](https://x.test/JIRA-4) JIRA-1")).to eq([jira_ref("JIRA-1")])
+      expect(refs_for("`DEMO-2` [DEMO-4](https://x.test/DEMO-4) DEMO-1")).to eq([demo_ref("DEMO-1")])
     end
 
     it "takes a source's kind:" do
       settings["sources"].first["kind"] = "ticket"
-      expect(refs_for("JIRA-1")).to eq([jira_ref("JIRA-1", kind: "ticket")])
+      expect(refs_for("DEMO-1")).to eq([demo_ref("DEMO-1", kind: "ticket")])
     end
 
     %w[File file].each do |bad|
       it "warns and uses issue for a kind: #{bad} (not a short lowercase word, or file)" do
         settings["sources"].first["kind"] = bad
-        expect { expect(refs_for("JIRA-1")).to eq([jira_ref("JIRA-1")]) }
-          .to output(/source-links: JIRA: kind "#{bad}" is not a short lowercase word/).to_stderr
+        expect { expect(refs_for("DEMO-1")).to eq([demo_ref("DEMO-1")]) }
+          .to output(/source-links: DEMO: kind "#{bad}" is not a short lowercase word/).to_stderr
       end
     end
 
     it "shortens a long source name's labels (with …) to fit the caps, so its refs aren't refused" do
       name = "N" * 300
-      settings.replace("sources" => [{ "name" => name, "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" }])
-      ref = refs_for("JIRA-1").first
+      settings.replace("sources" => [{ "name" => name, "prefix" => "DEMO", "base_url" => "https://example.com/browse/" }])
+      ref = refs_for("DEMO-1").first
 
       expect(ref[:actions].first[:label]).to eq("Open in #{"N" * 91}…")
       expect(ref[:actions].first[:label].length).to eq(100)
@@ -239,7 +239,7 @@ RSpec.describe "The source-links bundle on an answer", :bundle do
       expect(ref[:label]).to end_with("…")
     end
 
-    # Its own copy of chi's limits (docs/hooks.md, "Refs on the answer"): chi would refuse the ref and log it.
+    # chi's limits for refs: it would refuse the ref and log it.
     it "gives chi no ref it would refuse: a URL with userinfo, no host, a bad character or over 2,000 characters" do
       longest = "https://x.test/#{"a" * (2_000 - "https://x.test/R-1".length)}"
       { "https://u:p@x.test/" => [], "https://x.test@evil.test/" => [], "https:///" => [], "https://x.test/^" => [],
@@ -253,11 +253,11 @@ RSpec.describe "The source-links bundle on an answer", :bundle do
 
     it "never makes an action of a URL that isn't http(s): the ref stays a markdown link only" do
       settings.replace("sources" => [{ "name" => "Notes", "prefix" => "NOTE", "base_url" => "javascript:alert('" },
-                                     { "name" => "App", "prefix" => "APP", "base_url" => "jira://browse/" },
-                                     { "name" => "JIRA", "prefix" => "JIRA", "base_url" => "https://myjira.com/browse/" }])
-      expect(refs_for("NOTE-1 APP-2 JIRA-3")).to eq([jira_ref("JIRA-3")])
-      expect(@display).to eq("[NOTE-1](javascript:alert%28'NOTE-1) [APP-2](jira://browse/APP-2) " \
-                             "[JIRA-3](https://myjira.com/browse/JIRA-3)")
+                                     { "name" => "App", "prefix" => "APP", "base_url" => "demo://browse/" },
+                                     { "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" }])
+      expect(refs_for("NOTE-1 APP-2 DEMO-3")).to eq([demo_ref("DEMO-3")])
+      expect(@display).to eq("[NOTE-1](javascript:alert%28'NOTE-1) [APP-2](demo://browse/APP-2) " \
+                             "[DEMO-3](https://example.com/browse/DEMO-3)")
     end
   end
 end

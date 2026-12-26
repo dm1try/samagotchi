@@ -9,7 +9,7 @@ RSpec.describe "The source-links bundle on a question", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:settings) do
     { "sources" => [{ "name" => "DEMO", "prefix" => "DEMO", "base_url" => "https://example.com/browse/" },
-                    { "name" => "GH", "pattern" => '\bGH-(\d+)\b', "url" => "https://github.com/o/r/issues/{match}",
+                    { "name" => "EX", "pattern" => '\bEX-(\d+)\b', "url" => "https://example.com/o/r/issues/{match}",
                       "kind" => "pr" }] }
   end
 
@@ -28,8 +28,8 @@ RSpec.describe "The source-links bundle on a question", :bundle do
   end
 
   it "makes each ref in the reply that asks a ref on it, with its Open in action, once" do
-    refs = hook.question_asked("DEMO-123 needs a call; DEMO-123 again, and GH-4.", question: { question: "Proceed?" })
-    expect(refs).to eq([ref("DEMO-123"), ref("GH-4", name: "GH", kind: "pr", url: "https://github.com/o/r/issues/4")])
+    refs = hook.question_asked("DEMO-123 needs a call; DEMO-123 again, and EX-4.", question: { question: "Proceed?" })
+    expect(refs).to eq([ref("DEMO-123"), ref("EX-4", name: "EX", kind: "pr", url: "https://example.com/o/r/issues/4")])
   end
 
   it "adds the refs in the question's own text and options (an approval's too), after the reply's" do

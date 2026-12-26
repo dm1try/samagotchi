@@ -6,15 +6,15 @@ require "uri"
 require "samagotchi/git_env"
 
 # An after_turn (and question_asked) hook that links the source refs the
-# model's answer mentions — a JIRA ticket, a GitHub issue, an internal wiki page. In the
+# model's answer mentions — a Jira ticket, a GitHub issue, an internal wiki page. In the
 # web, each ref in the answer becomes a link (`[JIRA-123](https://…)`,
 # through event[:present]: display only, the model's text stays as it was,
 # and it survives a reload). Every UI also gets one line right after the
 # turn, the terminals' only view of the links (marked fallback_for:
-# :display when the answer links every URL it names, so the web with
-# markdown on leaves it out; needs chi 0.35.0):
+# :display when the answer links every URL it names, so the web with markdown
+# on leaves it out):
 #
-#   sources: JIRA JIRA-123 → https://myjira.com/browse/JIRA-123, JIRA JIRA-10 → https://myjira.com/browse/JIRA-10
+#   sources: JIRA JIRA-123 → https://jira.example.com/browse/JIRA-123, JIRA JIRA-10 → https://jira.example.com/browse/JIRA-10
 #
 # Sources are configured patterns (config.yml, `bundles: source-links:`),
 # so JIRA is just the first entry; any source can be added:
@@ -22,9 +22,9 @@ require "samagotchi/git_env"
 #   bundles:
 #     source-links:
 #       sources:
-#         - name: JIRA
+#         - name: Jira
 #           prefix: JIRA              # simple form: \bJIRA-(\d+)\b
-#           base_url: https://myjira.com/browse/
+#           base_url: https://jira.example.com/browse/
 #         - name: GitHub
 #           pattern: '\bGH-(\d+)\b'   # full form: a regex
 #           url: 'https://github.com/org/repo/issues/{match}'
@@ -53,7 +53,7 @@ require "samagotchi/git_env"
 # placeholder that can't be filled is not linked; a `{word}` that is none
 # of these stays text (warned at load).
 #
-# Each linked ref is also a ref on the answer (event[:refs], chi 0.61.0):
+# Each linked ref is also a ref on the answer (event[:refs]):
 # its source's `kind:` (a short lowercase word, default "issue"; not
 # "file"), target {id: the ref's text}, label "<name> <ref>", and one
 # action, "Open in <name>", the ref's URL. A URL that isn't http(s) stays a
@@ -69,7 +69,7 @@ require "samagotchi/git_env"
 #
 # The note is not stored in the conversation: it is an event, replayed by a
 # UI with the session's cards (a reload keeps it, after the worker stopped
-# too: cards.json). The links are stored as the answer's display. A ref in
+# too: the session's cards). The links are stored as the answer's display. A ref in
 # code (a `span` or a fenced block) or in a markdown link is not linked in
 # the answer. The hook is inert until sources are configured.
 class SourceLinks
@@ -98,8 +98,8 @@ class SourceLinks
   BUILTIN_PLACEHOLDERS = %w[match repo host].freeze
   # A source's refs' kind, unless its `kind:` says another.
   DEFAULT_KIND = "issue"
-  # What event[:refs] takes (chi's docs/hooks.md, "Refs on the answer"): a
-  # ref over a limit is refused whole, so ours are made to fit.
+  # What event[:refs] takes: a ref over a limit is refused whole, so ours are
+  # made to fit.
   REF_KIND = /\A[a-z][a-z0-9_-]{0,31}\z/
   MAX_REF_LABEL = 200
   MAX_ACTION_LABEL = 100
@@ -297,7 +297,7 @@ class SourceLinks
 
   # [name, ref, url] for the note: first-occurrence order, deduped by the
   # URL case-insensitively (`#12` and `o/r#12` may name one issue; with
-  # case_insensitive, `JIRA-1` and `jira-1` are one ticket).
+  # case_insensitive, `DEMO-1` and `demo-1` are one ticket).
   def collect(hits)
     seen = {}
     hits.filter_map do |hit|
@@ -394,7 +394,8 @@ class SourceLinks
     spans
   end
 
-  # The end offset of a URL match after trimming it like notice_links.js.
+  # The end offset of a URL match after dropping trailing punctuation and a
+  # closing bracket with no opening one.
   def trim_url_end(url, start)
     trimmed = url.sub(TRAILING_URL_PUNCTUATION, "")
     depth = 0
@@ -416,8 +417,8 @@ class SourceLinks
 
   # A markdown link's label and target ranges, with the target text. A ref in
   # the target is a link destination (skip it); a ref in the label is skipped
-  # only when the target names that same ref — `[JIRA-123](https://x.com/JIRA-123)`
-  # is skipped, while `[fix for JIRA-123](https://github.com/o/r/pull/9)` still
+  # only when the target names that same ref — `[DEMO-123](https://x.com/DEMO-123)`
+  # is skipped, while `[fix for DEMO-123](https://example.com/o/r/pull/9)` still
   # links the ticket.
   def markdown_links(text)
     links = []
@@ -447,11 +448,11 @@ class SourceLinks
 
   # True when the link target names the ref as a whole token: the lookarounds
   # reject a ref character (letter, digit or `-`) immediately before or after
-  # the ref. So `[JIRA-1](…/JIRA-12)` is NOT skipped (the target names
-  # JIRA-12), while `[JIRA-123](…/JIRA-123)` is. Note this is stricter than
-  # the bare-text scan's `\b`, which treats `-` as a boundary: `…/JIRA-1-foo`
+  # the ref. So `[DEMO-1](…/DEMO-12)` is NOT skipped (the target names
+  # DEMO-12), while `[DEMO-123](…/DEMO-123)` is. Note this is stricter than
+  # the bare-text scan's `\b`, which treats `-` as a boundary: `…/DEMO-1-foo`
   # would match there but not here. A case_insensitive source compares
-  # without case too: `[jira-1](…/JIRA-1)` is skipped.
+  # without case too: `[demo-1](…/DEMO-1)` is skipped.
   def target_names_ref?(target, ref, case_insensitive: false)
     escaped = Regexp.escape(ref)
     flags = case_insensitive ? Regexp::IGNORECASE : 0
@@ -459,9 +460,9 @@ class SourceLinks
   end
 
   # A ref glued to URL punctuation is part of a link too, even when the span
-  # scan misses it: `/browse/JIRA-1`, `?key=JIRA-1`, `JIRA-1/foo`. The
+  # scan misses it: `/browse/DEMO-1`, `?key=DEMO-1`, `DEMO-1/foo`. The
   # character right before is `/`, `=` or `?`, or the one right after is `/`.
-  # `:` and `#` are NOT here: `Ticket:JIRA-5` and `#JIRA-123` are ordinary
+  # `:` and `#` are NOT here: `Ticket:DEMO-5` and `#DEMO-123` are ordinary
   # plain-text ways to write a ticket, and a real URL is caught by the span
   # scan anyway.
   def url_adjacent?(text, match)
@@ -652,7 +653,7 @@ class SourceLinks
   end
 
   # A repo path with each `/`-separated segment escaped and the `/` kept
-  # (GitLab's `group/sub/proj`); nil for an empty, `.` or `..` segment, which
+  # (a group/sub/project path); nil for an empty, `.` or `..` segment, which
   # a browser would resolve out of the path.
   def escape_repo(value)
     return nil if value.nil?
