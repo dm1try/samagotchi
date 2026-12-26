@@ -71,7 +71,7 @@ RSpec.describe "The memory-history bundle's commits", :bundle do
     expect(git("rev-parse", "HEAD")).to start_with(records.last["commit"])
   end
 
-  it "names the participant whose turn it was" do
+  it "names whose turn it was when it is not the owner's" do
     bundle.set(turn_author: "p:p_0123abcd")
     turn { write("notes", "one\n") }
     expect(commits.last[:lines]).to include("Author" => "p:p_0123abcd")
