@@ -1139,7 +1139,8 @@ later, not a backup. It adds nothing to the prompt and shows nothing for a norma
 - **When it fails** (no git, a full disk), the memory is saved as always. One line warns you, once in a session's
   worker; the debug log has each failure (`memory_history_failed`). The change is in a later commit, once it works again.
 - **Cost:** a few git calls for each change, and one or two for each turn. Each commit's time is in the debug log
-  (`memory_history_commit`, `ms`).
+  (`memory_history_commit`, `ms`). The first commit takes every memory, and the first turn waits for it: 1 to 7 s
+  measured with 3,000 small files on a Mac. Past 30 s it is given up, and tried again later.
 
 **Reading a commit.** The last lines of its message are its facts, as git trailers, for scripts and evals too. The
 folder is a normal git repo:
