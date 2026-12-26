@@ -113,8 +113,10 @@ module Samagotchi
     # volatile ones), in prompt order; Gemma's tail declarations are not one.
     # prompt_parts: the same as sizes, one PromptPart per Item, the tools
     # part first (#prompt_parts).
+    # index_changes: what changed since the memory lists it holds, nil when
+    # they are the files' own.
     Built = Data.define(:prompt, :memory_index, :notes, :files, :sections, :stable_length, :surface, :memory_names, :parts,
-                        :prompt_parts, :prompt_memories)
+                        :prompt_parts, :prompt_memories, :index_changes)
 
     # One item of a section, recorded by the builder where it renders it: a
     # memory (identity, a note, a preload), a file, a plugin's section, an
@@ -296,7 +298,7 @@ module Samagotchi
       Built.new(prompt: composed.prompt, memory_index: composed.memory_index, notes: Array(by_kind[:notes]&.ref),
                 files: files.freeze, sections: Array(by_kind[:plugins]&.ref).freeze, stable_length: composed.stable_length,
                 surface: surface, memory_names: memory_names.freeze, parts: sections.freeze, prompt_parts: prompt_parts.freeze,
-                prompt_memories: prompt_memories_for(sections))
+                prompt_memories: prompt_memories_for(sections), index_changes: nil)
     end
 
     def prompt_memories_for(sections)
@@ -512,7 +514,7 @@ module Samagotchi
 
     def compose(base, chat:, thinking:, surface:)
       thinking_token = chat ? "" : Thinking.native(thinking || turn_thinking, profile).system_token
-      indexes = { project: read_memory_index("project"), system: read_memory_index("system") }
+      indexes = index_texts
       memory_index = measure_indexes(indexes)
       # Built eagerly and in this order (the warnings, the activated names).
       base_text = [thinking_token + base, not_loaded_line(surface), rg_guidance].compact.join("\n")
@@ -697,6 +699,10 @@ module Samagotchi
         end
       end
     end
+
+    # Both scopes' index texts for a build.
+    # @return [Hash{Symbol => String}]
+    def index_texts = { project: read_memory_index("project"), system: read_memory_index("system") }
 
     # The scope's index text without the muted memories' lines, nor the
     # model notes' (their bodies are in their own section, or not for this
