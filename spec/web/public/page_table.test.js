@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
+import { exactJson } from "../../../lib/samagotchi/web/public/exact_json.js";
 import { cellText, countText, nextSort, numericColumn, phoneColumns, sortRows } from "../../../lib/samagotchi/web/public/page_table_model.js";
 import { cellSessionId } from "../../../lib/samagotchi/web/public/page_session_cell.js";
 import { tableTemplate } from "../../../lib/samagotchi/web/public/page_table.js";
@@ -36,11 +37,25 @@ test("a cell's words follow chi page run's summary", () => {
 });
 
 // The cases Pages::TextForm.cell prints the same (pages_text_form_spec.rb).
-const CELLS = JSON.parse(fs.readFileSync(new URL("../../fixtures/page_cell_cases.json", import.meta.url), "utf8")).cases;
+// Read as the page view reads a page's JSON: a whole number past 2^53 exact.
+const CELLS = exactJson(fs.readFileSync(new URL("../../fixtures/page_cell_cases.json", import.meta.url), "utf8")).cases;
 
 test("a cell reads the same as in the terminal, halves rounded up", () => {
   assert.ok(CELLS.length > 0);
   for (const { value, format, text } of CELLS) assert.equal(cellText(value, format), text, `${value} ${format}`);
+});
+
+test("whole numbers past 2^53 stay numbers: exact in the JSON, right-aligned, sorted among the others and high first", () => {
+  const block = exactJson(`{"type": "table", "columns": [{"key": "n", "label": "N"}, {"key": "id", "label": "Id"}], "dropped": 0,
+    "rows": [[1.5, 1739284756102938625], [9007199254740993.0, 7], [2, null], [3, 1739284756102938624], [4, -1739284756102938624], [5, 2.5]]}`);
+  const ids = (dir) => sortRows(block.rows, 1, dir).map((row) => cellText(row[1]));
+  assert.deepEqual(ids("asc"), ["-1739284756102938624", "2.5", "7", "1739284756102938624", "1739284756102938625", "—"]);
+  assert.deepEqual(ids("desc"), ["1739284756102938625", "1739284756102938624", "7", "2.5", "-1739284756102938624", "—"]);
+  assert.equal(numericColumn(block, 1), true);
+  assert.deepEqual(block.rows.map((row) => typeof row[0]), Array(6).fill("number"), "a float stays one");
+  const root = drawn(block, { sort: { index: 1, dir: "desc" } });
+  assert.equal(root.querySelector("tbody td:nth-child(2)").textContent, "1739284756102938625");
+  assert.equal(root.querySelector("tbody td:nth-child(2)").className, "pg-num");
 });
 
 test("the sort: numbers as numbers before text, blanks last both ways, stable", () => {
