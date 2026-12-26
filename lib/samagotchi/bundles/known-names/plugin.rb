@@ -101,40 +101,82 @@ class KnownNames
     return nil if names.empty?
 
     scan_targets(event).each do |where, text|
-      candidates(text).each do |token|
-        next if names.key?(token.downcase)
+      text.split(TOKEN_SPLIT).each do |raw_token|
+        next if exempt_whole_token?(raw_token, names)
 
-        # "coffee_assistant-" (a prefix search) is the name, not a misspelling.
-        candidate = token.gsub(EDGE_SEPARATORS, "")
-        down = candidate.downcase
-        next if candidate.empty? || names.key?(down)
+        option = raw_token.start_with?("-r") ? "-r" : nil
+        candidates(raw_token).each do |token|
+          next if exempt_candidate?(token, names)
+          next if names.key?(token.downcase)
 
-        names.each do |name_down, name|
-          next if camel_case?(candidate, name)
+          # "coffee_assistant-" (a prefix search) is the name, not a misspelling.
+          candidate = token.gsub(EDGE_SEPARATORS, "")
+          down = candidate.downcase
+          next if candidate.empty? || names.key?(down)
 
-          max = @max_distance || (name.length < 10 ? 1 : 2)
-          bare = name_down.gsub(EDGE_SEPARATORS, "")
-          next if digits_only?(down, bare)
-          next if (candidate.length - bare.length).abs > max
+          names.each do |name_down, name|
+            next if camel_case?(candidate, name) || separator_variant?(candidate, name)
 
-          d = self.class.distance(down, bare)
-          return { miss: candidate, name: name, distance: d, where: where } if d.between?(1, max)
+            max = @max_distance || (name.length < 10 ? 1 : 2)
+            bare = name_down.gsub(EDGE_SEPARATORS, "")
+            next if digits_only?(down, bare)
+            next if (candidate.length - bare.length).abs > max
+
+            d = self.class.distance(down, bare)
+            next unless d.between?(1, max)
+
+            hit = { miss: candidate, name: name, distance: d, where: where }
+            glued_option = option
+            if glued_option && candidate.start_with?("r")
+              # Prefer the plain name when it is closer: "-relese_kit" is a
+              # single-dash misspelling of "release_kit", not a glued -r option.
+              option_distance = self.class.distance(raw_token.delete_prefix("-r").downcase, bare)
+              glued_option = nil if d < option_distance
+            end
+            if glued_option
+              hit[:option] = glued_option
+              hit[:option_token] = raw_token
+              replacement = candidate.start_with?("r") ? "r#{name}" : name
+              hit[:option_replacement] = raw_token.sub(candidate, replacement)
+              hit[:miss] = candidate.start_with?("r") ? candidate.delete_prefix("r") : candidate
+            end
+            return hit
+          end
         end
       end
     end
     nil
   end
 
+  # Skip only a whole token that is exactly -r plus a known name, including
+  # the candidates made from its separator parts.
+  def exempt_whole_token?(token, names)
+    token.start_with?("-r") && names.key?(token.delete_prefix("-r").downcase)
+  end
+
+  # A known name followed by a backslash and its suffix is not a typo.
+  def exempt_candidate?(candidate, names)
+    names.key?(candidate.sub(/\\.*\z/, "").downcase)
+  end
+
   # "CoffeeAssistant" or "coffeeAssistant" for "coffee_assistant": the
   # name's own class or variable form, not a misspelling of it. Only a
-  # form with a capital: "coffeeassistant" and "coffee-assistant" are
-  # still near misses.
+  # form with a capital; separator variants are handled separately.
   def camel_case?(candidate, name)
     parts = name.split(PART_SPLIT)
     return false if parts.size < 2
 
     upper = parts.map(&:capitalize).join
     [upper, upper[0].downcase + upper[1..]].include?(candidate)
+  end
+
+  # A different separator between the same letters is also a real form:
+  # "coffee-assistant" for "coffee_assistant". Removing all separators is not.
+  def separator_variant?(candidate, name)
+    return false unless candidate.match?(PART_SPLIT) && name.match?(PART_SPLIT)
+
+    candidate.downcase.gsub(PART_SPLIT, "") == name.downcase.gsub(PART_SPLIT, "") &&
+      candidate.count("-_.") == name.count("-_.")
   end
 
   # "ISSUE-8932" for "ISSUE-8926", "run-3" for "run-2": numbered siblings
@@ -214,10 +256,11 @@ class KnownNames
   def reject(event, hit)
     tool = event[:call].is_a?(Hash) ? event[:call][:name] : nil
     edits = hit[:distance] == 1 ? "1 edit" : "#{hit[:distance]} edits"
+    advice_name = hit[:option_replacement] || hit[:name]
     event[:guardrail]&.deny!(
       "\"#{hit[:miss]}\" in the #{hit[:where]} is #{edits} away from the known name \"#{hit[:name]}\"",
       source: "hook known_names, bundle known-names",
-      advice: "Retry with \"#{hit[:name]}\". If \"#{hit[:miss]}\" is really what you meant, say so to the user instead of retrying."
+      advice: "Retry with \"#{advice_name}\". If \"#{hit[:miss]}\" is really what you meant, say so to the user instead of retrying."
     )
     event[:notify]&.call("rejected #{tool}: \"#{hit[:miss]}\" looks like \"#{hit[:name]}\"")
   end
@@ -230,13 +273,15 @@ class KnownNames
   # Not in file text: a write's content, an edit's old and new text.
   def correct(event, hit)
     call = event[:call]
-    pattern = /(?<![A-Za-z0-9])#{Regexp.escape(hit[:miss])}(?![A-Za-z0-9])/
+    miss = hit[:option] ? hit[:option_token] : hit[:miss]
+    replacement = hit[:option] ? hit[:option_replacement] : hit[:name]
+    pattern = /(?<![A-Za-z0-9])#{Regexp.escape(miss)}(?![A-Za-z0-9])/
     fixed = call.dup
     keys = FILE_TEXT_TOOLS.include?(call[:name].to_s) ? %i[path cwd] : %i[content path cwd]
     keys.each do |key|
       next unless fixed[key].is_a?(String)
 
-      fixed[key] = fixed[key].gsub(pattern, hit[:name])
+      fixed[key] = fixed[key].gsub(pattern, replacement)
     end
     event[:call] = fixed
     event[:notify]&.call("corrected \"#{hit[:miss]}\" → \"#{hit[:name]}\" in #{call[:name]}")
