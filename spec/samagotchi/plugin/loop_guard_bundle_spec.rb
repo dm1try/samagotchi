@@ -8,6 +8,8 @@ require "samagotchi/engine"
 require "samagotchi/tool_runner"
 require "samagotchi/tool_call_parser"
 require "samagotchi/memory_bundle/installer"
+require "samagotchi/testing/rspec"
+require "samagotchi/tools/builtin_calls"
 
 # The shipped loop-guard bundle (lib/samagotchi/bundles/loop-guard),
 # installed as a user would and loaded by an Engine; its hooks vote through
@@ -98,5 +100,31 @@ RSpec.describe "The loop-guard bundle" do
     expect(%w[a b c].map { |old| run(edit.call(old)).output }).to all(start_with("[edit]\nexit: 0"))
     expect(run(edit.call("c")).output).to start_with("[edit]\nexit: 0")
     expect(run(edit.call("c")).output).to start_with("[edit] Error: denied by guardrail (bundle loop-guard): repeated call. ")
+  end
+end
+
+# Asked of the tools' schemas, so a new parameter of a built-in is covered
+# too (the cases per tool are in the bundle's own replay_spec.rb).
+RSpec.describe "The loop-guard bundle's call key", :bundle do
+  let(:guard) { load_bundle(File.expand_path("../../../lib/samagotchi/bundles/loop-guard", __dir__), settings: { "ignore_tools" => [] }) }
+
+  # Whether the last of +calls+ is denied, each returning the same result.
+  def last_denied?(calls)
+    guard.fire(:before_turn, prompt: "x")
+    calls.map do |call|
+      verdict = Samagotchi::Testing::Verdict.new(call: call)
+      guard.tool_call(call, verdict: verdict)
+      guard.fire(:after_tool_call, tool: call[:name], output: "ok")
+      verdict.deny?
+    end.last
+  end
+
+  it "compares every parameter of every built-in tool but execute's description" do
+    left_out = Samagotchi::Tools::BuiltinCalls.rows.values.flat_map do |row|
+      bare, *others = [{}, *row.fields.map { |field| { field => "x" } }].map { |args| Samagotchi::Tools::BuiltinCalls.build(row.name, args) }
+      expect(last_denied?([bare, bare, bare])).to be(true), row.name
+      row.fields.zip(others).select { |_field, other| last_denied?([bare, bare, other]) }.map { |field, _other| "#{row.name} #{field}" }
+    end
+    expect(left_out).to eq(["execute description"])
   end
 end
