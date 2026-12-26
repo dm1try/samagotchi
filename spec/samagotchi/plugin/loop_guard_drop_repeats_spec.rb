@@ -104,6 +104,20 @@ RSpec.describe "loop-guard's drop_repeats", :bundle do
     expect(Samagotchi::LLMContextEdit.on(denied)).to be_empty
   end
 
+  it "takes the first call after a file change for no repeat: it stays, the next one is dropped" do
+    bundle = plugin("drop_repeats" => "on")
+    bundle.set(conversation: entries([[[1, "ls", "a"]], [[2, "ls", "a"]], [[3, "(the edit)", "ok"]], [[4, "ls", "a"]], [[5, "ls", "a"]]]))
+    bundle.fire(:before_turn, prompt: "x")
+    [1, 2].each { |id| step(bundle, id, [[id, "ls", "a"]]) }
+    edit = { name: "edit", path: "a.rb", old_text: "x", new_text: "y" }
+    bundle.tool_call(edit, iteration: 3)
+    bundle.fire(:after_tool_call, tool: "edit", output: "[edit]\nok", status: "ok", call: edit, iteration: 3, tool_id: "t3")
+    [4, 5].each { |id| step(bundle, id, [[id, "ls", "a"]]) }
+    bundle.fire(:before_generation)
+
+    expect(logged).to contain_exactly(include(refs: "step:t2,step:t5", stored: "step:t2,step:t5", mixed: 0))
+  end
+
   it "does nothing with drop_repeats: off, and logs once per new repeat" do
     off = plugin("drop_repeats" => "off")
     run(off, [[[1, FIND, "x"]], [[2, FIND, "x"]]])

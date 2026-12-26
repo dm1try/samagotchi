@@ -6,7 +6,7 @@ description: "Breaks loops: the same tool call with the same result again and ag
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:a0778899fa1f81fb8fe4efd3cfd37cf43eda19b15a8ce567da1f4f10b066ee97
+  sha256: sha256:22da7bc2c54c45faf36082e3f61a3defd5e6efb904cdb7196f75fa31cf0ff846
 requires_chi: ">= 0.212.0"
 # drop_repeats calls ctx.conversation (guarded with respond_to?: an older chi logs and drops nothing)
 # config.yml bundles: loop-guard: (another key warns; an older chi ignores this)

@@ -41,7 +41,8 @@ RSpec.describe "The loop-guard plugin, replayed", :bundle do
       stopped = bundle.stops.size > before
       stops << [entry["message"], bundle.stops.last.reason] if stopped
       output = verdict.deny? ? "[#{call[:name]}] Error: #{verdict.deny_text}" : entry["output"]
-      bundle.fire(:after_tool_call, tool: call[:name], output: output)
+      status = verdict.deny? ? "blocked" : entry.fetch("status", "ok")
+      bundle.fire(:after_tool_call, tool: call[:name], output: output, status: status, call: call)
       seen << { message: entry["message"], verdict: verdict }
       break seen if stopped
     end
@@ -194,5 +195,116 @@ RSpec.describe "The loop-guard plugin, replayed", :bundle do
     write = { "name" => "notes", "scope" => "project", "content" => "text", "description" => "one", "current_model_only" => true }
     expect(third_denied?("memory_write", write, write)).to be(true)
     expect(notices).to eq([["loop: memory_write text notes project repeated, denied", :warn]])
+  end
+
+  # What a file change forgets: each step is a tool, its arguments and how it
+  # ended; every tool returns the same text each time.
+  describe "after a file change" do
+    let(:guard) { plugin }
+    let(:cwd) { guard.recorder[:cwd] }
+    let(:memories) { guard.ctx.project.memories_dir }
+    let(:lint) { ["execute", { "command" => "rake lint" }] }
+    let(:read) { ["read", { "path" => "a.rb" }] }
+    let(:edit) { ["edit", { "path" => "a.rb", "old_text" => "x", "new_text" => "y" }] }
+    let(:recall) { ["memory_read", { "name" => "notes", "scope" => "project" }] }
+
+    # @return [Array<Integer>] the steps loop-guard denied, counted from 1
+    def denied(*steps, **options)
+      calls = steps.map.with_index(1) do |(name, arguments, status), i|
+        { "message" => i, "name" => name, "arguments" => arguments, "status" => status || "ok", "output" => "[#{name}]\nsame" }
+      end
+      by_guard(replay(guard, { "prompt" => "x", "calls" => calls }, **options))
+    end
+
+    def edit_of(path) = ["edit", { "path" => path, "old_text" => "x", "new_text" => "y" }]
+    def note(name, scope = "project", **more) = ["memory_write", { "name" => name, "scope" => scope, "content" => "new" }.merge(more.transform_keys(&:to_s))]
+
+    # A note's file, as the memory tools keep it.
+    def note_file(name, dir = memories)
+      FileUtils.mkdir_p(dir)
+      File.join(dir, "#{name}.md").tap { |path| File.write(path, "text") }
+    end
+
+    it "lets the file be read again, by any spelling of its path" do
+      File.write(File.join(cwd, "a.rb"), "x")
+      File.symlink(cwd, File.join(cwd, "link"))
+
+      expect(denied(read, read, edit, read)).to be_empty
+      expect(denied(read, read, edit_of(File.join(cwd, "a.rb")), read)).to be_empty
+      expect(denied(read, read, edit_of("lib/../a.rb"), read)).to be_empty
+      expect(denied(read, read, edit_of("link/a.rb"), read)).to be_empty
+      expect(denied(read, read, ["write", { "path" => "./a.rb", "content" => "y" }], read)).to be_empty
+    end
+
+    it "lets every command run again" do
+      expect(denied(lint, lint, edit, lint)).to be_empty
+      expect(denied(lint, lint, note("notes"), lint)).to be_empty
+    end
+
+    it "lets a memory be read again, changed by its name or by its file" do
+      path = note_file("notes")
+      bare = ["memory_read", { "name" => "notes" }]
+      several = ["memory_read", { "name" => "other, notes" }]
+
+      [recall, bare, several].each do |again|
+        expect(denied(again, again, edit_of(path), again)).to be_empty
+        expect(denied(again, again, note("notes"), again)).to be_empty
+        expect(denied(again, again, note("notes", current_model_only: true), again)).to be_empty
+      end
+      by_path = ["read", { "path" => path }]
+      expect(denied(by_path, by_path, note("notes"), by_path)).to be_empty
+      expect(denied(recall, recall, edit_of(note_file("notes.some-model")), recall)).to be_empty
+    end
+
+    it "lets a memory index be read again after any change in its folder" do
+      index = ["memory_read", { "name" => "index", "scope" => "project" }]
+      listing = ["memory_read", {}]
+
+      [index, listing].each do |again|
+        expect(denied(again, again, note("notes"), again)).to be_empty
+        expect(denied(again, again, edit_of(note_file("notes")), again)).to be_empty
+      end
+      expect(denied(index, index, note("notes", "system"), index)).to eq([4])
+    end
+
+    it "still denies the read of another file or memory" do
+      other = note_file("other")
+
+      expect(denied(read, read, edit_of("b.rb"), read)).to eq([4])
+      expect(denied(read, read, note("notes"), read)).to eq([4])
+      expect(denied(recall, recall, edit_of(other), recall)).to eq([4])
+      expect(denied(recall, recall, note("other"), recall)).to eq([4])
+      expect(denied(recall, recall, note("notes", "system"), recall)).to eq([4])
+    end
+
+    it "forgets nothing for a change that failed or was denied" do
+      expect(denied(read, read, [*edit, "error"], read)).to eq([4])
+      expect(denied(lint, lint, [*edit, "error"], lint)).to eq([4])
+      expect(denied(read, read, edit, read, prior_deny: ->(entry) { "rule says no" if entry["name"] == "edit" })).to eq([4])
+      expect(denied(edit, edit, read, read, edit, read)).to eq([5, 6])
+    end
+
+    it "takes no command for a change, and keeps the counts of every other tool" do
+      expect(denied(read, read, ["execute", { "command" => "sed -i s/x/y/ a.rb" }], read)).to eq([4])
+      fetch = ["web_fetch", { "url" => "http://localhost/a" }]
+      expect(denied(fetch, fetch, edit, fetch)).to eq([4])
+    end
+
+    it "catches the same change made again and again" do
+      expect(denied(edit, edit, edit)).to eq([3])
+      expect(denied(note("notes"), note("notes"), note("notes"))).to eq([3])
+      expect(denied(edit, lint, edit, lint, edit, lint, lint)).to eq([5, 7])
+    end
+
+    it "catches a new loop at the normal count, with a new notice" do
+      expect(denied(lint, lint, lint, edit, lint, lint, lint)).to eq([3, 7])
+      expect(notices).to eq([["loop: execute rake lint repeated, denied", :warn]] * 2)
+    end
+
+    it "keeps the turn's denies, and the stop card counts from the change" do
+      expect(denied(lint, lint, lint, lint, lint, edit, lint, lint, lint, lint)).to eq([3, 4, 5, 9])
+      expect(stops).to eq([[9, "the model kept repeating the same calls"]])
+      expect(cards.last[:body]).to include("- `execute rake lint`: 3 times, the same result each time (same)")
+    end
   end
 end

@@ -616,6 +616,14 @@ loop-guard breaks that:
   turn (a prompt, a continue, a reminder) starts from zero, since a new user
   message can make an old call right again. A steering message merged into
   a running turn doesn't reset them.
+- After a `write`, `edit` or `memory_write` that worked, loop-guard forgets the earlier results of every
+  `execute` and of the `read` and `memory_read` calls of that file: they may well return something else now, so
+  their count starts from zero. A memory is the same file by its name and by its path, with its model overlays; a
+  change in a memory folder also counts for that folder's index. Everything else keeps its count: reads of other
+  files, plugin and MCP tools, and the change itself (the same edit again and again is still a loop). A failed or
+  denied change forgets nothing, and an `execute` is never taken for a change. The denies of the turn are not
+  forgotten, so a turn that keeps earning them between its edits still stops. What this doesn't catch: a model that
+  makes a different edit each time and gets the same test failure each time.
 - The polling tools, where repeating is the point, are ignored.
 - A repeat can also leave what the model is sent (`drop_repeats`): a step whose every call returned what an
   earlier same call did this turn is dropped at the next request (one batch, note "a repeat of an earlier call,
