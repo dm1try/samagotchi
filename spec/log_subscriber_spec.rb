@@ -175,6 +175,23 @@ RSpec.describe Samagotchi::LogSubscriber do
     expect(records.map { |r| r.fields["error"] }).to eq(["true", "true", "true", nil])
   end
 
+  it "says how a call ended with its activity's status, as the session's analytics count it" do
+    call = ->(tool, output, status) { { type: :tool_call_completed, iteration: 1, tool: tool, output: output, activity: { status: status } } }
+    feed(call.call("execute", "[execute]\nstderr:\nsecret words\nexit: 1", "error"),
+         call.call("task_wait", "[task_wait]\nstatus: failed", "error"),
+         call.call("execute", "[execute] Error: denied by guardrail (rule no-rm): x", "blocked"),
+         call.call("execute", "[execute] Error: command stopped by the user", "stopped"),
+         call.call("read", "[read]\nError: no such file", "error"),
+         call.call("read", "[read]\nbody", "ok"),
+         # The dispatcher raised: no activity (ToolRunner).
+         { type: :tool_call_completed, iteration: 1, tool: "read", output: "[read] Error: IOError: x", activity: nil })
+
+    expect(records.map { |r| r.fields.values_at("status", "error") }).to eq([
+      ["error", nil], ["error", nil], %w[blocked true], %w[stopped true], %w[error true], [nil, nil], %w[error true]
+    ])
+    expect(File.read(path)).not_to include("secret words")
+  end
+
   it "writes retries and failures as warnings, with the provider's kind and host" do
     feed({ type: :generation_retrying, iteration: 1, attempt: 1, max_retries: 3, next_delay: 2.0,
            error_class: "Samagotchi::LLM::ProviderError", error_message: "429 Too Many Requests" },

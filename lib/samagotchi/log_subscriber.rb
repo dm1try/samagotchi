@@ -143,6 +143,7 @@ module Samagotchi
                                        ms: ms, waited_ms: (waited if waited.positive?),
                                        output_chars: output.length, truncated: event[:output_truncated] || nil,
                                        saved: (true if event[:output_file]),
+                                       status: failed_status(event, output),
                                        error: tool_error?(output) || nil)
     end
 
@@ -177,6 +178,17 @@ module Samagotchi
       log(:info, :recap_ready, chars: event[:recap].to_s.length, generation: event[:generation], covered: event[:covered])
     end
 
+    # How a call that didn't go well ended ("error", "blocked", "stopped"),
+    # nil for ok: its activity's status, which SessionMetrics counts and the
+    # UIs show. A dispatcher that raised left no activity: its text says so.
+    def failed_status(event, output)
+      status = event.dig(:activity, :status) || ("error" if tool_error?(output))
+      status unless status == "ok"
+    end
+
+    # The record's error=, narrower than status=: the call's answer is an
+    # "Error:" text. A command that ran and exited non-zero, or a task_wait
+    # on a failed task, is status=error without it.
     # "[read] Error: …" (the dispatch failed) or "[read]\nError: …" (the
     # tool said so), and an unknown tool's bare "Error: …".
     def tool_error?(output)
