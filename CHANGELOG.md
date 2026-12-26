@@ -13,6 +13,8 @@ and commands may change between minor versions. How releases are made:
 - For bundle authors: whole-turn test answers can be callables, and `session.command(line)` runs a bundle command between turns or mid-turn, including private commands; a bundle chi ships can now run whole-turn tests from its own repo ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
 - Pages: when chi asks you to press a choice on a page, it can now see what you pressed. The page says so under the choices ("chi sees your choice here", with a link to the session), and right before your next message chi gets one note, such as `Period: 30 days`. chi switches this on for one page and one session, for 24 hours, with `chi page expect NAME`; pressing starts no turn ([docs/pages.md](docs/pages.md#chi-expects-a-choice)).
 
+- The **memory-history** bundle keeps a history of your memories and skills on git: every change is one commit that says when, which session and model, and which tool made it. It is in no profile: `chi bundle install memory-history` ([docs/bundles.md](docs/bundles.md#the-memory-history-bundle)).
+
 ### Changed
 
 - When an unused session starts again, its first answer is no longer slow only because another session saved or edited a memory. chi keeps the memory list the session already sent, so the model server doesn't read the whole conversation again, and adds one note that tells the model which memories are new, edited or removed. With more than 20 changed memories, or when something else in the prompt changed too, chi sends the current list as before; `memory.index_on_restart: fresh` always does ([docs/memory.md](docs/memory.md#the-memory-lists-in-the-prompt)).

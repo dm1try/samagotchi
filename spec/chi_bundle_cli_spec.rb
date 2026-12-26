@@ -808,9 +808,9 @@ Removed: hooks/guardrails.rb\n\z})
       expect([err, code]).to eq(["", 0])
       expect(out).to start_with("No installed bundles.\n\nAvailable (shipped with chi, install with: chi bundle install <name>):\n")
       expect(out.lines.drop(3)).to all(match(/\A  [a-z-]+ +v\S+ {2,}\S/))
-      # check-in, web-search, schedules, reflect, participants and vibe-peer are in no profile;
+      # check-in, memory-history, web-search, schedules, reflect, participants and vibe-peer are in no profile;
       # the profiles list every other shipped bundle
-      expect(out.lines.drop(3).map { |l| l.split.first }).to eq(%w[check-in core dev participants reflect schedules vibe-peer web-search])
+      expect(out.lines.drop(3).map { |l| l.split.first }).to eq(%w[check-in core dev memory-history participants reflect schedules vibe-peer web-search])
       expect(out).to match(/^  core +v\S+  .*\(loop-guard, guardrails, slow-commands, agents-md, cost-cap, work-cap\)$/)
       expect(out).to match(/^  dev +v\S+  .*\(known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge, desktop\)$/)
 

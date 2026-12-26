@@ -1078,6 +1078,51 @@ bundles:
     nudge: true        # steer once when a followed skill's step fails
 ```
 
+## The memory-history bundle
+
+`chi bundle install memory-history` installs the bundle shipped with chi (it is in no profile). It keeps a history of
+your memories and skills: every change becomes one git commit that says when, who and what. It is a record to read
+later, not a backup. It adds nothing to the prompt and shows nothing for a normal commit. It needs git 2.32 or newer.
+
+- **Where:** the git folder is `$XDG_STATE_HOME/samagotchi/plugins/memory-history/history.git`; no `.git` appears in
+  your memories. It covers the whole memories folder: system memories, every project's, and the installed bundles'
+  files (`.bundles/`), so a bundle's upgrade shows with its new version.
+- **When:** as a tool changes a memory, at each turn's start and at its end. Only sessions with the bundle record; a
+  change made while none runs is in the next turn's first commit.
+- **Not in it:** the bundle trash (removed memories), lock and temporary files, and what a `.gitignore` in the memories
+  folder leaves out. A memory that is a link is kept as a link, without the text it points to. A folder that is a git
+  repo of its own is left out, except for files that were in the history before it became one.
+- **When it fails** (no git, a full disk), the memory is saved as always. One line warns you, once in a session's
+  worker; the debug log has each failure (`memory_history_failed`). The change is in a later commit, once it works again.
+- **Cost:** a few git calls for each change, and one or two for each turn. Each commit's time is in the debug log
+  (`memory_history_commit`, `ms`).
+
+**Reading a commit.** The last lines of its message are its facts, as git trailers, for scripts and evals too. The
+folder is a normal git repo:
+
+```
+$ git --git-dir ~/.local/state/samagotchi/plugins/memory-history/history.git log -1 --stat
+    tool: memory_write projects/shop_1a2b3c4d/deploy.md
+
+    Source: tool
+    Session: 0c0a5c0e-…
+    Model: main:qwen
+    Tool: memory_write
+    Tool-Id: t41
+    Author: owner
+```
+
+| `Source:` | the commit holds | its other lines |
+|---|---|---|
+| `start` | the first commit: every file as it was then | `Seen-by-session` |
+| `tool` | what one `memory_write`, `write` or `edit` changed: the memory, its line in `index.md`, and a removed memory's model overlays | `Session`, `Model`, `Tool`, `Tool-Id`, `Author` (`owner`, or a participant's `p:<id>`) |
+| `turn` | what else had changed at a turn's end: a shell command, a script, maybe another program | `Seen-by-session`, `Seen-by-model` |
+| `outside` | what had changed before a turn started, or before a tool wrote the same file: your own edit, `chi memory rm`, a bundle's install | `Seen-by-session`; `Turn-before: unfinished` when the session's turn before failed, so the change may be that turn's |
+
+Only `Source: tool` says who **made** a change. The other lines say who **saw** it. When two sessions work at the same
+time, one can see the other's change first: that change is then in a `turn` or `outside` commit, and an `index.md` in a
+`tool` commit can hold the other session's line too. A line with no value is left out.
+
 ## The github-pr bundle
 
 ```sh

@@ -1,0 +1,17 @@
+---
+name: memory-history
+version: 0.1.0
+scope: system
+description: "Keeps a history of your memories and skills on git: every change is one commit that says when, which session and model, and which tool made it"
+trust_level: reviewed
+# after_tool_call's tool_id is in chi 0.212.0
+requires_chi: ">= 0.212.0"
+needs:
+  - command: git
+    why: keeps the history (2.32 or newer)
+plugin:
+  file: plugin.rb
+  sha256: sha256:4d15bf1e103501eec04aba930c79b1723b2dcc008671ccd922552133a54970b6
+  parts:
+    git.rb: sha256:911da2c04050dbe36ca327113ea0d8058f9f55a634108fdc2682d60bb57a215e
+    history.rb: sha256:d22e6196a19153a4e8e78e9e7df4afecef8a400d265ec5b880b0b5752b9d5dec
