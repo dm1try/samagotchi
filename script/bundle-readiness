@@ -15,7 +15,7 @@ HELP = <<~TEXT
   may leave".
 
     new chi      the last change on main that needed a new chi (it added
-                 requires_chi_next to the manifest), and how many in 6 weeks
+                 requires_chi_next to the manifest), and how many in 2 weeks
     exceptions   what the bundle reaches of chi beyond the stable API
                  (Testing::Boundary::EXCEPTIONS), in its code / in its specs
     core files   files in lib/, bin/chi and web/public/ that name it ("-": its

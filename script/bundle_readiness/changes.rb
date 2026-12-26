@@ -24,7 +24,7 @@ module BundleReadiness
     Need = Data.define(:bundle, :date, :sha)
 
     # @param root [String] the repo
-    # @param since [String] the window's first day, "2026-11-12"
+    # @param since [String] the changes window's first day, "2026-11-12"
     # @param ref [String, nil] main, else origin/main
     def initialize(root:, since:, ref: nil)
       @root = root
@@ -38,7 +38,8 @@ module BundleReadiness
     # @return [Array<Need>] in all of main's history, the newest first
     def needs(bundle) = all_needs.select { |need| need.bundle == bundle }
 
-    def needs_in_window(bundle) = needs(bundle).select { |need| need.date >= @since }
+    # @param day [String] "2026-12-10"; a window of its own, not +since+
+    def needs_since(bundle, day) = needs(bundle).select { |need| need.date >= day }
 
     private
 

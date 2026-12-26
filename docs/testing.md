@@ -959,7 +959,7 @@ The shipped bundles stay in this repo but are treated as if they lived outside i
 row per bundle that says how far each is from that; `script/bundle-readiness NAME` adds the files and changes behind
 the numbers. It reads git, `Testing::Boundary::EXCEPTIONS` and the source as text, and runs no spec. A bundle may leave when:
 
-1. no change on main needed a new chi (added `requires_chi_next` to its manifest) for **6 weeks**;
+1. no change on main needed a new chi (added `requires_chi_next` to its manifest) for **2 weeks**;
 2. it has no boundary exception, in its code or its specs;
 3. no core file names it, and no core spec loads it;
 4. it is not in the `core` profile, and no chi command needs it (`chi bundle try`: guardrails and cost-cap; `chi share`:

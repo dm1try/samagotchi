@@ -9,7 +9,9 @@ module BundleReadiness
   # The rows of script/bundle-readiness and their verdict: docs/testing.md,
   # "When a bundle may leave".
   class Report
+    # How far back the changes go, and how long a need of a new chi keeps a bundle.
     WEEKS = 6
+    NEED_WEEKS = 2
     # The bundles a chi command can't do without, and which.
     NEEDED = {
       "system" => "every chi needs it",
@@ -26,8 +28,9 @@ module BundleReadiness
       @manifests = Dir.glob("lib/samagotchi/bundles/*/manifest.yml", base: root).sort.to_h do |file|
         [file[Changes::BUNDLE, 1], YAML.safe_load_file(File.join(root, file))]
       end
-      since = (now - (WEEKS * 7 * 86_400)).strftime("%Y-%m-%d")
-      @changes = Changes.new(root: root, since: since)
+      day = ->(weeks) { (now - (weeks * 7 * 86_400)).strftime("%Y-%m-%d") }
+      @need_day = day.call(NEED_WEEKS)
+      @changes = Changes.new(root: root, since: day.call(WEEKS))
       @names = Names.new(root: root)
     end
 
@@ -45,7 +48,7 @@ module BundleReadiness
       code, specs = exceptions(name)
       [
         fixed(name),
-        ("needed a new chi" if @changes.needs_in_window(name).any?),
+        ("needed a new chi" if @changes.needs_since(name, @need_day).any?),
         ("exceptions" if (code + specs).any?),
         ("core files name it" if @names.core_files(name)&.any?),
         ("core specs load it" if @names.core_specs(name).any?)
@@ -71,7 +74,7 @@ module BundleReadiness
     def row(name)
       needs = @changes.needs(name)
       changes = @changes.of(name)
-      [name, needs.empty? ? "never" : "#{needs.first.date}, #{@changes.needs_in_window(name).size}", exceptions(name).map(&:size).join(" / "),
+      [name, needs.empty? ? "never" : "#{needs.first.date}, #{@changes.needs_since(name, @need_day).size}", exceptions(name).map(&:size).join(" / "),
        @names.core_files(name)&.size&.to_s || "-", @names.core_specs(name).size.to_s,
        [changes.size, changes.count { |change| change.core.any? }, changes.count { |change| change.api.any? }].join(" / "), verdict(name, changes)]
     end
