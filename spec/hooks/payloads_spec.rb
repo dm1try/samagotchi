@@ -2,6 +2,7 @@
 
 require "samagotchi/hooks"
 require "samagotchi/guardrails/verdict"
+require "samagotchi/session_messages"
 
 # The hook events' builders: their keywords are the events' keys. That the
 # fire sites use them is checked at real fires (HookPayloadKeys) and by
@@ -102,6 +103,44 @@ RSpec.describe Samagotchi::Hooks::Payloads do
       expect(described_class.wrong_values(:participants_changed, joined: ["p_1"])).to eq(
         ['participants_changed\'s joined: is an Array of {id:, name:}, not ["p_1"]']
       )
+    end
+
+    context "with messages:" do
+      def wrong(*messages) = described_class.wrong_values(:before_turn, messages: messages)
+
+      it "takes what chi sends: each role, a kind, chi's own keys, a session read back from its file" do
+        sent = [{ role: "system", content: "s", kind: "note" }, { role: "user", content: "q", at: "2026-01-01", images: [{ file: "a.png" }] },
+                { role: "model", content: "", tool_calls: [{ id: "c1", name: "read", arguments: { "path" => "a" } }] },
+                { role: "tool_response", content: "[read]", tool_call_id: "c1" }]
+
+        expect(wrong(*sent)).to eq([])
+        expect(wrong(*Samagotchi::SessionMessages.restore(JSON.parse(JSON.generate(sent))))).to eq([])
+      end
+
+      it "takes a nil kind:, which reads as none" do
+        expect(wrong({ role: "user", content: "q", kind: nil })).to eq([])
+      end
+
+      it "names the first wrong entry, and what chi sends" do
+        good = { role: "user", content: "q" }
+        roles = '"user" or "model" or "system" or "tool_response"'
+
+        expect(wrong(good, { role: "assistant", content: "a" }, "hi")).to eq(["before_turn's messages[1][:role]: is #{roles}, not \"assistant\""])
+        expect(wrong({ role: :user, content: "q" })).to eq(["before_turn's messages[0][:role]: is #{roles}, not :user"])
+        expect(wrong({ "role" => "user", "content" => "q" }))
+          .to eq(["before_turn's messages[0]: has the keys \"role\", \"content\"; chi's keys are symbols, such as role: and content:"])
+        expect(wrong({ role: "model", content: nil })).to eq(["before_turn's messages[0][:content]: is String, not nil"])
+        expect(wrong({ role: "user", content: "q", kind: :note })).to eq(["before_turn's messages[0][:kind]: is String, not :note"])
+        expect(wrong({ role: "user" })).to eq(["before_turn's messages[0]: has no content:; chi always sends role: and content:"])
+        expect(wrong("hi")).to eq(["before_turn's messages[0]: is Hash, not \"hi\""])
+      end
+
+      it "looks at them in every event that has them" do
+        events = described_class::VALUES.select { |_, keys| keys.key?(:messages) }.keys
+        expect(events).to eq(%i[before_turn after_generation after_turn])
+        expect(events.map { |event| described_class.wrong_values(event, messages: [1]) })
+          .to eq(events.map { |event| ["#{event}'s messages[0]: is Hash, not 1"] })
+      end
     end
 
     it "looks only at the keys given and the events chi fires" do

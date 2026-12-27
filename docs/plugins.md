@@ -2600,7 +2600,9 @@ bundle.shutdown
   (`bundle.apply_staged_tools!`). No sha256 or `requires_chi` check: it loads the source as it is.
 - **Values as chi sends them.** `bundle.fire` and `bundle.after_turn` refuse a value of a kind chi never sends in that
   event, and say what it sends: `after_generation's response: is String, not {id: 1}`, `after_turn's status: is
-  "completed" or "canceled", not "ok"`. The kinds are `Hooks::Payloads::VALUES` ([hooks.md](hooks.md#hook-events)).
+  "completed" or "canceled", not "ok"`. Each entry of `messages:` needs symbol keys, a `role:` of `"user"`, `"model"`,
+  `"system"` or `"tool_response"` (an answer's is `"model"`, never `"assistant"`) and a String `content:`; `kind:` is a
+  String when it is there, and the other keys aren't looked at. The kinds are `Hooks::Payloads::VALUES` ([hooks.md](hooks.md#hook-events)).
   A test may leave keys out, and give nil where chi sends nil (`prompt:` on a continue).
 - **More:** `bundle.plugin` (the instance `register` ran on, for its own methods), `bundle.declarations` (the
   `chi.*` calls `register` made, in order, as made), `bundle.namespace`, `bundle.hook_names(event)`,

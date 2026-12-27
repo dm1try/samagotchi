@@ -92,7 +92,7 @@ module Samagotchi
       # test kit refuses another value (Testing::Bundle#fire), and chi's own
       # specs check every event they fire (spec/support/hook_payload_values.rb);
       # a running chi never looks. A new word or a new nil at a fire site is
-      # added here.
+      # added here. The entries of messages: are MESSAGEs.
       VALUES = {
         session_start: { session_id: String },
         before_turn: { session_id: String, prompt: [String, nil], resumed: [true, false], messages: Array },
@@ -115,7 +115,8 @@ module Samagotchi
 
       # The keys of a message chi promises to bundles (messages: above,
       # ctx.messages, ctx.sessions.read), and what each holds. The others
-      # (at, source, hidden…) stay chi's own. No check reads this yet.
+      # (at, source, hidden…) stay chi's own. .wrong_values checks the entries
+      # of messages: by it; a new role chi stores is added here.
       MESSAGE = { role: %w[user model system tool_response], content: String, kind: String }.freeze
       # Those of MESSAGE only some messages have.
       MESSAGE_SOMETIMES = %i[kind].freeze
@@ -143,21 +144,61 @@ module Samagotchi
       end
 
       # What is wrong with the values in +fields+, by VALUES: a sentence per
-      # key ("after_turn's answer: is String or nil, not 1"). Only the keys
-      # that are there; none for an event chi doesn't fire.
+      # key ("after_turn's answer: is String or nil, not 1"), for messages:
+      # its first wrong entry's. Only the keys that are there; none for an
+      # event chi doesn't fire.
       # @return [Array<String>]
       def wrong_values(event, fields)
         VALUES.fetch(event, {}).filter_map do |key, kinds|
           next unless fields.key?(key)
 
-          value = fields[key]
-          kinds = [kinds] unless kinds.is_a?(Array)
-          next if kinds.any? { |kind| kind.is_a?(Symbol) ? SHAPES.fetch(kind).last.call(value) : kind === value } # rubocop:disable Style/CaseEquality -- a class or a value
+          wrong = wrong_kind(fields[key], kinds)
+          next "#{event}'s #{key}: #{wrong}" if wrong
 
-          words = kinds.map { |kind| kind.is_a?(Symbol) ? SHAPES.fetch(kind).first : kind.inspect }
-          "#{event}'s #{key}: is #{words.join(" or ")}, not #{value.inspect[0, 200]}"
+          wrong = wrong_message(fields[key]) if key == :messages
+          "#{event}'s #{wrong}" if wrong
         end
       end
+
+      # @return [String, nil] "is String or nil, not 1"; nil for a value of +kinds+
+      def wrong_kind(value, kinds)
+        kinds = [kinds] unless kinds.is_a?(Array)
+        return if kinds.any? { |kind| kind.is_a?(Symbol) ? SHAPES.fetch(kind).last.call(value) : kind === value } # rubocop:disable Style/CaseEquality -- a class or a value
+
+        words = kinds.map { |kind| kind.is_a?(Symbol) ? SHAPES.fetch(kind).first : kind.inspect }
+        "is #{words.join(" or ")}, not #{value.inspect[0, 200]}"
+      end
+      private_class_method :wrong_kind
+
+      # The first entry of +messages+ that is no MESSAGE, and why:
+      # 'messages[1][:role]: is "user" or …, not "assistant"'. chi's other
+      # keys aren't looked at, only that every key is a symbol (a saved
+      # session's are, once loaded: SessionMessages.restore). A nil kind:
+      # reads as none.
+      # @return [String, nil]
+      def wrong_message(messages)
+        always = MESSAGE.keys - MESSAGE_SOMETIMES
+        messages.each_with_index do |message, index|
+          at = "messages[#{index}]"
+          wrong = wrong_kind(message, Hash)
+          return "#{at}: #{wrong}" if wrong
+
+          others = message.keys.grep_v(Symbol)
+          return "#{at}: has the keys #{others.map(&:inspect).join(", ")}; chi's keys are symbols, such as role: and content:" if others.any?
+
+          missing = always - message.keys
+          return "#{at}: has no #{missing.map { |key| "#{key}:" }.join(" and no ")}; chi always sends role: and content:" if missing.any?
+
+          MESSAGE.each do |key, kinds|
+            next if MESSAGE_SOMETIMES.include?(key) && message[key].nil?
+
+            wrong = wrong_kind(message[key], kinds)
+            return "#{at}[:#{key}]: #{wrong}" if wrong
+          end
+        end
+        nil
+      end
+      private_class_method :wrong_message
     end
   end
 end
