@@ -1,6 +1,6 @@
 ---
 name: check-in
-version: 0.4.1
+version: 0.4.2
 scope: system
 description: "Off by default; a positive after or any other setting without after turns it on. Checks a long turn with a card (Nudge / Keep going / Stop), a nudge, or a notice"
 trust_level: reviewed

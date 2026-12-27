@@ -5,9 +5,9 @@
 bundles:
   check-in:
     repo: https://github.com/dm1try/chi-check-in
-    tag: v0.4.1
-    commit: c2bef2829e186cfc74d2ecec4b2bb2e0beb2428d
-    digest: sha256:4ac63cb262558a8213d1e22a14f42b07735b5e30ddd09f726ac201aa23534187
+    tag: v0.4.2
+    commit: bbde83ba758c0c2ffd43cdebd0a9ceb7c453f67a
+    digest: sha256:2fdca2e5fc1fa8c0d1a62707c9dd8d6ce4645ddf58c397eaed8deae6ea3ff07f
   known-names:
     repo: https://github.com/dm1try/chi-known-names
     tag: v0.2.4
