@@ -10,8 +10,7 @@ module Samagotchi
   # Each tool class keeps its own constants, read from here
   # (Tools::Execute::NAME = ToolNames::Execute::NAME): code that loads the
   # class still names them on it, and bundles do (the bundle boundary allows
-  # Tools::Execute::NAME and ::HANDED_OVER; slow-commands looks Execute's stop
-  # texts up by reflection). A new built-in adds its module here
+  # Tools::Execute::NAME and ::HANDED_OVER). A new built-in adds its module here
   # (spec/tool_names_spec.rb holds the two in step).
   #
   # No requires: it is a leaf every client can load.

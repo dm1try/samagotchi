@@ -2522,7 +2522,6 @@ bundle that needs one should ask for an API instead):
 
 - `Samagotchi::Tools::MemoryRead.memories_dir` and `Samagotchi::MemoryPaths.scope_dir`.
 - `Samagotchi::Guardrails::ShellLex`.
-- `Samagotchi::Tools::Execute.const_get` reflection.
 
 ## Testing a bundle (experimental)
 

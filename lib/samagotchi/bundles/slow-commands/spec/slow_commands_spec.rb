@@ -30,11 +30,12 @@ RSpec.describe "The slow-commands bundle", :bundle do
 
   # One call through the hooks: before (the Gate's Verdict, or +verdict+),
   # then, unless denied, after with +result+ and +elapsed_s+.
-  def call(p, command, result: "exit: 0", elapsed_s: 1, cwd: nil, verdict: nil)
+  def call(p, command, result: "exit: 0", status: "ok", elapsed_s: 1, cwd: nil, verdict: nil)
     c = execute(command, cwd: cwd)
     verdict = p.tool_call(c, verdict: verdict)
     elapsed = verdict.deny? ? nil : (elapsed_s * 1000).round
     p.fire(:after_tool_call, tool: "execute", call: c, elapsed_ms: elapsed,
+                             status: verdict.deny? ? "blocked" : status,
                              result: verdict.deny? ? "Error: #{verdict.deny_text}" : result)
     verdict
   end
@@ -254,13 +255,13 @@ RSpec.describe "The slow-commands bundle", :bundle do
 
     it "records nothing for a stopped or denied call" do
       p = plugin
-      call(p, "rspec", result: "Error: command stopped by the user after 130s (killed; rerun it if still needed)", elapsed_s: 130)
-      call(p, "rspec", result: "Error: command stopped by a signal to chi after 130s (killed; rerun it if still needed)",
-                       elapsed_s: 130)
-      call(p, "rspec", result: "Error: command stopped as the session was stopped after 130s (killed; rerun it if still needed)",
-                           elapsed_s: 130)
+      call(p, "rspec", status: "stopped", elapsed_s: 130,
+                       result: "Error: command stopped by the user after 130s (killed; rerun it if still needed)")
+      call(p, "rspec", status: "stopped", elapsed_s: 130,
+                       result: "Error: command stopped by a signal to chi after 130s (killed; rerun it if still needed)")
+      call(p, "rspec", status: "stopped", elapsed_s: 130, result: "Error: ended early, in words of a later chi")
       c = execute("rspec")
-      p.fire(:after_tool_call, tool: "execute", call: c, elapsed_ms: nil, result: timed_out)
+      p.fire(:after_tool_call, tool: "execute", call: c, status: "blocked", elapsed_ms: nil, result: timed_out)
       expect(File.exist?(File.join(data_dir, "commands.json"))).to be false
     end
 

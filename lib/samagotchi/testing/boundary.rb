@@ -81,9 +81,7 @@ module Samagotchi
         },
         "slow-commands" => {
           'require "samagotchi/guardrails/shell_lex"' => "for ShellLex",
-          "Samagotchi::Guardrails::ShellLex" => "splits a command into its parts: needs a stable shell-parsing helper",
-          "Samagotchi::Tools::Execute.const_defined?" => "reads execute's limits that older chis lack, by reflection",
-          "Samagotchi::Tools::Execute.const_get" => "reads execute's limits that older chis lack, by reflection"
+          "Samagotchi::Guardrails::ShellLex" => "splits a command into its parts: needs a stable shell-parsing helper"
         }
       }.freeze
 
