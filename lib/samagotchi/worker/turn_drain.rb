@@ -72,13 +72,14 @@ module Samagotchi
           ids = merged.filter_map { |_prompt, origin| origin.enqueued_id }
           @engine.checkpoint_metrics if @checkpoint.boundary(@engine.live_conversation, merging: lines, merged_ids: ids, turn_id: @turn_id)
           # Only now which turn took each (a wait for it reads this, not an
-          # inference: ReplyWait::Poll#follow_merge), then its file goes.
+          # inference: ReplyWait::Poll#follow_merge), and last its file goes:
+          # a kill before that leaves the next worker something to log.
           ids.each { |id| SessionInbox.mark_merged(@session_dir, id, into: @turn_enqueued_id) }
-          FileUtils.rm_f(claimed)
           unless lines.empty?
             @event_log.announce(type: :input_merged, count: lines.size,
                                 origins: (merged.map(&:last) + reports.map(&:origin)).filter_map(&:wire))
           end
+          FileUtils.rm_f(claimed)
           lines
         rescue StandardError
           # The turn fails and hands their texts back (@merged_this_turn).
