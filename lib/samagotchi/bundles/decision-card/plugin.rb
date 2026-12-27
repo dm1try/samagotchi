@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The decision-card bundle (docs/bundles.md, The decision-card bundle): in a
+# The decision-card bundle: in a
 # session with objectives, an answer that is long and ends in a question gets a
 # card with a short summary and the question, so the question isn't lost at the
 # bottom of a long read. The user answers in the composer: the card has no
@@ -55,7 +55,7 @@ class Plugin
   OBJECTIVE_ID = /\bO\d+\b/i
   SUMMARY_CHARS = 500
   QUESTION_CHARS = 300
-  # An :info card with no actions and one line up to 160 characters is a notice row (docs/plugins.md, Cards).
+  # An :info card with no actions and one line up to 160 characters is a notice row.
   FOLDED_CHARS = 160
   # A question mark that ends a word (not a URL's), with the marks that may close it.
   SHORT_TITLE = "Short version"
