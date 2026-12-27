@@ -201,7 +201,7 @@ module Samagotchi
       # @param sessions [Object, nil] what #sessions returns instead of a
       #   Sessions over +host+ (the test kit's recording one)
       # @param http_transport [#call, nil] what #http sends through instead
-      #   of the network (the test kit's FakeHttp); the default cancel
+      #   of the network (the test kit's FakeHttp#wire); the default cancel
       #   lookup stays the Context's own
       attr_reader :reload
 

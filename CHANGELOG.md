@@ -12,11 +12,16 @@ and commands may change between minor versions. How releases are made:
 
 - For bundle authors: `ctx.redact(text)` gives a copy of a text with common key shapes, `token=…`-like values and URL passwords replaced by `[redacted]`, and the home folder by `~`, by the rules chi uses for what participants read. It is a second line of defence, not proof that a text is safe to publish ([docs/plugins.md](docs/plugins.md#the-context-ctx)).
 - For bundle authors: `after_tool_call`'s `status: "stopped"` is now documented for `execute` and `task_create` too: a stop killed the command or kept it from starting. chi has sent it since 0.173.0 at the latest; slow-commands 0.2.8 reads it instead of comparing chi's texts ([docs/hooks.md](docs/hooks.md)).
+- For bundle authors: the test from `chi bundle new` also runs one whole turn in a real session.
 - `generation_completed` log records include server-reported written tokens (`out`) and draft counts (`draft_n`, `draft_accepted`) when sent.
 - The debug log has one `session_deleted` record for each deleted session, however it went.
 - `tool_call_completed` log records say how a call that didn't go well ended: `status=error`, `blocked` or `stopped`, as the session's own numbers count it. A command that exited non-zero had no mark before; `error=true` still means an `Error:` answer.
 - `turn_started` log records have the turn's id (`turn_id`) and its message's (`enqueued_id`), and `question_requested` the question's (`id`), to join them with the records that follow and the session's analytics.
 - `input_merged` log records name the messages that went into the running turn (`enqueued_ids`), and `interrupted_turn_settled` the message whose turn a killed worker left (`enqueued_id`), with its turn's id (`turn_id`) also when the worker died before the turn's first step.
+
+### Changed
+
+- For bundle authors: the test kit refuses values chi never sends. `bundle.fire` and `bundle.after_turn` raise on a value of the wrong kind and say what chi sends (`after_turn's status: is "completed" or "canceled", not "ok"`). `bundle.http` is now only the fake server, with no `call` and no `stream`: give an object of your plugin `bundle.ctx.http`. A bundle's test may turn red after the update; the installed bundle works as before ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
 
 ### Fixed
 

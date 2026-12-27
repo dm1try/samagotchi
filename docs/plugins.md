@@ -2533,7 +2533,7 @@ require "samagotchi/testing"
 
 bundle = Samagotchi::Testing::Bundle.load("path/to/my-bundle", settings: { "every" => 3 },
                                           host: { session_id: "s1", cwd: Dir.pwd })
-bundle.fire(:after_turn, status: "completed")            # → the event, after the hooks; a key chi never sends in it raises
+bundle.fire(:after_turn, status: "completed")            # → the event, after the hooks; a key or a kind of value chi never sends in it raises
 answer = bundle.after_turn([{ role: "model", content: "See JIRA-1" }])   # with chi's own event[:present] and event[:refs]
 answer.shown                                             # the text a UI shows (nil: unchanged); answer.refs: the checked refs
 bundle.question_asked("Fix JIRA-1?", question: { question: "Go?" })   # → the refs, as chi's seams fire it
@@ -2593,6 +2593,10 @@ bundle.shutdown
   Only the edges are recorded: the session (`Testing::Host`), the hook helpers (`Testing::Runtime`),
   `ctx.sessions`, `chi.init` tasks (`bundle.run_inits`) and `chi.replace_tools` sets
   (`bundle.apply_staged_tools!`). No sha256 or `requires_chi` check: it loads the source as it is.
+- **Values as chi sends them.** `bundle.fire` and `bundle.after_turn` refuse a value of a kind chi never sends in that
+  event, and say what it sends: `after_generation's response: is String, not {id: 1}`, `after_turn's status: is
+  "completed" or "canceled", not "ok"`. The kinds are `Hooks::Payloads::VALUES` ([hooks.md](hooks.md#hook-events)).
+  A test may leave keys out, and give nil where chi sends nil (`prompt:` on a continue).
 - **More:** `bundle.plugin` (the instance `register` ran on, for its own methods), `bundle.declarations` (the
   `chi.*` calls `register` made, in order, as made), `bundle.namespace`, `bundle.hook_names(event)`,
   `bundle.run_inits`, `sandbox.save_session(cwd:, parent:)` (a saved session's id, for `host: { session_id: }`: what
@@ -2623,7 +2627,9 @@ bundle.shutdown
   notes come in prompt order, and each answers four methods, its whole contract: `name`, `scope` (`"system"` or
   `"project"`), `chars` (the body's length) and `body` (what the prompt carries, the `models:` line left out). `sandbox.model_note_limits` gives the sizes chi
   warns over (`note:`, `total:`).
-- **`ctx.http` is faked.** `bundle.http.stub(method, url_or_regexp, status: 200, headers: {}, body: nil, json: nil,
+- **`ctx.http` is faked.** `bundle.http` is the server: you stub it and read its requests. The client is
+  `bundle.ctx.http`: hand that one to an object of your plugin that takes a client (`MyClient.new(http: bundle.ctx.http)`);
+  `bundle.http` has no `get` and no `stream`. `bundle.http.stub(method, url_or_regexp, status: 200, headers: {}, body: nil, json: nil,
   error: nil) { |request| … }` answers it: a String URL matches exactly (query included), a Regexp the full URL, later
   stubs win, and a stub answers every matching call (a block that counts makes a sequence). `error: :refused` or
   `:timeout` raises the `HttpError` the real client would; `bundle.http.requests` lists what the plugin sent

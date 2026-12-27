@@ -38,7 +38,7 @@ RSpec.describe "chi bundle new" do
     expect(status.exitstatus).to eq(0)
 
     test_out, _err, test_status = chi("test", chdir: dir)
-    expect(test_out).to include("2 runs, 3 assertions, 0 failures, 0 errors")
+    expect(test_out).to include("3 runs, 6 assertions, 0 failures, 0 errors")
     expect(test_status.exitstatus).to eq(0)
   end
 

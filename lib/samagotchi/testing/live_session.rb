@@ -230,7 +230,7 @@ module Samagotchi
         @session.messages = messages.map(&:dup)
         @recorder = Recorder.new(session_id: @session.id, cwd: @sandbox.work_dir, model_name: ScriptedModel::NAME)
         @model = ScriptedModel.new(on_ask: method(:note_ask), unscripted: method(:too_few))
-        @engine = KitEngine.new(recorder: @recorder, edges: { http_transport: @http, sessions: @sessions }, client: ScriptedModel::Server.new,
+        @engine = KitEngine.new(recorder: @recorder, edges: { http_transport: @http.wire, sessions: @sessions }, client: ScriptedModel::Server.new,
                                 host_registry: ScriptedModel::Registry.new(@model), model_name: ScriptedModel::NAME)
         failed = [@engine.guardrail_failures.message, @engine.plugin_failures.message].compact
         raise failed.join("; ") if failed.any?

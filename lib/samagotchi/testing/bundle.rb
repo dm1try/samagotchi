@@ -222,9 +222,11 @@ module Samagotchi
       # helpers added. Returns the event after the hooks. +fields+ may leave
       # keys out; an event chi doesn't know takes any.
       # @return [Hash]
-      # @raise [ArgumentError] a key chi never sends in that event
+      # @raise [ArgumentError] a key chi never sends in that event, or a value
+      #   of a kind it never sends there (Hooks::Payloads::VALUES)
       def fire(event, **fields)
         known_keys!(event.to_sym, fields)
+        known_values!(event.to_sym, fields)
         payload = { type: event.to_sym, **fields }
         failing { hooks.fire(event.to_sym, payload) }
         payload
@@ -239,13 +241,21 @@ module Samagotchi
       end
       private :known_keys!
 
+      def known_values!(event, fields)
+        wrong = Hooks::Payloads.wrong_values(event, fields)
+        raise ArgumentError, wrong.join("; ") unless wrong.empty?
+      end
+      private :known_values!
+
       # Fire :after_turn as a finished turn does, with chi's own
       # event[:present] and event[:refs] on the conversation's last message
       # (AnswerDisplay, AnswerRefs: their checks and caps; a file ref under
       # +cwd+, default the session's folder). #fire leaves both out.
       # @param messages [Array<Hash>] the conversation, the answer last
       # @return [Answer]
+      # @raise [ArgumentError] as #fire's
       def after_turn(messages, status: "completed", cwd: nil)
+        known_values!(:after_turn, { status: status, messages: messages })
         # Here, not at the kit's load (sandbox_spec's file budget).
         require_relative "../answer_display"
         display = AnswerDisplay.new(messages)
@@ -668,7 +678,7 @@ module Samagotchi
           hooks: Hooks::Registry.new.tap { |registry| registry.runtime = Runtime.build(@recorder) },
           context_for: lambda { |bundle, settings, label, reload: nil|
             @contexts[label] = Plugin::Context.new(bundle: bundle, label: label, settings: settings, host: host,
-                                                   env: ENV, sessions: @sessions, http_transport: @http, reload: reload)
+                                                   env: ENV, sessions: @sessions, http_transport: @http.wire, reload: reload)
           },
           tools_changed: -> { @tools_changes += 1 },
           prompt_changed: -> { @prompt_changes += 1 },
