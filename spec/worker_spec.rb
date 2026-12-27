@@ -372,6 +372,37 @@ RSpec.describe Samagotchi::Worker do
       expect(Samagotchi::TurnCheckpoint.settled_turn(dir, "q1")).to have_attributes(outcome: "canceled", cancel_reason: "worker_stopped")
     end
 
+    # Session.mark_error keeps the crash's reason in last_prompt.
+    it "never runs a crash's error text as the first prompt (a worker that crashed before the first turn was saved)" do
+      session.messages = []
+      session.last_prompt = "first"
+      session.status = Samagotchi::Session::STATUS_RUNNING
+      session.save(state_dir: tmpdir)
+      Samagotchi::Session.mark_error(session.id, reason: "undefined method 'x' for nil", state_dir: tmpdir)
+
+      start_worker(poll_interval: 0.02)
+      loop_rounds
+
+      expect(turns).to be_empty
+      expect(Samagotchi::Session.load(session.id, state_dir: tmpdir)).to have_attributes(status: "idle", last_prompt: "")
+    end
+
+    it "never leaves a refused first prompt for a later worker to run (an agent's, with no wakes left)" do
+      allow_any_instance_of(Samagotchi::WorkerWakes).to receive(:spent?).and_return(true)
+      session.messages = []
+      session.last_prompt = "from codex"
+      session.first_turn_client_id = "agent:codex"
+      session.first_turn_id = "f1"
+      session.status = Samagotchi::Session::STATUS_RUNNING
+      session.save(state_dir: tmpdir)
+
+      start_worker(poll_interval: 0.02)
+
+      wait_for("the first prompt to go") { Samagotchi::Session.load(session.id, state_dir: tmpdir).last_prompt == "" }
+      expect(Samagotchi::TurnCheckpoint.settled_turn(session_dir, "f1")).to have_attributes(cancel_reason: "max_wakes")
+      expect(turns).to be_empty
+    end
+
     it "prunes week-old removed and settled tombstones as it starts, keeping newer ones" do
       dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
       old_time = Time.now - Samagotchi::SessionInbox::TOMBSTONE_MAX_AGE - 60
@@ -475,6 +506,18 @@ RSpec.describe Samagotchi::Worker do
         expect(@thread).to be_alive
       end
 
+      it "keeps the file of a message it shows until the session with it is saved" do
+        old = Samagotchi::SessionInbox.write_input(session_dir, prompt: "too old to run", client_id: "cli:send", enqueued_id: "m1")
+        File.utime(Time.now - (2 * 86_400), Time.now - (2 * 86_400), Samagotchi::SessionInbox.claim_input_file(old))
+        saves_fail!
+
+        start_worker(poll_interval: 5)
+
+        expect(failed_saves).to eq(%i[interrupted_turn worker_start])
+        expect(engine.session.messages.map { |m| m[:content] }).to include("too old to run")
+        expect(Samagotchi::SessionInbox.claimed_input?(session_dir, "m1")).to be(true)
+      end
+
       it "starts when dropping a dead question can't be saved; the next save writes the drop" do
         session.pending_question = { id: "q1", question: "Which?", options: %w[a b] }
         session.save(state_dir: tmpdir)
@@ -493,7 +536,7 @@ RSpec.describe Samagotchi::Worker do
         wait_for("the dropped question to be saved") { Samagotchi::Session.load(session.id, state_dir: tmpdir).pending_question.nil? }
       end
 
-      it "stays up when taking its first prompt can't be saved" do
+      it "stays up when its first prompt's turn can't be saved" do
         session.messages = []
         session.last_prompt = "first"
         session.save(state_dir: tmpdir)
@@ -504,14 +547,16 @@ RSpec.describe Samagotchi::Worker do
         # The turn's own saves fail too: the one before it keeps it from
         # beginning (logged as turn_not_begun), the worker stays up.
         wait_for("the turn's save to fail") { failed_saves.include?(:turn) }
-        expect(failed_saves.first(2)).to eq(%i[worker_start initial_prompt])
+        expect(failed_saves).to eq(%i[worker_start turn])
         expect(@thread).to be_alive
 
         saves_fail!(false)
         post_turn("two")
         expect(next_turn&.first).to eq("two")
-        # Taken: a later worker won't run it again.
-        wait_for("the taken first prompt to be saved") { Samagotchi::Session.load(session.id, state_dir: tmpdir).last_prompt == "" }
+        # Handed back to its sender: a later worker won't run it again.
+        wait_for("the failed first turn to be saved") do
+          !Samagotchi::WorkerInbound.initial_prompt_pending?(Samagotchi::Session.load(session.id, state_dir: tmpdir))
+        end
       end
 
       describe "with an answer to write (SessionInbox.write_output)" do
@@ -729,13 +774,21 @@ RSpec.describe Samagotchi::Worker do
         expect(conversation).to eq([{ role: "user", kind: "input", source: "chi_send", content: "line 0", at: message_at }])
       end
 
-      it "records each input it merges into the turn's enqueued_id (input/merged/), before the claimed file goes" do
-        on_disk = {}
-        allow(FileUtils).to receive(:rm_f).and_wrap_original do |original, path, *rest|
-          if path.to_s.end_with?(".json.processing")
-            on_disk[File.basename(path.to_s)] = Samagotchi::SessionInbox.merged_into(session_dir, "m1")&.into
-          end
-          original.call(path, *rest)
+      # A kill at any point leaves the message in a claimed file or in the
+      # conversation, with its id on the mark (LeftInputs reads both).
+      it "saves what it merges, then records each into the turn's enqueued_id (input/merged/), then deletes the claimed files" do
+        engine.session = session
+        allow(engine).to receive(:live_conversation).and_return([{ role: "user", content: "task" }])
+        merged_into = -> { Samagotchi::SessionInbox.merged_into(session_dir, "m1")&.into }
+        seen = []
+        allow(Samagotchi::SessionInbox).to receive(:mark_merged).and_wrap_original do |original, *args, **kwargs|
+          saved = Samagotchi::Session.load(session.id, state_dir: tmpdir)
+          seen << [:record, saved.messages.last[:content], saved.interrupted_turn.merged, Samagotchi::SessionInbox.claimed_input?(session_dir, "m1")]
+          original.call(*args, **kwargs)
+        end
+        allow(FileUtils).to receive(:rm_f).and_wrap_original do |original, paths, *rest|
+          seen << [:delete, paths.size, merged_into.call] if paths.is_a?(Array) && paths.any? { |path| path.end_with?(".json.processing") }
+          original.call(paths, *rest)
         end
         allow(engine).to receive(:run_turn) do |_session, prompt, **kwargs|
           if prompt == "task"
@@ -750,11 +803,27 @@ RSpec.describe Samagotchi::Worker do
                                                                 state_dir: tmpdir)
 
         expect(next_turn&.last&.map(&:text)).to eq(["steer", "no id"])
-        expect(on_disk.values).to include("host-1")
+        expect(seen).to eq([[:record, "steer\n\nno id", ["m1"], true], [:delete, 2, "host-1"]])
         merged_dir = File.join(session_dir, Samagotchi::SessionInbox::INPUT_DIR, Samagotchi::SessionInbox::MERGED_DIR)
         expect(Dir.children(merged_dir)).to eq(["m1"])
-        expect(Samagotchi::SessionInbox.merged_into(session_dir, "m1")&.into).to eq("host-1")
+        expect(merged_into.call).to eq("host-1")
+        expect(Samagotchi::SessionInbox.claimed_input?(session_dir, "m1")).to be(false)
         expect(Samagotchi::TurnCheckpoint.settled_turn(session_dir, "m1")).to be_nil
+      end
+
+      it "leaves no claimed file when the boundary fails, and hands the text back" do
+        restored = Queue.new
+        engine.event_log.subscribe(observer: ->(event) { restored << event[:prompt] if event[:type] == :prompt_restored })
+        allow(engine).to receive(:live_conversation).and_raise("broken")
+        allow(engine).to receive(:run_turn) do |_session, prompt, **kwargs|
+          Samagotchi::SessionInbox.write_input(session_dir, prompt: "steer", client_id: "cli:send", enqueued_id: "m1") if prompt == "task"
+          kwargs[:pending_input].call
+        end
+        start_worker(poll_interval: 0.02)
+        Samagotchi::SessionManager.write_turn_input(session.id, prompt: "task", client_id: "web:x", enqueued_id: "host-1", state_dir: tmpdir)
+
+        expect(Array.new(2) { pop!(restored, "a restored prompt") }).to eq(%w[task steer])
+        expect(Samagotchi::SessionInbox.claimed_input?(session_dir, "m1")).to be(false)
       end
 
       it "drops a fallback file whose next-step steer was already merged" do
@@ -764,9 +833,10 @@ RSpec.describe Samagotchi::Worker do
         allow(engine).to receive(:run_turn) do |_session, prompt, **kwargs|
           if prompt == "task"
             Samagotchi::SessionInbox.write_input(session_dir, prompt: "steer", enqueued_id: "m1", now: Time.at(1))
+            merged = kwargs[:pending_input].call
             Samagotchi::SessionInbox.write_input(session_dir, prompt: "fallback", enqueued_id: "m1", now: Time.at(2))
           end
-          turns << [prompt, mono, kwargs[:pending_input].call]
+          turns << [prompt, mono, [*merged, *kwargs[:pending_input].call]]
           Samagotchi::Session.mark_stopped(session.id, state_dir: tmpdir)
           result
         end
@@ -3167,7 +3237,7 @@ RSpec.describe Samagotchi::Worker do
 
           wait_for("the command to run") { events_seen.any? { |e| e[:type] == :command_ran } }
           expect(seen.find { |e| e[:type] == :command_ran }).to include(line: "/model Qwen3-14B", model_name: "Qwen3-14B")
-          expect(failed_saves).to include(:initial_prompt, :initial_command)
+          expect(failed_saves).to include(:initial_command)
           expect(@thread).to be_alive
 
           saves_fail!(false)

@@ -485,6 +485,7 @@ any other file requires it, so a spec file run alone still finds its requires. E
 | `lock_holder.rb` | *helper*: `spawn_lock_holder(session_dir)`, a stand-in worker process holding a session's owner lock, which says so on a pipe |
 | `hook_payload_values.rb` | *suite-wide*: `SpecHookValues` checks every hook event an example fires against `Hooks::Payloads::VALUES` and fails the example that fired a wrong value, also where the fire site rescues errors. A child process's events aren't seen |
 | `integration_server.rb` | *helper*: the live model server `:integration` examples use, from `SAMAGOTCHI_INTEGRATION_*` ([Integration specs](#integration-specs)) |
+| `kill_at.rb` | Loaded first (`ruby -r`) by a worker a spec starts: with `KILL_AT="Class#method@N"` the process kills itself as that call begins ([The log as a witness](#the-log-as-a-witness)) |
 | `log_witness.rb` | `LogWitness`: the rules a real worker's debug log keeps, also over a kill ([The log as a witness](#the-log-as-a-witness)) |
 | `mcp_bundle.rb` | The shipped mcp bundle's path and the fake MCP server its specs start (`MCP_FAKE_COMMAND`, no RubyGems) |
 | `model_setting_ladders.rb` | shared context "model setting ladders": per setting a config, env and CLI with every layer set, peeled top down (`peel`), against `spec/fixtures/model_setting_precedence/` |
@@ -523,6 +524,8 @@ the test killed has its repair in the next one's records. Both checks are needed
 - Kill only while the model's answer is held, a question is open, or the wait for the whole expected conversation has
   passed (`expect_conversation`). "Idle on disk" is also true between two queued turns, and a save is on disk a moment
   before its `save_shape` record.
+- For a kill at an exact point, let the worker kill itself: `start_and_kill_at("Samagotchi::TurnCheckpoint#begin_turn@2")`
+  (spec/support/kill_at.rb, loaded by `ruby -r`) as that call begins. Name a method that is called only there.
 
 ## Bundle specs: the test kit
 

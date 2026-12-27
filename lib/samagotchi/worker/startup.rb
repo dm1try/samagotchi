@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../guardrails/parent_policy"
+require_relative "../left_inputs"
 require_relative "../log"
 require_relative "../session"
 require_relative "../session_inbox"
@@ -22,15 +23,18 @@ module Samagotchi
       # ended now as canceled, with its note, and saved, before the Bridge
       # serves the session (TurnCheckpoint.settle). Its queued id's wait
       # (chi send --queue --wait) reads the end it records in the session dir.
+      # The messages that worker had claimed run, or are shown (LeftInputs).
       def settle_interrupted_turn
         # No turn runs yet: a peer receipt left woke or read is a dead
         # worker's turn's (the mark's, or one that never began), ended failed.
         @peer_receipts&.settle_open
-        mark = TurnCheckpoint.settle(@session, session_dir: @session_dir)
-        return unless mark
+        left = LeftInputs.settle(@session, session_dir: @session_dir, engine: @engine)
+        return unless left.changed?
 
-        Log.info(:worker, "interrupted_turn_settled", turn_id: mark.id, enqueued_id: mark.enqueued_id, iteration: mark.iteration, at: mark.at)
-        save_or_log(:interrupted_turn) { save_session }
+        if (mark = left.mark)
+          Log.info(:worker, "interrupted_turn_settled", turn_id: mark.id, enqueued_id: mark.enqueued_id, iteration: mark.iteration, at: mark.at)
+        end
+        left.saved! if save_or_log(:interrupted_turn) { save_session }
       end
 
       # Statuses that can be stale before this worker handles its first turn.
@@ -52,6 +56,9 @@ module Samagotchi
 
         status = @session.status
         if STALE_STATUSES.include?(status) && !(status == Session::STATUS_RUNNING && WorkerInbound.initial_prompt_pending?(@session))
+          # A crash's reason (Session.mark_error), before any turn was saved:
+          # it must not run as the first prompt.
+          @session.last_prompt = "" if status == Session::STATUS_ERROR && WorkerInbound.initial_prompt_pending?(@session)
           @session.status = Session::STATUS_IDLE
           Log.info(:worker, "stale_status_settled", status: status)
         end

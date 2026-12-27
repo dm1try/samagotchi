@@ -50,6 +50,28 @@ RSpec.describe "TerminalUI session ownership" do
     expect(ui).to be_a(Samagotchi::TerminalUI)
   end
 
+  # The next worker could no longer tell which messages the dead turn had
+  # merged once this run settled its mark (LeftInputs).
+  it "settles the messages a dead worker had claimed with its turn, before this run's own" do
+    inbox = Samagotchi::SessionInbox
+    { "merged" => "m1", "not taken" => "m2" }.each do |prompt, id|
+      inbox.claim_input_file(inbox.write_input(session_dir, prompt: prompt, client_id: "cli:send", enqueued_id: id))
+    end
+    session.messages = [{ role: "user", content: "task" }, { role: "user", content: "merged" }]
+    session.status = Samagotchi::Session::STATUS_RUNNING
+    session.interrupted_turn = Samagotchi::InterruptedTurn.new(id: "t1", iteration: 2, enqueued_id: "q1", merged: %w[m1])
+    session.save
+
+    expect { Samagotchi::TerminalUI.new(client: client, session_id: session.id, prompt: "/toolkit").run }.to output.to_stdout
+
+    expect(inbox.waiting_inputs(session_dir).map { |input| input[:prompt] }).to eq(["not taken"])
+    expect(inbox.claimed_input_files(session_dir)).to be_empty
+    expect(inbox.merged_into(session_dir, "m1")&.into).to eq("q1")
+    saved = Samagotchi::Session.load(session.id)
+    expect(saved.interrupted_turn).to be_nil
+    expect(saved.messages.map { |m| m[:content] }).to match(["task", "merged", /worker-stopped/])
+  end
+
   # A worker that died while it waited left its question in the file; this
   # TUI owns the session now, so nobody can answer it (Worker#drop_dead_question).
   it "drops a question a dead worker saved, on resume" do

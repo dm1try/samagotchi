@@ -5,8 +5,8 @@ require "fileutils"
 
 require_relative "client_id"
 require_relative "iteration_limit"
+require_relative "left_inputs"
 require_relative "model_profile"
-require_relative "turn_checkpoint"
 require_relative "config"
 require_relative "context_candidates"
 require_relative "llm/errors"
@@ -220,8 +220,9 @@ module Samagotchi
       warn_toolkit_flags_ignored(session) if @resume_session
       claim_session!(session.id) unless @owner_lock
       # A turn a worker died in (TurnCheckpoint): ended as canceled, with its
-      # note, before this run's turn appends after it.
-      session.save if @resume_session && TurnCheckpoint.settle(session, session_dir: Session.session_dir(session.id))
+      # note, before this run's turn appends after it. The messages that
+      # worker had claimed wait for the next one (LeftInputs).
+      settle_left(session) if @resume_session
       keep_cards(session)
       # Saved at once, so a process killed before its turn leaves a file
       # the sweep knows to delete.
@@ -254,6 +255,14 @@ module Samagotchi
     end
 
     private
+
+    def settle_left(session)
+      left = LeftInputs.settle(session, session_dir: Session.session_dir(session.id), engine: @engine)
+      return unless left.changed?
+
+      session.save
+      left.saved!
+    end
 
     def command_registry = @commands.registry
 

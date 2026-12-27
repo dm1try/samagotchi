@@ -6,6 +6,7 @@ require_relative "../client_id"
 require_relative "../log"
 require_relative "../turn_checkpoint"
 require_relative "../visitor"
+require_relative "../worker_inbound"
 
 module Samagotchi
   class Worker
@@ -13,11 +14,28 @@ module Samagotchi
     # owner's input (#user_input: un-archive, wake reset, held reports), the
     # driver's (the same but the un-archive), a visitor's count toward
     # session.max_wakes and its refusal (#count_visitor, #refuse_visitor),
-    # and the one seat for refusing a queued turn (#refuse_queued_turn).
-    # Reads @session, @session_id, @state_dir, @session_dir, @wakes,
-    # @child_reports and @event_log.
+    # the one seat for refusing a queued turn (#refuse_queued_turn), and the
+    # first prompt, run as its creator's (#run_initial_prompt). Writes
+    # @initial_turn. Reads @session, @session_id, @state_dir, @session_dir,
+    # @wakes, @child_reports, @inbound and @event_log.
     module SendersPart
       private
+
+      # The first prompt (spawn_session's): a delegate child's task, which is
+      # its parent's. Its turn carries the id spawn_session gave it, so a
+      # wait for it (--new --wait) names it, and its sender
+      # (WorkerInbound#initial_origin).
+      # A Verify fresh child's is a Verify turn on its claim (its verdict is
+      # recorded and forwarded to the parent).
+      def run_initial_prompt(prompt)
+        @initial_turn = true
+        fresh = @session.verify_fresh
+        run_prompt(WorkerInbound::Prompt.new(text: prompt, origin: @inbound.initial_origin,
+                                             anchors: { verify: fresh&.anchor }))
+        @inbound.forget_initial_prompt
+      ensure
+        @initial_turn = false
+      end
 
       # A visitor's turn (an agent's that doesn't drive the session: Visitor)
       # counts toward session.max_wakes, the budget wake turns use, before

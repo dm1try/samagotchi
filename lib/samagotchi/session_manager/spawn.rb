@@ -150,8 +150,8 @@ module Samagotchi
         # With a prompt or without (chi send --new's idle create, its line
         # sent next): its creator's first turn is the driver's too.
         session.driver = driver == :creator ? (client_id if ClientId.agent?(client_id)) : driver
-        # The worker takes last_prompt and clears it, and messages are saved at
-        # the turn's end: until then this is the only preview a list has.
+        # The messages come with the first turn: until then this is the only
+        # preview a list has.
         session.first_preview = Session.preview_of(preview.to_s.strip.empty? ? prompt : preview)
         session.title = title
         session_dir = Session.session_dir(session.id, state_dir: sd)

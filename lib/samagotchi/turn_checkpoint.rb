@@ -20,8 +20,8 @@ module Samagotchi
   #
   # At each boundary (Worker#pending_input_drain, on the turn's thread) the
   # turn's live conversation (Engine#live_conversation) is copied, with the
-  # lines that boundary merges (their input files are deleted as they are
-  # claimed), into the session's overlay (Session#turn_checkpoint), marked
+  # lines that boundary merges (their claimed input files go only after this
+  # write), into the session's overlay (Session#turn_checkpoint), marked
   # with an InterruptedTurn. Every save while the turn runs writes the
   # overlay instead of the session's messages: this one's, written at the
   # first boundary (the prompt reaches the disk) and then at most every
@@ -233,9 +233,10 @@ module Samagotchi
     #   nil (no turn): nothing
     # @param merging [Array<Steer::Line>] the lines this boundary merges
     #   (appended after the conversation, as Steer.inject! will)
+    # @param merged_ids [Array<String>] their enqueued_ids, for the mark
     # @param turn_id [String, nil]
     # @return [Boolean] whether the session file was written
-    def boundary(conversation, merging: [], turn_id: nil)
+    def boundary(conversation, merging: [], merged_ids: [], turn_id: nil)
       return false unless conversation
 
       @boundaries += 1
@@ -246,7 +247,7 @@ module Samagotchi
       # forget stub) while a save on another thread serializes this one.
       messages = conversation.map { |message| message.is_a?(Hash) ? message.dup : message } + merged
       marker = InterruptedTurn.new(id: turn_id, started_at: @started_at, at: Time.now.iso8601(3), iteration: @boundaries,
-                                   enqueued_id: @enqueued_id, author: @author)
+                                   enqueued_id: @enqueued_id, author: @author, merged: (merged_ids unless merged_ids.empty?))
       @session.turn_checkpoint = { messages: messages, marker: marker }
       return false unless due? || !merged.empty?
 
