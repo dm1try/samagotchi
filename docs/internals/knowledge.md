@@ -7,7 +7,7 @@ The user side is [bundles.md](../bundles.md#the-knowledge-bundle). The code is `
 `refresh.rb` (`Refresh`), `query_log.rb` (`QueryLog`), `vectors.rb` (`Vectors`), `embedder.rb` (`Embedder`), `move.rb` (project moves). It is written only against the plugin API: the core seams it
 needs are `chi.tool(declare:)` ([plugins.md](../plugins.md#declare-which-kits-declare-it); the three seats are in
 [engine.md](engine.md#toolsurface)), `ctx.project`, `ctx.sessions.list` / `present_ids` (`SessionStats.summaries`,
-the listing reflect's counts read too) and `ctx.context.snapshots`.
+the listing reflect's counts read too), `ctx.redact` and `ctx.context.snapshots`.
 
 ## The store: the sqlite3 CLI
 
@@ -195,9 +195,10 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   them; `#sweep_old_rule`, under the catalog lock) and clears its `listed_at`; `Plugin#adapter_for` lists in full
   while any such row is left, so only those sessions are re-chunked, and a listing cut short stays full until one
   completes. A stale worker on the older bundle writes unprefixed sigs again, swept at the next search. Every message's text and the
-  session's title go through `Redact.text(text, Redact::Viewer.new(cwd: nil))` before they are chunked, as
-  `TurnExcerpts` and `ObjectivesRecord` do: a key by shape (`sk-…`, `ghp_…`, …) or by name (`token=…`) is stored
-  as `[redacted]`, and home as `~`. Chunks of
+  session's title go through `ctx.redact` ([plugins.md](../plugins.md#the-context-ctx)) before they are chunked: a
+  key by shape (`sk-…`, `ghp_…`, …) or by name (`token=…`) is stored as `[redacted]`, and home as `~`. An error in
+  `ctx.redact` fails the refresh (the source's `last_error`): nothing of that session is stored, and the next search
+  tries again. Chunks of
   ≤ 1,500 chars, `line` = the index of the message a chunk starts at. Pointer `s:<id>`, rendered `knowledge_search
   open: s:<id>#<line>`. `#gone` = the old keys not in `ctx.sessions.present_ids`. A session that can't be read
   (`ctx.sessions.read` raising) keeps the source's `listed_at` at its `updated_at` (`Refresh`: the min of the

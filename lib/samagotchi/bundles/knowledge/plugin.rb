@@ -852,7 +852,7 @@ class Plugin
           !sigs.empty? && sigs.values.all? { |sig| SessionsAdapter.current?(sig) }
         end
         SessionsAdapter.new(ctx.sessions, listed_at: (source["listed_at"] if indexed),
-                                          speaker: ->(message) { ctx.speaker(message) })
+                                          speaker: ->(message) { ctx.speaker(message) }, redact: ctx.method(:redact))
       when "context" then ContextAdapter.new(ctx.context)
       else MemoriesAdapter.new(source["dirs"].to_h)
       end

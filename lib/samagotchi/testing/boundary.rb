@@ -78,11 +78,6 @@ module Samagotchi
           'require "samagotchi/context_quote"' => "spec: for ContextQuote",
           "Samagotchi::ContextQuote.block" => "spec: the app writes a quote as chi reads it"
         },
-        "knowledge" => {
-          'require "samagotchi/redact"' => "for Redact: a ctx helper that redacts a text as a participant's page shows it could replace it",
-          "Samagotchi::Redact.text" => "a past session's text and title, redacted before the index stores them",
-          "Samagotchi::Redact::Viewer.new" => "Redact.text's viewer (no folder, nothing of a participant's)"
-        },
         "loop-guard" => {
           'require "samagotchi/llm/native_tool_normalizer"' => "spec: for NativeToolNormalizer",
           "Samagotchi::LLM::NativeToolNormalizer.normalize" => "spec: replays recorded calls in the shape chi's parser gives",
