@@ -6,6 +6,9 @@
 # (ToolResult, Http::Response, Http::Stream, a session row, an invite, ctx.project), chi.replace_tools' #tool,
 # the test kit's own methods, values (the words of status:), the keys inside context: and targets:, and the
 # JavaScript of pages and frames.
+#
+# page.… is a page script's API. There the fields of what a call returns are in the list, and promised:
+# name[] is a row of the list that name returns.
 chi.annotation
 chi.annotation(arg 1) required
 chi.annotation(command:) required
@@ -544,6 +547,7 @@ name Samagotchi::Log.warn
 name Samagotchi::Log.warn(**)
 name Samagotchi::Log.warn(arg 1) required
 name Samagotchi::Log.warn(arg 2) required
+name Samagotchi::Pages::Runtime::Unreadable
 name Samagotchi::Plugin::Api
 name Samagotchi::Plugin::AttachedContext::Error
 name Samagotchi::Plugin::CommandError
@@ -591,6 +595,205 @@ name Samagotchi::Tools::ToolIndex.spec_tokens(arg 1) required
 name Samagotchi::Tools::ToolIndex::Group
 name Samagotchi::Tools::ToolIndex::Tool
 name Samagotchi::VERSION
+page.page
+page.page(arg 1) required
+page.param
+page.param(arg 1) required
+page.param(arg 2) required
+page.param(label:)
+page.runtime
+page.runtime.data_dir
+page.runtime.follow_ups experimental
+page.runtime.follow_ups(days:) experimental
+page.runtime.follow_ups(project:) experimental
+page.runtime.follow_ups.days experimental
+page.runtime.follow_ups.left_out experimental
+page.runtime.follow_ups.left_out.card_texts experimental
+page.runtime.follow_ups.left_out.continued experimental
+page.runtime.follow_ups.left_out.reflect_sessions experimental
+page.runtime.follow_ups.left_out.unanswered experimental
+page.runtime.follow_ups.pairs experimental
+page.runtime.follow_ups.pairs[].answer experimental
+page.runtime.follow_ups.pairs[].at experimental
+page.runtime.follow_ups.pairs[].message experimental
+page.runtime.follow_ups.pairs[].project experimental
+page.runtime.follow_ups.pairs[].session_id experimental
+page.runtime.follow_ups.pairs[].via_send experimental
+page.runtime.follow_ups.picked_by experimental
+page.runtime.follow_ups.project experimental
+page.runtime.follow_ups.project.name experimental
+page.runtime.follow_ups.project.path experimental
+page.runtime.follow_ups.project.session_count experimental
+page.runtime.follow_ups.sessions_capped experimental
+page.runtime.follow_ups.since experimental
+page.runtime.follow_ups.unreadable experimental
+page.runtime.guard_blocks experimental
+page.runtime.guard_blocks(days:) experimental
+page.runtime.guard_blocks(include_text:) experimental
+page.runtime.guard_blocks(project:) experimental
+page.runtime.guard_blocks.blocks experimental
+page.runtime.guard_blocks.blocks[].at experimental
+page.runtime.guard_blocks.blocks[].call experimental
+page.runtime.guard_blocks.blocks[].guard experimental
+page.runtime.guard_blocks.blocks[].next_call experimental
+page.runtime.guard_blocks.blocks[].next_step experimental
+page.runtime.guard_blocks.blocks[].reason experimental
+page.runtime.guard_blocks.blocks[].repeats experimental
+page.runtime.guard_blocks.blocks[].same_letters experimental
+page.runtime.guard_blocks.blocks[].session_id experimental
+page.runtime.guard_blocks.blocks[].task_seconds experimental
+page.runtime.guard_blocks.blocks[].tool experimental
+page.runtime.guard_blocks.blocks[].word_seen experimental
+page.runtime.guard_blocks.blocks[].written_between experimental
+page.runtime.guard_blocks.days experimental
+page.runtime.guard_blocks.picked_by experimental
+page.runtime.guard_blocks.project experimental
+page.runtime.guard_blocks.project.name experimental
+page.runtime.guard_blocks.project.path experimental
+page.runtime.guard_blocks.project.session_count experimental
+page.runtime.guard_blocks.sessions_capped experimental
+page.runtime.guard_blocks.since experimental
+page.runtime.guard_blocks.unpaired experimental
+page.runtime.guard_blocks.unreadable experimental
+page.runtime.launch_dir
+page.runtime.schedules
+page.runtime.schedules.each
+page.runtime.schedules.entries
+page.runtime.schedules.entries[].anchor
+page.runtime.schedules.entries[].condition
+page.runtime.schedules.entries[].created_at
+page.runtime.schedules.entries[].enabled
+page.runtime.schedules.entries[].failures
+page.runtime.schedules.entries[].head
+page.runtime.schedules.entries[].history
+page.runtime.schedules.entries[].history[].at
+page.runtime.schedules.entries[].history[].code
+page.runtime.schedules.entries[].history[].detail
+page.runtime.schedules.entries[].history[].session_id
+page.runtime.schedules.entries[].history[].status
+page.runtime.schedules.entries[].id
+page.runtime.schedules.entries[].last_fired
+page.runtime.schedules.entries[].last_result
+page.runtime.schedules.entries[].max_failures
+page.runtime.schedules.entries[].max_skips
+page.runtime.schedules.entries[].mode
+page.runtime.schedules.entries[].name
+page.runtime.schedules.entries[].next_due
+page.runtime.schedules.entries[].off_reason
+page.runtime.schedules.entries[].prompt
+page.runtime.schedules.entries[].recurrence_words
+page.runtime.schedules.entries[].row
+page.runtime.schedules.entries[].skip_window
+page.runtime.schedules.entries[].skips
+page.runtime.schedules.entries[].state
+page.runtime.schedules.entries[].title
+page.runtime.schedules.rows
+page.runtime.schedules.unreadable_ids
+page.runtime.schedules.warning
+page.runtime.sessions
+page.runtime.sessions(days:)
+page.runtime.sessions(project:)
+page.runtime.sessions.days
+page.runtime.sessions.picked_by
+page.runtime.sessions.project
+page.runtime.sessions.project.name
+page.runtime.sessions.project.path
+page.runtime.sessions.project.session_count
+page.runtime.sessions.projects
+page.runtime.sessions.projects[].name
+page.runtime.sessions.projects[].path
+page.runtime.sessions.projects[].session_count
+page.runtime.sessions.sessions
+page.runtime.sessions.sessions[].approvals_by_rule
+page.runtime.sessions.sessions[].auto_allowed
+page.runtime.sessions.sessions[].blocked
+page.runtime.sessions.sessions[].cards_at_cap
+page.runtime.sessions.sessions[].chain_link
+page.runtime.sessions.sessions[].context_window
+page.runtime.sessions.sessions[].continues
+page.runtime.sessions.sessions[].created_at
+page.runtime.sessions.sessions[].delegate
+page.runtime.sessions.sessions[].hook_notices_by_bundle
+page.runtime.sessions.sessions[].id
+page.runtime.sessions.sessions[].mid_turn_lines
+page.runtime.sessions.sessions[].model_name
+page.runtime.sessions.sessions[].notices_at_cap
+page.runtime.sessions.sessions[].parent_id
+page.runtime.sessions.sessions[].project
+page.runtime.sessions.sessions[].schedule_id
+page.runtime.sessions.sessions[].side_cost
+page.runtime.sessions.sessions[].steers_by_source
+page.runtime.sessions.sessions[].tool_calls_by_tool
+page.runtime.sessions.sessions[].tool_errors_by_tool
+page.runtime.sessions.sessions[].turns
+page.runtime.sessions.sessions[].turns[].automatic
+page.runtime.sessions.sessions[].turns[].cached_tokens_sum
+page.runtime.sessions.sessions[].turns[].cancel
+page.runtime.sessions.sessions[].turns[].cancel_bundle
+page.runtime.sessions.sessions[].turns[].chi_version
+page.runtime.sessions.sessions[].turns[].completion_tokens
+page.runtime.sessions.sessions[].turns[].context_used_tokens
+page.runtime.sessions.sessions[].turns[].cost
+page.runtime.sessions.sessions[].turns[].decode_ms
+page.runtime.sessions.sessions[].turns[].decode_tokens
+page.runtime.sessions.sessions[].turns[].duration_ms
+page.runtime.sessions.sessions[].turns[].failure_kind
+page.runtime.sessions.sessions[].turns[].gen_ms
+page.runtime.sessions.sessions[].turns[].generations
+page.runtime.sessions.sessions[].turns[].id
+page.runtime.sessions.sessions[].turns[].llm_context
+page.runtime.sessions.sessions[].turns[].model
+page.runtime.sessions.sessions[].turns[].prompt_tokens_sum
+page.runtime.sessions.sessions[].turns[].reasoning_tokens
+page.runtime.sessions.sessions[].turns[].reprefill_tokens_sum
+page.runtime.sessions.sessions[].turns[].retries
+page.runtime.sessions.sessions[].turns[].started_at
+page.runtime.sessions.sessions[].turns[].status
+page.runtime.sessions.sessions[].turns[].thinking
+page.runtime.sessions.sessions[].turns[].tool_calls
+page.runtime.sessions.sessions[].turns[].tool_calls_by_tool
+page.runtime.sessions.sessions[].turns[].tool_errors
+page.runtime.sessions.sessions[].turns[].tool_errors_by_tool
+page.runtime.sessions.sessions[].turns[].tool_ms
+page.runtime.sessions.sessions[].turns[].toolkit
+page.runtime.sessions.sessions[].turns[].waited_ms
+page.runtime.sessions.sessions[].updated_at
+page.runtime.sessions.sessions_capped
+page.runtime.sessions.since
+page.runtime.sessions.unreadable
+page.runtime.settings
+page.runtime.turn_excerpts experimental
+page.runtime.turn_excerpts(arg 1) required experimental
+page.runtime.turn_excerpts(include_text:) experimental
+page.runtime.turn_excerpts.excerpts experimental
+page.runtime.turn_excerpts.excerpts[].answer experimental
+page.runtime.turn_excerpts.excerpts[].calls experimental
+page.runtime.turn_excerpts.excerpts[].calls[].args experimental
+page.runtime.turn_excerpts.excerpts[].calls[].result experimental
+page.runtime.turn_excerpts.excerpts[].calls[].status experimental
+page.runtime.turn_excerpts.excerpts[].calls[].target experimental
+page.runtime.turn_excerpts.excerpts[].calls[].tool experimental
+page.runtime.turn_excerpts.excerpts[].failure experimental
+page.runtime.turn_excerpts.excerpts[].paired experimental
+page.runtime.turn_excerpts.excerpts[].prompt experimental
+page.runtime.turn_excerpts.excerpts[].session_id experimental
+page.runtime.turn_excerpts.excerpts[].started_at experimental
+page.runtime.turn_excerpts.excerpts[].status experimental
+page.runtime.turn_excerpts.excerpts[].turn_id experimental
+page.runtime.turn_excerpts.left_out experimental
+page.runtime.turn_excerpts.unpaired experimental
+page.runtime.turn_excerpts.unreadable experimental
+page.ui.table
+page.ui.table(arg 1) required
+page.ui.table(columns:) required
+page.ui.table(format:)
+page.ui.table(key:)
+page.ui.table(total:)
+page.ui.text
+page.ui.text(arg 1) required
+page.ui.walk
+page.ui.walk(**)
+page.ui.walk(arg 1)
 peer.announces?
 peer.check_hint!
 peer.check_hint!(arg 1) required

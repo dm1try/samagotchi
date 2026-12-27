@@ -27,8 +27,10 @@ module Samagotchi
     #   runtime.settings             a bundle page's own config.yml settings
     #   runtime.data_dir             a bundle page's own plugin data folder
     #
-    # A method comes with its first page (docs/internals/pages.md). All but
-    # schedules are experimental.
+    # A method comes with its first page (docs/internals/pages.md) and its
+    # entries in BundleCommand::PageCalls::MEMBERS. All are stable for
+    # bundles, with the members of what they return, but turn_excerpts,
+    # follow_ups and guard_blocks, which are experimental.
     class Runtime
       # What a runtime read can't give: the run fails with its message.
       class Unreadable < Error; end

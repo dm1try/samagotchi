@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "samagotchi/bundle_command/api_calls"
+require "samagotchi/bundle_command/page_calls"
 require "samagotchi/bundle_command/runtime"
 require "samagotchi/bundle_manifest"
 require "samagotchi/helper_launch"
@@ -32,6 +33,9 @@ module ApiSurface
     # (ToolResult, Http::Response, Http::Stream, a session row, an invite, ctx.project), chi.replace_tools' #tool,
     # the test kit's own methods, values (the words of status:), the keys inside context: and targets:, and the
     # JavaScript of pages and frames.
+    #
+    # page.… is a page script's API. There the fields of what a call returns are in the list, and promised:
+    # name[] is a row of the list that name returns.
   TEXT
 
   # Public in Ruby, but chi's own: a new public method is API unless it is here.
@@ -41,14 +45,17 @@ module ApiSurface
                         services start_eager! swapped_in! tool_source_entry tool_specs toolkit_entries
                         peer_source], # gone: it only raises
     "Plugin::Context" => %i[as_command with_event],
-    "Plugin::Peer" => %i[clock=] # specs set it
+    "Plugin::Peer" => %i[clock=], # specs set it
+    "Pages::Runner::Collector" => %i[builder dsl params], # the runner reads them
+    "Pages::Builder" => %i[data title]
   }.freeze
   # How any object prints itself.
   PRINTING = %i[inspect pretty_print to_s].freeze
 
   # What starts so may change in any release (docs/plugins.md says so).
   EXPERIMENTAL = ["chi.audience", "command.", "ctx.http", "ctx.messages(through:)", "ctx.panels", "ctx.secrets", "manifest.command", "manifest.message_actions",
-                  "manifest.panels", "name Samagotchi::Plugin::Http",
+                  "manifest.panels", "page.runtime.follow_ups", "page.runtime.guard_blocks", "page.runtime.turn_excerpts",
+                  "name Samagotchi::Plugin::Http",
                   "name Samagotchi::Plugin::Secrets", "name Samagotchi::Testing"].freeze
 
   # The private methods a Plugin::Peer subclass defines (docs/plugins.md, Stable for bundles).
@@ -64,7 +71,7 @@ module ApiSurface
 
   # @return [Array<String>] sorted; "name", then its flags
   def lines
-    (objects + events + manifest + names + peer + command).uniq.map { |line| experimental(line) }.sort
+    (objects + events + manifest + names + peer + command + pages).uniq.map { |line| experimental(line) }.sort
   end
 
   # @return [Array<String>] the facts in the checked-in file
@@ -96,6 +103,15 @@ module ApiSurface
     answers = { "chi" => "ThisChi", "launch" => "HelperLaunch", "host_keys[]" => "BundleCommand::Runtime::HostKey" }
     ["command.args"] + public_calls("command.runtime", "BundleCommand::Runtime") +
       answers.flat_map { |member, owner| public_calls("command.runtime.#{member}", owner) }
+  end
+
+  # A page script's words, its ui, and runtime with the fields of all it returns.
+  def pages
+    calls = Samagotchi::BundleCommand::PageCalls
+    calls::START.all.flat_map do |place|
+      calls.class_named(place.owner)
+      public_calls(place.path, place.owner)
+    end
   end
 
   # The other names a bundle may use; a method's with its parameters.
@@ -133,7 +149,7 @@ module ApiSurface
   end
 
   # The class and the modules it includes, without Ruby's own.
-  def own_ancestors(klass) = klass.ancestors - Object.ancestors - Data.ancestors
+  def own_ancestors(klass) = klass.ancestors - Object.ancestors - Data.ancestors - [Enumerable]
 
   def parameters(klass, name)
     found = klass.instance_method(name).parameters

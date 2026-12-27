@@ -82,7 +82,7 @@ module Samagotchi
         end
       end
 
-      # A bundle page whose script isn't as installed runs nothing: the run
+      # A bundle page with a script that isn't as installed runs nothing: the run
       # fails with the refusal's words (Bundled::Page#refusal), the last good
       # result kept, as any failed run.
       def refused(name, refusal)

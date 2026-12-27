@@ -47,6 +47,9 @@ module Samagotchi
       # delivery:)` is seen, a `sessions = ctx.sessions` alias isn't).
       # Events aren't listed: chi.on takes any symbol and an older chi never
       # fires one it doesn't know (harmless; chi bundle check warns on it).
+      # A page script's calls (docs/pages.md) start with "page.", from the
+      # page on (BundleCommand::PageCalls#names): `page`, `ui` and
+      # runtime.schedules are as old as the manifest's pages:, so not listed.
       SINCE = {
         "ctx.steer" => "0.3.0", "ctx.stop_turn" => "0.3.0", "ctx.stop_generation" => "0.6.0",
         "Samagotchi::AtomicFile" => "0.8.0", "ctx.model" => "0.17.0", "ctx.model_key" => "0.17.0",
@@ -113,7 +116,14 @@ module Samagotchi
         "ctx.conversation" => "0.212.0",
         "ctx.found" => "0.213.0",
         "ctx.peers.elsewhere" => "0.220.0",
-        "ctx.messages(through:)" => "0.225.0"
+        "ctx.messages(through:)" => "0.225.0",
+        "page.param" => "0.201.0",
+        "page.runtime.sessions" => "0.195.0", "page.runtime.turn_excerpts" => "0.195.0",
+        "page.runtime.launch_dir" => "0.195.0", "page.runtime.settings" => "0.195.0",
+        "page.runtime.data_dir" => "0.199.0",
+        "page.runtime.sessions(days:)" => "0.222.0", "page.runtime.sessions.days" => "0.222.0",
+        "page.runtime.follow_ups" => "0.223.0",
+        "page.runtime.guard_blocks" => "0.226.0"
         # Unreleased: "ctx.redact".
       }.freeze
 

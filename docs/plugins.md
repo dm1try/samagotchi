@@ -2503,13 +2503,14 @@ that calls it, or for a real external bundle that does. No method on the chance 
    - `block_renderers:`, the frame's `chi.defineRenderer` and `chi.features` (`regions`: `render` may return
      `{ svg, regions }`) ([Block renderers](#block-renderers)) are part of it. Neither is Ruby, so the scan below doesn't see them.
    - `pages:` and the page script DSL a bundle's page (or anyone's) is written in: `page`, `ui.text` / `ui.table` /
-     `ui.walk`, `param` ([Parameters](pages.md#parameters-choices-on-the-page): from the chi after 0.200.0), and `runtime` with what it returns (`runtime.schedules`: its members, `rows`, `warning`,
-     `unreadable_ids`, `Pages::Runtime::Unreadable`) ([pages.md](pages.md)). A page runs in the page runner, not as a
-     plugin, so the scan below doesn't see it either. `runtime.sessions(project:, days:)`, `runtime.turn_excerpts`,
-     `runtime.follow_ups`, `runtime.guard_blocks`, `runtime.launch_dir`, `runtime.settings` and `runtime.data_dir` are **experimental**: their members may still change
-     ([pages.md](pages.md#reading-chis-data-runtime)).
+     `ui.walk`, `param` ([Parameters](pages.md#parameters-choices-on-the-page): from chi 0.201.0), and `runtime`:
+     `runtime.schedules`, `runtime.sessions(project:, days:)` with the names of what they return (their rows too),
+     `runtime.launch_dir`, `runtime.settings`, `runtime.data_dir`, and `Samagotchi::Pages::Runtime::Unreadable`, what a read
+     raises that can't be done ([pages.md](pages.md#reading-chis-data-runtime)). `runtime.turn_excerpts`,
+     `runtime.follow_ups` and `runtime.guard_blocks` are **experimental**. In the list of the surface these names start with
+     `page.`; `chi bundle check` reads the page scripts against them, as it reads a plugin's calls.
 
-`Samagotchi::Testing::Boundary::ALLOWED` is the checked copy of items 1-6,
+`Samagotchi::Testing::Boundary::ALLOWED` is the checked copy of items 1-6 and `Pages::Runtime::Unreadable`,
 and `Boundary::EXCEPTIONS` the per-bundle list of what each shipped bundle
 (and its specs) reaches beyond it, each with why. A name may stay there for
 good: a public call comes when a second bundle needs it, or when that bundle is to leave chi's repo. `spec/samagotchi/testing/boundary_spec.rb`

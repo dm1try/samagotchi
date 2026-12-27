@@ -7,6 +7,7 @@ require "pathname"
 require "samagotchi/testing"
 require "samagotchi/testing/boundary"
 require "samagotchi/bundle_command/api_calls"
+require "samagotchi/bundle_command/page_calls"
 require_relative "../../../script/affected_specs/picker"
 
 # Each shipped bundle reaches chi only through the "Stable for bundles"
@@ -46,6 +47,11 @@ RSpec.describe Samagotchi::Testing::Boundary do
     sources = classes.map do |name|
       Samagotchi.const_get(name) # an autoload's location is the autoload line until it loads
       Object.const_source_location("Samagotchi::#{name}").first.delete_prefix("#{root}/")
+    end
+    pages = Samagotchi::BundleCommand::PageCalls
+    sources += pages::START.all.map do |place|
+      pages.class_named(place.owner)
+      Object.const_source_location("Samagotchi::#{place.owner}").first.delete_prefix("#{root}/")
     end
     files = (described_class::ALLOWED.map { |entry| "lib/#{entry.file}.rb" } + sources).uniq
     # Every release bump touches the version: it would pick the contract specs for nothing.

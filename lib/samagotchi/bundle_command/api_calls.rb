@@ -14,7 +14,8 @@ module Samagotchi
     # and a keyword against the method's parameters, so nothing here lists
     # the API. It sees only calls written on a local `ctx` or `chi` itself
     # (ctx.sessions.nope; not `s = ctx.sessions; s.nope`): a miss, never a
-    # false alarm, is what a variable costs.
+    # false alarm, is what a variable costs. PageCalls reads a page script
+    # the same way.
     class ApiCalls
       # A call that isn't there, or a keyword its method doesn't take.
       Finding = Data.define(:line, :message, :fix)
@@ -42,7 +43,7 @@ module Samagotchi
           @nodes << node
           queue.concat(node.compact_child_nodes)
         end
-        @nodes.sort_by! { |node| node.location.start_offset }
+        @nodes.sort_by! { |node| [node.location.start_offset, node.location.end_offset] }
       end
 
       # Each call's keywords, as "chi.toolkit(groups:)": the call's receiver
@@ -63,7 +64,7 @@ module Samagotchi
       # @return [Array<Finding>]
       def findings
         calls.filter_map do |node|
-          owner = owner_of(node.receiver) or next
+          owner = owner_called(node) or next
           klass = class_named(owner)
           if klass.public_method_defined?(node.name)
             keyword_finding(node, klass)
@@ -75,7 +76,14 @@ module Samagotchi
 
       private
 
+      # What the messages call the API, and where it is documented.
+      def api = "plugin API"
+      def docs = "docs/plugins.md"
+
       def calls = @nodes.grep(Prism::CallNode)
+
+      # The API class +node+ is called on, or nil.
+      def owner_called(node) = owner_of(node.receiver)
 
       # The API class +receiver+ is an instance of, by how it is written, or nil.
       def owner_of(receiver)
@@ -101,11 +109,15 @@ module Samagotchi
 
       def class_named(name) = Samagotchi.const_get(name)
 
+      # The call as the source has it, or with another +name+; without a
+      # receiver for a page's own words (param).
+      def written(node, name = node.name) = node.receiver ? "#{node.receiver.slice}.#{name}" : name.to_s
+
       def missing_call(node, klass)
         near = Config.near_names(node.name.to_s, klass.public_instance_methods(false).map(&:to_s)).first
-        call = "#{node.receiver.slice}.#{node.name}"
-        fix = near ? "did you mean #{node.receiver.slice}.#{near}? docs/plugins.md has the API" : "docs/plugins.md has the API"
-        Finding.new(line: node.location.start_line, message: "#{call} isn't in chi #{VERSION}'s plugin API", fix: fix)
+        fix = "#{docs} has the API"
+        fix = "did you mean #{written(node, near)}? #{fix}" if near
+        Finding.new(line: node.location.start_line, message: "#{written(node)} isn't in chi #{VERSION}'s #{api}", fix: fix)
       end
 
       # One Finding, the first keyword the method doesn't take. A method with
@@ -120,7 +132,7 @@ module Samagotchi
         unknown = keyword_names(node).find { |keyword| !taken.include?(keyword) } or return nil
         near = Config.near_names(unknown, taken).first
         takes = "it takes #{taken.map { |name| "#{name}:" }.join(", ")}"
-        Finding.new(line: node.location.start_line, message: "#{node.receiver.slice}.#{node.name} takes no #{unknown}: in chi #{VERSION}",
+        Finding.new(line: node.location.start_line, message: "#{written(node)} takes no #{unknown}: in chi #{VERSION}",
                     fix: near ? "did you mean #{near}:? #{takes}" : takes)
       end
 

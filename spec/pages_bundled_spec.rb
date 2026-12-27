@@ -73,6 +73,19 @@ RSpec.describe Samagotchi::Pages::Bundled do
     expect(result.page.blocks).to eq([])
   end
 
+  it "runs nothing when a script the page may load isn't as installed: the run fails with that file's refusal" do
+    page = "require_relative 'numbers'\npage('X') { |ui| ui.text Numbers::ONE.to_s }\n"
+    scripts = install_page_bundle(pages: { "board.rb" => page }, helpers: { "numbers.rb" => "module Numbers; ONE = 1; end\n", "notes.sh" => "true\n" })
+    File.write(File.join(scripts, "notes.sh"), "false\n") # no Ruby: no page loads it
+    expect(Samagotchi::Pages::Launch.run("board").page.blocks).to eq([{ "type" => "text", "text" => "1" }])
+
+    File.write(File.join(scripts, "numbers.rb"), "module Numbers; ONE = 2; end\n")
+    result = Samagotchi::Pages::Launch.run("board")
+    expect(result).not_to be_ok
+    expect(result.page.error.message).to eq("bundle pager's scripts/numbers.rb differs from the installed one (reinstall the bundle)")
+    expect(result.page.blocks).to eq([{ "type" => "text", "text" => "1" }]) # the last good result
+  end
+
   it "runs nothing when the bundle's script is gone: the run fails with the same refusal, not \"no page\"" do
     scripts = install_page_bundle
     FileUtils.rm_f(File.join(scripts, "board.rb"))

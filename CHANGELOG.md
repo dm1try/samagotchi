@@ -13,6 +13,7 @@ and commands may change between minor versions. How releases are made:
 - For bundle authors: `ctx.redact(text)` gives a copy of a text with common key shapes, `token=…`-like values and URL passwords replaced by `[redacted]`, and the home folder by `~`, by the rules chi uses for what participants read. It is a second line of defence, not proof that a text is safe to publish ([docs/plugins.md](docs/plugins.md#the-context-ctx)).
 - For bundle authors: `after_tool_call`'s `status: "stopped"` is now documented for `execute` and `task_create` too: a stop killed the command or kept it from starting. chi has sent it since 0.173.0 at the latest; slow-commands 0.2.8 reads it instead of comparing chi's texts ([docs/hooks.md](docs/hooks.md)).
 - For bundle authors: the test from `chi bundle new` also runs one whole turn in a real session.
+- For bundle authors: what a page script calls is now stable, `runtime.sessions` with all it returns, `runtime.launch_dir`, `runtime.settings` and `runtime.data_dir` too; `runtime.turn_excerpts`, `runtime.follow_ups` and `runtime.guard_blocks` stay experimental ([docs/pages.md](docs/pages.md#what-stays)). `chi bundle check` reads page scripts now: it warns about a call or a keyword the page API lacks and about one newer than `requires_chi` admits, and a page Ruby can't read is an error. Before, it said "ok" for such a page. `chi update` says the same of the bundles you installed from elsewhere. A page may rescue `Samagotchi::Pages::Runtime::Unreadable` without a warning.
 - `generation_completed` log records include server-reported written tokens (`out`) and draft counts (`draft_n`, `draft_accepted`) when sent.
 - The debug log has one `session_deleted` record for each deleted session, however it went.
 - `tool_call_completed` log records say how a call that didn't go well ended: `status=error`, `blocked` or `stopped`, as the session's own numbers count it. A command that exited non-zero had no mark before; `error=true` still means an `Error:` answer.
@@ -25,6 +26,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- A bundle's page no longer runs when another Ruby file in the bundle's `scripts/` was edited after the install. Before, only the page's own file was checked, so an edited helper ran. The run fails and names the file; reinstall the bundle ([docs/pages.md](docs/pages.md#pages-from-a-bundle)).
 - A stopped worker always leaves its `stop` record in the debug log. Before, a signal that came just as the worker left could end it first.
 - The Running now list works again in a session whose folder was deleted (a removed worktree), when the session started no background tasks.
 - loop-guard 0.4.2: an edit that differs from earlier ones only in its indentation is no longer denied as a repeat. Before, a model that tried a third indentation for a Python or YAML line could be denied with "You already ran this exact call 2 times". The same goes for the texts of `write` and `memory_write`, and for commands of several lines. In a command of one line, extra spaces still make no difference ([docs/bundles.md](docs/bundles.md#the-loop-guard-bundle)).

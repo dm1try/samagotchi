@@ -545,6 +545,75 @@ RSpec.describe Samagotchi::BundleCommand::Check do
                                    "(fix: requires_chi: \">= 0.121.0\")"])
   end
 
+  describe "a page script (pages:)" do
+    def with_page(body, requires: Samagotchi::VERSION, plugin: true)
+      FileUtils.mkdir_p(File.join(dir, "scripts"))
+      File.write(File.join(dir, "scripts", "board.rb"), body)
+      edit("manifest.yml") do |text|
+        text = text.sub(/^plugin:\n.*\n.*\n/, "") unless plugin
+        text = text.sub('">= 0.80.0"', "\">= #{requires}\"")
+        "#{text}scripts:\n  board.rb: sha256:\npages: [board.rb]\n"
+      end
+      FileUtils.rm_f(File.join(dir, "plugin.rb")) unless plugin
+      refresh!
+    end
+
+    it "api: a call or a keyword the page API lacks, at its line, exit 0; for an installed bundle too" do
+      with_page("page 'X' do |ui|\n  ui.tabel []\n  ui.table [], column: {}\nend\n")
+      warnings = [
+        "warn api scripts/board.rb:2: ui.tabel isn't in chi #{Samagotchi::VERSION}'s page API " \
+        "(fix: did you mean ui.table? docs/pages.md has the API)",
+        "warn api scripts/board.rb:3: ui.table takes no column: in chi #{Samagotchi::VERSION} " \
+        "(fix: did you mean columns:? it takes columns:, format:, key:, total:)"
+      ]
+      expect(findings(:warn)).to eq(warnings)
+      expect(@status).to eq(0)
+      expect(installed_findings).to eq(warnings)
+    end
+
+    it "requires-chi-floor: the newest call, with a plugin and without one; never for an installed bundle" do
+      [true, false].each do |plugin|
+        FileUtils.rm_rf(dir)
+        FileUtils.cp_r(FIXTURE, dir)
+        out.truncate(0)
+        out.rewind
+        with_page("page('X') { |ui| ui.text runtime.sessions(days: 7).days.to_s }\n", requires: "0.195.0", plugin: plugin)
+        expect(findings(:warn)).to eq([
+          "warn requires-chi-floor manifest.yml:7: requires_chi \">= 0.195.0\" admits chi 0.195.0, but scripts/board.rb uses " \
+          "runtime.sessions(days:), which needs chi 0.222.0 (fix: requires_chi: \">= 0.222.0\")"
+        ])
+        expect(installed_findings).to eq([])
+      end
+    end
+
+    it "requires-chi-floor: the plugin's call when that is the newer one" do
+      edit("plugin.rb") { |text| text.sub("ctx.notify(@word)", "ctx.notify(ctx.found.to_s)") }
+      with_page("page('X') { |ui| ui.text runtime.launch_dir.to_s }\n", requires: "0.189.0")
+      expect(findings(:warn)).to include(/but plugin\.rb uses ctx\.found, which needs chi 0\.213\.0/).and have_attributes(size: 1)
+    end
+
+    it "page: a script Ruby can't read is an error (exit 1), for an installed bundle too" do
+      with_page("page 'X' do |ui|\n  ui.text(\nend\n")
+      expect(findings(:error)).to match([%r{\Aerror page scripts/board\.rb: isn't Ruby this chi can read: \S}])
+      expect(@status).to eq(1)
+      expect(installed_findings(:error)).to match([%r{\Aerror page scripts/board\.rb: isn't Ruby}])
+    end
+
+    it "keeps every shipped page free of findings" do
+      pages = Dir[File.join(Samagotchi::Testing::Bundle::SHIPPED_DIR, "*", "manifest.yml")].flat_map do |path|
+        folder = File.dirname(path)
+        Samagotchi::BundleManifest.read(dir: folder).pages.map { |file| File.join(folder, "scripts", file) }
+      end
+      expect(pages.map { |file| File.basename(file) }).to include("reflect.rb", "schedules.rb", "knowledge.rb")
+      pages.each { |file| expect(Samagotchi::BundleCommand::PageCalls.new(File.read(file)).findings).to eq([]), file }
+    end
+
+    it "boundary: Pages::Runtime::Unreadable is a stable name" do
+      with_page("begin\n  list = runtime.schedules\nrescue Samagotchi::Pages::Runtime::Unreadable => e\n  page e.message\nend\n")
+      expect(findings(:warn)).to eq([])
+    end
+  end
+
   it "install: a plugin that raises at load names plugin.rb:line" do
     edit("plugin.rb") { |text| text.sub("chi.command(", "raise ArgumentError, \"no word\"\n    chi.command(") }
     refresh!

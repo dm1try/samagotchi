@@ -147,10 +147,7 @@ it. On an older chi `runtime` is a `NameError`, and the run fails with it (the l
     remove it before changing schedules`). The read takes no lock and writes nothing, though chi's debug log may get a
     line for an entry that doesn't read.
 
-The next ones are **experimental** (from the chi after 0.194.0; `runtime.follow_ups` from the chi after 0.222.0, `runtime.guard_blocks` from the chi after 0.225.0): their
-members may change while the first page that uses them (the reflect bundle's) settles.
-
-- **`runtime.sessions(project: nil, days: 14)`**: one project's sessions, or every project's, over the
+- **`runtime.sessions(project: nil, days: 14)`** (from chi 0.195.0, `days:` from 0.222.0): one project's sessions, or every project's, over the
   last days, as counts (a `SessionStats::Listing`). Read-only and local: it reads the session files, `analytics.json`
   and `cards.json`, takes no lock and starts no worker.
   - **How far back.** `days:` is a whole number from 1 to 366; anything else fails the run. It is capped by
@@ -212,6 +209,21 @@ members may change while the first page that uses them (the reflect bundle's) se
     `notices_at_cap` say a session's approvals / hook notices may be more. An approval a participant's turn asked
     counts with yours.
   - A running turn reads as its last save: missing, or `interrupted` after a checkpoint.
+- **`runtime.launch_dir`** (from chi 0.195.0): the folder `chi page run` was typed in, an absolute path; nil when chi web's Refresh ran
+  the page, or when the folder is gone. The run itself still happens in the pages folder
+  ([Where a run happens](#where-a-run-happens)).
+- **`runtime.settings`** (from chi 0.195.0): a bundle page's own settings: the keys its manifest lists in `settings:`, from config.yml
+  `bundles: <bundle>:`, as written (the page checks their types). `{}` for your own page, for a bundle with no
+  `settings:`, and when config.yml has none.
+- **`runtime.data_dir`** (from chi 0.199.0): a bundle page's own plugin data folder, the one its plugin writes as `ctx.data_dir`
+  (`$XDG_STATE_HOME/samagotchi/plugins/<bundle>/`, the same rule: `Paths.plugin_data_dir`), absolute and not
+  realpath'd. Read it only: the runtime never creates it, so it may not exist yet (say so on the page). nil for your
+  own page: nil means only "not a bundle's page".
+
+The next three give **text from your sessions** (`guard_blocks` only when asked). They are **experimental**: they and
+what they return may change in any release. `runtime.turn_excerpts` is from chi 0.195.0, `runtime.follow_ups` from
+0.223.0 and `runtime.guard_blocks` from 0.226.0.
+
 - **`runtime.turn_excerpts(turns, include_text: false)`**: for each `[session_id, turn_id]` (worst first, as
   `runtime.sessions` gives them), the turn's failing tool calls with their error results: **text from your
   sessions**, which reaches whatever reads the page. A `TurnExcerpts::Result`: `excerpts`, `left_out` (calls the cap
@@ -257,19 +269,18 @@ members may change while the first page that uses them (the reflect bundle's) se
     block a fork copied counts once.
   - `unpaired` (blocks whose call couldn't be found, not in `blocks`), `project`, `picked_by`, `days`, `since`,
     `sessions_capped`, `unreadable`: as `runtime.sessions` gives them.
-- **`runtime.launch_dir`**: the folder `chi page run` was typed in, an absolute path; nil when chi web's Refresh ran
-  the page, or when the folder is gone. The run itself still happens in the pages folder
-  ([Where a run happens](#where-a-run-happens)).
-- **`runtime.settings`**: a bundle page's own settings: the keys its manifest lists in `settings:`, from config.yml
-  `bundles: <bundle>:`, as written (the page checks their types). `{}` for your own page, for a bundle with no
-  `settings:`, and when config.yml has none.
-- **`runtime.data_dir`**: a bundle page's own plugin data folder, the one its plugin writes as `ctx.data_dir`
-  (`$XDG_STATE_HOME/samagotchi/plugins/<bundle>/`, the same rule: `Paths.plugin_data_dir`), absolute and not
-  realpath'd. Read it only: the runtime never creates it, so it may not exist yet (say so on the page). nil for your
-  own page: nil means only "not a bundle's page".
 
-`runtime`, like the rest of the page script DSL, is stable for bundles (except the experimental ones above;
-[plugins.md](plugins.md#stable-for-bundles)).
+### What stays
+
+Everything on this page a script calls is **stable** (`page`, `param`, `ui`, `runtime`), and so are the names of what
+`runtime.schedules` and `runtime.sessions` return, but for the three experimental reads above. A stable name goes away
+only as [plugins.md](plugins.md#stable-for-bundles) says; new names may come. Not promised: the limits (500 rows,
+30 seconds), the words a value has (`"failed"`), and what a param's rules refuse.
+
+`chi bundle check` reads the page scripts of a bundle: it warns about a call or a keyword this chi's page API lacks
+(`api`), and about one newer than the oldest chi the bundle's `requires_chi:` admits (`requires-chi-floor`). It doesn't
+see everything: not the fields of a row inside a block, nor a `ui` or a listing handed to a method. Run the page in the
+bundle's own tests for those.
 
 ## Pages from a bundle
 
@@ -290,7 +301,8 @@ and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-k
 - A bundle's page lasts as its installed `manifest.yml` does: one edited since lists no page (chi's debug log says
   `bundle_pages_unread`; `chi bundle status NAME` says the file is edited): reinstall the bundle.
 - A bundle's script runs only as installed: one edited since (or missing) runs nothing, and the run fails with
-  `bundle schedules's scripts/schedules.rb differs from the installed one (reinstall the bundle)`.
+  `bundle schedules's scripts/schedules.rb differs from the installed one (reinstall the bundle)`. The same goes for
+  every other `.rb` in the bundle's `scripts/`, since the page may load it.
 - When a chi upgrade changes a bundle's script, the page says "The script changed" until a Refresh.
 - Testing one: `Samagotchi::Testing::Pages.run`, in the bundle test kit
   ([plugins.md](plugins.md#testing-a-bundle-experimental)).

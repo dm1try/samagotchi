@@ -11,6 +11,7 @@ require_relative "../plugin/loader"
 require_relative "../version"
 require_relative "../cli/flags"
 require_relative "api_calls"
+require_relative "page_calls"
 
 module Samagotchi
   class BundleCommand
@@ -89,6 +90,7 @@ module Samagotchi
           check_keys(manifest)
           check_panels(manifest)
           check_command(manifest)
+          check_pages(manifest)
           check_requires_chi(manifest)
           check_trust(manifest) unless @installed
           check_clash(manifest)
@@ -225,11 +227,18 @@ module Samagotchi
 
         rel = "scripts/#{manifest.command}"
         add(:info, :command, "manifest.yml", "chi bundle run #{manifest.name} runs #{rel}", line: manifest_line("command"))
-        return unless File.file?(path(rel))
+        check_syntax(:command, rel, File.read(path(rel))) if File.file?(path(rel))
+      end
 
-        RubyVM::InstructionSequence.compile(File.read(path(rel)), rel)
+      # A page's script Ruby can't read: every run of the page would fail.
+      def check_pages(manifest)
+        page_sources(manifest).each { |rel, source| check_syntax(:page, rel, source) }
+      end
+
+      def check_syntax(code, rel, source)
+        RubyVM::InstructionSequence.compile(source, rel)
       rescue SyntaxError => e
-        add(:error, :command, rel, "isn't Ruby this chi can read: #{e.message.lines.first.to_s.strip}")
+        add(:error, code, rel, "isn't Ruby this chi can read: #{e.message.lines.first.to_s.strip}")
       end
 
       # How to name a SINCE key in a message: a shape is not a key on its own.
@@ -338,19 +347,16 @@ module Samagotchi
         elsif manifest.requires_chi.nil? && code?(manifest) && !@installed
           add(:warn, :"requires-chi", "manifest.yml", "no requires_chi for a bundle with code", fix: "add requires_chi: \">= #{VERSION}\"")
         end
-        check_floor(manifest, line) if manifest.plugin && manifest.requires_chi && !@too_new && !@installed
+        check_floor(manifest, line) if manifest.requires_chi && !@too_new && !@installed
       end
 
-      # The plugin calls an API newer than the oldest chi requires_chi admits:
-      # the newest call across all of the plugin's files.
+      # The plugin or a page calls an API newer than the oldest chi
+      # requires_chi admits: the newest call across all of their files.
       def check_floor(manifest, line)
         floor = lower_bound(manifest.requires_chi)
         return unless floor
 
-        found = plugin_sources(manifest).flat_map do |file, source|
-          calls = source.scan(API_CALL).flat_map { |call| [call, call.split(".").first(2).join(".")] }
-          (calls + ApiCalls.new(source).keywords).uniq.select { |call| Plugin::Api::SINCE.key?(call) }.map { |call| [file, call] }
-        end
+        found = (plugin_calls(manifest) + page_calls(manifest)).select { |_, call| Plugin::Api::SINCE.key?(call) }
         return if found.empty?
 
         file, call = found.max_by { |_, c| Gem::Version.new(Plugin::Api::SINCE[c]) }
@@ -359,8 +365,21 @@ module Samagotchi
 
         add(:warn, :"requires-chi-floor", "manifest.yml",
             "requires_chi #{manifest.requires_chi.inspect} admits chi #{floor}, but #{file} uses " \
-            "#{call}, which needs chi #{version}", line: line,
+            "#{call.delete_prefix("page.")}, which needs chi #{version}", line: line,
                                                                                       fix: "requires_chi: \">= #{version}\"")
+      end
+
+      # [[file, call]] of the plugin's files, a call as Plugin::Api::SINCE names it.
+      def plugin_calls(manifest)
+        plugin_sources(manifest).flat_map do |file, source|
+          calls = source.scan(API_CALL).flat_map { |call| [call, call.split(".").first(2).join(".")] }
+          (calls + ApiCalls.new(source).keywords).uniq.map { |call| [file, call] }
+        end
+      end
+
+      # The same of the page scripts.
+      def page_calls(manifest)
+        page_sources(manifest).flat_map { |file, source| PageCalls.new(source).names.map { |call| [file, call] } }
       end
 
       def lower_bound(requirement)
@@ -554,13 +573,13 @@ module Samagotchi
 
       # ── what it reaches of chi ────────────────────────────────────────
 
-      # A warning, as a name past the boundary is: the plugin may be written
+      # A warning, as a name past the boundary is: the script may be written
       # for a newer chi, and a call on a path that never runs breaks nothing.
       def check_api(manifest)
-        plugin_sources(manifest).each do |file, source|
-          ApiCalls.new(source).findings.each do |finding|
-            add(:warn, :api, file, finding.message, line: finding.line, fix: finding.fix)
-          end
+        sources = plugin_sources(manifest).map { |file, source| [file, ApiCalls.new(source)] } +
+                  page_sources(manifest).map { |file, source| [file, PageCalls.new(source)] }
+        sources.each do |file, calls|
+          calls.findings.each { |finding| add(:warn, :api, file, finding.message, line: finding.line, fix: finding.fix) }
         end
       end
 
@@ -584,6 +603,13 @@ module Samagotchi
       # (BundleManifest#plugin_files' order); [] without a plugin.
       def plugin_sources(manifest)
         manifest.plugin_files.filter_map { |file, _| [file, File.read(path(file))] if File.file?(path(file)) }
+      end
+
+      # [[file, text]] for each page script (pages:) on disk. Not the scripts
+      # they load: `page` and `runtime` are a page's own script's only.
+      def page_sources(manifest)
+        manifest.pages.map { |file| File.join("scripts", file) }.select { |rel| File.file?(path(rel)) }
+                .map { |rel| [rel, File.read(path(rel))] }
       end
 
       # A chi.on(..., on_error: :fail_closed) guard denies the call it raises

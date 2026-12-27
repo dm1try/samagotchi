@@ -300,9 +300,10 @@ owner's `~/.claude/plans/evals/0016-pages-skill/`.
 
 ## Later builds
 
-- `runtime` has `schedules` (its first page: the schedules bundle), and, experimental, `sessions`, `turn_excerpts`, `follow_ups`, `guard_blocks`,
-  `launch_dir` and `settings` (their first page: the reflect bundle) and `data_dir` (its first page: the knowledge
-  bundle). A method comes with its first caller.
+- `runtime` has `schedules` (its first page: the schedules bundle), `sessions`, `launch_dir` and `settings` (the reflect
+  bundle), `data_dir` (the knowledge bundle), and, experimental, `turn_excerpts`, `follow_ups` and `guard_blocks` (the
+  reflect bundle). A method comes with its first caller, and with its entries in `BundleCommand::PageCalls::MEMBERS`:
+  [testing.md](../testing.md#the-plugin-api-list).
   `launch_dir` is not a page parameter: it is only where the run was typed.
 - Parameters are fixed choices only: no free text or dates, no result kept per choice, no choices on the Pages
   list's cards, no `default:` keyword, nothing stored about a failed run's asked-for values.

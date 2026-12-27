@@ -37,7 +37,11 @@ module AffectedSpecs
                  lib/samagotchi/commands/params.rb lib/samagotchi/tools/tool_index.rb lib/samagotchi/tools/execute.rb
                  lib/samagotchi/task_files.rb lib/samagotchi/atomic_file.rb lib/samagotchi/log.rb lib/samagotchi/config.rb
                  lib/samagotchi/git_env.rb lib/samagotchi/cancellation_controller.rb
-                 lib/samagotchi/process_group.rb lib/samagotchi/project_env.rb].freeze
+                 lib/samagotchi/process_group.rb lib/samagotchi/project_env.rb
+                 lib/samagotchi/bundle_command/page_calls.rb
+                 lib/samagotchi/pages/runner.rb lib/samagotchi/pages/builder.rb lib/samagotchi/pages/runtime.rb
+                 lib/samagotchi/session_stats.rb lib/samagotchi/turn_excerpts.rb lib/samagotchi/follow_ups.rb
+                 lib/samagotchi/guard_blocks.rb].freeze
 
   # Specs that read docs or source as text, or print a file's words through
   # another layer (the attached TUI's), which no name points at: a changed path
@@ -95,7 +99,8 @@ module AffectedSpecs
       specs: %w[spec/chi_bundle_parts_cli_spec.rb], always: true,
       why: "pins the reload words chi bundle prints, constants no map sees (under 1 s)" },
     { match: %w[docs/**/*.md AGENTS.md lib/samagotchi/bundles/system/self_map.md lib/samagotchi/guardrails/verdict.rb],
-      specs: %w[spec/docs_*_spec.rb spec/samagotchi/plugin/http_echo_bundle_spec.rb
+      specs: %w[spec/docs_*_spec.rb spec/samagotchi/bundle_command/page_calls_spec.rb
+                spec/samagotchi/plugin/http_echo_bundle_spec.rb
                 spec/samagotchi/plugin/sign_in_echo_bundle_spec.rb spec/samagotchi/plugin/todo_panel_bundle_spec.rb],
       always: true,
       why: "reads docs as text (anchors, lengths, settings, rules lists, the code a doc shows whole)" },
