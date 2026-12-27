@@ -560,8 +560,10 @@ KernelLoop has its own `Turn` struct, a run's.
 clears it; the turn id tells the last turn's from this one's). A worker's drain (`Worker#pending_input_drain`, at
 every iteration boundary) copies it, with the merged lines, into `Session#turn_checkpoint` (`TurnCheckpoint`): every
 save while the turn runs writes that copy with an `interrupted_turn` mark instead of the session's messages, at the
-first boundary and then at most every `TurnCheckpoint::INTERVAL`. `session.messages` itself is untouched until the
-turn ends. The worker then also calls `Engine#checkpoint_metrics`, so `analytics.json` has the running turn's record
+first boundary, at one that merges input, and else at most every `TurnCheckpoint::INTERVAL`. The order at a merge
+keeps the message over a kill: claim the file, save its text with its id on the mark (`merged`), write its merge
+record, announce `:input_merged`, delete the file; `LeftInputs` reads the same places at the next start.
+`session.messages` itself is untouched until the turn ends. The worker then also calls `Engine#checkpoint_metrics`, so `analytics.json` has the running turn's record
 as a killed turn's (canceled, `worker_stopped`); the turn's end writes over it.
 
 ### SteerCut, GenerationPhase and WaitingSteer

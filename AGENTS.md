@@ -92,7 +92,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - Peers (`chi peer`, the mailbox, receipts, `peer.turns`, claude-peer / codex-peer pairing) → `docs/peers.md`; the mechanism (`PeerMailbox`, `PeerOutbox`, `PeerReceipts`, `absorb_mail`, `PeerNote`, `PeerRegistry`, `Plugin::Peer`, `PeerContinue`, the `…/peers` routes) → `docs/internals/peers.md`
 - Knowledge (the knowledge bundle, its store, catalogs and adapters) → `docs/internals/knowledge.md`
 - The web's working set (stamps, `WorkingSet`, `:working_set_updated`, the overlay) → `docs/internals/working-set.md`
-- Session lifecycle markers, writers, and open windows → `docs/internals/session-lifecycle.md`
+- Session lifecycle markers, writers, and open windows → `docs/internals/session-lifecycle.md`; what a killed worker left (`TurnCheckpoint`, `LeftInputs`) → `docs/sessions.md` (Input files, A worker killed mid-turn)
 - The web frontend (where page state lives, write → redraw, render idioms, stale-answer guards, storage, streams) → `docs/internals/web-frontend.md`
 - A new conversation kind (a bubble, note or sender opening: whether it starts open or folded; `history_levels.js`) → `docs/internals/web-frontend.md` (How each kind starts)
 - Session objectives (`Objectives`, `/objectives`, the note entry, the continue copy, `ObjectivesCheck`, `ObjectivesAudit`) → `docs/internals/objectives.md`
