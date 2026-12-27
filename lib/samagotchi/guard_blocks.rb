@@ -6,13 +6,12 @@ require_relative "follow_ups"
 require_relative "guardrails/verdict"
 require_relative "llm_context_edit"
 require_relative "llm_context_side"
+require_relative "saved_calls"
 require_relative "session"
 require_relative "session_messages"
 require_relative "session_stats"
 require_relative "speaker"
-require_relative "tool_activity"
 require_relative "tool_names"
-require_relative "tool_response"
 
 module Samagotchi
   # The calls a guard blocked over the last days, and what the model did next
@@ -37,9 +36,7 @@ module Samagotchi
     # again, the same tool with other arguments, another tool, or nothing.
     NEXT = %w[same changed other ended].freeze
 
-    # A deny's saved text, after its "[tool]" lead (Verdict#deny_text): who
-    # denied it, and the rest.
-    DENIED = /\AError: #{Regexp.escape(Guardrails::Verdict::DENIED)} \((.*?)\): (.*)\z/m
+    DENIED = SavedCalls::DENIED
     # A near miss's reason: the word that was blocked and the name it was
     # taken for.
     NEAR_MISS = /\A"(.*?)" in the .*? away from the known name "(.*?)"/m
@@ -71,18 +68,11 @@ module Samagotchi
     # +blocks+; the rest as SessionStats::Listing has them.
     Result = Data.define(:blocks, :unpaired, :project, :picked_by, :days, :since, :sessions_capped, :unreadable)
 
-    # One saved call: +step+ its message's place in the conversation, +result+
-    # its own text without the "[tool]" lead (nil: none, or not matched).
+    # One saved call (SavedCalls::Call) and its turn.
     Call = Data.define(:step, :id, :name, :args, :result, :turn) do
-      def denied? = DENIED.match?(result.to_s)
-      def ran? = !result.nil? && !denied?
-      def worked? = ran? && !result.start_with?("Error")
+      include SavedCalls::Facts
 
-      # What makes two calls the same: execute's description is only a label.
-      def key
-        kept = args.is_a?(Hash) && name == ToolNames::Execute::NAME ? args.except("description") : args
-        [name, GuardBlocks.squeezed(kept)]
-      end
+      def worked? = ran? && !result.start_with?("Error")
     end
 
     # A turn: its opening message (nil before the first one) and its place.
@@ -120,26 +110,7 @@ module Samagotchi
                  unreadable: window.unreadable + counts[:unreadable])
     end
 
-    # The guard a deny names: the last part of "rule X, SOURCE" or "hook X,
-    # bundle Y" (a rule's id may hold a comma).
-    def guard_of(decider)
-      case name = decider.split(",").last.to_s.strip
-      when "config" then "your rules"
-      when "core" then "chi"
-      when "", /\Arule / then "hook"
-      else name.delete_prefix("bundle ")
-      end
-    end
-
-    # +value+ with its texts' whitespace collapsed and its keys sorted.
-    def squeezed(value)
-      case value
-      when String then value.gsub(/\s+/, " ").strip
-      when Hash then value.to_h { |key, item| [key.to_s, squeezed(item)] }.sort.to_h
-      when Array then value.map { |item| squeezed(item) }
-      else value
-      end
-    end
+    def guard_of(decider) = SavedCalls.guard_of(decider)
 
     # One session's blocks.
     class Reading
@@ -172,55 +143,8 @@ module Samagotchi
         turn = Turn.new(opening: nil, index: 0)
         @messages.each_with_index.flat_map do |message, step|
           turn = Turn.new(opening: message, index: turn.index + 1) if Speaker.turn_opening?(message)
-          said = SessionStats.hashes(message[:tool_calls])
-          next [] if said.empty?
-
-          said.zip(results(said, step)).map do |call, result|
-            Call.new(step: step, id: call[:id], name: name_of(call), args: args_of(call), result: result, turn: turn)
-          end
-        end
-      end
-
-      def function_of(call) = call[:function].is_a?(Hash) ? call[:function] : {}
-      def name_of(call) = (call[:name] || function_of(call)["name"]).to_s
-
-      def args_of(call)
-        args = call[:arguments] || function_of(call)["arguments"] || call[:args]
-        args.is_a?(String) ? JSON.parse(args) : args
-      rescue JSON::ParserError
-        args
-      end
-
-      # The results of the calls +said+ in the message at +step+, in their
-      # order: by id, else a joined entry's parts, when there are as many.
-      def results(said, step)
-        replies = replies_to(step).map { |at| @messages[at] }
-        if replies.any? { |reply| reply[:tool_call_id] }
-          return said.map { |call| text_of(replies.find { |reply| !call[:id].nil? && reply[:tool_call_id] == call[:id] }) }
-        end
-
-        text = replies.map { |reply| LLMContextView.user_text(reply) }.join(ToolResponse::SEPARATOR)
-        parts = said.size == 1 ? [text] : parts_of(text)
-        return parts.map { |part| ToolActivity.saved_result_text(part) } if replies.any? && parts.size == said.size
-
-        @counts[:unpaired] += parts.count { |part| DENIED.match?(ToolActivity.saved_result_text(part)) }
-        said.map { nil }
-      end
-
-      # The places of the results that follow the message at +step+.
-      def replies_to(step)
-        ((step + 1)...@messages.size).take_while { |at| @messages[at][:role] == "tool_response" }
-      end
-
-      def text_of(reply) = reply && ToolActivity.saved_result_text(LLMContextView.user_text(reply))
-
-      # A joined entry's results. ToolResponse.split would leave one that
-      # opens with a "ran as:" line inside the result before it.
-      def parts_of(text)
-        text.split(ToolResponse::SEPARATOR, -1).each_with_object([]) do |part, parts|
-          next parts << part if parts.empty? || ToolActivity::SAVED_LEAD.match?(part)
-
-          parts[-1] = "#{parts.last}#{ToolResponse::SEPARATOR}#{part}"
+          said = SavedCalls.at(@messages, step) { |lost| @counts[:unpaired] += 1 if DENIED.match?(lost) }
+          said.map { |call| Call.new(**call.to_h, turn: turn) }
         end
       end
 
@@ -337,7 +261,7 @@ module Samagotchi
 
       # Whether a message of either step is hidden or masked (/edits).
       def hidden?(*calls)
-        calls.compact.flat_map { |call| [call.step, *replies_to(call.step)] }.any? { |at| LLMContextEdit.drop_on?(@messages[at]) }
+        calls.compact.flat_map { |call| [call.step, *SavedCalls.replies_to(@messages, call.step)] }.any? { |at| LLMContextEdit.drop_on?(@messages[at]) }
       end
 
       def args_text(call)

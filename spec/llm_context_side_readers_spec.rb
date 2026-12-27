@@ -19,6 +19,7 @@ require "samagotchi/broadcast/recipients"
 require "samagotchi/turn_excerpts"
 require "samagotchi/follow_ups"
 require "samagotchi/guard_blocks"
+require "samagotchi/saved_turns"
 require "support/thinking_off"
 require "support/test_backend"
 require_relative "support/fake_chat_adapter"
@@ -337,6 +338,27 @@ RSpec.describe "Hidden and masked text and the side requests" do
 
         expect(result.blocks.map(&:reason)).to eq([nil, nil, "no t3"])
         expect_no_marks(result.to_h)
+      end
+    end
+  end
+
+  it "13. a page's turns (runtime.turns), with their text: the masked message and the dropped answer as the model reads them, nothing of the dropped step" do
+    Dir.mktmpdir("side-turns") do |tmp|
+      with_env("XDG_STATE_HOME" => File.join(tmp, "state"), "XDG_CONFIG_HOME" => File.join(tmp, "config")) do
+        id = "33333333-aaaa-4aaa-8aaa-000000000004"
+        now = Time.now
+        dir = Samagotchi::SessionPaths.default_state_dir
+        FileUtils.mkdir_p(File.join(dir, id))
+        File.write(File.join(dir, "#{id}.json"),
+                   JSON.generate("id" => id, "mode" => "assist", "model_name" => "m", "working_directory" => tmp,
+                                 "created_at" => now.iso8601, "updated_at" => now.iso8601, "messages" => JSON.parse(JSON.generate(chat))))
+
+        turns = []
+        Samagotchi::SavedTurns.read(project: :all, include_text: true) { |session| turns.concat(session.turns) }
+
+        expect(turns.map(&:message)).to match(["Find the config.", include("My key is [redacted]")])
+        expect(turns.map { |turn| turn.calls.map(&:result) }).to eq([["config.rb", nil], ["lib/config.rb:9"]])
+        expect_no_marks([turns.map(&:inspect), turns.map { |turn| [turn.message, turn.answer, turn.calls.map { |call| [call.args, call.result] }] }])
       end
     end
   end

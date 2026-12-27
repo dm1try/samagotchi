@@ -163,6 +163,25 @@ RSpec.describe Samagotchi::Pages::Runtime do
     end
   end
 
+  describe "#turns" do
+    it "hands SavedTurns.read's sessions to the block and returns its Result, include_text only when true" do
+      require "samagotchi/saved_turns"
+      result = described_class.new.turns { nil }
+      expect(result).to be_a(Samagotchi::SavedTurns::Result).and have_attributes(days: 14, unreadable: 0)
+      allow(Samagotchi::SavedTurns).to receive(:read).and_yield(:session).and_return(result)
+      sessions = []
+      expect(described_class.new.turns(include_text: "yes") { |session| sessions << session }).to be(result)
+      described_class.new.turns(project: :all, days: 30, include_text: true) { nil }
+      expect(sessions).to eq([:session])
+      expect(Samagotchi::SavedTurns).to have_received(:read).with(project: nil, days: Samagotchi::SavedTurns::DAYS, include_text: false)
+      expect(Samagotchi::SavedTurns).to have_received(:read).with(project: :all, days: 30, include_text: true)
+    end
+
+    it "wants a block" do
+      expect { described_class.new.turns }.to raise_error(ArgumentError, /do \|session\|/)
+    end
+  end
+
   describe "#launch_dir" do
     it "is CHI_PAGE_LAUNCH_DIR, else nil" do
       with_env(Samagotchi::Pages::LAUNCH_DIR_KEY => "/work/proj") { expect(described_class.new.launch_dir).to eq("/work/proj") }
@@ -229,7 +248,7 @@ RSpec.describe Samagotchi::Pages::Runtime do
       Samagotchi::Pages::Store.read(name).blocks.first["text"]
     end
 
-    loaded = 'ui.text $LOADED_FEATURES.grep(%r{/samagotchi/(schedules|config|pages/runtime|session_stats|turn_excerpts|follow_ups|guard_blocks|pages/launch)\.rb\z})' \
+    loaded = 'ui.text $LOADED_FEATURES.grep(%r{/samagotchi/(schedules|config|pages/runtime|session_stats|turn_excerpts|follow_ups|guard_blocks|saved_turns|pages/launch)\.rb\z})' \
              '.map { |f| File.basename(f) }.sort.join(",")'
 
     it "loads none of the runtime, the readers, the schedules, the config or the launcher for a page that never calls runtime" do
@@ -271,7 +290,75 @@ RSpec.describe Samagotchi::Pages::Runtime do
 
     it "loads the blocks' reader for runtime.guard_blocks, with the counts' window and the follow-ups' cleaning" do
       expect(run_page("guards", "page 'Guards' do |ui|\n  ui.text runtime.guard_blocks.blocks.size.to_s\n  #{loaded}\nend\n")).to eq("0")
-      expect(Samagotchi::Pages::Store.read("guards").blocks.last["text"]).to eq("config.rb,follow_ups.rb,guard_blocks.rb,runtime.rb,session_stats.rb")
+      expect(Samagotchi::Pages::Store.read("guards").blocks.last["text"])
+        .to eq("config.rb,follow_ups.rb,guard_blocks.rb,runtime.rb,saved_turns.rb,session_stats.rb")
+    end
+
+    it "loads the turns' reader for runtime.turns, with the counts' window and no other reader" do
+      expect(run_page("turns", "page 'Turns' do |ui|\n  ui.text runtime.turns { nil }.unreadable.to_s\n  #{loaded}\nend\n")).to eq("0")
+      expect(Samagotchi::Pages::Store.read("turns").blocks.last["text"]).to eq("config.rb,runtime.rb,saved_turns.rb,session_stats.rb")
+    end
+  end
+
+  # A page's last failure is saved (output.json) and shown: an error quotes
+  # what it failed on, so a page that got text of the sessions keeps none.
+  describe "the failure of a page that reads text" do
+    let(:key) { "sk-ant-#{"k" * 24}" }
+
+    before do
+      id = "99999999-aaaa-4aaa-8aaa-000000000001"
+      dir = File.join(tmp, "state", "samagotchi", "sessions")
+      FileUtils.mkdir_p(File.join(dir, id))
+      at = Time.now.utc.iso8601(3)
+      messages = [{ "role" => "user", "content" => "MARK #{key}", "turn_id" => "t1", "client_id" => "web:t", "at" => at },
+                  { "role" => "model", "content" => "", "tool_calls" => [{ "id" => "c", "name" => "read", "arguments" => { "path" => "MARK" } }] },
+                  { "role" => "tool_response", "content" => "[read]\nMARK #{key}", "tool_call_id" => "c" }, { "role" => "model", "content" => "MARK" },
+                  { "role" => "user", "content" => "PART", "turn_id" => "t2", "client_id" => "participant:p", "author" => "p:p", "at" => at }]
+      File.write(File.join(dir, "#{id}.json"), JSON.generate("id" => id, "mode" => "assist", "model_name" => "m", "working_directory" => "/w", "project_root" => "/w",
+                                                             "created_at" => at, "updated_at" => at, "messages" => messages))
+    end
+
+    # The error of a page whose third line is +line+, from its stored file.
+    def failure(line, read: "runtime.turns(project: :all, include_text: true)")
+      name = "fails"
+      FileUtils.mkdir_p(Samagotchi::Pages.scripts_dir)
+      File.write(Samagotchi::Pages.user_script_path(name), "#{read} do |session|\n  turn, call = session.turns.first, session.turns.first.calls.first\n  #{line}\nend\n")
+      result = Samagotchi::Pages::Launch.run(name)
+      expect(result).not_to be_ok
+      stored = File.read(File.join(Samagotchi::Pages.state_dir, name, "output.json"))
+      expect([stored, result.stderr].join).not_to match(/MARK|kkkk|PART/)
+      result.page.error
+    end
+
+    it "is the kind of the error and the line, whatever quotes the text" do
+      { "JSON.parse(call.result)" => "JSON::ParserError", "turn.answer.freeze << 'x'" => "FrozenError", "Integer(turn.message)" => "ArgumentError",
+        "case call.args; in Array then 1; end" => "NoMatchingPatternError", "raise turn.message" => "RuntimeError", "call.args.fetch(turn.message)" => "KeyError",
+        "eval(turn.message + \")\")" => "SyntaxError", "page(turn.message); page(turn.message) { |ui| ui.table [], columns: [], key: turn.message }" => "Samagotchi::Pages::Refused" }.each do |line, kind|
+        expect(failure(line)).to have_attributes(message: "#{kind} (its words are left out: this page read text of your sessions)", line: 3)
+      end
+    end
+
+    it "is the exit's status, without its words" do
+      expect(failure("$stderr = File.open(File::NULL, 'w'); abort(turn.message)").message).to eq("the script called exit 1")
+    end
+
+    it "is the same for the other reads that give text" do
+      ["runtime.follow_ups(project: :all); [1].each", "runtime.guard_blocks(project: :all, include_text: true); [1].each", "runtime.turn_excerpts([]); [1].each"].each do |read|
+        script = "#{read} do |n|\n  raise 'MARK'\nend\n"
+        File.write(File.join(FileUtils.mkdir_p(Samagotchi::Pages.scripts_dir).first, "other.rb"), script)
+        expect(Samagotchi::Pages::Launch.run("other").page.error.message).to start_with("RuntimeError (its words")
+      end
+    end
+
+    it "keeps its words when the page got no text yet: a value turns refuses, or a read without include_text" do
+      expect(failure("1", read: "runtime.turns(days: 0, include_text: true)").message).to include("whole number from 1 to 366")
+      expect(failure("raise \"no \#{turn.inspect} \#{call.inspect}\"", read: "runtime.turns(project: :all)").message).to start_with("no #<Turn id=\"t1\"")
+    end
+
+    it "keeps the words about a param's asked value: they are the run's own" do
+      FileUtils.mkdir_p(Samagotchi::Pages.scripts_dir)
+      File.write(Samagotchi::Pages.user_script_path("asks"), "runtime.turns(project: :all, include_text: true) { nil }\nparam 'part', %w[1 2]\n")
+      expect(Samagotchi::Pages::Launch.run("asks", params: { "part" => "9" }).page.error.message).to eq('param part is "9" (use 1 or 2)')
     end
   end
 end

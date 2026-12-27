@@ -46,7 +46,7 @@ module ApiSurface
                         peer_source], # gone: it only raises
     "Plugin::Context" => %i[as_command with_event],
     "Plugin::Peer" => %i[clock=], # specs set it
-    "Pages::Runner::Collector" => %i[builder dsl params], # the runner reads them
+    "Pages::Runner::Collector" => %i[builder dsl params read_text?], # the runner reads them
     "Pages::Builder" => %i[data title]
   }.freeze
   # How any object prints itself.
@@ -54,7 +54,7 @@ module ApiSurface
 
   # What starts so may change in any release (docs/plugins.md says so).
   EXPERIMENTAL = ["chi.audience", "command.", "ctx.http", "ctx.messages(through:)", "ctx.panels", "ctx.secrets", "manifest.command", "manifest.message_actions",
-                  "manifest.panels", "page.runtime.follow_ups", "page.runtime.guard_blocks", "page.runtime.turn_excerpts",
+                  "manifest.panels", "page.runtime.follow_ups", "page.runtime.guard_blocks", "page.runtime.turn_excerpts", "page.runtime.turns",
                   "name Samagotchi::Plugin::Http",
                   "name Samagotchi::Plugin::Secrets", "name Samagotchi::Testing"].freeze
 

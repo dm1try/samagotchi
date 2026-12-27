@@ -31,7 +31,8 @@ module Samagotchi
         ROOT => { "page{}": "Pages::Builder", runtime: "Pages::Runtime" },
         "Pages::Runtime" => { schedules: "Pages::Runtime::ScheduleList", sessions: "SessionStats::Listing",
                               turn_excerpts: "TurnExcerpts::Result", follow_ups: "FollowUps::Result",
-                              guard_blocks: "GuardBlocks::Result" },
+                              guard_blocks: "GuardBlocks::Result",
+                              turns: "SavedTurns::Result", "turns{}": "SavedTurns::Session" },
         "Pages::Runtime::ScheduleList" => { "entries[]": "Pages::Runtime::Schedule" },
         "Pages::Runtime::Schedule" => { "history[]": "Pages::Runtime::Run" },
         "SessionStats::Listing" => { project: "SessionStats::Project", "projects[]": "SessionStats::Project",
@@ -40,7 +41,10 @@ module Samagotchi
         "TurnExcerpts::Result" => { "excerpts[]": "TurnExcerpts::Excerpt" },
         "TurnExcerpts::Excerpt" => { "calls[]": "TurnExcerpts::Call" },
         "FollowUps::Result" => { "pairs[]": "FollowUps::Pair", left_out: "FollowUps::LeftOut", project: "SessionStats::Project" },
-        "GuardBlocks::Result" => { "blocks[]": "GuardBlocks::Block", project: "SessionStats::Project" }
+        "GuardBlocks::Result" => { "blocks[]": "GuardBlocks::Block", project: "SessionStats::Project" },
+        "SavedTurns::Result" => { project: "SessionStats::Project" },
+        "SavedTurns::Session" => { "turns[]": "SavedTurns::Turn" },
+        "SavedTurns::Turn" => { "calls[]": "SavedTurns::Call" }
       }.freeze
 
       # A page object: how it is reached ("page.runtime.sessions", as

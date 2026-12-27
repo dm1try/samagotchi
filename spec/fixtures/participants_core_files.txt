@@ -23,6 +23,7 @@ lib/samagotchi/bundles/knowledge/spec/tools_spec.rb
 lib/samagotchi/bundles/mcp/plugin.rb
 lib/samagotchi/bundles/mcp/sign_in.rb
 lib/samagotchi/bundles/mcp/tools.rb
+lib/samagotchi/bundles/reflect/spec/guards_page_spec.rb
 lib/samagotchi/client_id.rb
 lib/samagotchi/command_intake.rb
 lib/samagotchi/config.rb
@@ -99,6 +100,7 @@ lib/samagotchi/reply_wait/poll.rb
 lib/samagotchi/reply_wait/target.rb
 lib/samagotchi/revise_anchor.rb
 lib/samagotchi/run_options.rb
+lib/samagotchi/saved_turns.rb
 lib/samagotchi/send_command.rb
 lib/samagotchi/send_command/usage.rb
 lib/samagotchi/session.rb

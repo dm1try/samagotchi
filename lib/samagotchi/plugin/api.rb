@@ -124,7 +124,7 @@ module Samagotchi
         "page.runtime.sessions(days:)" => "0.222.0", "page.runtime.sessions.days" => "0.222.0",
         "page.runtime.follow_ups" => "0.223.0",
         "page.runtime.guard_blocks" => "0.226.0"
-        # Unreleased: "ctx.redact".
+        # Unreleased: "ctx.redact", "page.runtime.turns".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes
