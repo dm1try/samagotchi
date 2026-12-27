@@ -81,6 +81,52 @@
     "type": "table",
     "columns": [
       {
+        "key": "kit",
+        "label": "By toolkit"
+      },
+      {
+        "key": "sessions",
+        "label": "Searched (sessions)",
+        "key_column": true
+      },
+      {
+        "key": "searches",
+        "label": "Searches",
+        "key_column": true
+      },
+      {
+        "key": "none",
+        "label": "No hits %"
+      },
+      {
+        "key": "opened",
+        "label": "Opened a hit % (about)"
+      },
+      {
+        "key": "again",
+        "label": "Searched again %"
+      }
+    ],
+    "rows": [
+      [
+        "default",
+        null,
+        8,
+        12.5,
+        25.0,
+        28.6
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "text",
+    "text": "Sessions are the ones chi still has with a turn in the last 14 days, delegates too; test and scratch ones, and ones without the search tool, are left out. unknown (older) is a session from before chi saved the toolkit with each turn; its searches still count under the toolkit the log names."
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
         "key": "kind",
         "label": "After a search"
       },

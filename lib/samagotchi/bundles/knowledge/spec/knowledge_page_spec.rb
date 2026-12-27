@@ -85,6 +85,23 @@ RSpec.describe "The knowledge bundle's page", :bundle do
     raise err unless status.success?
   end
 
+  # A saved session as chi writes it: its file and analytics.json, a turn for
+  # each toolkit label (nil: from before chi saved it).
+  def session(id, *kits, at: at(-1), **fields)
+    dir = File.join(sandbox.state_dir, "sessions")
+    FileUtils.mkdir_p(File.join(dir, id))
+    File.write(File.join(dir, "#{id}.json"),
+               JSON.generate({ "id" => id, "mode" => "assist", "model_name" => "MARKER-model", "working_directory" => "/work/acme",
+                               "created_at" => at, "updated_at" => at, "messages" => [] }.merge(fields.transform_keys(&:to_s))))
+    turns = kits.each_with_index.map do |kit, i|
+      { "id" => "#{id}-t#{i}", "status" => "completed", "started_at" => at, "toolkit" => kit }.compact
+    end
+    File.write(File.join(dir, id, "analytics.json"), JSON.generate("turn_records" => turns, "tool_records" => []))
+    id
+  end
+
+  def sid(n) = format("44444444-aaaa-4aaa-8aaa-%012d", n)
+
   def settings(values) = sandbox.config("bundles" => { "knowledge" => values })
 
   # A run, good or failed.
@@ -143,7 +160,7 @@ RSpec.describe "The knowledge bundle's page", :bundle do
     File.write(golden, actual) if ENV["UPDATE_GOLDENS"]
     expect(actual).to eq(File.read(golden)), "page_golden.json changed: UPDATE_GOLDENS=1 rewrites it after an intended change"
     expect(page.title).to eq("Knowledge")
-    expect(page.blocks.size).to eq(8)
+    expect(page.blocks.size).to eq(10)
     expect(texts(page).first.lines.first).to match(/\A8 searches since \d{4}-\d\d-\d\d · 2 catalogs · meaning search: MARKER-model\n\z/)
     health = texts(page)[1].lines.map(&:chomp)
     expect(health).to eq(["median meaning scan 301 ms last week: time for the vector cache",
@@ -166,6 +183,75 @@ RSpec.describe "The knowledge bundle's page", :bundle do
     expect(column(last, "again")).to eq(%w[no no no yes no no yes] + [nil])
     expect(column(last, "hits")[6]).to eq("none")
     expect(column(table(page, "Source: catalog"), "source")).to eq(%w[MARKER-source project-docs chi-memories])
+  end
+
+  # Two kits of the user's, chi's own, a delegate, sessions from before the
+  # toolkit was saved, and sessions that don't count.
+  def by_toolkit
+    s1 = search(at(-2), "a", session: sid(1), toolkit: "MARKER-review", hits: 2, top: ["/work/acme/a.md"], prev: nil)
+    s2 = search(at(-2, 9), "b", session: sid(1), toolkit: "MARKER-review", hits: 0, prev: s1["at"])
+    s3 = search(at(-2, 20), "c", session: sid(2), toolkit: "MARKER-review", prev: nil)
+    log(acme, [s1, follow(s1["at"], "read", "/work/acme/a.md"), s2, s3])
+    log(system, [search(at(-1), "d", session: sid(4), toolkit: "coordinator", prev: nil),
+                 search(at(-1, 5), "e", session: sid(5), toolkit: "full"),
+                 search(at(-1, 9), "f", session: "gone", toolkit: nil, prev: nil)])
+    session(sid(1), "MARKER-review")
+    session(sid(2), nil, "MARKER-review +web_fetch", delegate: true, parent_id: sid(4))
+    session(sid(3), "MARKER-review", delegate: true, parent_id: sid(4))
+    session(sid(4), "coordinator")
+    session(sid(5), nil)
+    session(sid(6), nil)
+    session(sid(7), "MARKER-mine")
+    session(sid(8), "coordinator -knowledge_search")
+    session(sid(9), "coordinator", test_run: true)
+    session(sid(10), "coordinator", scratch: true)
+    session(sid(11))
+  end
+
+  it "splits searches and sessions by toolkit, a delegate and an older session too, with the page's own sums" do
+    by_toolkit
+    page = run_page
+    kits = table(page, "By toolkit")
+    expect(kits["rows"]).to eq([["MARKER-review", "2 of 3 (67%)", 3, 33.3, 33.3, 33.3],
+                                ["unknown (older)", "1 of 2 (50%)", 1, 0.0, 0.0, 0.0],
+                                ["coordinator", "1 of 1 (100%)", 1, 0.0, 0.0, 0.0],
+                                ["full", nil, 1, 0.0, 0.0, nil],
+                                ["MARKER-mine", "0 of 1 (0%)", 0, nil, nil, nil]])
+    expect(kits["columns"].select { |c| c["key_column"] }.map { |c| c["key"] }).to eq(%w[sessions searches])
+    total = column(kits, "searches").sum
+    expect(total).to eq(column(table(page, "Ranking"), "searches").sum)
+    expect(total).to eq(column(table(page, "After a search"), "count").sum)
+    expect(texts(page).first).to start_with("#{total} searches since ")
+    expect(lines(page)).to include("MARKER-review | 2 of 3 (67%) | 3 | 33.3 | 33.3 | 33.3\n")
+    expect(texts(page)).to include(a_string_matching(/\ASessions are the ones chi still has with a turn in the last \d+ days, delegates too;/))
+  end
+
+  it "names only chi's own toolkits with mask" do
+    by_toolkit
+    settings("mask" => true)
+    page = run_page
+    expect(column(table(page, "By toolkit"), "kit")).to eq(["own kit 1", "unknown (older)", "coordinator", "full", "own kit 2"])
+    expect(page.json).not_to include("MARKER")
+  end
+
+  it "counts a session as one that searched only for a search in the days its sessions cover" do
+    old = search(at(-40), "a", session: sid(1), toolkit: "lean", prev: nil)
+    log(system, [old, search(at(-1), "b", session: sid(2), toolkit: "lean", prev: nil)])
+    session(sid(1), "lean")
+    session(sid(2), "lean")
+    page = run_page
+    expect(table(page, "By toolkit")["rows"].first.first(3)).to eq(["lean", "1 of 2 (50%)", 2])
+    expect(texts(page)).to include(start_with("Sessions are the ones chi still has with a turn in the last 14 days,"))
+  end
+
+  it "has no toolkit table with no searches, and no session counts when no search has a time" do
+    session(sid(1), "lean")
+    index(system, chunks: 2)
+    expect(table(run_page, "By toolkit")).to be_nil
+    log(system, [search("soon", "a", session: sid(1), toolkit: "lean")])
+    page = run_page
+    expect(table(page, "By toolkit")["rows"]).to eq([["lean", nil, 1, 0.0, 0.0, nil]])
+    expect(texts(page)).not_to include(start_with("Sessions are"))
   end
 
   it "masks every name, text, path and date with mask, and leaves the last searches out" do

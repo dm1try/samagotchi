@@ -36,7 +36,7 @@ requires_chi_next: true
 # they carry privilege: now — requires_chi_next above).
 needs: [sqlite3, gh, git]
 scripts:
-  knowledge.rb: sha256:4b51d2bbfe5208443a88e667ccfd3e3f7c54a39b1ad2b2db2b8643c2372df8cc
+  knowledge.rb: sha256:3b2e241dd6b04f29e6aa84778af0b8920c8b2abb99ef994598c90a7c515d404b
 pages: [knowledge.rb]
 # config.yml bundles: knowledge: (another key warns; an older chi ignores this)
 settings: {refresh_budget_ms: number, max_files: number, sqlite3: string, embed_url: string, embed_model: string, meaning_rank: string, mask: boolean}
