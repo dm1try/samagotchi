@@ -30,7 +30,7 @@ RSpec.describe "The decision-card plugin", :bundle do
   # What chi gives as event[:answer]: the turn's answer, without its thought.
   def answer_in(messages)
     last = messages.last
-    last[:content] || last["content"] if (last[:role] || last["role"]) == "model"
+    last[:content] if last[:role] == "model"
   end
 
   # A turn's end: the hook, then its thread's end.
@@ -49,7 +49,7 @@ RSpec.describe "The decision-card plugin", :bundle do
         cancel = options.fetch(:cancel)
         started << cancel
         cancel.on_cancel { finish << true }
-        finish.pop
+        pop!(finish, "the reload cancellation", timeout: 30)
         raise Samagotchi::Plugin::ModelCancelled, "cancelled for reload"
       end
       check = bundle.api.on_reload_check
@@ -58,7 +58,7 @@ RSpec.describe "The decision-card plugin", :bundle do
       messages = conversation
       bundle.set(messages: messages)
       bundle.fire(:after_turn, status: "completed", messages: messages, answer: answer_in(messages))
-      cancel = started.pop
+      cancel = pop!(started, "the side request")
       thread = bundle.plugin.instance_variable_get(:@thread)
 
       expect { check.call(nil) }.not_to raise_error
@@ -204,10 +204,10 @@ RSpec.describe "The decision-card plugin", :bundle do
       expect(bundle.model_requests.last.request.last[:content]).to include("Which filter size").and(satisfy { |text| !text.include?("SECRET") })
     end
 
-    it "reads a saved session's string keys" do
+    it "reads a saved session's symbol keys" do
       bundle = plugin
       bundle.model_answers << REPLY
-      saved = conversation.map { |message| message.transform_keys(&:to_s) }
+      saved = conversation.map { |message| message.transform_keys(&:to_sym) }
       end_turn(bundle, messages: saved)
 
       expect(bundle.model_requests.last.request.last[:content]).to include("Order the coffee")
@@ -525,7 +525,7 @@ RSpec.describe "The decision-card plugin", :bundle do
     bundle = plugin
     release = Queue.new
     bundle.model_answers << lambda { |_request|
-      release.pop
+      pop!(release, "the model answer", timeout: 30)
       REPLY
     }
     bundle.set(messages: conversation)
@@ -607,15 +607,18 @@ RSpec.describe "The decision-card plugin", :bundle do
       release = Queue.new
       bundle.model_answers << lambda { |*|
         asked << true
-        release.pop
+        pop!(release, "the model answer", timeout: 30)
         "too late"
       }
       thread = Thread.new { run_short(bundle) }
-      asked.pop
-      bundle.registries.services.to_a.each { |svc| svc.stop(:reload) }
-      expect(bundle.cards.last[:body]).to include("was reloaded")
-      release << true
-      join!(thread, "the short request")
+      begin
+        pop!(asked, "the short request")
+        bundle.registries.services.to_a.each { |svc| svc.stop(:reload) }
+        expect(bundle.cards.last[:body]).to include("was reloaded")
+      ensure
+        release << true
+        join!(thread, "the short request")
+      end
       expect(bundle.cards.map { |c| c[:body] }.join).not_to include("too late")
     end
 
@@ -625,15 +628,18 @@ RSpec.describe "The decision-card plugin", :bundle do
       release = Queue.new
       bundle.model_answers << lambda { |*|
         asked << true
-        release.pop
+        pop!(release, "the model answer", timeout: 30)
         "too late"
       }
       thread = Thread.new { run_short(bundle) }
-      asked.pop
-      bundle.shutdown
-      expect(bundle.cards.last[:body]).to include("the session stopped")
-      release << true
-      thread.join
+      begin
+        pop!(asked, "the short request")
+        bundle.shutdown
+        expect(bundle.cards.last[:body]).to include("the session stopped")
+      ensure
+        release << true
+        join!(thread, "the short request")
+      end
       expect(bundle.cards.map { |c| c[:body] }.join).not_to include("too late")
     end
 

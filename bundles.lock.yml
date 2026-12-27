@@ -8,6 +8,11 @@ bundles:
     tag: v0.4.2
     commit: bbde83ba758c0c2ffd43cdebd0a9ceb7c453f67a
     digest: sha256:2fdca2e5fc1fa8c0d1a62707c9dd8d6ce4645ddf58c397eaed8deae6ea3ff07f
+  decision-card:
+    repo: https://github.com/dm1try/chi-decision-card
+    tag: v0.2.4
+    commit: d49ba3beeb4d94f38db58e8c033afa90dabed465
+    digest: sha256:4616f1df65e57076bec9a07470d24544e33adbba2786ea16332894598c7adede
   known-names:
     repo: https://github.com/dm1try/chi-known-names
     tag: v0.2.4
