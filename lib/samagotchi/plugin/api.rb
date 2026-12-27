@@ -114,6 +114,7 @@ module Samagotchi
         "ctx.found" => "0.213.0",
         "ctx.peers.elsewhere" => "0.220.0",
         "ctx.messages(through:)" => "0.225.0"
+        # Unreleased: "ctx.redact".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

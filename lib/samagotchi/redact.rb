@@ -6,6 +6,7 @@ module Samagotchi
   # allowlists (Web::ParticipantView, Web::NonOwnerReads) are the control; this catches a key the
   # model quoted in a reply, or one in a prompt. Also how the Engine reads a
   # Verify quote and ObjectivesCheck a text: as a participant's page shows it.
+  # A bundle calls it as ctx.redact (Plugin::Context#redact), never by name.
   # Pure, stdlib only: core files use it without loading chi web.
   module Redact
     # Who is looking: +author+ the participant's ("p:<id>"; nil for the

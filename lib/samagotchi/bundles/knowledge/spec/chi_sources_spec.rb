@@ -292,6 +292,32 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
       expect(search(token)).to include("No results")
     end
 
+    # The failing text says which call it was: a message's, or the title.
+    { "a message's text" => "the zeppelin key is", "its title" => "late zeppelin" }.each do |what, failing|
+      it "stores nothing of a session when ctx.redact fails on #{what}, says so, and reads it again later" do
+        key = "sk-ant-#{"a1" * 12}"
+        saved[third_id] = { title: "late zeppelin", updated_at: (Time.now + 60).utc.iso8601(3),
+                            messages: [{ role: "user", content: "the zeppelin key is #{key}" }] }
+        store = bundle.plugin.store_for(catalog)
+        before = store.sigs("chi-sessions")
+        broken = true
+        allow(bundle.ctx).to receive(:redact).and_wrap_original do |original, text|
+          raise ArgumentError, "redact broke" if broken && text.include?(failing)
+
+          original.call(text)
+        end
+        stale!("chi-sessions")
+
+        expect(search("zeppelin")).to include("No results", "redact broke")
+        expect(store.sigs("chi-sessions")).to eq(before)
+        expect(catalog.source("chi-sessions")).to include("last_error" => "ArgumentError: redact broke")
+
+        broken = false
+        expect(search("zeppelin")).to include("open: s:#{third_id}#0")
+        expect(open_at("s:#{third_id}#0")).to include("the zeppelin key is [redacted]")
+      end
+    end
+
     it "refuses open: at a deleted session before any search sweeps its rows" do
       saved.delete(other_id)
       expect(open_at("s:#{other_id}#0")).to start_with("Error: nothing is indexed at s:#{other_id}")

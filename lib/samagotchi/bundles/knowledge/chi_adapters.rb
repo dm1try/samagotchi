@@ -10,14 +10,14 @@
 #                    knowledge_search open:). Incremental: only the sessions
 #                    written since the last listing are read; a deleted or
 #                    pruned session's rows go (#gone, ctx.sessions.present_ids).
-#                    Its text and titles go through Redact.text first, as
-#                    TurnExcerpts' do: a key pasted in a prompt or quoted in
-#                    an answer is never indexed.
+#                    Its text and titles go through ctx.redact first: a key
+#                    pasted in a prompt or quoted in an answer is never
+#                    indexed. An error there fails the refresh, with
+#                    nothing of that session stored.
 #   ContextAdapter   the latest texts of this project's attached context
 #                    (ctx.context.snapshots): one item per source, its
 #                    revision the sig. Pointer c:<key>#<line>.
 require "time"
-require "samagotchi/redact"
 
 class Plugin
   class SessionsAdapter
@@ -33,15 +33,15 @@ class Plugin
     # (Plugin#adapter_for), so a session indexed before a participant's
     # turns were dropped is read again.
     RULE = "2"
-    # Secrets by shape and by name, the session's folder kept as it is.
-    VIEWER = Samagotchi::Redact::Viewer.new(cwd: nil)
 
     # @param sessions [#list, #present_ids, #read] ctx.sessions
     # @param listed_at [Integer, nil] when the last listing began (epoch)
     # @param speaker [#call] who wrote a message (ctx.speaker)
-    def initialize(sessions, speaker:, listed_at: nil)
+    # @param redact [#call] a text without its secrets (ctx.redact)
+    def initialize(sessions, speaker:, redact:, listed_at: nil)
       @sessions = sessions
       @speaker = speaker
+      @redact = redact
       @since = listed_at && Time.at(listed_at.to_i - SLACK)
     end
 
@@ -52,12 +52,10 @@ class Plugin
     def items
       @present = @sessions.present_ids
       @sessions.list(changed_since: @since).filter_map do |row|
-        updated = Time.iso8601(row[:updated_at].to_s).to_i
-        title = SessionsAdapter.redact(row[:title].to_s).gsub(/\s+/, " ").strip[0, 80]
+        updated = epoch(row[:updated_at]) or next
+        title = @redact.call(row[:title].to_s).gsub(/\s+/, " ").strip[0, 80]
         Item.new(key: row[:id], sig: "#{RULE}:#{row[:updated_at]}", title: "session #{title.empty? ? row[:id][0, 8] : title}",
                  ptr: "s:#{row[:id]}", url: nil, path: nil, updated_at: updated)
-      rescue ArgumentError
-        nil
       end
     end
 
@@ -68,9 +66,6 @@ class Plugin
 
     # Whether +sig+ was indexed by this RULE.
     def self.current?(sig) = sig.to_s.start_with?("#{RULE}:")
-
-    # +text+ as valid UTF-8 with its secrets redacted.
-    def self.redact(text) = Samagotchi::Redact.text(text.dup.force_encoding(Encoding::UTF_8).scrub(""), VIEWER)
 
     # The session's owner and model messages, as chunks of at most
     # Chunker::MAX chars, each one's line the index of the message it
@@ -110,6 +105,15 @@ class Plugin
 
     private
 
+    # A session's updated_at in seconds; nil when it isn't a time (the
+    # session is left out). Only this is rescued: an ArgumentError of
+    # ctx.redact must fail the refresh, not leave a session out unseen.
+    def epoch(value)
+      Time.iso8601(value.to_s).to_i
+    rescue ArgumentError
+      nil
+    end
+
     # The owner's prompt or mid-turn line, or the model's answer: its text.
     def said(message, speaker)
       kind = message[:kind]&.to_s
@@ -119,7 +123,7 @@ class Plugin
       text = message[:content]
       return nil unless text.is_a?(String) && !text.strip.empty?
 
-      Chunker.clean(text)&.then { |clean| SessionsAdapter.redact(clean).strip }
+      Chunker.clean(text)&.then { |clean| @redact.call(clean).strip }
     end
 
     # A turn's first message: one with a turn_id (a prompt, anyone's) or a
