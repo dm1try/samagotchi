@@ -579,7 +579,8 @@ changes it.
 ### The plugin API list
 
 `spec/fixtures/plugin_api_surface.txt` lists the plugin API, one fact per line: calls, arguments, keywords, event keys,
-manifest keys and the other names a bundle may use. It is generated from the classes, and `api_surface_spec.rb` fails
+manifest keys, the other names a bundle may use, and what a page script calls (`page.…`) with the fields of what it gets
+back. It is generated from the classes, and `api_surface_spec.rb` fails
 when the two differ: it prints the added (`+`) and removed (`-`) lines. To change the API on purpose:
 
 1. Change the code, `Plugin::Api::SINCE`, the docs and the CHANGELOG as for any API change.
@@ -588,7 +589,10 @@ when the two differ: it prints the added (`+`) and removed (`-`) lines. To chang
    see "How a stable name goes away" in [plugins.md](plugins.md#stable-for-bundles).
 
 A public method that is chi's own goes in `INTERNAL` in `spec/support/api_surface.rb`; without that it counts as API. A
-new object behind `ctx` goes in `ApiCalls::MEMBERS`, which `chi bundle check` reads too. On a merge conflict run the
+new object behind `ctx` goes in `ApiCalls::MEMBERS`, which `chi bundle check` reads too. A new read of a page's
+`runtime` goes in `PageCalls::MEMBERS`: one entry for the read and one for each class it returns. `name:` is what the
+call returns, `"name[]":` a row of a list, `"name{}":` what its block gets as its first argument; its `SINCE` key starts
+with `page.runtime.`. On a merge conflict run the
 command again, never merge the file by hand. After merging two API changes run the spec even without a conflict.
 
 ## Guardrail cases corpus

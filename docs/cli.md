@@ -163,17 +163,18 @@ The loop for a bundle you're writing (the whole path: [bundle-authoring.md](bund
   rewrites the first two and prints `fixed sha FILE → sha256:…`), `unknown-key` (warn: a manifest key this chi's
   parser never reads, so it ignores it, one row per key at its line; the install keeps the manifest, so a newer
   chi reads the key from it with no reinstall, and `chi update`'s re-check names it too), `requires-chi` (this chi doesn't satisfy it:
-  error; missing on a bundle with code: warn), `requires-chi-floor` (warn: the plugin calls an API newer than the
+  error; missing on a bundle with code: warn), `requires-chi-floor` (warn: the plugin or a page script calls an API newer than the
   oldest chi `requires_chi` admits, from `Plugin::Api::SINCE`, or the manifest itself uses a key newer than it, from
   `BundleManifest::SINCE`; an installed bundle gets the unknown-key row but never the floor, as it's the author's fix),
   `trust` (warn: `trust_level: reviewed|trusted` on a
   bundle chi doesn't ship), `clash` (warn: a name chi ships, or one installed from elsewhere; the sandboxed install
   then forces), `install` (each Installer warning, a `needs` one as warn, and each plugin load failure at
   the source `file:line`; skipped while a placeholder sha is unfilled), `registered` (info: each command, tool,
-  hook with its priority, init, toolkit, tool source, peer and prompt section), `panel` (info: each declared `panels:` panel, its slot and which roles see it), `message-action` (info: each `message_actions:` button; error: one this chi leaves out, or whose command isn't the bundle's own, public, `anytime: true` and without `params:`), `command` (info: the script `chi bundle run` runs; error: one Ruby can't read), `privilege` (info: each privilege a panel's `visible_to` names and which roles hold it), `hook-event` (warn: a `chi.on` event chi
+  hook with its priority, init, toolkit, tool source, peer and prompt section), `panel` (info: each declared `panels:` panel, its slot and which roles see it), `message-action` (info: each `message_actions:` button; error: one this chi leaves out, or whose command isn't the bundle's own, public, `anytime: true` and without `params:`), `command` (info: the script `chi bundle run` runs; error: one Ruby can't read), `page` (error: a page script Ruby can't read), `privilege` (info: each privilege a panel's `visible_to` names and which roles hold it), `hook-event` (warn: a `chi.on` event chi
   never fires), `require-relative` (warn: a plugin file or part calls `require_relative`, whose file an install doesn't hash, plugin_reload's card doesn't show and a `/reload` keeps its first copy of: list it under `plugin: parts:`), `fail-closed` (warn: a `chi.on(..., on_error: :fail_closed)` in a plugin whose manifest `plugin:` lacks `required: true`, so a load failure would not deny tool calls; not on an installed bundle's re-check), `settings` (warn: a `--set` the manifest's `settings:` rules out, as config.yml's `bundles:` is told), `api` (warn: a `ctx.*` / `chi.*` call or a keyword this chi's API lacks, read from the source with
   Prism against the API's own classes, on a path that never runs too; written on a local `ctx` / `chi` itself, so a
-  `s = ctx.sessions` variable isn't followed; a name the plugin guards with `respond_to?` is left), `boundary` (warn: a `Samagotchi::` name outside "Stable for bundles"; a shipped bundle's listed
+  `s = ctx.sessions` variable isn't followed; a name the plugin guards with `respond_to?` is left; the same for the
+  page scripts and [their API](pages.md#what-stays), where `list = runtime.sessions` is followed), `boundary` (warn: a `Samagotchi::` name outside "Stable for bundles"; a shipped bundle's listed
   exceptions aside. On an installed bundle (`chi update`) only a name this chi no longer has is a row: the constant
   doesn't resolve, or the method named isn't there) and `tests` (info: how to run them, or "no tests"). `--set KEY=VALUE` (repeatable, typed as
   `chi --set`) goes to `bundles: <name>:` in the sandbox's config.yml.
@@ -373,7 +374,7 @@ Also shipped, not installed: dev (mcp, skills, source-links) (chi bundle install
   not their source, which may be gone) with `chi bundle check`'s own checks,
   and each warning or error is a row under the bundle's name: `requires_chi`
   ruling this chi out, a plugin that no longer loads, a hook on an event
-  chi no longer fires, a `ctx`/`chi` call the API lacks, a reference to chi's
+  chi no longer fires, a `ctx`/`chi` call or a page script's call the API lacks, a page script Ruby can't read, a reference to chi's
   internals that this chi no longer has (`Samagotchi::OldInternal::Thing is gone from this chi, so this bundle may
   fail` — a name that still resolves gets no row, so a bundle reaching `Samagotchi::Log` isn't warned about on every
   update), a name chi now ships, or a rule or plugin edited since it was installed (it
