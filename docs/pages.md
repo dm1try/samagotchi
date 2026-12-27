@@ -355,6 +355,10 @@ and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-k
   Uninstalling the bundle takes the page away (its stored result stays on disk, unused).
 - A bundle's page lasts as its installed `manifest.yml` does: one edited since lists no page (chi's debug log says
   `bundle_pages_unread`; `chi bundle status NAME` says the file is edited): reinstall the bundle.
+- **`no page NAME` says more when a bundle has the page** and chi can't use it, in the terminal and in chi web: the
+  bundle needs a newer chi (and how to update this one), isn't installed (`chi bundle install NAME`), is installed in
+  an older version without the page (`chi bundle upgrade NAME`), or its installed manifest can't be used
+  (`chi bundle status NAME` says why).
 - A bundle's script runs only as installed: one edited since (or missing) runs nothing, and the run fails with
   `bundle schedules's scripts/schedules.rb differs from the installed one (reinstall the bundle)`. The same goes for
   every other `.rb` in the bundle's `scripts/`, since the page may load it.

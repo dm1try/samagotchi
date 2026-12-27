@@ -4,6 +4,7 @@ require "yaml"
 require_relative "../pages"
 require_relative "../installed_bundles"
 require_relative "../log"
+require_relative "../degrade"
 
 module Samagotchi
   module Pages
@@ -76,10 +77,61 @@ module Samagotchi
                                               msg: "its kept manifest.yml isn't as installed: reinstall the bundle for its pages")
       end
 
-      def names_pages?(path)
-        path && File.file?(path) && YAML.safe_load_file(path).then { |raw| raw.is_a?(Hash) && raw.key?("pages") }
-      rescue StandardError # degrade-ok: a kept file that does not read names no pages (the standing already says why)
-        false
+      def names_pages?(path) = raw_manifest(path).key?("pages")
+
+      # Why chi has no page NAME although a bundle does, and what to run
+      # (Pages::Missing's message); nil when no bundle has it, and when
+      # looking fails: the answer is then the plain "no page NAME".
+      # @return [String, nil]
+      def why_missing(name)
+        Degrade.call(:web, "page_reason_unknown", page: name) { reason("#{name}.rb") }
+      end
+
+      def reason(file)
+        bundle = holder(file)
+        return nil unless bundle
+
+        standing = InstalledBundles.standing(bundle)
+        return "bundle #{bundle} isn't installed: chi bundle install #{bundle}" unless standing
+        return "bundle #{bundle} has it, but #{standing.refusal.text}: #{update_step}" if standing.too_new?
+        return "bundle #{bundle} has it, but chi can't use its installed manifest: chi bundle status #{bundle}" unless manifest_read?(standing)
+        return nil if standing.record.manifest.pages.include?(file) # installed since the caller looked
+
+        # chi bundle status has nothing to say of a copy that is only older.
+        "bundle #{bundle} has it, but not in the installed version: chi bundle upgrade #{bundle}"
+      end
+
+      # The bundle whose manifest lists +file+: an installed one, else one chi
+      # ships. The files are read raw: Manifest#pages is empty for a kept
+      # manifest.yml that isn't as installed, which is a case to explain.
+      # @return [String, nil]
+      def holder(file)
+        require_relative "../memory_bundle/source"
+        shipped = MemoryBundle::SourceNormalizer::SHIPPED_DIR
+        installed = InstalledBundles.each.map { |name, _| [name, InstalledBundles::Dir.new(name: name).kept_manifest_path] }
+        ships = Dir.children(shipped).sort.map { |name| [name, File.join(shipped, name, "manifest.yml")] }
+        [*installed, *ships].find { |_, path| Array(raw_manifest(path)["pages"]).include?(file) }&.first
+      end
+
+      # Whether pages: was read from the kept manifest.yml, as installed.
+      def manifest_read?(standing)
+        return false if standing.unreadable?
+
+        manifest = standing.record.manifest
+        manifest.origin == :kept && !manifest.problems.key?("pages")
+      end
+
+      def update_step
+        require_relative "../this_chi"
+        ThisChi.update_step
+      end
+
+      # A manifest.yml's keys as far as it reads, {} else.
+      def raw_manifest(path)
+        raw = YAML.safe_load_file(path)
+        raw.is_a?(Hash) ? raw : {}
+      rescue StandardError # degrade-ok: a file that is gone or doesn't read names no pages (the bundle's standing says why)
+        {}
       end
 
       # Forget what was logged (specs).

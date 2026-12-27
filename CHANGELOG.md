@@ -33,6 +33,7 @@ and commands may change between minor versions. How releases are made:
 - Pages: `runtime.follow_ups` and `runtime.guard_blocks` go away after the next release. `runtime.turns` replaces both ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
 - reflect 0.4.1: the Guards page reads your sessions through `runtime.turns`. It counts whole days and today. It no longer uses text of a participant's turn or of a step you hid with `/edits` to say that a block looks wrong, so a few blocks that looked wrong before now only count as blocks. It needs this chi: `chi update` updates both.
 - ruby 0.1.3, skills 0.1.14 and decision-card 0.2.4 live in repos of their own, [chi-ruby](https://github.com/dm1try/chi-ruby), [chi-skills](https://github.com/dm1try/chi-skills) and [chi-decision-card](https://github.com/dm1try/chi-decision-card). chi still ships them: install and update them by name, as before. They work the same as the versions before them (ruby 0.1.2, skills 0.1.13, decision-card 0.2.3).
+- Pages: when a bundle has the page but chi can't use it, `no page NAME` now says why and what to run: the bundle needs a newer chi, isn't installed, or its installed copy is older or can't be used ([docs/pages.md](docs/pages.md#pages-from-a-bundle)).
 
 ### Fixed
 

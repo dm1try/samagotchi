@@ -155,11 +155,12 @@ test("the script changed since the result: a line says so, and nothing ran", asy
   assert.deepEqual(h.calls, ["GET /api/pages/usage"]);
 });
 
-test("no such page: says so, with Back and no Refresh", async () => {
-  const h = harness({ "GET /api/pages/nope": apiError("page_missing", "no page nope", 404) });
+test("no such page: shows the answer's words, with Back and no Refresh", async () => {
+  const words = "no page nope: bundle kit isn't installed: chi bundle install kit";
+  const h = harness({ "GET /api/pages/nope": apiError("page_missing", words, 404) });
   h.view.open("nope");
   await tick();
-  assert.equal(h.text(".pg-note"), "There is no page called nope.");
+  assert.equal(h.text(".pg-note"), words);
   assert.ok(h.$(".pg-back"));
   assert.ok(h.$(".pg-refresh") === null);
 });

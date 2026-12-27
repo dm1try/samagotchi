@@ -55,8 +55,11 @@ file names `pages:` (or the key failed), and `chi bundle status NAME` says the f
 `InstalledBundles::Dir#file_refusal(:scripts, …)` against the recorded sha: `Launch.run` checks it under the lock and,
 on one, records it as the run's failure and starts nothing. A bundle page whose installed script is gone is still
 a page (`Pages.exists?`, which `Launch.run` and `GET /api/pages/NAME` ask): its run fails with the `file_missing`
-refusal, not "no page". A bundle page's run loads `installed_bundles.rb` in the
-runner too (its `Pages.script_path`), accepted: the shipped one loads the schedules anyway.
+refusal, not "no page". `Pages::Missing` owns the "no page" text of every surface and adds `Bundled.why_missing(name)`:
+the first bundle, installed then shipped, whose raw `manifest.yml` lists the page, and what to run for it (nothing for
+a name no bundle has; a lookup that fails is logged as `page_reason_unknown` and adds nothing). A too-new bundle's step is
+`ThisChi.update_step`, since `chi update` updates the chi home and not always the chi that runs. A bundle page's run
+loads `installed_bundles.rb` in the runner too (its `Pages.script_path`), accepted: the shipped one loads the schedules anyway.
 
 ## The one launch path
 

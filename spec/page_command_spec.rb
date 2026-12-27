@@ -57,6 +57,11 @@ RSpec.describe Samagotchi::PageCommand do
     expect(File.exist?(pages.state_dir)).to be(false)
   end
 
+  it "says what to run when a bundle chi ships has the page but isn't installed" do
+    expect(run("run", "schedules")).to eq(1)
+    expect(err.string).to eq("chi page run: no page schedules: bundle schedules isn't installed: chi bundle install schedules\n")
+  end
+
   it "names the pages folder the help's run line points at" do
     run("run", "--help")
     expect(out.string).to include("#{File.join(tmp, "config", "samagotchi", "pages")}/NAME.rb")

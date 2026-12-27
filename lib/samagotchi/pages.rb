@@ -73,10 +73,12 @@ module Samagotchi
       end
     end
 
-    # No script for the name.
+    # No script for the name; with what to run when a bundle has the page
+    # and chi can't use it (Bundled.why_missing).
     class Missing < Error
       def initialize(name)
-        super("no page #{name}")
+        why = Bundled.why_missing(name)
+        super("no page #{name}#{": #{why}" if why}")
       end
     end
 

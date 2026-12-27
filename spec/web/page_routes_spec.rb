@@ -351,6 +351,12 @@ RSpec.describe Samagotchi::Web::App, "pages" do
       expect(File.file?(File.join(scripts, "board.rb"))).to be(true)
     end
 
+    it "answers 404 with what to run when its bundle isn't installed" do
+      expect(call("/api/pages/schedules"))
+        .to eq([404, { "error" => "page_missing",
+                       "detail" => "no page schedules: bundle schedules isn't installed: chi bundle install schedules" }])
+    end
+
     it "is shown, and its Refresh fails with the bundle's refusal, when its installed script is gone" do
       scripts = install_page_bundle
       FileUtils.rm_f(File.join(scripts, "board.rb"))
