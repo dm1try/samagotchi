@@ -70,7 +70,9 @@ module Samagotchi
                             idle_exit_minutes: idle_exit_minutes, poll_interval: poll_interval, signals: signals,
                             owner_lock: @owner_lock)
         result = begin
-          worker.run
+          # Logged while the lock is held and the signals are trapped: no TERM
+          # cuts the record off, and the next worker's start comes after it.
+          worker.run.tap { |reason| Log.info(:worker, "stop", reason: reason) }
         rescue StandardError, ScriptError => e
           # The worker's stderr is /dev/null: the log is the only trace.
           Log.exception(:worker, "crashed", e)
@@ -80,7 +82,6 @@ module Samagotchi
           # A signal from here on ends the process as Ruby's default does.
           signals.restore!
         end
-        Log.info(:worker, "stop", reason: result)
         # A scratch session goes with its worker however it leaves (its
         # terminal deletes it too, whichever comes first); nothing resumes it.
         if worker.scratch?

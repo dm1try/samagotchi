@@ -14,9 +14,11 @@ and commands may change between minor versions. How releases are made:
 - The debug log has one `session_deleted` record for each deleted session, however it went.
 - `tool_call_completed` log records say how a call that didn't go well ended: `status=error`, `blocked` or `stopped`, as the session's own numbers count it. A command that exited non-zero had no mark before; `error=true` still means an `Error:` answer.
 - `turn_started` log records have the turn's id (`turn_id`) and its message's (`enqueued_id`), and `question_requested` the question's (`id`), to join them with the records that follow and the session's analytics.
+- `input_merged` log records name the messages that went into the running turn (`enqueued_ids`), and `interrupted_turn_settled` the message whose turn a killed worker left (`enqueued_id`), with its turn's id (`turn_id`) also when the worker died before the turn's first step.
 
 ### Fixed
 
+- A stopped worker always leaves its `stop` record in the debug log. Before, a signal that came just as the worker left could end it first.
 - The Running now list works again in a session whose folder was deleted (a removed worktree), when the session started no background tasks.
 - loop-guard 0.4.2: an edit that differs from earlier ones only in its indentation is no longer denied as a repeat. Before, a model that tried a third indentation for a Python or YAML line could be denied with "You already ran this exact call 2 times". The same goes for the texts of `write` and `memory_write`, and for commands of several lines. In a command of one line, extra spaces still make no difference ([docs/bundles.md](docs/bundles.md#the-loop-guard-bundle)).
 - When a finished task, a peer's message or a changed attached context starts a turn right after the session's worker restarted, the note about changed memories now comes before that news. Before, it came after it, so the last thing the model read was about the memory list, not what it was woken for.

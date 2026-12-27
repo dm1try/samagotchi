@@ -22,7 +22,6 @@ module Samagotchi
       command_queued: %i[command_id client_id],
       command_started: %i[command_id client_id],
       command_ran: %i[command_id client_id status],
-      input_merged: %i[count],
       prompt_restored: [],
       continue_offered: %i[no_interrupt],
       continue_resolved: [],
@@ -81,6 +80,12 @@ module Samagotchi
       log(:info, :turn_completed, ms: since(@turn_started_at), result_chars: summary[:output].to_s.length,
                                   tools: Array(summary[:tool_activity]).size,
                                   exhausted: summary[:exhausted] || nil, **origin(event))
+    end
+
+    # Queued messages that went into the running turn: their turn_enqueued's ids.
+    def on_input_merged(event)
+      ids = Array(event[:origins]).filter_map { |origin| TurnOrigin.from(origin)&.enqueued_id }
+      log(:info, :input_merged, count: event[:count], enqueued_ids: (ids.join(",") if ids.any?))
     end
 
     # A plugin's steers by count and source, never their text.

@@ -219,8 +219,8 @@ module Samagotchi
                       **(source ? { source: source } : {}), **(client_id ? { client_id: client_id } : {}),
                       MessageTime::KEY => MessageTime.iso(MessageTime.now), **reply }
       end
-      @session.turn_checkpoint = { messages: messages, marker: InterruptedTurn.new(started_at: @started_at, at: @started_at, iteration: 0,
-                                                                                   enqueued_id: @enqueued_id, author: @author) }
+      @session.turn_checkpoint = { messages: messages, marker: InterruptedTurn.new(id: turn_id, started_at: @started_at, at: @started_at,
+                                                                                   iteration: 0, enqueued_id: @enqueued_id, author: @author) }
     end
 
     # The turn ended (or never began): the session saves its own messages.
