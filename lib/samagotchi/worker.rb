@@ -798,21 +798,6 @@ module Samagotchi
       false
     end
 
-    # The first prompt (spawn_session's): a delegate child's task, which is
-    # its parent's. Its turn carries the id spawn_session gave it, so a
-    # wait for it (--new --wait) names it, and its sender
-    # (WorkerInbound#initial_origin).
-    # A Verify fresh child's is a Verify turn on its claim (its verdict is
-    # recorded and forwarded to the parent).
-    def run_initial_prompt(prompt)
-      @initial_turn = true
-      fresh = @session.verify_fresh
-      run_prompt(WorkerInbound::Prompt.new(text: prompt, origin: @inbound.initial_origin,
-                                           anchors: { verify: fresh&.anchor }))
-    ensure
-      @initial_turn = false
-    end
-
     def run_input_file(input_file)
       @inbound.take_input(input_file) { |prompt| run_prompt(prompt) }
     end

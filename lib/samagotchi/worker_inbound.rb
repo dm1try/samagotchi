@@ -34,8 +34,9 @@ module Samagotchi
   # - a peer's mail (#absorb_mail, MailPart): one note per message, saved,
   #   then the receipts written; a message asking to wake may start a mail
   #   wake turn (a MailWake);
-  # - the first prompt (#take_initial_prompt): taken once and saved
-  #   cleared; as a command (#initial_command?) the session is saved idle;
+  # - the first prompt (#take_initial_prompt): taken once, in the file until
+  #   its turn's first save; as a command (#initial_command?) the session is
+  #   saved idle without it, a refused one too (#forget_initial_prompt);
   # - an input file (#take_input): a Prompt for a turn, whose own save is
   #   the turn's, or a command queued.
   class WorkerInbound
@@ -305,7 +306,10 @@ module Samagotchi
       session.messages.all? { |m| ContextNote.note?(m) } && !session.last_prompt.to_s.strip.empty?
     end
 
-    # The first prompt (.initial_prompt_pending?), taken once.
+    # The first prompt (.initial_prompt_pending?), taken once by this worker.
+    # It stays in the file: its turn's first save puts it in the conversation,
+    # which ends the pending, and a worker killed before that save leaves it
+    # to the next one.
     # @return [String, nil]
     def take_initial_prompt
       return nil if @initial_prompt_taken
@@ -313,10 +317,16 @@ module Samagotchi
       @initial_prompt_taken = true
       return nil unless self.class.initial_prompt_pending?(@session)
 
-      prompt = @session.last_prompt
+      @session.last_prompt
+    end
+
+    # The first prompt's run is over and nothing of it is in the conversation
+    # (it was refused): no later worker runs it.
+    def forget_initial_prompt
+      return unless self.class.initial_prompt_pending?(@session)
+
       @session.last_prompt = ""
       save(:initial_prompt)
-      prompt
     end
 
     # The first prompt's origin: the turn id spawn_session gave it (a wait
@@ -342,10 +352,8 @@ module Samagotchi
 
       # A private first prompt (refused): its words leave the session's
       # preview too, so no list shows them (spawn_session saved them there).
-      if private_line?(prompt)
-        @session.first_preview = ""
-        @session.last_prompt = ""
-      end
+      @session.first_preview = "" if private_line?(prompt)
+      @session.last_prompt = ""
       @session.status = Session::STATUS_IDLE
       save(:initial_command, unless_stopped: true)
       true

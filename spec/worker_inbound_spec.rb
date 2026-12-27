@@ -241,14 +241,28 @@ RSpec.describe Samagotchi::WorkerInbound do
     end
   end
 
-  describe "#take_initial_prompt and #initial_command?" do
-    it "takes the first prompt once and saves it cleared" do
+  describe "#take_initial_prompt, #forget_initial_prompt and #initial_command?" do
+    # A worker killed before the turn's first save leaves it to the next one.
+    it "takes the first prompt once, and leaves it in the file" do
       session.last_prompt = "count the specs"
       session.save(state_dir: tmpdir)
 
       expect(inbound.take_initial_prompt).to eq("count the specs")
-      expect(saved.last_prompt).to eq("")
+      expect(described_class.initial_prompt_pending?(saved)).to be(true)
       expect(inbound.take_initial_prompt).to be_nil
+    end
+
+    it "forgets a first prompt that ran nothing, and leaves a conversation's last prompt" do
+      session.last_prompt = "refused"
+      session.save(state_dir: tmpdir)
+      inbound.forget_initial_prompt
+      expect(saved.last_prompt).to eq("")
+
+      session.last_prompt = "it ran"
+      session.messages = [{ role: "user", content: "it ran" }]
+      expect(session).not_to receive(:save)
+      inbound.forget_initial_prompt
+      expect(session.last_prompt).to eq("it ran")
     end
 
     it "takes none from a session with a conversation" do
@@ -260,9 +274,10 @@ RSpec.describe Samagotchi::WorkerInbound do
 
     it "queues a first prompt that is a command and saves the session idle, unless it was stopped" do
       session.status = Samagotchi::Session::STATUS_RUNNING
+      session.first_preview = session.last_prompt = "/model x"
       expect(inbound.initial_command?("/model x")).to be(true)
       expect(queued).to eq([["/model x", Samagotchi::ClientId::FIRST_PROMPT, nil]])
-      expect(saved.status).to eq(Samagotchi::Session::STATUS_IDLE)
+      expect(saved).to have_attributes(status: Samagotchi::Session::STATUS_IDLE, last_prompt: "", first_preview: "/model x")
 
       expect(inbound.initial_command?("hello")).to be(false)
 

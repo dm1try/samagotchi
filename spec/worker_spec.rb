@@ -372,6 +372,22 @@ RSpec.describe Samagotchi::Worker do
       expect(Samagotchi::TurnCheckpoint.settled_turn(dir, "q1")).to have_attributes(outcome: "canceled", cancel_reason: "worker_stopped")
     end
 
+    it "never leaves a refused first prompt for a later worker to run (an agent's, with no wakes left)" do
+      allow_any_instance_of(Samagotchi::WorkerWakes).to receive(:spent?).and_return(true)
+      session.messages = []
+      session.last_prompt = "from codex"
+      session.first_turn_client_id = "agent:codex"
+      session.first_turn_id = "f1"
+      session.status = Samagotchi::Session::STATUS_RUNNING
+      session.save(state_dir: tmpdir)
+
+      start_worker(poll_interval: 0.02)
+
+      wait_for("the first prompt to go") { Samagotchi::Session.load(session.id, state_dir: tmpdir).last_prompt == "" }
+      expect(Samagotchi::TurnCheckpoint.settled_turn(session_dir, "f1")).to have_attributes(cancel_reason: "max_wakes")
+      expect(turns).to be_empty
+    end
+
     it "prunes week-old removed and settled tombstones as it starts, keeping newer ones" do
       dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
       old_time = Time.now - Samagotchi::SessionInbox::TOMBSTONE_MAX_AGE - 60
@@ -505,7 +521,7 @@ RSpec.describe Samagotchi::Worker do
         wait_for("the dropped question to be saved") { Samagotchi::Session.load(session.id, state_dir: tmpdir).pending_question.nil? }
       end
 
-      it "stays up when taking its first prompt can't be saved" do
+      it "stays up when its first prompt's turn can't be saved" do
         session.messages = []
         session.last_prompt = "first"
         session.save(state_dir: tmpdir)
@@ -516,14 +532,16 @@ RSpec.describe Samagotchi::Worker do
         # The turn's own saves fail too: the one before it keeps it from
         # beginning (logged as turn_not_begun), the worker stays up.
         wait_for("the turn's save to fail") { failed_saves.include?(:turn) }
-        expect(failed_saves.first(2)).to eq(%i[worker_start initial_prompt])
+        expect(failed_saves).to eq(%i[worker_start turn])
         expect(@thread).to be_alive
 
         saves_fail!(false)
         post_turn("two")
         expect(next_turn&.first).to eq("two")
-        # Taken: a later worker won't run it again.
-        wait_for("the taken first prompt to be saved") { Samagotchi::Session.load(session.id, state_dir: tmpdir).last_prompt == "" }
+        # Handed back to its sender: a later worker won't run it again.
+        wait_for("the failed first turn to be saved") do
+          !Samagotchi::WorkerInbound.initial_prompt_pending?(Samagotchi::Session.load(session.id, state_dir: tmpdir))
+        end
       end
 
       describe "with an answer to write (SessionInbox.write_output)" do
@@ -3204,7 +3222,7 @@ RSpec.describe Samagotchi::Worker do
 
           wait_for("the command to run") { events_seen.any? { |e| e[:type] == :command_ran } }
           expect(seen.find { |e| e[:type] == :command_ran }).to include(line: "/model Qwen3-14B", model_name: "Qwen3-14B")
-          expect(failed_saves).to include(:initial_prompt, :initial_command)
+          expect(failed_saves).to include(:initial_command)
           expect(@thread).to be_alive
 
           saves_fail!(false)
