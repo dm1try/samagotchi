@@ -6,9 +6,9 @@ require "time"
 require "samagotchi/testing/rspec"
 
 # The Corrections page as installed: a real runner process over made-up
-# sessions under the sandbox's state. Which messages count is
-# runtime.follow_ups' own spec (spec/follow_ups_spec.rb); this is what the
-# page makes of them.
+# sessions under the sandbox's state. What a turn is, and whose, is
+# runtime.turns' own spec (spec/saved_turns_spec.rb); this is what the page
+# makes of them.
 RSpec.describe "The reflect bundle's Corrections page", :bundle do
   def sid(n) = format("55555555-aaaa-4aaa-8aaa-%012d", n)
 
@@ -70,6 +70,74 @@ RSpec.describe "The reflect bundle's Corrections page", :bundle do
     expect(texts(page).first).to include("1 pair from 1 session; 1 sent with chi send, so maybe by a script.",
                                          "Left out: 1 first message of a continued session, 1 reflect session.")
     expect(body(page)).to include("· `/work/acme` · sent with chi send\n")
+  end
+
+  # The turns of one session, each [its message, its answer or nil, fields].
+  def turns(n, *turns, **fields)
+    at = Time.now - 80_000
+    messages = turns.each_with_index.flat_map do |(text, answer, own), i|
+      [{ "role" => "user", "content" => text, "turn_id" => "u#{n}-#{i}", "client_id" => "web:t", "at" => (at + i).iso8601(3) }.merge(own || {}),
+       *([{ "role" => "model", "content" => answer }] if answer)]
+    end
+    session(n, at: at, messages: messages, **fields)
+  end
+
+  it "shows no answer of a participant's turn, and counts your message after it" do
+    invited = { "client_id" => "participant:p", "author" => "p:p" }
+    turns(1, %w[mine one], ["PRIVATE-A", "PRIVATE-B", invited], ["after theirs", "two"], ["after mine", nil], ["after nothing", "x"])
+    page = run_page
+    expect(body(page).scan(/^    \| (.*)$/).flatten).to eq(["two", "after mine"])
+    expect(texts(page).first).to include("1 pair from 1 session.", "Left out: 1 message after a turn with no answer, 1 message after a participant's turn.")
+    expect(page.json).not_to match(/PRIVATE|after theirs/)
+  end
+
+  it "counts your message without its text when an edit that hides it isn't applied yet, or a participant wrote into its turn" do
+    line = { "role" => "user", "kind" => "input", "content" => "THEIRS", "client_id" => "participant:p", "author" => "p:p" }
+    drop = { "edits" => { "self" => { "kind" => "drop", "by" => "user" } } }
+    turns(1, %w[mine one], ["PRIVATE-A", "two", drop])
+    turns(2, %w[mine one], ["PRIVATE-B", nil])
+    file = File.join(sandbox.state_dir, "sessions", "#{sid(2)}.json")
+    data = JSON.parse(File.read(file))
+    File.write(file, JSON.generate(data.merge("messages" => [*data["messages"], line, { "role" => "model", "content" => "x" }])))
+    page = run_page
+    expect(texts(page).first).to include("No follow-ups.", "Left out: 2 messages chi doesn't give.")
+    expect(page.json).not_to match(/PRIVATE|THEIRS/)
+  end
+
+  it "takes no message of an agent, a schedule or a peer, and an answer never from an earlier turn" do
+    turns(1, %w[mine one], ["job", "two", { "client_id" => "schedule:s" }], ["mine too", "three"], ["", "four"])
+    expect(body(run_page).scan(/^    \| (.*)$/).flatten).to eq(["two", "mine too"])
+  end
+
+  it "cuts an answer to its end, a message to its start and a quote in it, key shapes first" do
+    key = "sk-ant-#{"k" * 40}"
+    turns(1, ["go", "#{"a" * 700}\n\n\nend"], ["> #{"q" * 200}\nno #{key} #{"b" * 600}", "#{"c" * 640} #{key}"], ["next", nil])
+    page = run_page
+    expect(body(page)).to include("    | [… 54 characters cut]\n    | #{"a" * 646}\n    | end\n",
+                                  "    | > #{"q" * 118} [… 83 characters cut]\n    | no [redacted] bbb")
+    expect(body(page)).to match(/^    \| b*\n?    \| \[… \d+ characters cut\]$|b\n    \| \[… \d+ characters cut\]$/)
+    expect(body(page)).to include("c [redacted]\n")
+    expect(page.json).not_to include("kkkk")
+  end
+
+  it "counts a turn a fork copied once" do
+    list = [["go", "one"], ["no, the other", "two"]]
+    turns(1, *list)
+    first = JSON.parse(File.read(File.join(sandbox.state_dir, "sessions", "#{sid(1)}.json")))
+    session(2, messages: first["messages"], at: Time.now - 70_000)
+    expect(ids(run_page).size).to eq(1)
+  end
+
+  it "counts the texts typed on cards, and says when a file of cards doesn't read" do
+    session(1, "mine")
+    session(2, "mine too")
+    [1, 2].each { |n| FileUtils.mkdir_p(File.join(sandbox.state_dir, "sessions", sid(n))) }
+    card = { "pending_question" => { "id" => "q", "created_at" => Time.now.iso8601 }, "answer" => { "freeform" => "PRIVATE" } }
+    File.write(File.join(sandbox.state_dir, "sessions", sid(1), "cards.json"), JSON.generate("entries" => [card]))
+    File.write(File.join(sandbox.state_dir, "sessions", sid(2), "cards.json"), "PRIVATE")
+    page = run_page
+    expect(texts(page).first).to include("2 pairs from 2 sessions.", "Left out: at least 1 text typed on a question's card.", "1 file didn't read.")
+    expect(page.json).not_to include("PRIVATE")
   end
 
   it "reads the folder's project with project=here, and says which it took with no folder" do

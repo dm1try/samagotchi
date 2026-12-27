@@ -27,6 +27,8 @@ and commands may change between minor versions. How releases are made:
 
 - For bundle authors: the test kit refuses values chi never sends. `bundle.fire` and `bundle.after_turn` raise on a value of the wrong kind and say what chi sends (`after_turn's status: is "completed" or "canceled", not "ok"`). `bundle.http` is now only the fake server, with no `call` and no `stream`: give an object of your plugin `bundle.ctx.http`. A bundle's test may turn red after the update; the installed bundle works as before ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
 - Pages: when a page that read text of your sessions fails, only the kind of the error and the line are saved and shown, without the error's words, because they could quote that text.
+- reflect 0.4.2: the Corrections page reads your sessions through `runtime.turns`. Your message after a participant's turn is only counted, since it would show their turn's answer. A session whose file of question cards doesn't read keeps its pairs. It needs this chi: `chi update` updates both.
+- Pages: `runtime.follow_ups` and `runtime.guard_blocks` go away after the next release. `runtime.turns` replaces both ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
 - reflect 0.4.1: the Guards page reads your sessions through `runtime.turns`. It counts whole days and today. It no longer uses text of a participant's turn or of a step you hid with `/edits` to say that a block looks wrong, so a few blocks that looked wrong before now only count as blocks. It needs this chi: `chi update` updates both.
 
 ### Fixed

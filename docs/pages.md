@@ -235,7 +235,8 @@ text fails, only the kind of the error and its line are saved and shown: an erro
   redacted and your home as `~`, and all of them together stay within about 4k tokens (14,000 characters), filled
   in the order given. A turn whose calls can't be matched to its messages exactly (a continue turn, a raw-prompt
   batch) is `paired: false`: its calls with tool and status only, never a guess.
-- **`runtime.follow_ups(project: nil, days: 7)`**: what you wrote after an answer: for each turn you opened in the
+- **`runtime.follow_ups(project: nil, days: 7)`** (**going away** after the next release; use `runtime.turns` with
+  `include_text: true`: a turn's `message`, and the `answer` of the turn before it): what you wrote after an answer: for each turn you opened in the
   window, the end of the answer before it and the start of your message. **Text from your sessions**, which reaches
   whatever reads the page. `project:` as `runtime.sessions` takes it. `days:` counts whole days before today, and
   today is read too, so two runs on one day start at the same midnight. A `FollowUps::Result`:
@@ -251,7 +252,8 @@ text fails, only the kind of the error and its line are saved and shown: an erro
     least, as a session's cards keep only the last 20) and `reflect_sessions` (sessions with a turn that asked for a
     `skill_reflect…` skill, skipped whole).
   - `project`, `picked_by`, `days`, `since`, `sessions_capped`, `unreadable`: as `runtime.sessions` gives them.
-- **`runtime.guard_blocks(project: nil, days: 14, include_text: false)`**: the calls a guard (a rule or a hook) blocked in
+- **`runtime.guard_blocks(project: nil, days: 14, include_text: false)`** (**going away** after the next release; use
+  `runtime.turns`: the calls whose `outcome` is `blocked`, and the calls around them): the calls a guard (a rule or a hook) blocked in
   the turns that started in the last days, and what the model did next. `project:` and `days:` as `runtime.sessions` takes
   them. Facts, no text, unless `include_text: true`. A `GuardBlocks::Result`:
   - `blocks`, oldest first, each with `session_id`, `at` (when its turn started; nil when nothing says: such a block is
