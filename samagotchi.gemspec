@@ -35,8 +35,10 @@ Gem::Specification.new do |spec|
 
   # lib/, bin/, docs/*.md, README, LICENSE and CHANGELOG: tracked files only
   # (never directories or untracked scratch under lib/). The agent reads docs/
-  # from its installed source dir (see bundles/system/self_map.md).
-  patterns = %w[lib/**/* bin/* docs/**/*.md README.md LICENSE CHANGELOG.md]
+  # from its installed source dir (see bundles/system/self_map.md). lib/.document
+  # keeps rdoc out of lib/; rdoc_options can't: `gem update` builds the docs twice
+  # and rdoc empties them on the first pass.
+  patterns = %w[lib/.document lib/**/* bin/* docs/**/*.md README.md LICENSE CHANGELOG.md]
   tracked = Dir.chdir(__dir__) do
     `git ls-files -z -- #{patterns.map { |p| "':(glob)#{p}'" }.join(" ")} 2>/dev/null`.split("\x0")
   end
@@ -48,9 +50,6 @@ Gem::Specification.new do |spec|
   spec.bindir        = "bin"
   spec.executables   = ["chi"]
   spec.require_paths = ["lib"]
-  # No ri/rdoc pages for the code: chi has no Ruby API to read there, and rdoc
-  # never finishes Engine's many includes (`gem install` hung on "Parsing documentation").
-  spec.rdoc_options  = ["--exclude", "lib/"]
 
   # Runtime dependencies
   spec.add_dependency "json", ">= 2.9" # Ruby 3.3's json 2.7 pretty-prints {} as "{\n}" in the tool schemas of the prompt

@@ -170,19 +170,23 @@ The agent does each step and stops where the user has to say yes.
    Then it checks that the tag is `v` + VERSION and on main,
    builds the gem, pushes it with a trusted-publishing token and creates the
    GitHub release with the notes and the .gem attached.
-10. **Verify the published gem** in a clean GEM_HOME:
+10. **Verify the published gem** in a clean GEM_HOME, updated from the version
+    before it (W.X.Y below):
     ```sh
     tmp=$(mktemp -d)
-    GEM_HOME=$tmp GEM_PATH=$tmp:$(ruby -e 'print Gem.default_dir') \
-      gem install samagotchi -v X.Y.Z --document=ri --install-dir $tmp
+    export GEM_HOME=$tmp GEM_PATH=$tmp
+    gem install rdoc --no-document                         # Ruby 4.0 keeps its own rdoc outside $tmp
+    gem install samagotchi -v W.X.Y --no-document
+    gem update samagotchi --document=ri                    # to X.Y.Z
     ls -d $tmp/doc/samagotchi-X.Y.Z/ri                     # the docs were built
     HOME=$tmp/home XDG_CONFIG_HOME=$tmp/home/.config XDG_STATE_HOME=$tmp/home/.local/state \
-      GEM_HOME=$tmp GEM_PATH=$tmp $tmp/bin/chi --version    # chi X.Y.Z
+      $tmp/bin/chi --version                               # chi X.Y.Z
     ```
-    and `chi self` the same way. The install builds the docs as a user's does,
-    whatever your `~/.gemrc` says (Ruby's own gem folder is on its `GEM_PATH`
-    because Ruby 4.0 keeps rdoc there); one still at "Parsing documentation"
-    after 5 minutes hangs for users too. Then tell the user; on their machine
+    and `chi self` the same way; then `unset GEM_HOME GEM_PATH`. The update builds
+    the docs as a user's does, whatever your `~/.gemrc` says, and it builds them
+    twice, where a `gem install` (the check in `release:check`) builds them once;
+    one still at "Parsing documentation" after 5 minutes hangs for users too.
+    Then tell the user; on their machine
     `gem update samagotchi` (and `chi desktop upgrade` if they use the desktop
     helper).
 
