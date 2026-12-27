@@ -465,7 +465,7 @@ RSpec.describe "The github-pr bundle", :bundle do
 
       it "takes no PR from a tool result or an answer" do
         fake_gh
-        messages = [{ role: "user", content: "what's open?" }, { role: "tool", content: "#42 #{pr_url}" },
+        messages = [{ role: "user", content: "what's open?" }, { role: "tool_response", content: "#42 #{pr_url}" },
                     { role: "model", content: "#{pr_url} is open" }]
         settled { bundle.fire(:before_turn, messages: messages, prompt: "next") }
 

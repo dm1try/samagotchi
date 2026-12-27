@@ -496,6 +496,11 @@ RSpec.describe Samagotchi::Testing::Bundle do
     expect { bundle.after_turn([{ role: "model", content: "a" }], status: "done") }
       .to raise_error(ArgumentError, 'after_turn\'s status: is "completed" or "canceled", not "done"')
     expect { bundle.after_turn("a") }.to raise_error(ArgumentError, 'after_turn\'s messages: is Array, not "a"')
+    # An entry of messages: in a shape chi doesn't store.
+    expect { bundle.after_turn([{ role: "user", content: "q" }, { role: "assistant", content: "a" }]) }
+      .to raise_error(ArgumentError, 'after_turn\'s messages[1][:role]: is "user" or "model" or "system" or "tool_response", not "assistant"')
+    expect { bundle.fire(:before_turn, messages: [{ "role" => "user", "content" => "q" }]) }
+      .to raise_error(ArgumentError, 'before_turn\'s messages[0]: has the keys "role", "content"; chi\'s keys are symbols, such as role: and content:')
     expect(bundle.cards).to be_empty # no hook ran
 
     # nil where chi sends nil.
