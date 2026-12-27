@@ -372,6 +372,21 @@ RSpec.describe Samagotchi::Worker do
       expect(Samagotchi::TurnCheckpoint.settled_turn(dir, "q1")).to have_attributes(outcome: "canceled", cancel_reason: "worker_stopped")
     end
 
+    # Session.mark_error keeps the crash's reason in last_prompt.
+    it "never runs a crash's error text as the first prompt (a worker that crashed before the first turn was saved)" do
+      session.messages = []
+      session.last_prompt = "first"
+      session.status = Samagotchi::Session::STATUS_RUNNING
+      session.save(state_dir: tmpdir)
+      Samagotchi::Session.mark_error(session.id, reason: "undefined method 'x' for nil", state_dir: tmpdir)
+
+      start_worker(poll_interval: 0.02)
+      loop_rounds
+
+      expect(turns).to be_empty
+      expect(Samagotchi::Session.load(session.id, state_dir: tmpdir)).to have_attributes(status: "idle", last_prompt: "")
+    end
+
     it "never leaves a refused first prompt for a later worker to run (an agent's, with no wakes left)" do
       allow_any_instance_of(Samagotchi::WorkerWakes).to receive(:spent?).and_return(true)
       session.messages = []

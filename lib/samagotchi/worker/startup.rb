@@ -56,6 +56,9 @@ module Samagotchi
 
         status = @session.status
         if STALE_STATUSES.include?(status) && !(status == Session::STATUS_RUNNING && WorkerInbound.initial_prompt_pending?(@session))
+          # A crash's reason (Session.mark_error), before any turn was saved:
+          # it must not run as the first prompt.
+          @session.last_prompt = "" if status == Session::STATUS_ERROR && WorkerInbound.initial_prompt_pending?(@session)
           @session.status = Session::STATUS_IDLE
           Log.info(:worker, "stale_status_settled", status: status)
         end
