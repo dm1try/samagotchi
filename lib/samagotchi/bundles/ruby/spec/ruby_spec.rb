@@ -2,8 +2,8 @@
 
 require "samagotchi/testing/rspec"
 
-# The ruby plugin (lib/samagotchi/bundles/ruby): an `execute` that ran RSpec
-# with no examples at all steers a hint into the turn. Its one hook, driven
+# The ruby plugin: an `execute` that ran RSpec with no examples at all
+# steers a hint into the turn. Its one hook, driven
 # through the bundle test kit with execute results as Execute prints them
 # (`stdout:` block, `exit: 0` last), and once in a whole turn.
 RSpec.describe "The ruby bundle", :bundle do

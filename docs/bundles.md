@@ -1732,9 +1732,10 @@ See [peers.md](peers.md#vibe).
 
 ## The ruby bundle
 
-`chi bundle install ruby` (or the `dev` profile) installs the bundle shipped
-with chi (`lib/samagotchi/bundles/ruby/plugin.rb`): one `chi.on` hook
-(`:after_tool_call`), and no memory file.
+`chi bundle install ruby` (or the `dev` profile) installs the bundle: one `chi.on` hook
+(`:after_tool_call`), and no memory file. It lives in its own repo, which has its specs and issues:
+[chi-ruby](https://github.com/dm1try/chi-ruby#readme). chi ships a copy of one tagged version, so
+install it by name, not from the repo's address: `chi update` then keeps it current.
 
 An RSpec run that finds no examples prints `0 examples, 0 failures`, which
 reads green: the model takes the suite as passing and moves on with code no
