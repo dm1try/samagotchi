@@ -247,6 +247,37 @@ RSpec.describe "chi bundle (CLI)" do
       end
     end
 
+    # +pages+: name => source.
+    def page_bundle(version, pages)
+      dir = File.join(@root, "paged")
+      FileUtils.rm_rf(dir)
+      FileUtils.mkdir_p(File.join(dir, "scripts"))
+      pages.each { |name, source| File.write(File.join(dir, "scripts", "#{name}.rb"), source) }
+      manifest = { "name" => "paged", "version" => version, "scope" => "system", "files" => {}, "pages" => pages.keys.map { |name| "#{name}.rb" },
+                   "scripts" => pages.to_h { |name, source| ["#{name}.rb", "sha256:#{Digest::SHA256.hexdigest(source)}"] } }
+      File.write(File.join(dir, "manifest.yml"), YAML.dump(manifest))
+      dir
+    end
+
+    it "says in one line at install which pages ask chi for text of your sessions, and at upgrade only what is new" do
+      quiet = "page('Q') { |ui| ui.text runtime.sessions.days.to_s }\n"
+      reads = "runtime.turns(include_text: true) { nil }\n"
+      out, err, code = chi("install", page_bundle("1.0.0", "quiet" => quiet))
+      expect([out.include?("text of your sessions"), err, code]).to eq([false, "", 0])
+      expect(chi("upgrade", page_bundle("1.1.0", "quiet" => quiet, "loud" => reads))[0]).to include("\nPage loud: this page reads text of your sessions\n")
+      expect(chi("upgrade", page_bundle("1.2.0", "quiet" => quiet, "loud" => "#{reads}#more\n"))[0]).not_to include("text of your sessions")
+      expect(chi("uninstall", "paged")[2]).to eq(0)
+      out, _, code = chi("install", page_bundle("1.3.0", "loud" => reads, "more" => reads))
+      expect([out.lines.grep(/text of your sessions/), code]).to eq([["Pages loud, more: these pages read text of your sessions\n"], 0])
+    end
+
+    it "says it for an archive too, whose files are gone after the install" do
+      zip = File.join(@root, "paged.zip")
+      expect(system("zip", "-qr", zip, ".", chdir: page_bundle("1.0.0", "loud" => "runtime.follow_ups\n"))).to be(true)
+      out, err, code = chi("install", zip)
+      expect([out, err, code]).to match([include("\nPage loud: this page reads text of your sessions\n"), "", 0])
+    end
+
     # Its record gone wrong: chi names the bundle, the file and the way out,
     # and the way out works (an edited memory is kept).
     it "says in one line that a bundle's manifest.json can't be read, exit 1, and installs again without the file" do

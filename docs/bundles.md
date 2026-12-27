@@ -561,7 +561,7 @@ answer "apply 1" or "reject 2 (why)". It ends with a ready `/claude validate …
 from a paired Claude ([The claude-peer bundle](#the-claude-peer-bundle)). A finding can have the right problem and the wrong fix.
 
 **The Corrections page** (`#/p/corrections`, `chi page run corrections`): the end of each of chi's answers with the
-start of your next message, both cut, read by `runtime.follow_ups` ([pages.md](pages.md#reading-chis-data-runtime)). Read-only, no model.
+start of your next message, both cut, read by `runtime.turns` ([pages.md](pages.md#reading-chis-data-runtime)). Read-only, no model.
 
 - **Choices**: `project` (`all`, the default, or `here`: the folder `chi page run` was typed in; chi web's Refresh has
   no folder, so it takes the newest session you started's project and says so), `days` (`7`, `14`, `30`; full days
@@ -571,7 +571,9 @@ start of your next message, both cut, read by `runtime.follow_ups` ([pages.md](p
 - **Only your own messages**: none of a schedule, a delegate, an agent, a plugin or a participant. One sent with
   `chi send` is marked, since a script may have sent it.
 - **Left out, and counted on the page**: the first message of a continued session, a message after a turn that gave
-  no answer, text typed on a question's card, and the reflect sessions themselves.
+  no answer, text typed on a question's card, and the reflect sessions themselves. Your message after a participant's turn is
+  counted too, since their turn's answer isn't shown, and so is one whose own text chi doesn't give (a participant wrote
+  into the turn, or your `/edits` change isn't applied yet).
 - **`mask_names: true`** leaves every pair out: the page shows the counts and the reason, so the skill has nothing to
   read.
 - **Where the text stays.** The model you run it with reads these parts of your messages. They stay in two places on

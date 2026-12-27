@@ -61,6 +61,9 @@ module Samagotchi
         # @return [Array<Place>] this one and everything behind it
         def all = [self, *MEMBERS.fetch(owner, {}).keys.flat_map { |key| member(key).all }]
       end
+      # The reads of `runtime` that give text of the user's sessions: always
+      # (nil), or when this keyword isn't the literal false.
+      TEXT_READS = { turns: "include_text", guard_blocks: "include_text", follow_ups: nil, turn_excerpts: nil }.freeze
       START = Place.new(path: "page", owner: ROOT)
 
       # The class MEMBERS calls +name+, its file loaded.
@@ -92,7 +95,28 @@ module Samagotchi
         end.uniq
       end
 
+      # Whether the script asks chi for text of the user's sessions. As #names
+      # it can miss one, and a script can open the session files by itself.
+      def reads_text?
+        calls.any? do |node|
+          next false unless TEXT_READS.key?(node.name) && place_called(node)&.owner == "Pages::Runtime"
+
+          keyword = TEXT_READS[node.name]
+          keyword.nil? || asks?(node, keyword)
+        end
+      end
+
       private
+
+      # Whether +node+ passes +keyword+ with anything but the literal false;
+      # a ** may hold it.
+      def asks?(node, keyword)
+        Array(node.arguments&.arguments).grep(Prism::KeywordHashNode).flat_map(&:elements).any? do |pair|
+          next true if pair.is_a?(Prism::AssocSplatNode)
+
+          pair.key.is_a?(Prism::SymbolNode) && pair.key.unescaped == keyword && !pair.value.is_a?(Prism::FalseNode)
+        end
+      end
 
       def api = "page API"
       def docs = "docs/pages.md"

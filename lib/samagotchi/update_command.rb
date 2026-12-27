@@ -425,7 +425,7 @@ module Samagotchi
       notes = file_notes(row, update.name, update.to || update.from, update.merged, update.behind, update.trash_copy, earlier: earlier)
       case update.status
       when :would_update, :updated
-        notes = [adds(update.added_files), adds(update.adds), *notes, replaced(update.replaced), *update.kept_own, update.note].compact
+        notes = [adds(update.added_files), adds(update.adds), *notes, replaced(update.replaced), text_pages(update.text_pages), *update.kept_own, update.note].compact
         done(row, :update, notes.empty? ? nil : notes.join("; "))
       when :would_merge, :merged, :up_to_date then same_version(row, [*notes, update.note, update.manifest].compact, changed: Array(update.merged).any?)
       when :skipped then skipped(row, [update.note, *notes].join("; "))
@@ -586,6 +586,13 @@ module Samagotchi
     # New memory files or profile members: "+ file".
     def adds(members)
       members.nil? || members.empty? ? nil : "+ #{members.join(", ")}"
+    end
+
+    # Pages that start to ask chi for text of the user's sessions.
+    def text_pages(names)
+      return nil if names.nil? || names.empty?
+
+      names.one? ? "page #{names.first} now reads text of your sessions" : "pages #{names.join(", ")} now read text of your sessions"
     end
 
     def replaced(files)

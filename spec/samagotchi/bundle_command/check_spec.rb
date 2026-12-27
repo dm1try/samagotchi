@@ -599,6 +599,15 @@ RSpec.describe Samagotchi::BundleCommand::Check do
       expect(installed_findings(:error)).to match([%r{\Aerror page scripts/board\.rb: isn't Ruby}])
     end
 
+    it "text: one info line for a page that asks chi for text of the sessions, exit 0; nothing for one that doesn't" do
+      with_page("runtime.turns(include_text: true) { nil }\n")
+      expect(findings(:info)).to include("info text scripts/board.rb: Page board: this page reads text of your sessions")
+      expect(@status).to eq(0)
+      with_page("runtime.turns { nil }\n")
+      out.truncate(0)
+      expect(findings(:info).grep(/reads text/)).to eq([])
+    end
+
     it "keeps every shipped page free of findings" do
       pages = Dir[File.join(Samagotchi::Testing::Bundle::SHIPPED_DIR, "*", "manifest.yml")].flat_map do |path|
         folder = File.dirname(path)
