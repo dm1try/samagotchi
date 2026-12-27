@@ -89,6 +89,37 @@ RSpec.describe Samagotchi::HomeCommand do
       expect(Samagotchi::ChiHome.read(path: path)).to eq(home)
     end
 
+    # A home of another Ruby folder whose newest chi is +version+.
+    def earlier_home(version)
+      dir = File.join(tmp, "earlier-#{version}")
+      FileUtils.mkdir_p(File.join(dir, "specifications"))
+      File.write(File.join(dir, "specifications", "samagotchi-#{version}.gemspec"), "")
+      home.with(gem_home: dir, gem_path: dir)
+    end
+
+    it "says when the new home has an older chi than the one before, and only then" do
+      allow(Samagotchi::ChiHome).to receive(:from_running).and_return(home)
+      set_line = "chi home set to #{ruby} (chi 1.2.3); new workers and launches boot it\n"
+      older = "this home is older than the one before (#{ruby}, chi 1.10.0): chi update brings it up to date\n"
+      { "1.10.0" => set_line + older, "1.2.3" => set_line, "1.2.2" => set_line }.each do |version, printed|
+        Samagotchi::ChiHome.write!(earlier_home(version), path: path)
+        expect(run("set")).to eq(0)
+        expect(out.string).to eq(printed), version
+      end
+    end
+
+    it "rewrites a home that can't be used without a word about its chi" do
+      allow(Samagotchi::ChiHome).to receive(:from_running).and_return(home)
+      Samagotchi::ChiHome.write!(earlier_home("1.10.0").with(ruby: "/gone/ruby"), path: path)
+      expect(run("set")).to eq(0)
+      expect(out.string.lines.size).to eq(1)
+
+      File.write(path, "{")
+      expect(run("set")).to eq(0)
+      expect(out.string.lines.size).to eq(1)
+      expect(Samagotchi::ChiHome.read(path: path)).to eq(home)
+    end
+
     def set_with_doctor(rows)
       allow(Samagotchi::ChiHome).to receive(:from_running).and_return(home)
       fake = ->(_record) { Struct.new(:rows).new(rows) }

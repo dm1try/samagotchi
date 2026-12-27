@@ -67,13 +67,24 @@ RSpec.describe Samagotchi::HomeDoctor do
   end
 
   it "warns when this chi isn't the home's: another Ruby, or another version, with the notice's text" do
+    other = File.join(tmp, "other-ruby").tap { |f| File.write(f, "") }
+    %w[1.2.3 1.2.4].each do |version|
+      stub_version(version)
+      expect(lines(ruby_now: other)).to include(
+        "warn  chi #{version} on #{other}; the chi home is #{ruby} (chi 1.2.3): launches boot the home; " \
+        "chi home set makes this chi the home"
+      )
+    end
+    expect(lines.grep(/chi 1\.2\.4 on #{Regexp.escape(ruby)}/)).not_to be_empty
+  end
+
+  it "says how to update this chi when it is older than the home's, not to make it the home" do
     stub_version("1.2.2")
     other = File.join(tmp, "other-ruby").tap { |f| File.write(f, "") }
     expect(lines(ruby_now: other)).to include(
       "warn  chi 1.2.2 on #{other}; the chi home is #{ruby} (chi 1.2.3): launches boot the home; " \
-      "chi home set makes this chi the home"
+      "chi update updates the chi home (#{ruby}), not this chi, so run #{Samagotchi::ThisChi.install_step}"
     )
-    expect(lines.grep(/chi 1\.2\.2 on #{Regexp.escape(ruby)}/)).not_to be_empty
   end
 
   it "says a source checkout starts its own code" do

@@ -118,13 +118,25 @@ module Samagotchi
         return CLI::Exit::FAILED
       end
 
+      earlier = earlier_home
       ChiHome.write!(home, path: @path)
       @stdout.puts("chi home set to #{home.ruby} (chi #{home.newest_version}); new workers and launches boot it")
+      if earlier && home.newest_version < earlier.newest_version
+        @stdout.puts("this home is older than the one before (#{earlier.ruby}, chi #{earlier.newest_version}): chi update brings it up to date")
+      end
       print_followups(home)
       CLI::Exit::OK
     rescue SystemCallError => e
       error_line("#{command_name}: couldn't write #{Paths.tilde(@path)}: #{e.message}")
       CLI::Exit::FAILED
+    end
+
+    # The home launches booted until now, or nil: none, or one that can't be used.
+    def earlier_home
+      home = ChiHome.read(path: @path)
+      home unless home.nil? || ChiHome.problem(home)
+    rescue ChiHome::Invalid
+      nil
     end
 
     # The doctor's warn/fail rows for the record just written, as `chi home

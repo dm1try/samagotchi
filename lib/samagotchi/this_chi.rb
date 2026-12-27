@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "rbconfig"
+require "shellwords"
 require_relative "chi_home"
 require_relative "installed_gem"
 require_relative "paths"
@@ -39,8 +40,14 @@ module Samagotchi
       return "git pull in #{Paths.tilde(InstalledGem::ROOT)}" unless gem_spec
       return "chi update" if home.nil? || home.running_here?
 
-      "chi update updates the chi home (#{home.ruby}), not this chi, so run #{ChiHome.gem_bin(nil)} install samagotchi"
+      "chi update updates the chi home (#{home.ruby}), not this chi, so run #{install_step}"
     end
+
+    # The gem install that updates this very chi, whatever the chi home is: its
+    # Ruby's own gem command, for the shell it was typed in (whose GEM_HOME, if
+    # any, is where this chi lives).
+    # @return [String]
+    def self.install_step = "#{ChiHome.gem_bin(nil).shellescape} install samagotchi"
 
     def self.start_env(env, gem_names)
       kept = (%w[XDG_CONFIG_HOME XDG_STATE_HOME] + gem_names).to_h { |name| [name, env[name].to_s] }.reject { |_, value| value.empty? }
