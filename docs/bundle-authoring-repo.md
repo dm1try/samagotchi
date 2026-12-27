@@ -32,7 +32,7 @@ Files are taken with the bytes of the commit: a `.gitattributes` (line ends, fil
 
 ## CI
 
-Two lanes. **The released chi must pass**: it is what users have. **chi's main is a warning**: it shows early that a coming chi would break the bundle.
+Three lanes. **The released chi must pass**: it is what users have. **The oldest chi must pass too**, the one `requires_chi` names: without it that line is only a claim. **chi's main is a warning**: it shows early that a coming chi would break the bundle.
 
 ```yaml
 on: [push, pull_request]
@@ -46,6 +46,22 @@ jobs:
       - run: gem install samagotchi rspec --no-document
       - run: chi bundle check .
       - run: chi bundle test .
+  oldest-chi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.4" }
+      - run: |
+          oldest=$(ruby -ryaml -e 'puts YAML.load_file("manifest.yml")["requires_chi"][/\d+(\.\d+)+/]')
+          gem install rspec --no-document
+          gem install samagotchi -v "$oldest" --no-document
+      - shell: bash   # stops when check fails, not only grep
+        run: |
+          chi bundle check . | tee check.txt
+          ! grep "^warn api" check.txt
+      - run: chi bundle test .
+        continue-on-error: true
   chi-main:
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -57,6 +73,8 @@ jobs:
       - run: git clone --depth 1 https://github.com/dm1try/samagotchi "$RUNNER_TEMP/chi"
       - run: ruby -I "$RUNNER_TEMP/chi/lib" "$RUNNER_TEMP/chi/bin/chi" bundle test .
 ```
+
+In the oldest chi's lane `check` loads the plugin there, and its `api` warning names a call that chi doesn't have (from chi 0.143.0 on; a call behind `ctx.respond_to?` is fine). That warning alone doesn't fail `check`, hence the `grep`. The tests may fail there without a fault in the bundle, when they use a helper the test kit got later (`bundle.after_turn`), so that step only informs. `chi bundle check` itself came in 0.86.0: with an older `requires_chi`, raise it or leave this lane out.
 
 `check` warns that chi ships a bundle of this name (`clash`). That is expected for a bundle chi has, and a warning doesn't fail the run.
 
