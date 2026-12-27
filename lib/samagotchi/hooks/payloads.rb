@@ -113,6 +113,13 @@ module Samagotchi
         peer_wait_ended: { peer: String, session_id: [String, nil], minutes: Integer }
       }.freeze
 
+      # The keys of a message chi promises to bundles (messages: above,
+      # ctx.messages, ctx.sessions.read), and what each holds. The others
+      # (at, source, hidden…) stay chi's own. No check reads this yet.
+      MESSAGE = { role: %w[user model system tool_response], content: String, kind: String }.freeze
+      # Those of MESSAGE only some messages have.
+      MESSAGE_SOMETIMES = %i[kind].freeze
+
       # The kinds a class doesn't say: the words for one, and its check.
       SHAPES = {
         call: ["a Hash with a String name:", ->(value) { value.is_a?(Hash) && value[:name].is_a?(String) }],
