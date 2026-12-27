@@ -24,7 +24,7 @@ module Samagotchi
       # objects behind a call (their names and keywords are their classes').
       # Resolved on use: Sessions alone loads ~150 files.
       MEMBERS = {
-        "Plugin::Api" => { ctx: "Plugin::Context" },
+        "Plugin::Api" => { ctx: "Plugin::Context", service: "Plugin::Service" },
         "Plugin::Context" => { sessions: "Plugin::Sessions", context: "Plugin::AttachedContext", peers: "Plugin::Peers",
                                http: "Plugin::Http", conversation: "Plugin::Conversation", panes: "Plugin::Panes",
                                chips: "Plugin::Chips", panels: "Plugin::PanelWords", grants: "Plugin::SessionGrants",

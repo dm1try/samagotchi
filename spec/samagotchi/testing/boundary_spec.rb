@@ -44,6 +44,7 @@ RSpec.describe Samagotchi::Testing::Boundary do
     root = File.expand_path("../../..", __dir__)
     calls = Samagotchi::BundleCommand::ApiCalls
     classes = (calls::ROOTS.values + calls::MEMBERS.values.flat_map(&:values)).uniq
+    classes << "Guardrails::Verdict" # event[:guardrail]
     sources = classes.map do |name|
       Samagotchi.const_get(name) # an autoload's location is the autoload line until it loads
       Object.const_source_location("Samagotchi::#{name}").first.delete_prefix("#{root}/")

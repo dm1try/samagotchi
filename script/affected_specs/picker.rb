@@ -29,7 +29,7 @@ module AffectedSpecs
   # missing. Not version.rb: every release bump touches it.
   API_FILES = %w[lib/samagotchi/plugin/**/* lib/samagotchi/hooks.rb lib/samagotchi/hooks/**/*
                  lib/samagotchi/testing.rb lib/samagotchi/testing/**/*
-                 lib/samagotchi/guardrails/gate.rb lib/samagotchi/guardrails/context.rb lib/samagotchi/guardrails/targets.rb
+                 lib/samagotchi/guardrails/gate.rb lib/samagotchi/guardrails/verdict.rb lib/samagotchi/guardrails/context.rb lib/samagotchi/guardrails/targets.rb
                  lib/samagotchi/bundle_manifest.rb lib/samagotchi/bundle_command/api_calls.rb
                  lib/samagotchi/panels.rb lib/samagotchi/message_actions.rb lib/samagotchi/block_renderers.rb
                  lib/samagotchi/bundle_command/runtime.rb lib/samagotchi/this_chi.rb lib/samagotchi/helper_launch.rb

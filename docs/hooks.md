@@ -75,7 +75,8 @@ An event's own keys are the keywords of its builder in `Hooks::Payloads` (`lib/s
 What each key holds (the kind of value, the words of `status:`, where nil is possible) is `Payloads::VALUES` in the same file.
 
 `messages:` is a **read-only copy**: a frozen array of copied message hashes
-(`{role:, content:, …}`). A hook that mutates it, or its strings, gets
+(`{role:, content:, …}`: those two always, `kind:` sometimes; the other keys are
+chi's own). A hook that mutates it, or its strings, gets
 undefined behaviour. `:before_tool_call` carries no messages (the gate stays
 cheap). An entry you or a plugin hid or masked (a drop or a replace of the
 conversation) comes as the model reads it, marked `hidden: true`, and a

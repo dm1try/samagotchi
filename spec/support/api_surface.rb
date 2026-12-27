@@ -4,6 +4,7 @@ require "samagotchi/bundle_command/api_calls"
 require "samagotchi/bundle_command/page_calls"
 require "samagotchi/bundle_command/runtime"
 require "samagotchi/bundle_manifest"
+require "samagotchi/guardrails/verdict"
 require "samagotchi/helper_launch"
 require "samagotchi/hooks"
 require "samagotchi/plugin/peer"
@@ -15,7 +16,7 @@ require "samagotchi/this_chi"
 # spec/fixtures/plugin_api_surface.txt is its checked-in copy
 # (api_surface_spec compares the two). A new public method, keyword, event
 # key or manifest key is in the list by itself; the lists here are only what
-# is left out (INTERNAL) and what the code can't say (EXPERIMENTAL,
+# is left out (INTERNAL) and what the code can't say (EXPERIMENTAL, VOTES,
 # PEER_DEFINES, PEER_HELPERS, PEER_SEND_ID).
 #
 # Only names, argument positions and flags: nothing a Ruby version or a
@@ -34,6 +35,10 @@ module ApiSurface
     # the test kit's own methods, values (the words of status:), the keys inside context: and targets:, and the
     # JavaScript of pages and frames.
     #
+    # What a block is handed is in the list: a service as chi.service.…, the verdict's votes as
+    # event.before_tool_call.guardrail.…, and the keys of a message (ctx.messages, ctx.sessions.read, an event's
+    # messages:) as message.…; a message's other keys are chi's own.
+    #
     # page.… is a page script's API. There the fields of what a call returns are in the list, and promised:
     # name[] is a row of the list that name returns.
   TEXT
@@ -46,6 +51,7 @@ module ApiSurface
                         peer_source], # gone: it only raises
     "Plugin::Context" => %i[as_command with_event],
     "Plugin::Peer" => %i[clock=], # specs set it
+    "Plugin::Service" => %i[bundle name running_process start], # the registry's and Running now's; start is #value
     "Pages::Runner::Collector" => %i[builder dsl params read_text?], # the runner reads them
     "Pages::Builder" => %i[data title]
   }.freeze
@@ -57,6 +63,11 @@ module ApiSurface
                   "manifest.panels", "page.runtime.follow_ups", "page.runtime.guard_blocks", "page.runtime.turn_excerpts", "page.runtime.turns",
                   "name Samagotchi::Plugin::Http",
                   "name Samagotchi::Plugin::Secrets", "name Samagotchi::Testing"].freeze
+
+  # What a hook does with event[:guardrail] (docs/hooks.md). Listed by hand:
+  # most of Guardrails::Verdict's public methods are chi's own. decided_by:
+  # is chi's own too.
+  VOTES = %i[deny! ask! allow? ask? deny?].freeze
 
   # The private methods a Plugin::Peer subclass defines (docs/plugins.md, Stable for bundles).
   PEER_DEFINES = %i[post check_hint! paired_lines transport_line peer_dir setup_paragraph skill_substitutions skill_installed].freeze
@@ -71,7 +82,7 @@ module ApiSurface
 
   # @return [Array<String>] sorted; "name", then its flags
   def lines
-    (objects + events + manifest + names + peer + command + pages).uniq.map { |line| experimental(line) }.sort
+    (objects + events + votes + messages + manifest + names + peer + command + pages).uniq.map { |line| experimental(line) }.sort
   end
 
   # @return [Array<String>] the facts in the checked-in file
@@ -93,6 +104,19 @@ module ApiSurface
     end
     # author: is there in a participant's turn only.
     own + payloads::RUNTIME.map { |key| "event.*.#{key}#{" sometimes" if key == :author}" }
+  end
+
+  def votes
+    VOTES.flat_map do |name|
+      parameters = Samagotchi::Guardrails::Verdict.instance_method(name).parameters
+      signature("event.before_tool_call.guardrail.#{name}", parameters.reject { |_, keyword| keyword == :decided_by })
+    end
+  end
+
+  # The keys of a message that are promised.
+  def messages
+    payloads = Samagotchi::Hooks::Payloads
+    payloads::MESSAGE.keys.map { |key| "message.#{key}#{" sometimes" if payloads::MESSAGE_SOMETIMES.include?(key)}" }
   end
 
   def manifest = Samagotchi::BundleManifest::KEYS.map { |key| "manifest.#{key}" }

@@ -7,6 +7,10 @@
 # the test kit's own methods, values (the words of status:), the keys inside context: and targets:, and the
 # JavaScript of pages and frames.
 #
+# What a block is handed is in the list: a service as chi.service.…, the verdict's votes as
+# event.before_tool_call.guardrail.…, and the keys of a message (ctx.messages, ctx.sessions.read, an event's
+# messages:) as message.…; a message's other keys are chi's own.
+#
 # page.… is a page script's API. There the fields of what a call returns are in the list, and promised:
 # name[] is a row of the list that name returns.
 chi.annotation
@@ -56,6 +60,14 @@ chi.replace_tools
 chi.service
 chi.service(arg 1) required
 chi.service(eager:)
+chi.service.on_stop
+chi.service.process=
+chi.service.process=(arg 1) required
+chi.service.running?
+chi.service.state
+chi.service.stop
+chi.service.stop(arg 1)
+chi.service.value
 chi.tool
 chi.tool(arg 1) required
 chi.tool(arg 2) required
@@ -481,6 +493,19 @@ event.before_tool_call.blocked
 event.before_tool_call.call
 event.before_tool_call.context
 event.before_tool_call.guardrail
+event.before_tool_call.guardrail.allow?
+event.before_tool_call.guardrail.ask!
+event.before_tool_call.guardrail.ask!(arg 1) required
+event.before_tool_call.guardrail.ask!(rule:)
+event.before_tool_call.guardrail.ask!(scopes:)
+event.before_tool_call.guardrail.ask!(source:)
+event.before_tool_call.guardrail.ask?
+event.before_tool_call.guardrail.deny!
+event.before_tool_call.guardrail.deny!(advice:)
+event.before_tool_call.guardrail.deny!(arg 1) required
+event.before_tool_call.guardrail.deny!(rule:)
+event.before_tool_call.guardrail.deny!(source:)
+event.before_tool_call.guardrail.deny?
 event.before_tool_call.iteration
 event.before_tool_call.params
 event.before_tool_call.targets
@@ -530,6 +555,9 @@ manifest.session_settings
 manifest.settings
 manifest.trust_level
 manifest.version
+message.content
+message.kind sometimes
+message.role
 name Samagotchi::AtomicFile.write
 name Samagotchi::AtomicFile.write(arg 1) required
 name Samagotchi::AtomicFile.write(arg 2) required

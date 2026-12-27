@@ -41,10 +41,11 @@ module Samagotchi
       # chi.command/tool/on/service/init, ctx.settings, ctx.sessions,
       # ctx.ask_model, ctx.notify, ctx.card, ctx.messages…). A member of
       # one (ctx.sessions.children) is listed when it came later; fork, send
-      # and read are in v0.2.0. Keys have no "?" (API_CALL drops it). A
-      # keyword added later is "call(keyword:)", the call's receiver as the
-      # plugin writes it (ApiCalls#keywords: `ctx.sessions.send(…,
+      # and read are in v0.2.0. A call has no "?", "!" or "=" here (API_CALL
+      # drops it). A keyword added later is "call(keyword:)", the call as the
+      # plugin writes it, its "?" too (ApiCalls#keywords: `ctx.sessions.send(…,
       # delivery:)` is seen, a `sessions = ctx.sessions` alias isn't).
+      # api_since_spec fails on a new name of the API list with no entry.
       # Events aren't listed: chi.on takes any symbol and an older chi never
       # fires one it doesn't know (harmless; chi bundle check warns on it).
       # A page script's calls (docs/pages.md) start with "page.", from the
@@ -61,26 +62,28 @@ module Samagotchi
         "ctx.cost" => "0.83.0", "ctx.sessions.children" => "0.34.0", "ctx.load_tools" => "0.99.0",
         "ctx.usage" => "0.100.0", "ctx.sessions.stop" => "0.34.0", "ctx.turn_author" => "0.106.0",
         "ctx.sessions.send(delivery:)" => "0.64.0",
-        "chi.toolkit(prompt:)" => "0.72.0", "ctx.ask_model(model:)" => "0.80.0", "chi.toolkit(groups:)" => "0.121.0",
+        "chi.tool(refs:)" => "0.62.0", "chi.toolkit(prompt:)" => "0.72.0", "ctx.ask_model(model:)" => "0.80.0", "chi.toolkit(groups:)" => "0.121.0",
         "chi.prompt_section" => "0.132.0", "chi.prompt_changed" => "0.132.0", "ctx.cache_confirm" => "0.132.0",
         "ctx.model_names" => "0.132.0", "chi.judgment" => "0.142.0", "ctx.judge" => "0.142.0",
         "ctx.judge_later" => "0.142.0", "ctx.judgments" => "0.142.0",
-        "ctx.context.decline" => "0.43.0", "ctx.context.declined(url:)" => "0.43.0", "ctx.context.attach(force:)" => "0.43.0",
+        "ctx.context.decline" => "0.43.0", "ctx.context.declined?(url:)" => "0.43.0", "ctx.context.attach(force:)" => "0.43.0",
         "ctx.ask_user(effects:)" => "0.86.0", "chi.toolkit(description:)" => "0.122.0",
         "ctx.context.propose" => "0.140.0", "ctx.context.candidates" => "0.140.0", "ctx.context.withdraw" => "0.140.0",
         "ctx.continues" => "0.141.0", "ctx.context.left_behind" => "0.141.0", "ctx.context.attach(movable:)" => "0.141.0",
         "ctx.session_dir" => "0.143.0", "ctx.session_dir(create:)" => "0.144.0",
-        "ctx.objectives" => "0.149.0", "ctx.turn_running?" => "0.149.0",
+        "ctx.objectives" => "0.149.0", "ctx.turn_running" => "0.149.0",
         "ctx.last_answer" => "0.154.0",
         "chi.on(on_error:)" => "0.157.0",
         "ctx.http.stream" => "0.183.0",
+        "ctx.session_state_dir" => "0.179.0",
+        "ctx.tool_id" => "0.181.0",
         "ctx.cancel_controller" => "0.183.0",
         "ctx.secrets" => "0.183.0",
         "ctx.sign_in" => "0.183.0",
         "ctx.card(between_turns:)" => "0.183.0",
         "chi.peer" => "0.188.0",
         "ctx.peers" => "0.188.0",
-        "ctx.turn_interactive?" => "0.193.0",
+        "ctx.turn_interactive" => "0.193.0",
         "ctx.card(rows:)" => "0.194.0",
         "ctx.peers.pair" => "0.194.0",
         "ctx.peers.unpair" => "0.194.0",
@@ -88,6 +91,7 @@ module Samagotchi
         "ctx.peers.wait" => "0.194.0",
         "ctx.peers.waiting" => "0.194.0",
         "ctx.peers.claim" => "0.194.0",
+        "ctx.peers.claimed" => "0.194.0",
         "ctx.peers.release" => "0.194.0",
         "ctx.peers.stop_waiting" => "0.194.0",
         "ctx.panes" => "0.194.0",
@@ -112,9 +116,15 @@ module Samagotchi
         "chi.no_reload" => "0.211.0",
         "chi.on_reload" => "0.211.0",
         "ctx.reload" => "0.211.0",
+        "ctx.peers.pair(folder:)" => "0.211.0",
+        "ctx.peers.unpair(why:)" => "0.211.0",
         "chi.toolkit(tools:)" => "0.212.0",
         "ctx.conversation" => "0.212.0",
         "ctx.found" => "0.213.0",
+        "ctx.peers.outbox" => "0.215.0",
+        "ctx.peers.outbox_add" => "0.215.0",
+        "ctx.peers.outbox_clear" => "0.215.0",
+        "chi.service.process" => "0.220.0",
         "ctx.peers.elsewhere" => "0.220.0",
         "ctx.messages(through:)" => "0.225.0",
         "page.param" => "0.201.0",

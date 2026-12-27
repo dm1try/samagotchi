@@ -583,7 +583,9 @@ manifest keys, the other names a bundle may use, and what a page script calls (`
 back. It is generated from the classes, and `api_surface_spec.rb` fails
 when the two differ: it prints the added (`+`) and removed (`-`) lines. To change the API on purpose:
 
-1. Change the code, `Plugin::Api::SINCE`, the docs and the CHANGELOG as for any API change.
+1. Change the code, the docs and the CHANGELOG as for any API change, and name a new call or keyword in the `# Unreleased` comment
+   of `Plugin::Api::SINCE` (a manifest key: `BundleManifest::SINCE`). `api_since_spec.rb` fails on a name of the list that has no
+   release there; its own list holds the names that are as old as the one they stand under, and doesn't grow.
 2. Run `UPDATE_PROMPTS=1 bundle exec rspec spec/samagotchi/plugin/api_surface_spec.rb` and commit the file with the change.
 3. The reviewer reads the file's diff. A `-` line, or a line that gains `required` or `sometimes`, can break a bundle:
    see "How a stable name goes away" in [plugins.md](plugins.md#stable-for-bundles).

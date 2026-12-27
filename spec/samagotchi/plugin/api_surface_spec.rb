@@ -19,6 +19,19 @@ RSpec.describe ApiSurface do
     expect(File.read(described_class::FILE)).to eq(described_class.text), "run: #{described_class::COMMAND}"
   end
 
+  it "lists what a block is handed: the service, the verdict's votes and a message's keys" do
+    service = described_class.lines.filter_map { |line| line[/\Achi\.service\.(\S+)\z/, 1] }
+    vote = "event.before_tool_call.guardrail"
+
+    expect(service).to eq(%w[on_stop process= running? state stop value])
+    expect(described_class.lines.grep(/\A#{vote}\./)).to eq(
+      ["#{vote}.allow?", "#{vote}.ask!", "#{vote}.ask!(arg 1) required", "#{vote}.ask!(rule:)", "#{vote}.ask!(scopes:)", "#{vote}.ask!(source:)",
+       "#{vote}.ask?", "#{vote}.deny!", "#{vote}.deny!(advice:)", "#{vote}.deny!(arg 1) required", "#{vote}.deny!(rule:)", "#{vote}.deny!(source:)",
+       "#{vote}.deny?"]
+    )
+    expect(described_class.lines.grep(/\Amessage\./)).to eq(["message.content", "message.kind sometimes", "message.role"])
+  end
+
   it "has every event key in docs/hooks.md, in the event's row" do
     rows = File.readlines(File.expand_path("../../../docs/hooks.md", __dir__)).grep(/\A\| `:\w+` \|/)
     payloads = Samagotchi::Hooks::Payloads
