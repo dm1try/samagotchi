@@ -9,7 +9,9 @@ require "samagotchi/model_overlay"
 require "samagotchi/guardrails/parent_approvals"
 require "samagotchi/pending_question"
 require "samagotchi/system_one/self_protect"
-require "samagotchi/testing"
+require "samagotchi/plugin/api"
+require "samagotchi/plugin/loader"
+require "samagotchi/tools/registry"
 
 # The optional guardrails bundle's rules (lib/samagotchi/bundles/guardrails):
 # what each one catches and what it lets through, in auto mode (the
@@ -433,14 +435,21 @@ RSpec.describe "The guardrails bundle's rules" do
     end
   end
 
-  # The knowledge bundle's tools name no rule: they run unasked, like
-  # web_search, a folder outside the repo too (its targets are a read).
-  context "the knowledge bundle's tools" do
-    around { |example| Samagotchi::Testing::Sandbox.with { example.run } }
+  # A bundle's own tools name no rule: they run unasked, like web_search, a
+  # folder outside the repo too (their targets are a read).
+  context "a bundle's own tools" do
+    let(:tools) { Samagotchi::Tools::Registry.new }
 
-    let(:tools) { Samagotchi::Testing::Bundle.shipped("knowledge").tools }
+    before do
+      registries = Samagotchi::Plugin::Registries.new(tools: tools)
+      api = Samagotchi::Plugin::Api.new(bundle: "notes", label: "plugin.rb (bundle notes)", registries: registries)
+      api.tool("notes_list", "lists the notes") { "ok" }
+      api.tool("notes_add", "adds a folder", targets: ->(args) { { paths: [args["location"]] } }) { "ok" }
+      api.tool("notes_sync", "adds a source", targets: ->(args) { { args: { kind: args["kind"] }, label: "notes: sync" } }) { "ok" }
+      api.commit!
+    end
 
-    def knowledge(name, args)
+    def bundle_tool(name, args)
       call = { name: name, args: args }
       v = Samagotchi::Guardrails::Verdict.new(call: call)
       v.context = context
@@ -452,15 +461,13 @@ RSpec.describe "The guardrails bundle's rules" do
       context "in #{strictness} mode" do
         let(:mode) { strictness }
 
-        it "lets all four through" do
-          outside = File.realpath(Dir.mktmpdir("knowledge-notes"))
-          expect(knowledge("knowledge_search", { "query" => "sso" })).to be_allow
-          folder = knowledge("knowledge_add", { "kind" => "folder", "location" => outside, "max_age" => "1d" })
+        it "lets them through: one without targets, one on a folder outside the repo, one on its args" do
+          outside = File.realpath(Dir.mktmpdir("notes"))
+          expect(bundle_tool("notes_list", {})).to be_allow
+          folder = bundle_tool("notes_add", { "location" => outside })
           expect(folder).to be_allow
           expect(folder.targets.paths).to eq([outside])
-          expect(knowledge("knowledge_add", { "kind" => "chi", "location" => "memories", "max_age" => "1h" })).to be_allow
-          expect(knowledge("knowledge_list", {})).to be_allow
-          expect(knowledge("knowledge_remove", { "name" => "x" })).to be_allow
+          expect(bundle_tool("notes_sync", { "kind" => "chi" })).to be_allow
         ensure
           FileUtils.rm_rf(outside) if outside
         end

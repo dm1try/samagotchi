@@ -241,6 +241,19 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(targets.call({ name: "knowledge_add", args: { "kind" => "chi", "location" => "memories" } }))
         .to eq(args: { kind: "chi", location: "memories" }, label: "knowledge: add memories")
     end
+
+    it "gets no vote from the bundle on its own tools, and a folder outside the repo is among a call's targets" do
+      folder = bundle.tool_call({ name: "knowledge_add", args: { "kind" => "folder", "location" => notes, "max_age" => "1d" } })
+      expect(folder.votes).to eq([])
+      expect(folder).to be_allow
+      expect(folder.targets.paths).to eq([File.realpath(notes)])
+      { "knowledge_search" => { "query" => "sso" }, "knowledge_list" => {}, "knowledge_remove" => { "name" => "x" },
+        "knowledge_add" => { "kind" => "chi", "location" => "memories", "max_age" => "1h" } }.each do |name, args|
+        verdict = bundle.tool_call({ name: name, args: args })
+        expect(verdict.votes).to eq([]), name
+        expect(verdict).to be_allow, name
+      end
+    end
   end
 
   it "lists the catalog for the user with /knowledge, a named one by its name" do
