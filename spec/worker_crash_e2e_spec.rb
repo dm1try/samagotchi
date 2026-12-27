@@ -58,16 +58,28 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
   # Starts the session with a worker that kills itself as +at+ begins
   # (KILL_AT); the workers after it run as always.
   def start_and_kill_at(at)
-    first = true
-    allow(manager).to receive(:worker_command).and_wrap_original do |original, *args, **options|
-      ruby, *rest = original.call(*args, **options)
-      next [ruby, *rest] unless first
-
-      first = false
-      ["/usr/bin/env", "KILL_AT=#{at}", ruby, "-r", File.expand_path("support/kill_at.rb", __dir__), *rest]
-    end
+    spoil_workers(1, "KILL_AT=#{at}")
     server.answer("PONG")
     start
+  end
+
+  # The next +count+ workers get +env+ (spec/support/kill_at.rb).
+  def spoil_workers(count, env)
+    allow(manager).to receive(:worker_command).and_wrap_original do |original, *args, **options|
+      ruby, *rest = original.call(*args, **options)
+      next [ruby, *rest] if (count -= 1).negative?
+
+      ["/usr/bin/env", env, ruby, "-r", File.expand_path("support/kill_at.rb", __dir__), *rest]
+    end
+  end
+
+  # +count+ workers crashed by now, none runs, and the session shows why.
+  def expect_crashed(count)
+    wait_for("#{count} crashed workers", timeout: 30) { records.count { |r| r.event == "crashed" } == count }
+    wait_for("the worker to be gone", timeout: 30) { manager.session_owner(@session.id).nil? }
+    session = Samagotchi::Session.load(@session.id)
+    expect(session).to have_attributes(status: "error", last_prompt: "planted crash", messages: [])
+    expect(Samagotchi::SessionRow.summary_text(session)).to eq("planted crash")
   end
 
   # The first worker killed itself; +claimed+: the messages it had taken.
@@ -194,5 +206,30 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
     expect_killed(claimed: %w[second steer])
     say("third")
     expect_conversation("first", "PONG", "second", "", /execute/, "steer", /cancelled \(worker-stopped\)/, "third", "PONG")
+  end
+
+  it "keeps a new session's first prompt while its workers crash as they start, and runs it once when one starts",
+     proves: %i[turn_ends message_taken] do
+    spoil_workers(2, "RAISE_AT=Samagotchi::Worker#build_engine@1")
+    server.answer("PONG")
+    start
+    expect_crashed(1)
+    manager.resume_session(@session.id)
+    expect_crashed(2)
+    sleep 1 # sleep-ok: time for a third worker nobody asked for
+    expect_crashed(2)
+    manager.resume_session(@session.id)
+    expect_conversation("first", "PONG")
+    say("second")
+    expect_conversation("first", "PONG", "second", "PONG")
+  end
+
+  it "never runs a first prompt again whose own turn crashed the worker", proves: %i[turn_ends message_taken] do
+    spoil_workers(1, "RAISE_AT=Samagotchi::Worker::SendersPart#run_initial_prompt@1")
+    server.answer("PONG")
+    start
+    expect_crashed(1)
+    say("second")
+    expect_conversation("second", "PONG")
   end
 end

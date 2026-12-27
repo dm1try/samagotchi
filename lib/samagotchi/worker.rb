@@ -698,6 +698,7 @@ module Samagotchi
     def crashed(error)
       # Its stderr is /dev/null: the log is the only trace of why.
       Log.exception(:worker, "crashed", error)
+      WorkerInbound.requeue_initial_prompt(@session, @session_dir) if @session && !@inbound&.initial_prompt_taken?
       Session.mark_error(@session_id, reason: error.message, state_dir: @state_dir)
       # A delegate's parent hears of it (best effort).
       ChildRing.ring(@session, why: "crash", state_dir: @state_dir) if @session

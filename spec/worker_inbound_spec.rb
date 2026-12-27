@@ -384,6 +384,52 @@ RSpec.describe Samagotchi::WorkerInbound do
     end
   end
 
+  describe ".requeue_initial_prompt" do
+    before do
+      session.last_prompt = "first"
+      session.first_turn_id = "f1"
+      session.status = Samagotchi::Session::STATUS_RUNNING
+    end
+
+    def queued
+      described_class.requeue_initial_prompt(session, session_dir)
+      Samagotchi::SessionInbox.find_new_input_files(session_dir).map { |file| Samagotchi::SessionInbox.read_input(file) }
+    end
+
+    it "queues the prompt as its sender's, with its turn id, before a message sent since" do
+      session.first_turn_client_id = "agent:codex"
+      Samagotchi::SessionInbox.write_input(session_dir, prompt: "second")
+
+      first, second = queued
+      expect(first).to have_attributes(prompt: "first", delivery: "queue")
+      expect(first.origin).to have_attributes(client_id: "agent:codex", enqueued_id: "f1")
+      expect(second.prompt).to eq("second")
+    end
+
+    it "keeps a Verify fresh child's claim" do
+      anchor = Samagotchi::VerifyAnchor.from("turn_id" => SecureRandom.uuid, "quote" => "It works.")
+      session.verify_fresh = Samagotchi::VerifyFreshOrigin.new(author: nil, mode: nil, of: "t1", anchor: anchor)
+
+      expect(queued.first.anchors.verify).to eq(anchor)
+    end
+
+    it "queues nothing for a schedule's prompt, a crash's reason, or a session with a conversation" do
+      session.first_turn_client_id = Samagotchi::ClientId.schedule("s1")
+      expect(queued).to be_empty
+      session.first_turn_client_id = nil
+      session.status = Samagotchi::Session::STATUS_ERROR
+      expect(queued).to be_empty
+      session.status = Samagotchi::Session::STATUS_RUNNING
+      session.messages = [{ role: "user", content: "first" }]
+      expect(queued).to be_empty
+    end
+
+    it "raises nothing for a created_at that is no time" do
+      session.created_at = "soon"
+      expect(queued).to be_empty
+    end
+  end
+
   describe "#take_input" do
     def write(prompt, **opts) = Samagotchi::SessionInbox.write_input(session_dir, prompt: prompt, **opts)
 
