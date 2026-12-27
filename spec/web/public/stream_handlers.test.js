@@ -832,17 +832,22 @@ test("a wake's context_added draws its note as the turn's opening, as a reload d
   assert.equal(plain.dataset.openingId, undefined);
 });
 
-test("a peer bundle's card or line reads the peers again (/claude pair's list, a wait that ran out); another's doesn't", () => {
+test("an unmarked card or line (a worker of chi 0.224 or older) is drawn and reads no peers; its peer message still does", () => {
   let reads = 0;
-  const page = fakePage();
-  const handlers = createStreamHandlers({ ...page.deps, peers: { refresh: () => { reads += 1; } } });
+  const { page, deps } = fakePage();
+  const handlers = createStreamHandlers({ ...deps, peers: { refresh: () => { reads += 1; } } });
   handlers.hook_notice({ hook: "plugin.rb (bundle claude-peer)", text: "No Claude Code session came in 10 min; /claude pair to wait again." });
-  handlers.hook_notice({ hook: "plugin.rb (bundle check-in)", text: "x" });
   handlers.card({ id: "c1", source: "claude-peer", title: "Claude Code sessions here", rows: [{ title: "a" }], actions: [] });
-  handlers.card({ id: "c2", source: "btw", title: "x", actions: [] });
-  handlers.card({ id: "c3", source: "vibe-peer", title: "Vibe", actions: [] });
-  handlers.hook_notice({ hook: "plugin.rb (bundle vibe-peer)", text: "waiting" });
-  assert.equal(reads, 4);
+  assert.equal(page.calls.filter((c) => c[0] === "turnDom.notice").length, 1);
+  assert.equal(page.calls.filter((c) => c[0] === "upsertCard").length, 1);
+  assert.equal(reads, 0);
+
+  handlers.context_added({ type: "context_added", label: "context claude-outbox", text: "Updated: claude-outbox", turn_start: true, turn_id: "T9",
+                           peer: { peer: "claude", label: "Claude", summary: "phase A is fine", serial: 4 } });
+  const [note] = page.calls.filter((c) => c[0] === "addNoteBubble").map((c) => elementOf(noteBubbleTemplate(c[1])));
+  assert.equal(note.querySelector(".peer-who").textContent, "Claude answered");
+  assert.equal(note.querySelector(".note-text").textContent, "phase A is fine");
+  assert.equal(reads, 1);
 });
 
 test("a card or line the worker marked as a peer's (peers: true) reads the peers again, whatever its bundle's name", () => {
