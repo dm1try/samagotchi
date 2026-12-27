@@ -302,6 +302,31 @@ RSpec.describe Samagotchi::UpdateCommand do
     expect(rows.map(&:status)).to eq(["installed (#{mismatch})", "updated (#{mismatch})", "restored missing files (#{mismatch})"])
   end
 
+  # A shipped bundle "paged" whose one page is +source+.
+  def paged_shipped(source, version)
+    root = File.join(tmp, "paged-gem", version, "lib", "samagotchi", "bundles")
+    FileUtils.mkdir_p(File.join(root, "paged", "scripts"))
+    File.write(File.join(root, "paged", "scripts", "board.rb"), source)
+    File.write(File.join(root, "paged", "manifest.yml"),
+               YAML.dump("name" => "paged", "version" => version, "scope" => "system", "files" => {}, "pages" => ["board.rb"],
+                         "scripts" => { "board.rb" => "sha256:#{Digest::SHA256.hexdigest(source)}" }))
+    root
+  end
+
+  it "says on a bundle's row that a page starts to read text of your sessions, and not when it did before" do
+    quiet = "runtime.turns { nil }\n"
+    reads = "runtime.turns(include_text: true) { nil }\n"
+    old = paged_shipped(quiet, "1.0.0")
+    Samagotchi::MemoryBundle::Installer.new(source: File.join(old, "paged"), name: "paged", scope: "system", strict: true, shipped_dir: old).run
+    says = "page board now reads text of your sessions"
+    run("--dry-run", shipped_dir: paged_shipped(reads, "1.1.0"))
+    expect(line("paged")).to match(/would update \(#{says}\)\z/)
+    run(shipped_dir: paged_shipped(reads, "1.1.0"))
+    expect(line("paged")).to match(/updated \(#{says}\)\z/)
+    run(shipped_dir: paged_shipped("#{reads}# more\n", "1.2.0"))
+    expect(line("paged")).to match(/1\.2\.0\s+updated\z/)
+  end
+
   it "puts a shipped bundle update's checksum warning on its row" do
     mismatch = "Checksum mismatch for skill.md: expected 00000000..., got 11111111..."
     update = Samagotchi::MemoryBundle::ShippedUpdate::Row.new(name: "coordinator", from: "0.8.0", to: "0.9.0", status: :updated,

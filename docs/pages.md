@@ -321,6 +321,22 @@ only as [plugins.md](plugins.md#stable-for-bundles) says; new names may come. No
 see everything: not the fields of a row inside a block, nor a `ui` or a listing handed to a method. Run the page in the
 bundle's own tests for those.
 
+### Pages that read text of your sessions
+
+`chi bundle install NAME` says in one line when a page of the bundle asks chi for text of your sessions:
+
+```
+Page guards: this page reads text of your sessions
+```
+
+It means that the page's script calls `runtime.turns` or `runtime.guard_blocks` with `include_text:` (anything but
+`false`), or `runtime.follow_ups` or `runtime.turn_excerpts`, which always give text. `chi bundle check` says the same as
+an `info text` line. `chi bundle upgrade` and `chi update` name only the pages that didn't read text before.
+
+It is a hint: nothing is asked and nothing is blocked. chi reads the script's own calls, so it misses one in another file
+of the bundle. And a page is a Ruby program that runs as you: it can open the session files by itself, and then no line
+says so. Install only bundles you trust.
+
 ## Pages from a bundle
 
 A bundle can ship pages: its manifest's `pages:` names scripts in its `scripts/` ([plugins.md](plugins.md)), each

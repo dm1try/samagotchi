@@ -99,6 +99,16 @@ RSpec.describe Samagotchi::BundleCommand::PageCalls do
     expect(names("page 'X' do |ui|\n  ui.nope(\n")).to eq([])
   end
 
+  it "knows a page that asks for text of the sessions: a read that always gives it, or include_text: with anything but false" do
+    text = ["runtime.follow_ups", "runtime.turn_excerpts([])", "runtime.turns(include_text: true) { nil }", "runtime.turns(:include_text => cases) { nil }",
+            "runtime.guard_blocks(days: 7, include_text: show == 'cases')", "include_text = 1\nruntime.turns(include_text:) { nil }", "runtime.turns(**options) { nil }",
+            "chi = runtime\nchi.follow_ups", "def read = runtime.follow_ups(days: 7)", "runtime.follow_ups if runtime.respond_to?(:follow_ups)"]
+    none = ["runtime.turns { nil }", "runtime.turns(days: 7, include_text: false) { nil }", "runtime.guard_blocks", "runtime.sessions(days: 7)",
+            "# runtime.follow_ups", "other.follow_ups", "def follow_ups = 1\nfollow_ups", "page 'x' do |ui|"]
+    expect(text.reject { |source| described_class.new(source).reads_text? }).to eq([])
+    expect(none.select { |source| described_class.new(source).reads_text? }).to eq([])
+  end
+
   it "finds nothing in the pages docs/pages.md shows" do
     examples = File.read(File.expand_path("../../../docs/pages.md", __dir__))
                    .scan(/^```ruby\n(.*?)^```/m).map { |(source)| source.gsub(/^ *\.\.\.$/, "") }

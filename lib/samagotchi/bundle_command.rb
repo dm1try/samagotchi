@@ -5,6 +5,7 @@ require_relative "cli/exit"
 require_relative "live_versions"
 require_relative "memory_bundle"
 require_relative "plugin/reload_words"
+require_relative "bundle_command/page_text"
 require_relative "bundle_command/record_lines"
 
 module Samagotchi
@@ -342,15 +343,14 @@ module Samagotchi
                                               refuse_mismatch: true, **)
     end
 
-    # Runs +installer+, prints the version line and its summary, then yields
-    # the manifest. Ensures the extracted source dir is cleaned up even if an
-    # exception occurs between installer.run and the block (e.g. summary,
-    # print_plugin). The block (upgrade_conflicts) still sees
-    # the files because cleanup happens after the block returns or raises.
+    # Runs +installer+, prints the version line, its summary and the pages that
+    # read text, then yields the manifest. The extracted source dir goes after
+    # the block (upgrade_conflicts reads it), whatever raised.
     # @return [Integer] the block's exit status, or 1 after "<failed> failed: …"
     def run_installer(installer, bundle_name, failed:)
       # The version installed before, read before the run rewrites the record.
       old = Samagotchi::MemoryBundle::Provenance.new(name: bundle_name).record&.version.to_s
+      read_text = failed == "Upgrade" ? PageText.installed(bundle_name) : []
       _nd, manifest = installer.run
       version = manifest&.version.to_s
       # Current: the same version, and the run wrote nothing.
@@ -359,6 +359,7 @@ module Samagotchi
       @stdout.puts line if line
       summary = installer.summary(current: current)
       @stdout.puts summary unless summary.empty?
+      PageText.say(@stdout, PageText.installed(bundle_name) - read_text) if manifest
       yield manifest
     rescue Samagotchi::MemoryBundle::Installer::InstallError => e
       @stderr.puts "#{failed} failed: #{e.message}"

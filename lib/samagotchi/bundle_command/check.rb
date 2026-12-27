@@ -12,6 +12,7 @@ require_relative "../version"
 require_relative "../cli/flags"
 require_relative "api_calls"
 require_relative "page_calls"
+require_relative "page_text"
 
 module Samagotchi
   class BundleCommand
@@ -231,8 +232,12 @@ module Samagotchi
       end
 
       # A page's script Ruby can't read: every run of the page would fail.
+      # And which pages ask for text of the user's sessions, as an install says.
       def check_pages(manifest)
-        page_sources(manifest).each { |rel, source| check_syntax(:page, rel, source) }
+        page_sources(manifest).each do |rel, source|
+          check_syntax(:page, rel, source)
+          add(:info, :text, rel, PageText.line([File.basename(rel, ".rb")])) if PageCalls.new(source).reads_text?
+        end
       end
 
       def check_syntax(code, rel, source)

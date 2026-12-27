@@ -22,6 +22,7 @@ and commands may change between minor versions. How releases are made:
 - The debug log has one `left_input` record for each message a killed worker had taken: `fate` says whether it runs again, was in the cut turn, or is only shown.
 - `input_merged` log records name the messages that went into the running turn (`enqueued_ids`), and `interrupted_turn_settled` the message whose turn a killed worker left (`enqueued_id`), with its turn's id (`turn_id`) also when the worker died before the turn's first step.
 - Pages: `runtime.turns(project:, days:) { |session| … }` gives a page your turns and their tool calls over the last days, one session at a time: who opened a turn, how each call ended, which guard blocked it, and whether a fork copied it. With `include_text: true` it gives their texts too, with known key shapes replaced by `[redacted]` and nothing of a participant's turn or of a step you hid with `/edits`. Experimental ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
+- `chi bundle install` says in one line when a page of the bundle asks chi for text of your sessions (`Page guards: this page reads text of your sessions`), and `chi bundle check` has the same as an info line. `chi bundle upgrade` and `chi update` say it only for a page that didn't read text before. It is a hint, not a gate: a page can also open the session files by itself ([docs/pages.md](docs/pages.md#pages-that-read-text-of-your-sessions)).
 
 ### Changed
 

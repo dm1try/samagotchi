@@ -16,6 +16,7 @@ require_relative "status"
 require_relative "system_bundle"
 require_relative "trash"
 require_relative "../memory_paths"
+require_relative "../bundle_command/page_text"
 require_relative "../version"
 
 module Samagotchi
@@ -61,11 +62,13 @@ module Samagotchi
       # (Installer#trash_copy_line).
       # earlier: the merge notes on its record when the plan read it
       # (InstalledBundles::FileStanding::MergeNote): this run's own merges aren't among them.
+      # text_pages: the pages that ask chi for text of the user's sessions and
+      # didn't in the installed version (a :would_update row's, kept by apply).
       # manifest: what a row at the shipped version says of its manifest.yml
       # (ManifestStanding.keep's line: would keep or kept it, or why not and
       # the command), nil when nothing.
       Row = Struct.new(:name, :from, :to, :status, :note, :merged, :behind, :replaced, :source_dir, :scope, :added_files, :adds,
-                       :kept_own, :trash_copy, :earlier, :manifest, keyword_init: true) do
+                       :kept_own, :trash_copy, :earlier, :manifest, :text_pages, keyword_init: true) do
         def kept = Array(behind).map(&:file)
       end
 
@@ -215,6 +218,7 @@ module Samagotchi
         row.merged = forecast.merged
         row.behind = forecast.behind
         row.replaced = trash_bound(name, bundle, manifest, row.source_dir)
+        row.text_pages = BundleCommand::PageText.names(manifest.pages, File.join(row.source_dir, "scripts")) - BundleCommand::PageText.installed(name)
         row.status = :would_update
         row.note = planned_mismatch_note(row)
         row
