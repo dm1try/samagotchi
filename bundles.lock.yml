@@ -18,6 +18,11 @@ bundles:
     tag: v0.2.1
     commit: bdf0cec1da80906611df1d096c1b8893813b7b3c
     digest: sha256:388f3d1a853685ed81f42c3ac3da746bfddb62ec5019a51820ba7e729531133a
+  ruby:
+    repo: https://github.com/dm1try/chi-ruby
+    tag: v0.1.3
+    commit: 07d09473b3b49ce5f23d233f6a926a5d967e099d
+    digest: sha256:1090bf98c17ebd8f2bfcdfbad2577542d5d5f7d4976d0fa0ef7bb08dea711017
   source-links:
     repo: https://github.com/dm1try/chi-source-links
     tag: v0.7.2
