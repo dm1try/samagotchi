@@ -90,6 +90,14 @@ RSpec.describe LogWitness do
     expect(broken(continued)).to be_empty
   end
 
+  it "takes a claimed message its next worker found merged or shows for taken, and waits for the turn of one it queued again" do
+    fates = %w[merged shown queued].to_h do |fate|
+      left = line(11, :worker, "left_input", fate: fate, enqueued_id: "m4")
+      [fate, witness(good.map { |l| l.include?("input_merged") ? left : l }).breaks.map(&:rule)]
+    end
+    expect(fates).to eq("merged" => [], "shown" => [], "queued" => [:message_taken])
+  end
+
   it "doesn't believe a kill that isn't declared, nor one of a pid that stopped or never started" do
     expect(broken(good, killed: [])).to eq(%i[one_worker worker_ends])
     expect(broken(good, killed: [10, 11])).to eq(%i[worker_ends])

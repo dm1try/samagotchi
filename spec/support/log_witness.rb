@@ -103,6 +103,9 @@ class LogWitness
       when "turn_enqueued" then @messages[fields["enqueued_id"]] = record
       when "turn_dequeued" then close(@messages, :message_taken, fields["enqueued_id"])
       when "input_merged" then fields["enqueued_ids"].to_s.split(",").each { |id| close(@messages, :message_taken, id) }
+      # What a killed worker had claimed: its next one says it is in the cut
+      # turn, or shows it; one it queued again has its turn's start to come.
+      when "left_input" then close(@messages, :message_taken, fields["enqueued_id"]) if %w[merged shown].include?(fields["fate"])
       when "save_shape" then saved(record, fields)
       end
     end
