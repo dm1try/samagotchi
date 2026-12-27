@@ -58,7 +58,9 @@ module SessionLifecycleWriterCalls
       "lib/samagotchi/session_manager/delivery.rb#write_turn_input" =>
         "shared: deliver_turn's seat holds the session's lock across the whole delivery (InboxDelivery::Hold).",
       "lib/samagotchi/bridge/turn_routes.rb#enqueue_turn" =>
-        "worker-side: the worker's own Bridge writes its own session's input (an attached TUI's turn, the input fallback)."
+        "worker-side: the worker's own Bridge writes its own session's input (an attached TUI's turn, the input fallback).",
+      "lib/samagotchi/worker_inbound.rb#requeue_initial_prompt" =>
+        "worker-side: a worker that crashed as it started, still under its owner lock, queues the first prompt it never took."
     },
     "SessionInbox.write_note" => {
       "lib/samagotchi/note_delivery.rb#deliver" =>

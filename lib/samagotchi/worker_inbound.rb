@@ -338,11 +338,40 @@ module Samagotchi
     # none (a web tab's or a TUI's does, from this chi on), nor did one from
     # before either field.
     # @return [TurnOrigin]
-    def initial_origin
-      client_id = @session.first_turn_client_id
-      client_id ||= ClientId.delegate(@session.parent_id) if @session.delegate? && @session.parent_id
-      TurnOrigin.of(client_id: client_id || ClientId::FIRST_PROMPT, enqueued_id: @session.first_turn_id)
+    def initial_origin = self.class.initial_origin(@session)
+
+    def self.initial_origin(session)
+      client_id = session.first_turn_client_id
+      client_id ||= ClientId.delegate(session.parent_id) if session.delegate? && session.parent_id
+      TurnOrigin.of(client_id: client_id || ClientId::FIRST_PROMPT, enqueued_id: session.first_turn_id)
     end
+
+    # Its worker crashed before it took the first prompt (#initial_prompt_taken?):
+    # the prompt waits in input/, as a message sent since does, and the next
+    # start runs it. last_prompt then says why the worker crashed
+    # (Session.mark_error; a session already errored holds only that). Named by
+    # the session's creation, so it runs before what was sent since. Not a
+    # schedule's: its next firing sends it again, and skips a session with a
+    # prompt queued.
+    # @param session [Session]
+    def self.requeue_initial_prompt(session, session_dir)
+      return if session.status == Session::STATUS_ERROR || !initial_prompt_pending?(session)
+
+      origin = initial_origin(session)
+      return if ClientId.schedule?(origin.client_id)
+
+      kept = SessionInbox.write_input(session_dir, prompt: session.last_prompt, client_id: origin.client_id,
+                                                   enqueued_id: origin.enqueued_id, delivery: Delivery::QUEUE,
+                                                   anchors: { verify: session.verify_fresh&.anchor },
+                                                   now: Time.parse(session.created_at).localtime)
+      Log.info(:worker, "first_prompt_requeued", kept: !!kept, enqueued_id: origin.enqueued_id)
+    rescue ArgumentError => e
+      # A created_at that is no time: the crash is still marked.
+      Log.warn(:worker, "first_prompt_requeue_failed", error: e.class.name, msg: e.message)
+    end
+
+    # Whether this worker took the first prompt (or saw there is none).
+    def initial_prompt_taken? = !!@initial_prompt_taken
 
     # The first prompt as a command (queued): the session was saved as
     # running for a turn that won't run.
