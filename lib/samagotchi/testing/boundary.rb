@@ -64,10 +64,6 @@ module Samagotchi
       # bundle => {reference => why}: what each shipped bundle reaches
       # beyond ALLOWED today, its specs' (why "spec: …") included.
       EXCEPTIONS = {
-        "agents-md" => {
-          'require "samagotchi/guardrails/context"' => "for GitInfo: a ctx helper for the checkout's files could replace it",
-          "Samagotchi::Guardrails::GitInfo.new" => "the work tree's top for the AGENTS.md chain (ctx.repo_root covers the top only)"
-        },
         # Its command gets chi's objects (runtime.chi, runtime.launch); its specs make them for temp folders.
         "desktop" => {
           'require "samagotchi/helper_launch"' => "spec: for HelperLaunch",

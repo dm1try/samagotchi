@@ -1038,10 +1038,10 @@ AGENTS.md for pkg/inner/ (applies to work under pkg/inner/):
   already there. A steer the model answered past (never injected) is absent,
   so it fires again on the next touch; a resume, a woken worker or a fork
   pick the set up from their messages. It never stops generation or thinking.
-- **Scope:** the touched file's own git root must be the session's checkout:
-  a file in another repository, a nested repository or a submodule is
-  ignored. Paths compare by `File.realpath`, so a symlinked cwd (a macOS
-  `/tmp`) still matches.
+- **Scope:** the touched file must belong to the session's checkout:
+  a file in another repository, a nested repository, a submodule or a worktree
+  inside the checkout is ignored, also one made during the session. Paths
+  compare by `File.realpath`, so a symlinked cwd (a macOS `/tmp`) still matches.
 - Directories whose `AGENTS.md` is already in the system prompt (`ctx.prompt_files`:
   the chain and appended files) are skipped, as is a file at the checkout top
   (its `AGENTS.md` is the chain's first).
