@@ -6,7 +6,6 @@ require "open3"
 require "securerandom"
 require "socket"
 require "tmpdir"
-require "samagotchi/context_quote"
 require "samagotchi/testing/rspec"
 require_relative "support/desktop_helpers"
 
@@ -161,7 +160,7 @@ RSpec.describe "the desktop helper's Swift sources", :macos_build, if: ENV["SAMA
         copies = Dir[File.join(temp_dir, "chi-helper-sent", "*")]
         expect(copies.map { |c| File.extname(c) }).to eq([".tiff"])
         expect(File.read(copies.first)).to eq("tiff")
-        expect(calls[1]["stdin"]).to eq("\e[200~#{Samagotchi::ContextQuote.block(context)}same bug?\n'#{finder}'\n#{copies.first}\e[201~")
+        expect(calls[1]["stdin"]).to eq("\e[200~> line one\n>\n> line three\n\nsame bug?\n'#{finder}'\n#{copies.first}\e[201~")
       end
 
       it "with --paste-only presses no Enter and ends the paste with a newline" do
@@ -335,7 +334,7 @@ RSpec.describe "the desktop helper's Swift sources", :macos_build, if: ENV["SAMA
       let(:name) { server("chi-spec-s", "/bin/sh") }
       let(:out_file) { File.join(tmp, "out") }
       let(:message) { "same bug?" }
-      let(:text) { "#{Samagotchi::ContextQuote.block("line one\nline two\n")}#{message}" }
+      let(:text) { "> line one\n> line two\n\n#{message}" }
 
       it "pastes quote and message as one bracketed paste, then presses Enter; no buffer left" do
         id = recorder(name, out_file)

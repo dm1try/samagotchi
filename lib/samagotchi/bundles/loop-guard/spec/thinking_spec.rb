@@ -18,7 +18,8 @@ RSpec.describe "The loop-guard thinking watch", :bundle do
   let(:fixtures) { File.expand_path("fixtures/thinking", __dir__) }
   # The module chi evaluated the plugin in (ThinkingWatch, Plugin).
   let(:mod) { load_bundle(bundle_dir).namespace }
-  let(:batch) { Samagotchi::Hooks::StreamWatch::EVERY_CHARS }
+  # How many new characters make chi fire (docs/hooks.md, Watching the stream).
+  let(:batch) { 2000 }
 
   # A fixture's text, its header lines ("# key: value") dropped and read.
   def fixture(name)

@@ -6,8 +6,7 @@ module Samagotchi
     # bundles"): ALLOWED is the checked copy of that list. #scan finds a
     # bundle's other references to Samagotchi:: and requires of chi's files;
     # EXCEPTIONS is what the shipped bundles reach today anyway, each with
-    # why: the APIs to design before that bundle could leave chi's repo
-    # (spec/samagotchi/testing/boundary_spec.rb keeps both exact).
+    # why (spec/samagotchi/testing/boundary_spec.rb keeps both exact).
     module Boundary
       LIB_DIR = File.expand_path("../..", __dir__)
 
@@ -62,26 +61,23 @@ module Samagotchi
       ALLOWED_REQUIRES = (ALLOWED.map(&:file) + %w[samagotchi/testing/rspec samagotchi/testing/minitest]).uniq.freeze
 
       # bundle => {reference => why}: what each shipped bundle reaches
-      # beyond ALLOWED today, its specs' (why "spec: …") included.
+      # beyond ALLOWED today, its specs' (why "spec: …") included. A name may
+      # stay for good: a public call is made when a second bundle needs it,
+      # or when this one is to leave chi's repo.
       EXCEPTIONS = {
-        # Its command gets chi's objects (runtime.chi, runtime.launch); its specs make them for temp folders.
         "desktop" => {
           'require "samagotchi/helper_launch"' => "spec: for HelperLaunch",
-          "Samagotchi::HelperLaunch.new" => "spec: runtime.launch over a temp home: the kit could run a bundle's command",
-          'require "samagotchi/this_chi"' => "spec: for ThisChi",
-          "Samagotchi::ThisChi.current" => "spec: runtime.chi for a given env and chi home",
-          "Samagotchi::ChiHome::Record.new" => "spec: a chi home for runtime.chi to boot",
-          'require "samagotchi/context_quote"' => "spec: for ContextQuote",
-          "Samagotchi::ContextQuote.block" => "spec: the app writes a quote as chi reads it"
+          "Samagotchi::HelperLaunch.new" => "spec: runtime.launch, made for this bundle alone"
         },
         "loop-guard" => {
           'require "samagotchi/llm/native_tool_normalizer"' => "spec: for NativeToolNormalizer",
-          "Samagotchi::LLM::NativeToolNormalizer.normalize" => "spec: replays recorded calls in the shape chi's parser gives",
-          "Samagotchi::Hooks::StreamWatch::EVERY_CHARS" => "spec: the stream watch's batch size (a ctx or kit value later)"
+          "Samagotchi::LLM::NativeToolNormalizer.normalize" =>
+            "spec: chi's own shape of a model's call, for the replay; a kit call when a second bundle replays"
         },
         "slow-commands" => {
           'require "samagotchi/guardrails/shell_lex"' => "for ShellLex",
-          "Samagotchi::Guardrails::ShellLex" => "splits a command into its parts: needs a stable shell-parsing helper"
+          "Samagotchi::Guardrails::ShellLex" =>
+            "stays: the guardrails' own reader, free to change; a public call when a second bundle splits commands"
         }
       }.freeze
 

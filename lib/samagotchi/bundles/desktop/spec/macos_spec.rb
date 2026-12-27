@@ -38,7 +38,7 @@ RSpec.describe ChiDesktop::MacOS do
   subject(:macos) do
     helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner,
               source_dir: source_dir, ruby: "/opt/ruby/bin/ruby", version: "9.9.9",
-              arch: "arm64", sources_dir: sources_dir, register: register)
+              arch: "arm64", sources_dir: sources_dir, register: register, chi_env: chi_env)
   end
 
   let(:tmp) { Dir.mktmpdir("desktop-macos") }
@@ -46,7 +46,9 @@ RSpec.describe ChiDesktop::MacOS do
   let(:support_dir) { File.join(tmp, "Support", "Chi Helper") }
   let(:sources_dir) { File.join(tmp, "src").tap { |d| FileUtils.mkdir_p(d) } }
   let(:source_dir) { File.join(tmp, "chi").tap { |d| FileUtils.mkdir_p(File.join(d, ".git")) } }
+  # The shell's env, and what of it chi says it needs (runtime.chi.env).
   let(:env) { { "HOME" => tmp } }
+  let(:chi_env) { {} }
   # swiftc "compiles" by writing the -o file, so the build looks real.
   let(:runner) do
     DesktopFakeRunner.new("xcrun" => ["/usr/bin/swiftc\n", true]) do |argv|
@@ -93,13 +95,12 @@ RSpec.describe ChiDesktop::MacOS do
       expect(config["version"]).to eq("9.9.9")
     end
 
-    # Never RUBYLIB; GEM_HOME/GEM_PATH only for a [ruby, chi] argv (its wrapper may need them).
-    it "copies only the allowlisted variables that are set, and always LANG" do
-      env.merge!("XDG_STATE_HOME" => "/s", "XDG_CONFIG_HOME" => "/c", "GEM_HOME" => "/g", "GEM_PATH" => "/g:/h",
-                 "RUBYLIB" => "/l", "GITHUB_TOKEN" => "secret", "SAMAGOTCHI_ENV" => "test", "OPENROUTER_API_KEY" => "k",
+    it "bakes what chi says it needs, and nothing else of the shell's, and always LANG" do
+      chi_env.merge!("XDG_STATE_HOME" => "/s", "GEM_HOME" => "/g")
+      env.merge!("XDG_STATE_HOME" => "/shell", "XDG_CONFIG_HOME" => "/c", "GEM_PATH" => "/g:/h", "RUBYLIB" => "/l",
+                 "GITHUB_TOKEN" => "secret", "SAMAGOTCHI_ENV" => "test", "OPENROUTER_API_KEY" => "k",
                  "LANG" => "C", "BUNDLE_GEMFILE" => "/x/Gemfile", "XDG_DATA_HOME" => "/d")
-      expect(macos.launch_config["env"]).to eq("LANG" => "en_US.UTF-8", "XDG_STATE_HOME" => "/s", "XDG_CONFIG_HOME" => "/c",
-                                               "GEM_HOME" => "/g", "GEM_PATH" => "/g:/h")
+      expect(macos.launch_config["env"]).to eq("LANG" => "en_US.UTF-8", "XDG_STATE_HOME" => "/s", "GEM_HOME" => "/g")
     end
 
     it "bakes a filtered PATH without adding tokens or runtime settings" do
@@ -112,35 +113,6 @@ RSpec.describe ChiDesktop::MacOS do
     it "leaves PATH out when it has no absolute entries" do
       env["PATH"] = "rel:."
       expect(macos.launch_config["env"]).not_to have_key("PATH")
-    end
-
-    # launchd starts the helper in /, where a relative dir means /rel.
-    it "bakes a relative XDG_CONFIG_HOME / XDG_STATE_HOME made absolute from the install's cwd" do
-      env.merge!("XDG_CONFIG_HOME" => "rel/config", "XDG_STATE_HOME" => "rel/state")
-      Dir.chdir(tmp) do
-        cwd = Dir.pwd
-        expect(macos.launch_config["env"]).to include("XDG_CONFIG_HOME" => File.join(cwd, "rel/config"),
-                                                      "XDG_STATE_HOME" => File.join(cwd, "rel/state"))
-      end
-    end
-
-    it "leaves out allowlisted variables set to an empty string" do
-      env["XDG_STATE_HOME"] = ""
-      expect(macos.launch_config["env"]).to eq("LANG" => "en_US.UTF-8")
-    end
-
-    it "boots the chi home when there is one: its ruby, its gem path in the -e string, then --" do
-      home = Samagotchi::ChiHome::Record.new(ruby: "/home/ruby", gem_home: "/home/gems", gem_path: "/home/gems",
-                                             mise: nil, set_at: "t", set_by_version: "9.9.9")
-      helper = helper_of(app_dir: app_dir, support_dir: support_dir,
-                         env: env.merge("GEM_HOME" => "/g", "GEM_PATH" => "/g", "RUBYLIB" => "/l"),
-                         runner: runner, source_dir: source_dir, ruby: "/opt/ruby/bin/ruby", version: "9.9.9",
-                         arch: "arm64", sources_dir: sources_dir, chi_home: home)
-      config = helper.launch_config
-      expect(config["argv"]).to eq(["/home/ruby", "-e",
-                                    "Gem.paths = {'GEM_HOME' => \"/home/gems\", 'GEM_PATH' => \"/home/gems\"}; " \
-                                    "gem 'samagotchi', '>= 0.a'; load Gem.bin_path('samagotchi', 'chi')", "--"])
-      expect(config["env"]).to eq("LANG" => "en_US.UTF-8")
     end
   end
 
@@ -261,7 +233,7 @@ RSpec.describe ChiDesktop::MacOS do
       macos.install
       old_launch = File.read(launch_file)
       failing = DesktopFakeRunner.new("xcrun" => ["/usr/bin/swiftc\n", true], "swiftc" => ["App.swift:1: error: nope", false])
-      macos2 = helper_of(app_dir: app_dir, support_dir: support_dir, env: env.merge("XDG_STATE_HOME" => "/new"),
+      macos2 = helper_of(app_dir: app_dir, support_dir: support_dir, env: env, chi_env: { "XDG_STATE_HOME" => "/new" },
                          runner: failing, source_dir: source_dir, version: "10.0.0", arch: "arm64",
                          sources_dir: sources_dir)
       expect { macos2.install(force: true) }.to raise_error(described_class::Error, /App.swift:1: error: nope/)
@@ -386,9 +358,9 @@ RSpec.describe ChiDesktop::MacOS do
       File.write(File.join(source_dir, "bin", "chi"), "")
     end
 
-    def helper(version: "9.9.9", env: self.env, ruby: File.join(tmp, "ruby"))
+    def helper(version: "9.9.9", env: self.env, chi_env: {}, ruby: File.join(tmp, "ruby"))
       helper_of(app_dir: app_dir, support_dir: support_dir, env: env, runner: runner, source_dir: source_dir,
-                ruby: ruby, version: version, arch: "arm64", sources_dir: sources_dir)
+                ruby: ruby, version: version, arch: "arm64", sources_dir: sources_dir, chi_env: chi_env)
     end
 
     def launch_json = JSON.parse(File.read(launch_file))
@@ -400,7 +372,7 @@ RSpec.describe ChiDesktop::MacOS do
       expect(helper.stale?).to be(false)
       expect(helper.launch_outdated?).to be(false)
 
-      newer = helper(version: "9.9.10", env: env.merge("XDG_STATE_HOME" => "/elsewhere"))
+      newer = helper(version: "9.9.10", chi_env: { "XDG_STATE_HOME" => "/elsewhere" })
       expect(newer.stale?).to be(false)
       expect(newer.launch_outdated?).to be(true)
 
@@ -425,7 +397,7 @@ RSpec.describe ChiDesktop::MacOS do
     end
 
     it "fills a missing PATH on refresh, keeping the installed env without rebuilding" do
-      installed = helper(env: env.merge("PATH" => "/a", "XDG_STATE_HOME" => "/installed/state"))
+      installed = helper(env: env.merge("PATH" => "/a"), chi_env: { "XDG_STATE_HOME" => "/installed/state" })
       installed.install
       launch = JSON.parse(File.read(launch_file))
       launch["env"].delete("PATH")
@@ -590,22 +562,21 @@ RSpec.describe ChiDesktop::MacOS do
         helper.upgrade
         expect(launch_json["argv"]).to eq(argv)
         expect(launch_json["env"].keys).not_to include("GEM_HOME", "GEM_PATH", "RUBYLIB")
-        helper(env: env.merge("GEM_HOME" => "/shell")).upgrade
+        helper(chi_env: { "GEM_HOME" => "/shell" }).upgrade
         expect(launch_json["env"]).to include("GEM_HOME" => "/shell")
       end
 
       it "moves to the home's boot on upgrade, without GEM_*; keep_launch over a home boot takes none either" do
-        home = Samagotchi::ChiHome::Record.new(ruby: File.join(tmp, "ruby"), gem_home: "/hg", gem_path: "/hg", mise: nil,
-                                               set_at: "t", set_by_version: "9.9.9")
+        boot = [File.join(tmp, "ruby"), "-e", "Gem.paths = {}; gem 'samagotchi'", "--"]
         homed = helper_of(app_dir: app_dir, support_dir: support_dir, env: env.merge("GEM_HOME" => "/shell"),
-                          runner: runner, source_dir: source_dir, ruby: File.join(tmp, "ruby"), version: "9.9.9",
-                          arch: "arm64", sources_dir: sources_dir, chi_home: home)
+                          runner: runner, source_dir: source_dir, argv: boot, version: "9.9.9",
+                          arch: "arm64", sources_dir: sources_dir)
         homed.upgrade
-        expect(launch_json["argv"][1]).to eq("-e")
+        expect(launch_json["argv"]).to eq(boot)
         expect(launch_json["env"].keys).not_to include("GEM_HOME", "GEM_PATH")
 
-        helper(env: env.merge("GEM_HOME" => "/shell")).upgrade(keep_launch: true)
-        expect(launch_json["argv"][1]).to eq("-e")
+        helper(chi_env: { "GEM_HOME" => "/shell" }).upgrade(keep_launch: true)
+        expect(launch_json["argv"]).to eq(boot)
         expect(launch_json["env"].keys).not_to include("GEM_HOME", "GEM_PATH")
       end
     end
@@ -924,7 +895,7 @@ RSpec.describe ChiDesktop::MacOS do
     end
 
     it "reports the app version, launch file, baked dirs, Service and running state" do
-      env["XDG_STATE_HOME"] = "/state"
+      chi_env["XDG_STATE_HOME"] = "/state"
       macos.install
       File.write(File.join(support_dir, "hotkey.json"), JSON.generate("keys" => "⌃⌥⌘N", "registered" => true))
       dump = "{ NSBundleIdentifier = \"dev.samagotchi.chi-helper\"; }"
