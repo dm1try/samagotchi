@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-# The skills bundle (docs/bundles.md, The skills bundle): a skill is a memory
-# named skill_<name> that holds the steps of a task done with the user
-# (docs/memory.md, Skills). The system bundle's identity already tells the
-# model to save, follow and update skills; this bundle adds `/skill` for the
-# user and keeps an eye on the model's rewrites.
+# The skills bundle: a skill is a memory
+# named skill_<name> that holds the steps of a task done with the user.
+# The system bundle's identity already tells the model to save, follow and
+# update skills; this bundle adds `/skill` for the user and keeps an eye on
+# the model's rewrites.
 #
 # History: before memory_write, write or edit changes a skill's file, the
 # file as it was is kept under $XDG_STATE_HOME/samagotchi/plugins/skills/
@@ -217,9 +217,8 @@ class Plugin
     ctx.log.warn(:history_failed, skill: name, error: e.class.name, msg: e.message)
   end
 
-  # history/system/<name>, history/project-<project folder>/<name>: chi
-  # project init moves a folder of that name with the project (docs/plugins.md,
-  # ctx.data_dir).
+  # history/system/<name>, history/project-<project folder>/<name>: the
+  # project folder moves with the project; history lives in the data directory.
   def history_dir(ctx, scope, name)
     key = scope == "system" ? "system" : "project-#{File.basename(memory_dirs["project"])}"
     File.join(ctx.data_dir, "history", key, name)

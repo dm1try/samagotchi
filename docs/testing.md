@@ -982,9 +982,11 @@ a finding. Like `script/dead-code` it is a report, always exits 0, and CI does n
 
 ## When a bundle may leave
 
-The shipped bundles stay in this repo but are treated as if they lived outside it. `script/bundle-readiness` prints one
-row per bundle that says how far each is from that; `script/bundle-readiness NAME` adds the files and changes behind
-the numbers. It reads git, `Testing::Boundary::EXCEPTIONS` and the source as text, and runs no spec. A bundle may leave when:
+Some shipped bundles live in their own repos now: `bundles.lock.yml` lists them, and this repo holds a copy of each. The
+others are treated as if they lived outside too. `script/bundle-readiness` prints one row per bundle that says how far
+each is from leaving; `script/bundle-readiness NAME` adds the files and changes behind the numbers. A bundle that has
+left still has a row, with a verdict as if it had not. The script reads git, `Testing::Boundary::EXCEPTIONS` and the
+source as text, and runs no spec. A bundle may leave when:
 
 1. no change on main needed a new chi (added `requires_chi_next` to its manifest) for **2 weeks**;
 2. it has no boundary exception, in its code or its specs;

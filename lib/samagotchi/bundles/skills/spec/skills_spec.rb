@@ -3,8 +3,7 @@
 require "date"
 require "samagotchi/testing/rspec"
 
-# The skills plugin on its own, through the bundle test kit (docs/plugins.md,
-# "Testing a bundle"), and in whole turns at the end.
+# The skills plugin on its own, through the bundle test kit, and in whole turns at the end.
 RSpec.describe "The skills plugin", :bundle do
   let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:tmpdir) { Dir.mktmpdir("skills-") }
