@@ -30,6 +30,18 @@ module Samagotchi
           env: start_env(env, home ? [] : %w[GEM_HOME GEM_PATH]), source_dir: InstalledGem::ROOT)
     end
 
+    # How to update the chi that runs, for a line that asks for a newer one.
+    # `chi update` updates the chi home, which may be another Ruby's chi.
+    # @param gem_spec [Gem::Specification, nil] the installed gem (nil: a checkout)
+    # @param home [ChiHome::Record, nil]
+    # @return [String]
+    def self.update_step(gem_spec: InstalledGem.spec, home: ChiHome.current(gem_spec: gem_spec))
+      return "git pull in #{Paths.tilde(InstalledGem::ROOT)}" unless gem_spec
+      return "chi update" if home.nil? || home.running_here?
+
+      "chi update updates the chi home (#{home.ruby}), not this chi, so run #{ChiHome.gem_bin(nil)} install samagotchi"
+    end
+
     def self.start_env(env, gem_names)
       kept = (%w[XDG_CONFIG_HOME XDG_STATE_HOME] + gem_names).to_h { |name| [name, env[name].to_s] }.reject { |_, value| value.empty? }
       kept.merge(Paths.absolute_xdg(env: kept, set: :key))

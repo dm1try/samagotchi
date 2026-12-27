@@ -5,6 +5,8 @@ require "tmpdir"
 require "spec_helper"
 require "samagotchi/pages"
 require "samagotchi/pages/launch"
+require "samagotchi/this_chi"
+require "samagotchi/memory_bundle/source"
 require_relative "support/bundle_pages"
 
 # Pages a bundle ships (a manifest's pages:, Pages::Bundled): listed and run
@@ -112,5 +114,71 @@ RSpec.describe Samagotchi::Pages::Bundled do
     install_page_bundle(requires_chi: ">= 999.0.0", force: true)
     expect(described_class.all).to eq([])
     expect(store.list).to eq([])
+  end
+
+  describe "what \"no page NAME\" adds (.why_missing)" do
+    let(:bundle_dir) { File.join(Samagotchi::InstalledBundles.dir, "pager") }
+
+    def message(name) = pages::Missing.new(name).message
+
+    it "names the chi a too new bundle needs, and how to update this one" do
+      install_page_bundle(requires_chi: ">= 999.0.0", force: true)
+      allow(Samagotchi::ThisChi).to receive(:update_step).and_return("chi update")
+      expect(message("board")).to eq("no page board: bundle pager has it, but it requires chi >= 999.0.0 " \
+                                     "(this is chi #{Samagotchi::VERSION}): chi update")
+    end
+
+    it "names the install of a shipped bundle that isn't installed" do
+      expect(message("schedules")).to eq("no page schedules: bundle schedules isn't installed: chi bundle install schedules")
+    end
+
+    {
+      "edited" => ->(dir) { File.write(File.join(dir, "manifest.yml"), "# edited\n", mode: "a") },
+      "of another install (its sha isn't recorded)" => lambda do |dir|
+        path = File.join(dir, "manifest.json")
+        File.write(path, JSON.generate(JSON.parse(File.read(path)).except("manifest_sha")))
+      end,
+      "beside a manifest.json that doesn't read" => ->(dir) { File.write(File.join(dir, "manifest.json"), "{oops") }
+    }.each do |state, break_it|
+      it "points to chi bundle status when the kept manifest.yml is #{state}" do
+        install_page_bundle
+        break_it.call(bundle_dir)
+        expect(message("board")).to eq("no page board: bundle pager has it, but chi can't use its installed manifest: chi bundle status pager")
+      end
+    end
+
+    context "when chi ships the bundle with the page" do
+      before do
+        shipped = File.join(tmp, "shipped")
+        FileUtils.mkdir_p(File.join(shipped, "pager"))
+        File.write(File.join(shipped, "pager", "manifest.yml"), "name: pager\npages: [board.rb]\n")
+        stub_const("Samagotchi::MemoryBundle::SourceNormalizer::SHIPPED_DIR", shipped)
+      end
+
+      it "points to chi bundle status when the kept manifest.yml is gone" do
+        install_page_bundle
+        FileUtils.rm_f(File.join(bundle_dir, "manifest.yml"))
+        expect(message("board")).to eq("no page board: bundle pager has it, but chi can't use its installed manifest: chi bundle status pager")
+      end
+
+      it "points to chi bundle upgrade when the installed version has no such page" do
+        install_page_bundle(pages: { "other.rb" => BundlePages::PAGE_BODY })
+        expect(message("board")).to eq("no page board: bundle pager has it, but not in the installed version: chi bundle upgrade pager")
+      end
+    end
+
+    it "adds nothing for a name no bundle has, nor for a page that is there now" do
+      install_page_bundle
+      expect(message("typo")).to eq("no page typo")
+      expect(message("board")).to eq("no page board")
+    end
+
+    it "adds nothing when looking fails, and logs it" do
+      Samagotchi::Degrade.reset!
+      allow(Samagotchi::Log).to receive(:warn)
+      allow(Samagotchi::InstalledBundles).to receive(:each).and_raise(Errno::EACCES)
+      expect(message("schedules")).to eq("no page schedules")
+      expect(Samagotchi::Log).to have_received(:warn).with(:web, "page_reason_unknown", hash_including(page: "schedules"))
+    end
   end
 end
