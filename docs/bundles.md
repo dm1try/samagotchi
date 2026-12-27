@@ -1976,13 +1976,17 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   meaning search's model or off); each catalog's health (how many chunks are indexed for meaning or "words only", a
   failed meaning pass, failing sources, and "median meaning scan N ms last week: time for the vector cache" past
   300 ms); a table by ranking (meaning off, words as a fallback, meaning `and`, meaning `or_fill`: searches, no hits,
-  opened a hit, searched again, median ms); what the agent did right after a search; speed by week (median and p90 of
-  the search, the embedding and the scan); the last 30 searches (when, catalog, query, hits, ranking, what came next,
-  searched again); and the sources (items, chunks, age, error, skipped). "Opened a hit" is about: a hit named in
-  what the agent typed next. "Searched again" counts only searches logged by this version on.
+  opened a hit, searched again, median ms); the same by toolkit, most searches first, with how many of the sessions on
+  it searched (`16 of 41 (39%)`: the sessions chi still has since the log's first search, delegates too, test and
+  scratch ones left out; a session from before chi saved the toolkit with each turn is `unknown (older)`); what the
+  agent did right after a search; speed by week (median and p90 of the search, the embedding and the scan); the last
+  30 searches (when, catalog, query, hits, ranking, what came next, searched again); and the sources (items, chunks,
+  age, error, skipped). "Opened a hit" is about: a hit named in what the agent typed next. "Searched again" counts
+  only searches logged by this version on.
   - **`mask: true`** (`bundles: knowledge: mask:`) shows counts, percentages and medians under fixed labels only
-    (`catalog 1`, `source 2`, `week -1`, "yes" for an error): no query text, session ids, paths, project, source or
-    model names, error text or dates, and no last-searches table. Any value but `false` masks. With it on,
+    (`catalog 1`, `source 2`, `week -1`, "yes" for an error; `own kit 1` for a toolkit that isn't chi's own or its
+    coordinator bundle's): no query text, session ids, paths, project, source, model or own toolkit names, error text
+    or dates, and no last-searches table. Any value but `false` masks. With it on,
     `chi page run knowledge --format lines` is a printout you can paste from another machine (delete its `ran_at`
     line: that one is the runner's). It masks this machine's chi web page too.
 - **Uninstall:** `chi bundle uninstall knowledge` leaves the index; remove it with

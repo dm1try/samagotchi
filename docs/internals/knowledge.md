@@ -283,19 +283,27 @@ grep / find (`execute` starting with `grep`, `rg`, `find`, `ag`, `git grep`), ot
 follow-up, searched again (from `prev`), else nothing logged. Rankings: no `rank` key is "meaning off", `rank: words`
 "words (fallback)" (the meaning side didn't answer), `meaning` by `meaning_rank` (none, from before the key: `and`).
 
-**Blocks** (8 at most, whatever the catalogs): the head text; the health text (one block, catalogs with a problem
+**By toolkit.** Searches go under the kit their line names (`toolkit`), so they add up to the head's count. Sessions
+come from `runtime.sessions(project: :all)` over the days since the log's first search (capped by the retention: the
+note prints the days read), each under its newest turn's `toolkit` label without the session's own `+tool -tool`;
+none saved is "unknown (older)", never guessed from the log, which would know only the sessions that searched. One
+with no turn in the window, or with `-knowledge_search`, is left out. "Searched" is a search of that session in the
+log within those days, not a tool count (an `open:` or a failed call is no search).
+
+**Blocks** (10 at most, whatever the catalogs): the head text; the health text (one block, catalogs with a problem
 first, cut at 10,000 bytes with "+N more catalogs"; the scan warning when the last completed ISO week's median
-`scan_ms` is over 300, `SCAN_WARN_MS`, commented with the latency budget); Ranking; its footnote; After a search;
-Week of (the newest 12 ISO weeks, local time); Last searches (30, newest first: When, Catalog when more than one,
-Query cut at 120, Hits with 0 as "none", Ranking, Then, Searched again); Source: catalog (failing first, 40 rows, then
-a "+N more sources" row). As `--format lines` prints it, the page stays under 40,000 characters and 60 KB with 60
-catalogs of 30 sources (the spec).
+`scan_ms` is over 300, `SCAN_WARN_MS`, commented with the latency budget); Ranking; its footnote; By toolkit; its
+note; After a search; Week of (the newest 12 ISO weeks, local time); Last searches (30, newest first: When, Catalog
+when more than one, Query cut at 120, Hits with 0 as "none", Ranking, Then, Searched again); Source: catalog (failing
+first, 40 rows, then a "+N more sources" row). As `--format lines` prints it, the page stays under 40,000 characters
+and 60 KB with 60 catalogs of 30 sources (the spec).
 
 **`mask`** (`settings: {…, mask: boolean}`): anything but `false` or no value masks (fail closed). Catalogs read
-`catalog N`, sources `source N`, weeks `week 0 / -1 …`, every error "yes" or a fixed label ("index unreadable"), no
-date, no model label, no Last searches table; a raised error anywhere becomes one fixed message (`cause: nil`), so no
-exception text can quote a query or a path. The runner's `ran_at` line in `--format lines` is outside the script.
-The setting masks this machine's chi web page too. `output.json` is 0600 for every page (`Pages::Store#write`).
+`catalog N`, sources `source N`, toolkits outside `KITS` (chi's own and the coordinator bundle's) `own kit N`, weeks
+`week 0 / -1 …`, every error "yes" or a fixed label ("index unreadable"), no date, no model label, no Last searches
+table; a raised error anywhere becomes one fixed message (`cause: nil`), so no exception text can quote a query or a
+path. The runner's `ran_at` line in `--format lines` is outside the script. The setting masks this machine's chi web
+page too. `output.json` is 0600 for every page (`Pages::Store#write`).
 
 **Spec:** `spec/knowledge_page_spec.rb` (a real runner process over fixture catalogs, an `index.db` made with the real
 `sqlite3`, times relative to this ISO week's Monday at noon UTC with `TZ=UTC`, a golden with dates masked,

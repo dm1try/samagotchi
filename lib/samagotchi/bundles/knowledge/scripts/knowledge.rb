@@ -11,8 +11,8 @@
 #
 # config.yml `bundles: knowledge: mask: true` prints counts, percentages and
 # medians under fixed labels only: no query text, session ids, paths,
-# project, source or model names, error text, tool arguments or dates, and no
-# Last searches table. Anything but false or no value masks (fail closed).
+# project, source, model or own toolkit names, error text, tool arguments or
+# dates, and no Last searches table. Anything but false or no value masks (fail closed).
 # `chi page run knowledge --format lines` with it on is the printout to paste
 # from another machine (its ran_at line is the runner's: delete it).
 #
@@ -72,6 +72,11 @@ KINDS = ["opened a hit (about)", "read something else", "grep / find", "other co
 READS = %w[read memory_read context_read].freeze
 GREPS = /\A\s*(?:grep|rg|find|ag|git\s+grep)\b/
 RANKINGS = ["meaning off", "words (fallback)", "meaning · and", "meaning · or_fill"].freeze
+# The toolkits mask may name: chi's own and its coordinator bundle's.
+KITS = %w[full lean child coordinator coding].freeze
+UNKNOWN_KIT = "unknown (older)"
+# The most days runtime.sessions takes.
+MAX_DAYS = 366
 
 # The helpers below are the script's own (the runner's wrap module keeps
 # them off Object).
@@ -129,6 +134,16 @@ def ranking(line)
   else RANKINGS[1]
   end
 end
+
+# A toolkit's name without the session's own changes ("lean +web_fetch" is
+# lean), nil for none saved.
+def kit_name(label)
+  name = label.is_a?(String) ? label.strip.sub(/(?:\s+[+-]\S+)+\z/, "") : ""
+  name.empty? ? nil : name
+end
+
+# "16 of 41 (39%)", nil of none.
+def share(part, whole) = whole.zero? ? nil : "#{part} of #{whole} (#{(100.0 * part / whole).round}%)"
 
 def sqlite_path(setting)
   return setting.to_s unless setting.to_s.strip.empty?
@@ -306,6 +321,13 @@ page "Knowledge" do |ui|
     then_of = ->(s) { kind_of(s.follows.first, s.line["top"]) || (s.again ? KINDS[5] : KINDS[6]) }
     opened = ->(s) { s.follows.any? { |follow| opened?(follow, s.line["top"]) } }
 
+    # What the Ranking and By toolkit tables say of some searches.
+    rates = lambda do |of|
+      era = of.select(&:era?)
+      { "searches" => of.size, "none" => pct(of.count { |s| int(s.line["hits"]).zero? }, of.size),
+        "opened" => pct(of.count(&opened), of.size), "again" => pct(era.count(&:again), era.size) }
+    end
+
     # 1. The head.
     meaning_on = !models.empty? || searches.any? { |s| s.line.key?("rank") }
     meaning = if !meaning_on then "off"
@@ -336,10 +358,7 @@ page "Knowledge" do |ui|
     unless searches.empty?
       # 3. By ranking.
       rows = searches.group_by { |s| ranking(s.line) }.sort_by { |label, _| RANKINGS.index(label) }.map do |label, of|
-        era = of.select(&:era?)
-        { "rank" => label, "searches" => of.size, "none" => pct(of.count { |s| int(s.line["hits"]).zero? }, of.size),
-          "opened" => pct(of.count(&opened), of.size), "again" => pct(era.count(&:again), era.size),
-          "ms" => median(numbers(of.map(&:line), "ms")) }
+        { "rank" => label, **rates.call(of), "ms" => median(numbers(of.map(&:line), "ms")) }
       end
       ui.table rows, columns: { "rank" => "Ranking", "searches" => "Searches", "none" => "No hits %",
                                 "opened" => "Opened a hit % (about)", "again" => "Searched again %", "ms" => "Median ms" },
@@ -348,12 +367,45 @@ page "Knowledge" do |ui|
               "logged since the log's prev key (— before). words (fallback) is a search the meaning side didn't answer, " \
               "not a control group. A row under #{THIN} searches is too thin to compare."
 
-      # 4. After a search: the first follow-up of each.
+      # 4. By toolkit: every search under the kit its line names, and the
+      # sessions chi still has since the first one, under their last turn's
+      # (none saved: unknown). A session that searched is one the log names,
+      # so an open: or a failed call is no search here either.
+      listing = first && runtime.sessions(project: :all, days: ((now - first) / 86_400).ceil.clamp(1, MAX_DAYS))
+      from = listing && Time.iso8601(listing.since)
+      searched = searches.select { |s| from && s.at && s.at >= from }.to_h { |s| [s.line["session_id"], true] }
+      kits = Hash.new { |hash, kit| hash[kit] = { sessions: [], searches: [] } }
+      searches.each { |s| kits[kit_name(s.line["toolkit"])][:searches] << s }
+      (listing&.sessions || []).each do |session|
+        label = session.turns.filter_map(&:toolkit).last
+        next if session.turns.empty? || label.to_s.split.include?("-knowledge_search")
+
+        kits[kit_name(label)][:sessions] << session.id
+      end
+      own = 0
+      rows = kits.sort_by { |kit, of| [-of[:searches].size, -of[:sessions].size, kit.to_s] }.map do |kit, of|
+        name = if kit.nil? then UNKNOWN_KIT
+               elsif mask && !KITS.include?(kit) then "own kit #{own += 1}"
+               else cut(kit, NAME_CHARS)
+               end
+        { "kit" => name, "sessions" => share(of[:sessions].count { |id| searched[id] }, of[:sessions].size), **rates.call(of[:searches]) }
+      end
+      ui.table rows, columns: { "kit" => "By toolkit", "sessions" => "Searched (sessions)", "searches" => "Searches",
+                                "none" => "No hits %", "opened" => "Opened a hit % (about)", "again" => "Searched again %" },
+                     key: %w[sessions searches]
+      if listing
+        ui.text "Sessions are the ones chi still has with a turn in the last #{plural(listing.days, "day")}, delegates too" \
+                "#{" (only the newest #{listing.sessions.size} were read)" if listing.sessions_capped}; test and scratch ones, " \
+                "and ones without the search tool, are left out. #{UNKNOWN_KIT} is a session from before chi saved the toolkit " \
+                "with each turn; its searches still count under the toolkit the log names."
+      end
+
+      # 5. After a search: the first follow-up of each.
       kinds = searches.map(&then_of).tally
       ui.table KINDS.map { |kind| { "kind" => kind, "count" => kinds[kind] || 0, "pct" => pct(kinds[kind] || 0, searches.size) } },
                columns: { "kind" => "After a search", "count" => "Searches", "pct" => "%" }, key: %w[count pct]
 
-      # 5. Speed by ISO week, the newest first.
+      # 6. Speed by ISO week, the newest first.
       this_week = monday(now)
       weeks = searches.select(&:at).group_by { |s| monday(s.at) }.sort_by { |week, _| week }.reverse.first(WEEKS)
       rows = weeks.map do |week, of|
@@ -368,7 +420,7 @@ page "Knowledge" do |ui|
                                 "embed" => "Embed ms", "embed90" => "Embed p90", "scan" => "Scan ms", "scan90" => "Scan p90" },
                      key: %w[searches ms]
 
-      # 6. The last searches, never with mask.
+      # 7. The last searches, never with mask.
       unless mask
         rows = searches.last(LAST_SEARCHES).reverse.map do |s|
           { "when" => s.at&.localtime&.strftime("%m-%d %H:%M"), "catalog" => shown[s.catalog],
@@ -386,7 +438,7 @@ page "Knowledge" do |ui|
       end
     end
 
-    # 7. Sources, the failing first.
+    # 8. Sources, the failing first.
     unless sources.empty?
       ordered = sources.each_with_index.sort_by { |(_, source), i| [source["last_error"] ? 0 : 1, i] }.map(&:first)
       number = 0
