@@ -484,6 +484,7 @@ any other file requires it, so a spec file run alone still finds its requires. E
 | `git_repo.rb` | *helper*: `git_repo`, a temp folder with `git init`, removed after the example |
 | `lock_holder.rb` | *helper*: `spawn_lock_holder(session_dir)`, a stand-in worker process holding a session's owner lock, which says so on a pipe |
 | `integration_server.rb` | *helper*: the live model server `:integration` examples use, from `SAMAGOTCHI_INTEGRATION_*` ([Integration specs](#integration-specs)) |
+| `log_witness.rb` | `LogWitness`: the rules a real worker's debug log keeps, also over a kill ([The log as a witness](#the-log-as-a-witness)) |
 | `mcp_bundle.rb` | The shipped mcp bundle's path and the fake MCP server its specs start (`MCP_FAKE_COMMAND`, no RubyGems) |
 | `model_setting_ladders.rb` | shared context "model setting ladders": per setting a config, env and CLI with every layer set, peeled top down (`peel`), against `spec/fixtures/model_setting_precedence/` |
 | `no_console.rb` | Loaded first (`ruby -r`) by spawned bin/chi children: `IO.console` is nil, so output never wraps at a terminal's width |
@@ -505,6 +506,22 @@ any other file requires it, so a spec file run alone still finds its requires. E
 | `web_server.rb` | `WebServer`: chi web's `Web::App` served for real on a free port in a thread, for specs a Rack mock can't serve |
 | `worker_links.rb` | `WorkerLinks`: `live_link(sidecar)` / `none_link`, the `WorkerLink` outcomes a stub of `WorkerLink.resolve` / `.await` (or chi web's `#worker_link`) returns |
 | `worker_loop_rounds.rb` | `WorkerLoopRounds`: counts a worker's idle loop passes, for "nothing happens" checks |
+
+### The log as a witness
+
+`spec/worker_crash_e2e_spec.rb` kills, stops and restarts real workers in the middle of a turn, on a fake model server.
+Each example checks the conversation on disk, then chi's own debug log with `LogWitness.new(path, killed: [pid])`
+(spec/support/log_witness.rb): every turn, question, command, message and worker that began has its end, and a worker
+the test killed has its repair in the next one's records. Both checks are needed: a message can be lost with a clean log.
+
+- An example names the rules it proves (`it "…", proves: %i[turn_ends one_turn]`), and one that had nothing to check
+  fails it. So a renamed event doesn't pass quietly.
+- The event names and id fields in its rules (`turn_started turn_id= enqueued_id=`, `dead_question_dropped id=`…) are a
+  contract inside this repo, no promise to users: whoever renames one changes the helper in the same commit. A new way
+  for a turn, a question, a message or a worker to end needs its line there.
+- Kill only while the model's answer is held, a question is open, or the wait for the whole expected conversation has
+  passed (`expect_conversation`). "Idle on disk" is also true between two queued turns, and a save is on disk a moment
+  before its `save_shape` record.
 
 ## Bundle specs: the test kit
 
