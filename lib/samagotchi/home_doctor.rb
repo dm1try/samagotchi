@@ -12,6 +12,7 @@ require_relative "log_path"
 require_relative "paths"
 require_relative "project_env"
 require_relative "session"
+require_relative "this_chi"
 require_relative "version"
 
 module Samagotchi
@@ -90,7 +91,14 @@ module Samagotchi
       return ok_row("this chi runs from a source checkout: it starts its own code, not the home") unless @gem_spec
 
       text = HomeNotice.mismatch(@home, ruby: @ruby, gem_dir: @gem_dir)
-      text && warn_row("#{text}: launches boot the home; chi home set makes this chi the home")
+      text && warn_row("#{text}: launches boot the home; #{running_step}")
+    end
+
+    # An older chi as the home would take every launch back to it.
+    def running_step
+      return "chi home set makes this chi the home" unless Gem::Version.new(VERSION) < @home.newest_version
+
+      ThisChi.update_step(gem_spec: @gem_spec, home: @home)
     end
 
     # The newest worker boot in the debug log since the home was set, when

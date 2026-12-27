@@ -1684,7 +1684,8 @@ keeps its version and the keys this chi doesn't know when the same home is set a
   Ruby chi runs on, the one with the newer chi. Nothing else ever overwrites it.
   `chi home` shows it; `chi home doctor` checks it (see [CLI](cli.md#commands)).
   After setting, `chi home set` also lists the doctor's warnings that follow from the move
-  (e.g. the desktop helper to upgrade, the chi script tools run), each with its fix.
+  (e.g. the desktop helper to upgrade, the chi script tools run), each with its fix. When the new home has an older
+  chi than the one before, it says so: `chi update` brings it up to date.
 - **What follows it.** Every session worker (whoever starts or wakes it: a terminal, `chi send`, chi web, a
   delegating session, a restart), chi web's restart and its **Update** button, `chi update` (from another Ruby it
   runs the home's `chi update`, and installs into the home's gems with the home's `gem`), `chi bootstrap`'s
@@ -1715,7 +1716,7 @@ fails (a launch can't boot what it should), 0 otherwise. Run it in a project fol
 | Row | When | What to run |
 |---|---|---|
 | the home | `fail`: its Ruby is gone (a Ruby upgrade) or has no samagotchi | `gem install samagotchi` with the new Ruby, then `chi home set` from it |
-| this chi | `warn`: the chi you ran is another Ruby's, or another version, than the home's (`ok` for a source checkout, which starts its own code) | `chi home set` to make this one the home, or run the home's |
+| this chi | `warn`: the chi you ran is another Ruby's, or another version, than the home's (`ok` for a source checkout, which starts its own code) | older than the home's: `gem install samagotchi` with its own Ruby (the row has the command); else `chi home set` to make this one the home, or run the home's |
 | the last worker boot | `fail`: the newest worker boot in the debug log since the home was set is a `boot_failed` line (the home's Ruby couldn't load chi), not a worker's `start`; nothing without a log file | `gem install samagotchi` with the home's Ruby (or `chi home set` another), then `chi sessions restart ID` |
 | the desktop helper (when installed, and its chi reads this chi's config dir: none with `XDG_CONFIG_HOME` elsewhere) | `fail`: its launch file's Ruby or chi is gone; `warn`: it runs `[ruby, chi]` (installed before the home), boots the home as it was before a `chi home set`, or sets `GEM_HOME`/`GEM_PATH` | `chi desktop install --force` / `chi desktop upgrade` |
 | sessions | `warn`: sessions last saved by a newer chi than the home's (their workers run without what it added) | `chi update` |
