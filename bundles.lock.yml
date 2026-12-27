@@ -35,9 +35,9 @@ bundles:
     digest: sha256:890963f5321796a8bd4ea843fecb619370d31b1ceff657a637c2b7267ecb1735
   source-links:
     repo: https://github.com/dm1try/chi-source-links
-    tag: v0.7.2
-    commit: be104805052f84bd273cb4d5493fd930ce170b16
-    digest: sha256:d5fe605a6d8a26f316532a88f97e1c3baa3f7174f4f8d61d827b8540e7c100c0
+    tag: v0.7.3
+    commit: f65b6e4d49647f00fcaad8eeee4dce6ce9c13ea7
+    digest: sha256:cfafa230c2c4d9b6e12b02f203bb1da9b9c417b5dd46134677d6546041f2f40f
   web-search:
     repo: https://github.com/dm1try/chi-web-search
     tag: v0.2.1
