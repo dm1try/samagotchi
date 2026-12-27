@@ -87,6 +87,42 @@ module Samagotchi
       # The builders above, one per event: what #keys reads.
       BUILDERS = singleton_methods(false).freeze
 
+      # What each key holds: one kind or a list of them. A kind is a class,
+      # a value (nil, true, a word chi sends) or a name in SHAPES. The bundle
+      # test kit refuses another value (Testing::Bundle#fire), and chi's own
+      # specs check every event they fire (spec/support/hook_payload_values.rb);
+      # a running chi never looks. A new word or a new nil at a fire site is
+      # added here.
+      VALUES = {
+        session_start: { session_id: String },
+        before_turn: { session_id: String, prompt: [String, nil], resumed: [true, false], messages: Array },
+        before_generation: { iteration: Integer },
+        # chi leaves a false restarted: out; it reads the same.
+        generation_progress: { iteration: Integer, thinking: String, text: String, thinking_chars: Integer,
+                               text_chars: Integer, elapsed_ms: Integer, restarted: [true, false] },
+        after_generation: { iteration: Integer, response: String, messages: Array },
+        before_tool_call: { iteration: Integer, call: :call, params: [String, nil], blocked: [true, false],
+                            block_reason: [String, nil], guardrail: :verdict, context: Hash, targets: Hash },
+        question_asked: { kind: %w[question approval], text: String, question: Hash, refs: :callable },
+        after_tool_call: { iteration: Integer, tool: String, output: String, status: %w[ok error blocked stopped],
+                           call: :call, elapsed_ms: [Integer, nil], result: String, tool_id: String },
+        after_turn: { status: %w[completed canceled], messages: Array, answer: [String, nil],
+                      present: :callable, refs: :callable },
+        session_end: { session_id: String },
+        participants_changed: { session_id: [String, nil], participants: :people, joined: :people, left: :people },
+        peer_wait_ended: { peer: String, session_id: [String, nil], minutes: Integer }
+      }.freeze
+
+      # The kinds a class doesn't say: the words for one, and its check.
+      SHAPES = {
+        call: ["a Hash with a String name:", ->(value) { value.is_a?(Hash) && value[:name].is_a?(String) }],
+        verdict: ["the call's verdict", ->(value) { value.respond_to?(:deny!) && value.respond_to?(:ask!) }],
+        callable: ["a callable", ->(value) { value.respond_to?(:call) }],
+        people: ["an Array of {id:, name:}",
+                 ->(value) { value.is_a?(Array) && value.all? { |one| one.is_a?(Hash) && one[:id].is_a?(String) } }]
+      }.freeze
+      private_constant :SHAPES
+
       # An event's own keys, without type and the RUNTIME ones.
       # @return [Array<Symbol>, nil] nil for an event chi doesn't fire
       def keys(event)
@@ -97,6 +133,23 @@ module Samagotchi
       # @return [Array<Symbol>, nil]
       def required(event)
         method(event).parameters.filter_map { |kind, name| name if kind == :keyreq } if BUILDERS.include?(event)
+      end
+
+      # What is wrong with the values in +fields+, by VALUES: a sentence per
+      # key ("after_turn's answer: is String or nil, not 1"). Only the keys
+      # that are there; none for an event chi doesn't fire.
+      # @return [Array<String>]
+      def wrong_values(event, fields)
+        VALUES.fetch(event, {}).filter_map do |key, kinds|
+          next unless fields.key?(key)
+
+          value = fields[key]
+          kinds = [kinds] unless kinds.is_a?(Array)
+          next if kinds.any? { |kind| kind.is_a?(Symbol) ? SHAPES.fetch(kind).last.call(value) : kind === value } # rubocop:disable Style/CaseEquality -- a class or a value
+
+          words = kinds.map { |kind| kind.is_a?(Symbol) ? SHAPES.fetch(kind).first : kind.inspect }
+          "#{event}'s #{key}: is #{words.join(" or ")}, not #{value.inspect[0, 200]}"
+        end
       end
     end
   end

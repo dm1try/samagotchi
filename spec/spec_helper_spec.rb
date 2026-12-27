@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 require "net/http"
+require "open3"
+require "rbconfig"
+require "tmpdir"
 require_relative "support/fake_provider_server"
 
 # The suite's own isolation from the developer's shell and files.
@@ -47,6 +50,46 @@ RSpec.describe "spec_helper" do
       expect(SpecRealPorts.take).to be_nil
     ensure
       server&.close
+    end
+  end
+
+  describe "the fired hook events' values (SpecHookValues)" do
+    it "fails the example that fired a wrong value, also where the fire site rescues what a hook raises" do
+      Dir.mktmpdir("hook-values") do |tmp|
+        spec = File.join(tmp, "fires_spec.rb")
+        File.write(spec, <<~RUBY)
+          require "spec_helper"
+          require "samagotchi/hooks"
+          RSpec.describe "fires" do
+            let(:hooks) { Samagotchi::Hooks::Registry.new }
+
+            it("a wrong word") do
+              hooks.fire(:after_turn, { type: :after_turn, status: "ok" })
+            rescue StandardError
+              nil
+            end
+            it("a wrong kind, one by one") { hooks.fire_each(:after_generation, { response: 1 }) { nil } }
+            it("right values") { hooks.fire(:after_turn, { status: "completed" }) }
+            it("its own failure") do
+              hooks.fire(:after_turn, { status: "ok" })
+              raise "mine"
+            end
+            it("a value a hook changed") do
+              hooks.register(:after_turn) { |event| event[:status] = 1 }
+              hooks.fire(:after_turn, { status: "completed" })
+            end
+          end
+        RUBY
+        # Its own leftover-thread log, and no part of a recording run.
+        env = { "TEST_ENV_NUMBER" => "-hook-values", "SPEC_MAP_DIR" => nil }
+        out, = Open3.capture2e(env, RbConfig.ruby, "-S", "rspec", "--options", File::NULL, "-I", __dir__, "--no-color", "--order", "defined", spec,
+                               chdir: File.expand_path("..", __dir__))
+
+        expect(out).to include("5 examples, 3 failures")
+        expect(out).to include('after_turn\'s status: is "completed" or "canceled", not "ok"', "after_generation's response: is String, not 1")
+        expect(out.scan("after_turn's status:").size).to eq(1)
+        expect(out.scan(/^rspec \S+ # (.+)$/).flatten).to eq(["fires a wrong word", "fires a wrong kind, one by one", "fires its own failure"])
+      end
     end
   end
 

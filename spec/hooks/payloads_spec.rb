@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "samagotchi/hooks"
+require "samagotchi/guardrails/verdict"
 
 # The hook events' builders: their keywords are the events' keys. That the
 # fire sites use them is checked at real fires (HookPayloadKeys) and by
@@ -51,6 +52,67 @@ RSpec.describe Samagotchi::Hooks::Payloads do
 
     expect(event[:present].call).to be(event)
     expect(event[:refs].call).to be(event)
+  end
+
+  describe "VALUES, what each key holds" do
+    # Every key of every event, as chi sends it.
+    let(:real) do
+      row = { id: "p_1", name: "Alex" }
+      call = { name: "read", path: "a.txt" }
+      verdict = Samagotchi::Guardrails::Verdict.new(call: call)
+      { session_start: { session_id: "s1" },
+        before_turn: { session_id: "s1", prompt: nil, resumed: true, messages: [] },
+        before_generation: { iteration: 1 },
+        generation_progress: { iteration: 1, thinking: "", text: "a", thinking_chars: 0, text_chars: 1, elapsed_ms: 5, restarted: true },
+        after_generation: { iteration: 1, response: "", messages: [{ role: "user", content: "q" }] },
+        before_tool_call: { iteration: 1, call: call, params: nil, blocked: false, block_reason: nil, guardrail: verdict, context: {}, targets: {} },
+        question_asked: { kind: "approval", text: "", question: {}, refs: -> {} },
+        after_tool_call: { iteration: 1, tool: "read", output: "", status: "stopped", call: call, elapsed_ms: nil, result: "", tool_id: "t1" },
+        after_turn: { status: "canceled", messages: [], answer: nil, present: -> {}, refs: -> {} },
+        session_end: { session_id: "s1" },
+        participants_changed: { session_id: nil, participants: [row], joined: [], left: [row] },
+        peer_wait_ended: { peer: "claude", session_id: nil, minutes: 10 } }
+    end
+
+    it "has the builders' events and keys" do
+      expect(described_class::VALUES.transform_values(&:keys)).to eq(described_class::BUILDERS.to_h { |event| [event, described_class.keys(event)] })
+    end
+
+    it "takes what chi sends, nil where chi sends nil" do
+      expect(real.keys).to match_array(described_class::BUILDERS)
+      expect(real.flat_map { |event, fields| described_class.wrong_values(event, fields) }).to eq([])
+    end
+
+    it "takes no object of another kind in any key" do
+      real.each do |event, fields|
+        expect(described_class.wrong_values(event, fields.transform_values { Object.new }).size).to eq(fields.size), event.to_s
+      end
+    end
+
+    it "names the key, what chi sends and what it got: a class, a word, a shape" do
+      expect(described_class.wrong_values(:after_generation, iteration: 1, response: { id: 1 }, messages: "hi")).to eq(
+        ["after_generation's response: is String, not #{{ id: 1 }.inspect}", "after_generation's messages: is Array, not \"hi\""]
+      )
+      expect(described_class.wrong_values(:after_turn, status: "ok", answer: 1)).to eq(
+        ['after_turn\'s status: is "completed" or "canceled", not "ok"', "after_turn's answer: is String or nil, not 1"]
+      )
+      expect(described_class.wrong_values(:before_tool_call, call: { path: "a" }, guardrail: nil)).to eq(
+        ["before_tool_call's call: is a Hash with a String name:, not #{{ path: "a" }.inspect}", "before_tool_call's guardrail: is the call's verdict, not nil"]
+      )
+      expect(described_class.wrong_values(:participants_changed, joined: ["p_1"])).to eq(
+        ['participants_changed\'s joined: is an Array of {id:, name:}, not ["p_1"]']
+      )
+    end
+
+    it "looks only at the keys given and the events chi fires" do
+      expect(described_class.wrong_values(:after_turn, {})).to eq([])
+      expect(described_class.wrong_values(:after_turn, author: 1, type: 2)).to eq([])
+      expect(described_class.wrong_values(:made_up, status: 1)).to eq([])
+    end
+
+    it "takes restarted: false, which chi leaves out" do
+      expect(described_class.wrong_values(:generation_progress, restarted: false)).to eq([])
+    end
   end
 
   it "knows no keys for an event chi doesn't fire" do

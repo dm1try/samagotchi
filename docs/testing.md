@@ -483,6 +483,7 @@ any other file requires it, so a spec file run alone still finds its requires. E
 | `fake_tailscale.rb` | A fake `tailscale` for `Web::Tunnel::Tailscale` (status, serve, lock from JSON files; argv.log) |
 | `git_repo.rb` | *helper*: `git_repo`, a temp folder with `git init`, removed after the example |
 | `lock_holder.rb` | *helper*: `spawn_lock_holder(session_dir)`, a stand-in worker process holding a session's owner lock, which says so on a pipe |
+| `hook_payload_values.rb` | *suite-wide*: `SpecHookValues` checks every hook event an example fires against `Hooks::Payloads::VALUES` and fails the example that fired a wrong value, also where the fire site rescues errors. A child process's events aren't seen |
 | `integration_server.rb` | *helper*: the live model server `:integration` examples use, from `SAMAGOTCHI_INTEGRATION_*` ([Integration specs](#integration-specs)) |
 | `log_witness.rb` | `LogWitness`: the rules a real worker's debug log keeps, also over a kill ([The log as a witness](#the-log-as-a-witness)) |
 | `mcp_bundle.rb` | The shipped mcp bundle's path and the fake MCP server its specs start (`MCP_FAKE_COMMAND`, no RubyGems) |
