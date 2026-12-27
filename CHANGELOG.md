@@ -31,7 +31,7 @@ and commands may change between minor versions. How releases are made:
 - reflect 0.4.2: the Corrections page reads your sessions through `runtime.turns`. Your message after a participant's turn is only counted, since it would show their turn's answer. A session whose file of question cards doesn't read keeps its pairs. It needs this chi: `chi update` updates both.
 - Pages: `runtime.follow_ups` and `runtime.guard_blocks` go away after the next release. `runtime.turns` replaces both ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
 - reflect 0.4.1: the Guards page reads your sessions through `runtime.turns`. It counts whole days and today. It no longer uses text of a participant's turn or of a step you hid with `/edits` to say that a block looks wrong, so a few blocks that looked wrong before now only count as blocks. It needs this chi: `chi update` updates both.
-- ruby 0.1.3 lives in a repo of its own, [chi-ruby](https://github.com/dm1try/chi-ruby). chi still ships it: install and update it by name, as before. It works the same as 0.1.2.
+- ruby 0.1.3 and skills 0.1.14 live in repos of their own, [chi-ruby](https://github.com/dm1try/chi-ruby) and [chi-skills](https://github.com/dm1try/chi-skills). chi still ships them: install and update them by name, as before. They work the same as ruby 0.1.2 and skills 0.1.13.
 
 ### Fixed
 

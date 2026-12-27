@@ -1066,10 +1066,13 @@ bundles:
 
 ## The skills bundle
 
-`chi bundle install skills` (or the `dev` profile) installs the bundle shipped with chi
-(`lib/samagotchi/bundles/skills/plugin.rb`): one anytime command, `chi.on`
+`chi bundle install skills` (or the `dev` profile) installs the bundle: one anytime command, `chi.on`
 hooks, `ctx.sessions.send`, `ctx.notify` and `ctx.steer`. It has no memory
 file; skills themselves work without it ([docs/memory.md](memory.md#skills)).
+
+It lives in its own repo, which has its settings and issues:
+[chi-skills](https://github.com/dm1try/chi-skills#readme). chi ships a copy of one tagged version, so
+install it by name, not from the repo's address: `chi update` then keeps it current.
 
 | | |
 |---|---|
@@ -1081,7 +1084,7 @@ file; skills themselves work without it ([docs/memory.md](memory.md#skills)).
 **History.** Before `memory_write`, `write` or `edit` changes a
 `skill_<name>.md` in a memories folder, the file as it was is kept under
 `$XDG_STATE_HOME/samagotchi/plugins/skills/history/<scope>/<name>/` (`system`,
-or `project-<project folder>`), the newest `history_keep`. It is state, not a
+or `project-<project folder>`), the newest `history_keep` (default 20). It is state, not a
 memory: `chi bundle build` and a synced `~/.config` never see it. After the
 call a line says what happened:
 
@@ -1100,7 +1103,7 @@ after the last write). A change shows the same line, keeps the content last
 seen as a version (so `/skill diff` has it) and counts as the skill updated.
 A plain read keeps no version.
 
-**The nudge** (`nudge: true`). Some models, finding a skill's step broken,
+**The nudge** (`nudge`, on by default). Some models, finding a skill's step broken,
 skip it and go on without fixing the skill. In a turn that read a skill you
 saved yourself (`memory_read` of a `skill_*` name, or `read` of its file;
 memories shipped by a bundle are skipped), the first failing
@@ -1117,14 +1120,6 @@ web, `warning:` in the terminal). A failure
 unrelated to the skill (a test
 meant to fail) can set it off too: once per turn, and only after a skill was
 read.
-
-```yaml
-# config.yml
-bundles:
-  skills:
-    history_keep: 20   # older versions kept per skill
-    nudge: true        # steer once when a followed skill's step fails
-```
 
 ## The memory-history bundle
 
