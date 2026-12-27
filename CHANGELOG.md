@@ -11,6 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Added
 
 - For bundle authors: `ctx.redact(text)` gives a copy of a text with common key shapes, `token=…`-like values and URL passwords replaced by `[redacted]`, and the home folder by `~`, by the rules chi uses for what participants read. It is a second line of defence, not proof that a text is safe to publish ([docs/plugins.md](docs/plugins.md#the-context-ctx)).
+- For bundle authors: `after_tool_call`'s `status: "stopped"` is now documented for `execute` and `task_create` too: a stop killed the command or kept it from starting. chi has sent it since 0.173.0 at the latest; slow-commands 0.2.8 reads it instead of comparing chi's texts ([docs/hooks.md](docs/hooks.md)).
 - `generation_completed` log records include server-reported written tokens (`out`) and draft counts (`draft_n`, `draft_accepted`) when sent.
 - The debug log has one `session_deleted` record for each deleted session, however it went.
 - `tool_call_completed` log records say how a call that didn't go well ended: `status=error`, `blocked` or `stopped`, as the session's own numbers count it. A command that exited non-zero had no mark before; `error=true` still means an `Error:` answer.
@@ -30,6 +31,7 @@ and commands may change between minor versions. How releases are made:
 - Pages: a very small number, such as a price per token, reads the same in the terminal as in chi web: `0.00005`. Before, `chi page run` and `chi page show` printed `5.0e-05`.
 - `chi web`: a long whole number on a page, such as the id of a post, shows all its digits. Before, a number over 2^53 was rounded (`1739284756102938624` read `1739284756102938600`), so an id copied from the page was wrong. A page needs no new run ([docs/pages.md](docs/pages.md#what-ui-takes)).
 - knowledge 0.3.9: when secrets can't be taken out of a past session's title, the refresh of the past sessions fails and says why. Before, that session was left out of the results without a word. No session's text is ever stored without that step.
+- agents-md 0.1.4: a repository made inside the checkout during a session (`git init` in a subfolder, or a new worktree there) is seen at once. Before, if a file in that folder had been touched earlier, the folder's `AGENTS.md` could still be added to the conversation ([docs/bundles.md](docs/bundles.md#the-agents-md-bundle)).
 
 ## [0.226.0] - 2026-12-26
 

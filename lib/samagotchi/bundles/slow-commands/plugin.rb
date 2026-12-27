@@ -76,13 +76,6 @@ class Plugin
   TIMED_OUT = /\A#{Regexp.escape(Samagotchi::Tools::Execute::TIMEOUT_PREFIX)} (\d+)s/
   # Still running at the limit, handed over as a task (chi >= 0.59.0).
   HANDED_OVER = /\A#{Regexp.escape(Samagotchi::Tools::Execute::HANDED_OVER)} (\d+)s limit/
-  # A stopped command's first words: the user's Stop, a signal to chi
-  # (chi >= 0.62.0) or a session stop (chi >= 0.64.0); an older chi has no
-  # such text.
-  STOPPED = %i[STOPPED_BY_USER NOT_RUN_ON_STOP STOPPED_BY_SIGNAL NOT_RUN_ON_SIGNAL
-               STOPPED_BY_SESSION_STOP NOT_RUN_ON_SESSION_STOP].filter_map do |name|
-    Samagotchi::Tools::Execute.const_get(name) if Samagotchi::Tools::Execute.const_defined?(name)
-  end.freeze
   LEX = Samagotchi::Guardrails::ShellLex
   SHORT_CHARS = 60
   WAIT_DEFAULT = 600
@@ -320,14 +313,15 @@ class Plugin
     return unless event[:tool].to_s == Samagotchi::Tools::Execute::NAME && call.is_a?(Hash)
 
     elapsed_ms = event[:elapsed_ms]
-    result = event[:result].to_s
-    return if elapsed_ms.nil? || STOPPED.any? { |text| result.start_with?(text) }
+    # Denied, or cut short by a stop: its time says nothing.
+    return if elapsed_ms.nil? || event[:status] == "stopped"
 
     key = key_for(call, ctx)
     return unless key
 
     limit = Samagotchi::Tools::Execute.timeout_seconds
     shown = call[:content].to_s.strip
+    result = event[:result].to_s
     if (timed_out = result[TIMED_OUT, 1] || result[HANDED_OVER, 1])
       remember(ctx, key, shown, limit_s: timed_out.to_i, elapsed_s: timed_out.to_i, timed_out: true)
     elsif elapsed_ms >= @warn_ratio * limit * 1000

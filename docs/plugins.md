@@ -2511,8 +2511,8 @@ that calls it, or for a real external bundle that does. No method on the chance 
 
 `Samagotchi::Testing::Boundary::ALLOWED` is the checked copy of items 1-6,
 and `Boundary::EXCEPTIONS` the per-bundle list of what each shipped bundle
-(and its specs) reaches beyond it, each with why: the APIs to design before
-that bundle could leave chi's repo. `spec/samagotchi/testing/boundary_spec.rb`
+(and its specs) reaches beyond it, each with why. A name may stay there for
+good: a public call comes when a second bundle needs it, or when that bundle is to leave chi's repo. `spec/samagotchi/testing/boundary_spec.rb`
 fails on a reference in neither (docs/testing.md). In `chi update`'s re-check of
 an installed bundle the same scan warns only for a name this chi no longer has
 (`Boundary.gone?`): a reference that still resolves gets no row.
@@ -2520,9 +2520,7 @@ an installed bundle the same scan warns only for a name this chi no longer has
 **Used by shipped bundles today, but internal** (may change without notice; a
 bundle that needs one should ask for an API instead):
 
-- `Samagotchi::Tools::MemoryRead.memories_dir` and `Samagotchi::MemoryPaths.scope_dir`.
-- `Samagotchi::Guardrails::ShellLex` and `Samagotchi::Guardrails::GitInfo`.
-- `Samagotchi::Tools::Execute.const_get` reflection.
+- `Samagotchi::Guardrails::ShellLex`.
 
 ## Testing a bundle (experimental)
 

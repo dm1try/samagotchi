@@ -161,6 +161,34 @@ RSpec.describe "The agents-md bundle", :bundle do
       expect(steers).to be_empty
     end
 
+    it "sees a repository made after a first touch there" do
+      bundle.set(running: false) # the first touch steers nothing, so inner/ isn't in the loaded set
+      read("inner/data.txt")
+      bundle.set(running: true)
+      system("git", "-C", File.join(repo, "pkg", "inner"), "init", "-q", exception: true)
+
+      read("inner/more.txt")
+      read("inner/deep/data.txt")
+
+      expect(steers).to be_empty
+    end
+
+    it "ignores a file under a .git file (a submodule, or a worktree inside the checkout)" do
+      File.write(File.join(repo, "pkg", "inner", ".git"), "gitdir: #{repo}/.git/modules/inner\n")
+
+      read("inner/deep/data.txt")
+
+      expect(steers).to be_empty
+    end
+
+    it "takes an empty .git folder for no repository, as git does" do
+      FileUtils.mkdir_p(File.join(repo, "pkg", "inner", ".git"))
+
+      read("inner/data.txt")
+
+      expect(steers.size).to eq(1)
+    end
+
     it "still matches through a symlinked cwd (a /tmp-style /private/tmp split)" do
       bundle.set(cwd: File.join(link, "pkg"))
 

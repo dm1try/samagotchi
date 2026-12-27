@@ -25,12 +25,13 @@
 #
 # Paths are compared by File.realpath, falling back to File.expand_path for
 # a path that doesn't exist: the session's cwd can be /tmp/x on macOS while
-# git and the prompt's files give /private/tmp/x. The touched file's own git
-# root must equal the session's checkout (ctx.repo_root): a file in another
-# repository, a nested repository or a submodule is ignored, and the walk up
-# stops at that root. Directories whose AGENTS.md is already in the system
-# prompt (ctx.prompt_files: the chain and appended files) or already steered
-# are skipped.
+# git and the prompt's files give /private/tmp/x. The touched file must lie in
+# the session's checkout (ctx.repo_root), with no other repository between:
+# a file in another repository, a nested repository or a submodule is
+# ignored, and the walk up stops at that root. The folders in between are
+# looked at on every touch (#repository?), without git. Directories whose
+# AGENTS.md is already in the system prompt (ctx.prompt_files: the chain and
+# appended files) or already steered are skipped.
 #
 # Settings (config.yml, bundles: agents-md:):
 #   tools: [read, write, edit]   the calls that count as a touch
@@ -42,7 +43,6 @@
 # chain's loading.
 
 require "samagotchi/config"
-require "samagotchi/guardrails/context"
 
 class Plugin
   FILE_NAME = "AGENTS.md"
@@ -64,7 +64,6 @@ class Plugin
     chars = settings["max_chars"]
     chars = chars.to_i if chars
     @max_chars = chars.is_a?(Integer) && chars.positive? ? chars : DEFAULT_MAX_CHARS
-    @git = Samagotchi::Guardrails::GitInfo.new
     # session_id => {rel dir => true}: the dirs steered this session.
     @loaded = Hash.new { |hash, id| hash[id] = {} }
     @lock = Mutex.new
@@ -95,14 +94,14 @@ class Plugin
     top = resolve(ctx.repo_root)
     return if top.nil?
 
-    # Scope: the file's own git root must be the session's checkout (a
-    # nested repository, a submodule or another repository is ignored).
-    file_root = resolve(@git.root(File.dirname(path)))
-    return unless file_root && file_root == top
+    # Scope: a path outside the checkout has no candidates; one in a nested
+    # repository, a submodule or a worktree inside the checkout is ignored.
+    dirs = candidate_dirs(path, top)
+    return if dirs.any? { |dir| repository?(dir) }
 
     prompt_files = Set.new(ctx.prompt_files.map { |file| resolve(file) })
     count = 0
-    candidate_dirs(path, top).reverse_each do |dir|
+    dirs.reverse_each do |dir|
       agents = File.join(dir, FILE_NAME)
       next unless File.file?(agents)
       next if prompt_files.include?(resolve(agents)) # in the system prompt already
@@ -134,6 +133,13 @@ class Plugin
       dir = parent
     end
     dirs
+  end
+
+  # Whether +dir+ is the top of a repository of its own: .git is a file (a
+  # submodule, a linked worktree) or a git folder (an empty one is none).
+  def repository?(dir)
+    git = File.join(dir, ".git")
+    File.file?(git) || File.file?(File.join(git, "HEAD"))
   end
 
   # +dir+ relative to +top+ ("." for +top+ itself), or nil when it isn't under it.

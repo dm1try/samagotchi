@@ -30,7 +30,7 @@ module Samagotchi
       STOP_POLL_INTERVAL_SEC = 0.05
       WAIT_SLICE_SEC = 0.2
       # What a stopped turn's command returns (ToolNames::Execute says which
-      # stop each is for). slow-commands looks them up here by reflection.
+      # stop each is for).
       NOT_RUN_ON_STOP = ToolNames::Execute::NOT_RUN_ON_STOP
       STOPPED_BY_USER = ToolNames::Execute::STOPPED_BY_USER
       NOT_RUN_ON_SIGNAL = ToolNames::Execute::NOT_RUN_ON_SIGNAL
