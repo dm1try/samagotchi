@@ -43,6 +43,15 @@ RSpec.describe Samagotchi::LogSubscriber do
     expect(File.read(path)).not_to include("secret nudge", "user text")
   end
 
+  it "names the queued messages a merge took into the turn, by their enqueued_id" do
+    feed({ type: :input_merged, count: 3, origins: [{ client_id: "tui:1", enqueued_id: "e2" }, { client_id: "child:abc" }, { enqueued_id: "e3" }] },
+         { type: :input_merged, count: 1, origins: [] })
+
+    expect(records.map { |r| [r.event, r.fields] }).to eq([
+      ["input_merged", { "count" => "3", "enqueued_ids" => "e2,e3" }], ["input_merged", { "count" => "1" }]
+    ])
+  end
+
   it "writes a turn with its generations and tools, timed by pairing starts and ends" do
     feed({ type: :turn_started, session_id: "0123456789abcdef", prompt: "secret prompt", origin: { client_id: "web:tab1" } },
          { type: :generation_started, iteration: 1, profile: "qwen36" })

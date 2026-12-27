@@ -57,8 +57,8 @@ RSpec.describe "chi scratch" do
     # stdin is empty: the attached TUI runs the -p turn, then leaves at the
     # input's end, as Ctrl-D does.
     # The worker's last lines: chi's own delete (stop: true) waits only for
-    # the worker's lock, which it frees before it logs its stop and
-    # deletes the session too, so chi may exit first, and whichever
+    # the worker's lock, which it frees after it logs its stop and before
+    # it deletes the session too, so chi may exit first, and whichever
     # deletes it second finds it gone (scratch_kept, NotFound), or the
     # other still at it (DeleteRefused: the deleting lock held, which the
     # refusal words as a running worker), or chi's stop before its delete

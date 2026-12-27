@@ -29,7 +29,7 @@ module Samagotchi
         mark = TurnCheckpoint.settle(@session, session_dir: @session_dir)
         return unless mark
 
-        Log.info(:worker, "interrupted_turn_settled", turn_id: mark.id, iteration: mark.iteration, at: mark.at)
+        Log.info(:worker, "interrupted_turn_settled", turn_id: mark.id, enqueued_id: mark.enqueued_id, iteration: mark.iteration, at: mark.at)
         save_or_log(:interrupted_turn) { save_session }
       end
 

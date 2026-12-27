@@ -73,10 +73,10 @@ RSpec.describe Samagotchi::TurnCheckpoint do
     expect(on_disk_messages.map { |m| m["turn_id"] }).not_to include("t2")
   end
 
-  it "puts the turn's enqueued_id on every mark: the first and each boundary's; none for a turn that ran no input" do
-    checkpoint.begin_turn(prompt: "task", enqueued_id: "q1")
+  it "puts the turn's id and enqueued_id on every mark: the first and each boundary's; no enqueued_id for a turn that ran no input" do
+    checkpoint.begin_turn(prompt: "task", turn_id: "t1", enqueued_id: "q1")
     session.save(state_dir: tmpdir)
-    expect(on_disk["interrupted_turn"]).to include("enqueued_id" => "q1", "iteration" => 0)
+    expect(on_disk["interrupted_turn"]).to include("id" => "t1", "enqueued_id" => "q1", "iteration" => 0)
 
     checkpoint.boundary(conversation, turn_id: "t1")
     expect(on_disk["interrupted_turn"]).to include("id" => "t1", "enqueued_id" => "q1", "iteration" => 1)

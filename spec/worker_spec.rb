@@ -364,8 +364,10 @@ RSpec.describe Samagotchi::Worker do
       session.interrupted_turn = { "id" => "t1", "started_at" => "2026-10-12T10:00:00.000Z", "iteration" => 1, "enqueued_id" => "q1" }
       session.save(state_dir: tmpdir)
 
+      allow(Samagotchi::Log).to receive(:info)
       start_worker
 
+      expect(Samagotchi::Log).to have_received(:info).with(:worker, "interrupted_turn_settled", hash_including(turn_id: "t1", enqueued_id: "q1"))
       dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
       expect(Samagotchi::TurnCheckpoint.settled_turn(dir, "q1")).to have_attributes(outcome: "canceled", cancel_reason: "worker_stopped")
     end

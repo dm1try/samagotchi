@@ -419,6 +419,36 @@ RSpec.describe Samagotchi::SessionManager do
       Samagotchi::Config.reload!(cli_overrides: {})
     end
 
+    # A TERM in the gap after them would end the process with no stop record.
+    it "logs its stop before it frees the lock and restores the signals, however it leaves, a scratch session's too" do
+      order = []
+      allow(Samagotchi::Log).to receive(:info).and_wrap_original do |original, tag, event, **fields|
+        order << [event, fields[:reason]] if %w[stop scratch_deleted].include?(event)
+        original.call(tag, event, **fields)
+      end
+      allow_any_instance_of(Samagotchi::OwnerLock).to(receive(:release).and_wrap_original { |original| (order << :release) && original.call })
+      allow_any_instance_of(Samagotchi::WorkerSignals).to receive(:install!) { |signals| signals }
+      allow_any_instance_of(Samagotchi::WorkerSignals).to receive(:restore!) { order << :restore }
+
+      { idle_exit: false, crashed: false, scratch_left: true }.each do |result, scratch|
+        session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp", scratch: scratch)
+        session.save(state_dir: tmpdir)
+        allow(Samagotchi::Worker).to receive(:new)
+          .and_return(instance_double(Samagotchi::Worker, scratch?: scratch, run: result, discard?: false, wake_due?: false))
+        order.clear
+        ENV[described_class::WORKER_PROCESS_ENV] = "1"
+        begin
+          Samagotchi::WorkerBoot.run_session_loop(session.id, state_dir: tmpdir)
+        rescue SystemExit
+          nil
+        end
+        expect(order.first(3)).to eq([["stop", result], :release, :restore]), "#{result}: #{order}"
+        expect(order.include?(["scratch_deleted", nil])).to be(scratch)
+      end
+    ensure
+      ENV.delete(described_class::WORKER_PROCESS_ENV)
+    end
+
     it "wakes a new worker after a signal when input is queued (behind the turn the signal stopped), once the lock is free" do
       session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp")
       session.save(state_dir: tmpdir)
