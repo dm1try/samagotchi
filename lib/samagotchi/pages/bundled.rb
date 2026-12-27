@@ -23,12 +23,18 @@ module Samagotchi
       # One bundle page: its name, the bundle, the scripts/ file and its
       # installed path.
       Page = Data.define(:name, :bundle, :file, :path) do
-        # Why chi won't run it (its file is missing, unrecorded, or not as
-        # installed: InstalledBundles::Dir#file_refusal's words), nil when it may.
+        # Why chi won't run it: its file, or another .rb of the bundle's
+        # scripts/ (the page may load it), is missing, unrecorded, or not as
+        # installed (InstalledBundles::Dir#file_refusal's words). nil when it may.
         # @return [String, nil]
         def refusal
-          recorded = InstalledBundles.standing(bundle)&.record&.scripts&.fetch(file, nil)
-          InstalledBundles::Dir.new(name: bundle).file_refusal(:scripts, file, recorded)&.text
+          recorded = InstalledBundles.standing(bundle)&.record&.scripts || {}
+          dir = InstalledBundles::Dir.new(name: bundle)
+          [file, *recorded.keys.grep(/\.rb\z/)].uniq.each do |script|
+            refused = dir.file_refusal(:scripts, script, recorded[script])
+            return refused.text if refused
+          end
+          nil
         end
       end
 

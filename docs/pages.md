@@ -301,7 +301,8 @@ and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-k
 - A bundle's page lasts as its installed `manifest.yml` does: one edited since lists no page (chi's debug log says
   `bundle_pages_unread`; `chi bundle status NAME` says the file is edited): reinstall the bundle.
 - A bundle's script runs only as installed: one edited since (or missing) runs nothing, and the run fails with
-  `bundle schedules's scripts/schedules.rb differs from the installed one (reinstall the bundle)`.
+  `bundle schedules's scripts/schedules.rb differs from the installed one (reinstall the bundle)`. The same goes for
+  every other `.rb` in the bundle's `scripts/`, since the page may load it.
 - When a chi upgrade changes a bundle's script, the page says "The script changed" until a Refresh.
 - Testing one: `Samagotchi::Testing::Pages.run`, in the bundle test kit
   ([plugins.md](plugins.md#testing-a-bundle-experimental)).

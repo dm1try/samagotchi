@@ -13,13 +13,14 @@ module BundlePages
   PAGE_BODY = "page 'From the bundle' do |ui|\n  ui.text 'bundled'\nend\n"
 
   # @return [String] the installed bundle's scripts/ folder
-  # +settings+: the manifest's settings: (none by default).
-  def install_page_bundle(name: "pager", pages: { "board.rb" => PAGE_BODY }, requires_chi: nil, force: false, settings: nil)
+  # +settings+: the manifest's settings: (none by default); +helpers+: scripts that are no page, file => body.
+  def install_page_bundle(name: "pager", pages: { "board.rb" => PAGE_BODY }, helpers: {}, requires_chi: nil, force: false, settings: nil)
     src = Dir.mktmpdir("page-bundle-src")
     FileUtils.mkdir_p(File.join(src, "scripts"))
-    pages.each { |file, body| File.write(File.join(src, "scripts", file), body) }
+    scripts = pages.merge(helpers)
+    scripts.each { |file, body| File.write(File.join(src, "scripts", file), body) }
     manifest = { "name" => name, "version" => "1.0.0", "files" => {},
-                 "scripts" => pages.to_h { |file, body| [file, "sha256:#{Digest::SHA256.hexdigest(body)}"] },
+                 "scripts" => scripts.to_h { |file, body| [file, "sha256:#{Digest::SHA256.hexdigest(body)}"] },
                  "pages" => pages.keys }
     manifest["requires_chi"] = requires_chi if requires_chi
     manifest["settings"] = settings if settings

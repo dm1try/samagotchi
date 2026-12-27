@@ -26,6 +26,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- A bundle's page no longer runs when another Ruby file in the bundle's `scripts/` was edited after the install. Before, only the page's own file was checked, so an edited helper ran. The run fails and names the file; reinstall the bundle ([docs/pages.md](docs/pages.md#pages-from-a-bundle)).
 - A stopped worker always leaves its `stop` record in the debug log. Before, a signal that came just as the worker left could end it first.
 - The Running now list works again in a session whose folder was deleted (a removed worktree), when the session started no background tasks.
 - loop-guard 0.4.2: an edit that differs from earlier ones only in its indentation is no longer denied as a repeat. Before, a model that tried a third indentation for a Python or YAML line could be denied with "You already ran this exact call 2 times". The same goes for the texts of `write` and `memory_write`, and for commands of several lines. In a command of one line, extra spaces still make no difference ([docs/bundles.md](docs/bundles.md#the-loop-guard-bundle)).
