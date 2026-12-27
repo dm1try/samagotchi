@@ -40,7 +40,7 @@ RSpec.describe "Engine prompt profile resolution" do
 
     def complete(prompt, **)
       @prompts << prompt
-      { "content" => "ok", "stop" => true }
+      "ok"
     end
   end
 

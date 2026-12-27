@@ -20,6 +20,8 @@ class MyBundleTest < Samagotchi::Testing::Case
 end
 ```
 
+The scaffold's third test runs a whole turn in a real session: chi builds every event itself, so no field can be guessed wrong. It installs the bundle first, so run `chi bundle check --fix` after an edit. In a test that fires an event by hand, the kit refuses a value of a kind chi never sends there.
+
 `bundle.tool_call` runs guarded hooks; `bundle.tool` calls a registered tool. `bundle.steers`, `cards`, `stops` and `questions` record effects; `bundle.answer` / `model_answers` provide `ask_user` / `ask_model` answers. `bundle.judgments` answers `ctx.judge` and records its asks and runs (each judgment is on in the kit, off in chi until the user sets it); `bundle.http.stub` stubs `ctx.http`; `bundle.question_asked(text, question:)` fires `:question_asked` and returns the refs; `sandbox.config`, `sandbox.fake_executable` and `bundle.install` cover setup. `start_session(dir).turn("prompt", answers: ["the model's answer"])` runs whole turns in a real session when one hook alone doesn't show the behaviour. An answer can also be a callable, called when the model is asked and returning `"text"` or an answer hash; `session.command(line)` runs a bundle command between turns or from such a callable mid-turn. For example, with `call` a tool-call answer:
 
 ```ruby

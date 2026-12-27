@@ -74,7 +74,7 @@ RSpec.describe Samagotchi::Testing::FakeHttp do
       fake = described_class.new
       fake.stub(:get, %r{/health\z}, status: 503, body: "down")
       fake.stub(:get, %r{/search\?q=}, body: "found")
-      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake)
+      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake.wire)
 
       expect(http.get("http://svc/health")).to have_attributes(status: 503, body: "down", ok?: false)
       expect(http.get("http://svc/search?q=1").body).to eq("found")
@@ -85,7 +85,7 @@ RSpec.describe Samagotchi::Testing::FakeHttp do
       fake = described_class.new
       fake.stub(:get, "http://svc/x", body: "first", headers: { "X-Id" => "1" })
       fake.stub(:get, "http://svc/x", body: "second", headers: { "X-Id" => 2 })
-      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake)
+      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake.wire)
 
       2.times do
         res = http.get("http://svc/x")
@@ -98,7 +98,7 @@ RSpec.describe Samagotchi::Testing::FakeHttp do
     it "answers a HEAD with an empty body" do
       fake = described_class.new.stub(:head, "http://svc/x", body: "ignored")
 
-      expect(Samagotchi::Plugin::Http.new(bundle: "b", transport: fake).request(:head, "http://svc/x").body).to eq("")
+      expect(Samagotchi::Plugin::Http.new(bundle: "b", transport: fake.wire).request(:head, "http://svc/x").body).to eq("")
     end
 
     it "takes a block that decides per request and may answer with a Hash or a Response" do
@@ -107,7 +107,7 @@ RSpec.describe Samagotchi::Testing::FakeHttp do
         { json: { label: request.json["text"].include?("rm") ? "risky" : "safe" } }
       end
       fake.stub(:get, "http://svc/r") { Samagotchi::Plugin::Http::Response.new(status: 201, headers: {}.freeze, body: "made") }
-      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake)
+      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake.wire)
 
       expect(http.post_json("http://svc/c", { text: "rm -rf" }).json).to eq("label" => "risky")
       expect(http.post_json("http://svc/c", { text: "ls" }).json).to eq("label" => "safe")
@@ -118,7 +118,7 @@ RSpec.describe Samagotchi::Testing::FakeHttp do
       fake = described_class.new
       answers = [{ status: 500 }, { status: 200, body: "ok" }]
       fake.stub(:get, "http://svc/x") { |_request| answers.shift || { status: 200, body: "ok" } }
-      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake)
+      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake.wire)
 
       expect(http.get("http://svc/x").status).to eq(500)
       expect(http.get("http://svc/x").body).to eq("ok")
@@ -128,7 +128,7 @@ RSpec.describe Samagotchi::Testing::FakeHttp do
       fake = described_class.new
       fake.stub(:get, "http://127.0.0.1:9000/x", error: :refused)
       fake.stub(:get, "http://127.0.0.1:9000/y", error: :timeout)
-      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake)
+      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake.wire)
 
       expect { http.get("http://127.0.0.1:9000/x") }
         .to raise_error(Samagotchi::Plugin::HttpError, "GET 127.0.0.1:9000: connection refused")
@@ -153,7 +153,7 @@ RSpec.describe Samagotchi::Testing::FakeHttp do
 
   describe "streams (ctx.http.stream)" do
     let(:fake) { described_class.new }
-    let(:http) { Samagotchi::Plugin::Http.new(bundle: "b", transport: fake) }
+    let(:http) { Samagotchi::Plugin::Http.new(bundle: "b", transport: fake.wire) }
 
     it "serves events: as text/event-stream to a stream, each a Hash or a String of data" do
       fake.stub(:post, "http://svc/mcp", events: [{ data: "{\"a\":1}", event: "message", id: "1" }, "two\nlines"])
@@ -252,7 +252,7 @@ RSpec.describe Samagotchi::Testing::FakeHttp do
   describe "cancel" do
     it "raises HttpCancelled for a cancelled cancel:, before matching, recording nothing" do
       fake = described_class.new.stub(:get, "http://svc/x")
-      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake)
+      http = Samagotchi::Plugin::Http.new(bundle: "b", transport: fake.wire)
       cancelled = Samagotchi::CancellationController.new.tap { |c| c.cancel!(:manual) }
 
       expect { http.get("http://svc/x", cancel: cancelled) }.to raise_error(Samagotchi::Plugin::HttpCancelled)
@@ -288,6 +288,14 @@ RSpec.describe Samagotchi::Testing::FakeHttp do
 
       expect(bundle.http).to be_a(described_class)
       expect(bundle.http.requests.map(&:url)).to eq(["http://127.0.0.1:9000/hook"])
+    end
+
+    it "is the server, not the client: a plugin object handed it in place of bundle.ctx.http fails" do
+      bundle.http.stub(:get, "http://127.0.0.1:9000/s", chunks: %w[a b])
+
+      expect { bundle.http.stream(method: "GET", uri: URI("http://127.0.0.1:9000/s")) { nil } }.to raise_error(NoMethodError, /stream/)
+      expect { bundle.http.call(method: "GET", uri: URI("http://127.0.0.1:9000/s")) }.to raise_error(NoMethodError, /call/)
+      expect(bundle.ctx.http.stream("GET", "http://127.0.0.1:9000/s", &:body)).to eq("ab")
     end
   end
 

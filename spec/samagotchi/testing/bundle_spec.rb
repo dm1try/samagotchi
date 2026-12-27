@@ -485,6 +485,24 @@ RSpec.describe Samagotchi::Testing::Bundle do
     expect(bundle.fire(:made_up, out: "x")).to include(type: :made_up, out: "x")
   end
 
+  it "refuses a value of a kind chi never sends in that event, and says what it sends" do
+    write_bundle(plugin: plugin)
+    bundle = load
+
+    expect { bundle.fire(:after_generation, response: { session_id: "abc" }) }
+      .to raise_error(ArgumentError, "after_generation's response: is String, not #{{ session_id: "abc" }.inspect}")
+    expect { bundle.fire("after_turn", status: "ok", messages: "hi") }
+      .to raise_error(ArgumentError, 'after_turn\'s status: is "completed" or "canceled", not "ok"; after_turn\'s messages: is Array, not "hi"')
+    expect { bundle.after_turn([{ role: "model", content: "a" }], status: "done") }
+      .to raise_error(ArgumentError, 'after_turn\'s status: is "completed" or "canceled", not "done"')
+    expect { bundle.after_turn("a") }.to raise_error(ArgumentError, 'after_turn\'s messages: is Array, not "a"')
+    expect(bundle.cards).to be_empty # no hook ran
+
+    # nil where chi sends nil.
+    expect(bundle.fire(:before_turn, prompt: nil)).to include(prompt: nil)
+    expect(bundle.fire(:before_tool_call, params: nil)).to include(params: nil)
+  end
+
   it "records stop_turn and stop_generation in one list, in order, and apart" do
     write_bundle(plugin: plugin)
     bundle = load
@@ -500,10 +518,10 @@ RSpec.describe Samagotchi::Testing::Bundle do
     expect { bundle.fire(:generation_progress, text: "boom") }
       .to raise_error(Samagotchi::Testing::HookFailed, /plugin.rb \(bundle kit-test\) generation_progress hook raised on generation_progress: RuntimeError: broken stream hook/)
     expect { bundle.fire(:generation_progress, text: "boom") }.to raise_error(Samagotchi::Testing::HookFailed)
-    expect { bundle.fire(:after_turn, status: "x") }.to raise_error(Samagotchi::Testing::HookFailed, /plugin\.rb \(bundle kit-test\) after_turn hook.*flaky broke/)
+    expect { bundle.fire(:after_turn, status: "completed") }.to raise_error(Samagotchi::Testing::HookFailed, /plugin\.rb \(bundle kit-test\) after_turn hook.*flaky broke/)
     expect(bundle.cards.size).to eq(1) # the plugin's after_turn hook ran first all the same
 
-    bundle.lenient { bundle.fire(:after_turn, status: "y") }
+    bundle.lenient { bundle.fire(:after_turn, status: "canceled") }
     expect(bundle.errors.map { |failure| failure.error.message }).to eq(["flaky broke"])
   end
 

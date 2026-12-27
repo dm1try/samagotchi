@@ -10,8 +10,9 @@ module Samagotchi
     # teardown even when the plugin rescued it (FakeHttp#unmatched).
     class UnstubbedRequest < StandardError; end
 
-    # ctx.http's wire in a bundle's test (docs/plugins.md, "Testing a
-    # bundle"): requests are answered by stubs, never by the network.
+    # The server ctx.http talks to in a bundle's test (docs/plugins.md,
+    # "Testing a bundle"): requests are answered by stubs, never by the
+    # network. The client is bundle.ctx.http.
     #
     #   bundle.http.stub(:post, "http://127.0.0.1:9000/classify", json: { label: "safe" })
     #   bundle.http.stub(:get, %r{/health\z}, status: 503, body: "down")
@@ -43,6 +44,33 @@ module Samagotchi
         end
       end
       private_constant :Stub
+
+      # The transport contract (Plugin::Http) over the stubs: the +cancel+ it
+      # is given is the only cancel it checks. Apart from FakeHttp, so that a
+      # test that hands a plugin's object bundle.http, the server, where it
+      # takes bundle.ctx.http, the client, fails.
+      class Wire
+        # @param respond [#call] FakeHttp#respond
+        def initialize(respond)
+          @respond = respond
+        end
+
+        # @raise [UnstubbedRequest, Plugin::HttpError, Plugin::HttpCancelled]
+        def call(method:, uri:, headers:, body:, timeout:, cancel:)
+          @respond.call(method, uri, headers, body, cancel).first
+        end
+
+        # The streamed half (Plugin::Http#stream): the block gets a
+        # Plugin::Http::Stream over the stub's chunks (its events, or its
+        # body as one chunk).
+        # @return [Object] the block's value
+        def stream(method:, uri:, headers:, body:, timeout:, cancel:)
+          response, chunks = @respond.call(method, uri, headers, body, cancel)
+          yield Plugin::Http::Stream.new(status: response.status, headers: response.headers,
+                                         reader: ->(&on_chunk) { chunks.each { |chunk| on_chunk.call(chunk.b) } })
+        end
+      end
+      private_constant :Wire
 
       # What error: names, and the words the real transport's message says.
       ERRORS = { refused: "connection refused", timeout: "timed out" }.freeze
@@ -100,22 +128,9 @@ module Samagotchi
       #   fails at teardown when there are any)
       def unmatched = @mutex.synchronize { @unmatched.dup }
 
-      # The transport contract (Plugin::Http): the +cancel+ it is given is
-      # the only cancel it checks.
-      # @raise [UnstubbedRequest, Plugin::HttpError, Plugin::HttpCancelled]
-      def call(method:, uri:, headers:, body:, timeout:, cancel:)
-        respond(method, uri, headers, body, cancel)
-      end
-
-      # The streamed half of the contract (Plugin::Http#stream): the block
-      # gets a Plugin::Http::Stream over the stub's chunks (its events, or
-      # its body as one chunk).
-      # @return [Object] the block's value
-      def stream(method:, uri:, headers:, body:, timeout:, cancel:)
-        response, chunks = respond(method, uri, headers, body, cancel, chunked: true)
-        yield Plugin::Http::Stream.new(status: response.status, headers: response.headers,
-                                       reader: ->(&on_chunk) { chunks.each { |chunk| on_chunk.call(chunk.b) } })
-      end
+      # @api private
+      # @return [Wire] what the plugin's ctx.http sends through
+      def wire = @wire ||= Wire.new(method(:respond))
 
       # An event as SSE text: its event: and id: lines, a data: line per line.
       def self.sse_text(event)
@@ -130,8 +145,8 @@ module Samagotchi
 
       private
 
-      # The stub's answer: a Response, and with +chunked+ the body's pieces.
-      def respond(method, uri, headers, body, cancel, chunked: false)
+      # The stub's answer: a Response and its body's pieces.
+      def respond(method, uri, headers, body, cancel)
         raise Plugin::HttpCancelled, "#{method} #{where(uri)}: cancelled" if cancel&.cancelled?
 
         request = Request.new(method: method, url: uri.to_s, headers: headers.dup.freeze, body: body)
@@ -142,8 +157,7 @@ module Samagotchi
         raise UnstubbedRequest, unstubbed_message(request) unless stub
 
         answer = stub.answer.respond_to?(:call) ? stub.answer.call(request) : stub.answer
-        response, chunks = answer_of(request, uri, answer)
-        chunked ? [response, chunks] : response
+        answer_of(request, uri, answer)
       end
 
       def answer_of(request, uri, answer)

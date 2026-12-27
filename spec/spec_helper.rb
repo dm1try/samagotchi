@@ -78,6 +78,9 @@ at_exit { FileUtils.rm_rf(SPEC_TMPDIR) if Process.pid == spec_tmp_owner }
 # No spec connects to the developer's own chi web or model server (its notes
 # are in SPEC_TMPDIR; the around hook below fails the example).
 require_relative "support/real_ports"
+# Every fired hook event's values against Hooks::Payloads::VALUES (the around
+# hook below fails the example).
+require_relative "support/hook_payload_values"
 
 # The per-example time limit (config.around below): its error, and the opt-in
 # live tags it leaves alone.
@@ -339,6 +342,16 @@ RSpec.configure do |config|
   ensure
     connects = SpecRealPorts.take
     raise connects if connects && example.exception.nil?
+  end
+
+  # A hook event fired with a value chi never sends (SpecHookValues) fails
+  # the example. One that failed already keeps its own error.
+  config.around do |example|
+    SpecHookValues.install
+    example.run
+  ensure
+    wrong = SpecHookValues.take
+    raise wrong if wrong && example.exception.nil?
   end
 
   # The suite's shared clock must survive every example: a spec that mutates

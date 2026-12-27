@@ -84,6 +84,17 @@ RSpec.describe Samagotchi::ToolRunner do
       expect(statuses).to eq(%w[error])
     end
 
+    it "is stopped for a command the turn's Stop ended" do
+      text = "#{Samagotchi::ToolNames::Execute::STOPPED_BY_USER} after 3s"
+      allow(tool_host).to receive(:dispatch_tool_call) do |c|
+        { output: "[execute] #{text}", activity: { tool: c[:name], status: Samagotchi::ToolActivity.tool_activity_status(text, c[:name]) } }
+      end
+
+      run
+
+      expect(statuses).to eq(%w[stopped])
+    end
+
     it "is error when the dispatcher itself raised (no activity)" do
       allow(tool_host).to receive(:dispatch_tool_call).and_raise(RuntimeError, "boom")
 

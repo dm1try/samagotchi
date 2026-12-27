@@ -73,7 +73,7 @@ RSpec.describe "a plugin's ctx helpers and the current event" do
   end
 
   it "ctx.stop_turn in before_tool_call also denies the pending call" do
-    gate = double("guardrail")
+    gate = Samagotchi::Guardrails::Verdict.new(call: { name: "execute" })
     expect(gate).to receive(:deny!).with("the turn was stopped by #{label}: enough")
     on(:before_tool_call) { |_event, c| c.stop_turn("enough") }
 

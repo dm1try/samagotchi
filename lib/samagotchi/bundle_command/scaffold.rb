@@ -133,6 +133,15 @@ module Samagotchi
 
               assert_equal [["the command exited 1", :warn]], bundle.notices.map { |n| [n.text, n.level] }
             end
+
+            # A whole turn in a real session: you write the model's answers, chi does the rest. The command really runs.
+            # It installs the bundle first: after an edit run `chi bundle check --fix`, or the checksum is refused.
+            def test_a_failed_command_in_a_real_turn
+              session = start_session(BUNDLE)
+              answers = [{ tool: "execute", args: { command: "exit 3" } }, "It failed."]
+              assert_equal "It failed.", session.turn("run it", answers: answers)
+              assert_includes session.notices.map(&:text), "the command exited 3"
+            end
           end
         RUBY
       end

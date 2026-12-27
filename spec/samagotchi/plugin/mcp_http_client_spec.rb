@@ -229,7 +229,7 @@ RSpec.describe "The mcp bundle's HTTP client" do
         end
       end
       faked = client_class.new(url, headers: {}, token: client_class::StaticToken.new { nil }, log: ->(*) {},
-                               http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: fake))
+                               http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: fake.wire))
       faked.handshake(timeout: 5, cancelled: nil)
 
       expect(faked.request("tools/call", { name: "x" }, timeout: 5)).to eq("content" => [])
@@ -270,7 +270,7 @@ RSpec.describe "The mcp bundle's HTTP client" do
         end
       end
       faked = client_class.new(url, headers: {}, token: client_class::StaticToken.new { nil }, log: ->(*) {},
-                               http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: fake))
+                               http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: fake.wire))
       faked.handshake(timeout: 5, cancelled: nil)
       expect(faked.era).to eq(:legacy)
 
@@ -307,7 +307,7 @@ RSpec.describe "The mcp bundle's HTTP client" do
         end
       end
       faked = client_class.new(url, headers: {}, token: client_class::StaticToken.new { nil }, log: ->(*) {},
-                               http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: fake))
+                               http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: fake.wire))
       faked.handshake(timeout: 5, cancelled: nil)
 
       expect(faked.request("tools/call", { name: "x" }, timeout: 5)).to eq("tools" => [])
@@ -326,7 +326,7 @@ RSpec.describe "The mcp bundle's HTTP client" do
       # ctx.http's default cancel is a stopped turn's: the DELETE goes out all the same.
       stopped = Samagotchi::CancellationController.new.tap(&:cancel!)
       faked = client_class.new(url, headers: {}, token: client_class::StaticToken.new { nil }, log: ->(*) {},
-                                    http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: fake, cancel_lookup: -> { stopped }))
+                                    http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: fake.wire, cancel_lookup: -> { stopped }))
       faked.handshake(timeout: 5, cancelled: nil)
 
       expect(faked.close).to be_nil
@@ -388,7 +388,7 @@ RSpec.describe "The mcp bundle's HTTP client" do
       fake = Samagotchi::Testing::FakeHttp.new
       fake.stub(:post, %r{/mcp}, status: 302, headers: { "Location" => "http://[bad/x?k=QUERY-SECRET" })
       faked = client_class.new(url, headers: {}, token: client_class::StaticToken.new { nil }, log: ->(*) {},
-                                    http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: fake))
+                                    http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: fake.wire))
 
       # discover's 302 falls to legacy; initialize's is the error.
       expect { faked.handshake(timeout: 5, cancelled: nil) }
@@ -562,7 +562,7 @@ RSpec.describe "The mcp bundle's HTTP client" do
         end
       end
       faked = client_class.new(url, headers: {}, token: client_class::StaticToken.new { nil }, log: ->(*) {},
-                                    http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: recording.new(fake)))
+                                    http: Samagotchi::Plugin::Http.new(bundle: "mcp", transport: recording.new(fake.wire)))
       faked.handshake(timeout: 0.5, cancelled: nil)
 
       expect(timeouts.keys).to eq(%w[server/discover initialize notifications/initialized])

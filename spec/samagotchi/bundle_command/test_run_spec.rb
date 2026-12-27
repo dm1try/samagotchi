@@ -42,7 +42,7 @@ RSpec.describe "chi bundle test" do
 
   it "runs test/*_test.rb on Minitest: green exits 0, red exits 1, and ARGS go to the runner" do
     status, output = run_quietly(bundle)
-    expect([status, output]).to match([0, a_string_including("2 runs, 3 assertions, 0 failures, 0 errors")])
+    expect([status, output]).to match([0, a_string_including("3 runs, 6 assertions, 0 failures, 0 errors")])
     expect(out.string).to start_with("chi bundle test: 1 test file on #{RbConfig.ruby}")
 
     status, output = run_quietly(bundle, "--", "-n", "/greets/")
