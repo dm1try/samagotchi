@@ -52,6 +52,8 @@ module Samagotchi
         Allowed.new(name: "Samagotchi::GitEnv::UNSET", file: "samagotchi/git_env"),
         Allowed.new(name: "Samagotchi::ProcessGroup.stop", file: "samagotchi/process_group"),
         Allowed.new(name: "Samagotchi::ProjectEnv.spawn_env", file: "samagotchi/project_env"),
+        # What a page script may rescue.
+        Allowed.new(name: "Samagotchi::Pages::Runtime::Unreadable", file: "samagotchi/pages/runtime"),
         Allowed.new(name: "Samagotchi::CancellationController", file: "samagotchi/cancellation_controller"),
         # The kit itself, for a bundle's own specs.
         Allowed.new(name: "Samagotchi::Testing", file: "samagotchi/testing")
