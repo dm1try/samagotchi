@@ -353,7 +353,11 @@ module Samagotchi
 
     # Claim +input_file+ and yield its Prompt (the turn runs in the block),
     # deleting the claimed file after. Nothing is yielded for a file
-    # another reader claimed, an empty line or a command (queued).
+    # another reader claimed, an empty line or a command (queued). Past a
+    # signal's grace (SignalGracePart) the worker ends in here: the file stays,
+    # and the next worker tells whether the message ran (LeftInputs). Any
+    # other error deletes it: a message that crashes its worker must not come
+    # back at each start.
     def take_input(input_file)
       claimed_file = SessionInbox.claim_input_file(input_file)
       return unless claimed_file
@@ -381,8 +385,11 @@ module Samagotchi
         ensure
           @turn_state.finish_enqueued_id(enqueued_id)
         end
+      rescue SignalException
+        claimed_file = nil
+        raise
       ensure
-        FileUtils.rm_f(claimed_file)
+        FileUtils.rm_f(claimed_file) if claimed_file
       end
     end
 

@@ -475,6 +475,18 @@ RSpec.describe Samagotchi::Worker do
         expect(@thread).to be_alive
       end
 
+      it "keeps the file of a message it shows until the session with it is saved" do
+        old = Samagotchi::SessionInbox.write_input(session_dir, prompt: "too old to run", client_id: "cli:send", enqueued_id: "m1")
+        File.utime(Time.now - (2 * 86_400), Time.now - (2 * 86_400), Samagotchi::SessionInbox.claim_input_file(old))
+        saves_fail!
+
+        start_worker(poll_interval: 5)
+
+        expect(failed_saves).to eq(%i[interrupted_turn worker_start])
+        expect(engine.session.messages.map { |m| m[:content] }).to include("too old to run")
+        expect(Samagotchi::SessionInbox.claimed_input?(session_dir, "m1")).to be(true)
+      end
+
       it "starts when dropping a dead question can't be saved; the next save writes the drop" do
         session.pending_question = { id: "q1", question: "Which?", options: %w[a b] }
         session.save(state_dir: tmpdir)

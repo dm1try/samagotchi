@@ -455,6 +455,17 @@ RSpec.describe Samagotchi::WorkerInbound do
         .to eq([["/share NAMEMARK", :refused], ["/participants revoke", :refused]])
     end
 
+    # A TERM past its grace is raised in the loop's thread.
+    it "keeps the claimed file when a signal ends the worker, and deletes it on any other error" do
+      file = write("hello")
+      expect { inbound.take_input(file) { raise SignalException, "TERM" } }.to raise_error(SignalException)
+      expect(File.exist?("#{file}.processing")).to be(true)
+
+      file = write("it crashes the worker")
+      expect { inbound.take_input(file) { raise "broken" } }.to raise_error("broken")
+      expect(File.exist?("#{file}.processing")).to be(false)
+    end
+
     it "yields nothing for a file another reader claimed" do
       expect { |b| inbound.take_input(File.join(session_dir, "input", "gone.json"), &b) }.not_to yield_control
     end
