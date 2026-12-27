@@ -25,6 +25,8 @@ module Samagotchi
   # Context#last_answer reads them.
   autoload :AnswerTail, File.expand_path("../answer_tail", __dir__)
   autoload :AnswerText, File.expand_path("../answer_text", __dir__)
+  # Context#redact reads it.
+  autoload :Redact, File.expand_path("../redact", __dir__)
 
   module Plugin
     # Loaded on first ctx.sessions / ctx.context (or a bundle naming
@@ -441,6 +443,28 @@ module Samagotchi
         # On use: the testing kit has no other need of it (its file budget).
         require_relative "../session_messages"
         Speaker.of(message.is_a?(Hash) ? SessionMessages.symbolize(message) : message)
+      end
+
+      # A copy of +text+ with what looks like a secret replaced by
+      # "[redacted]" and the home folder by "~", by the rules a participant's
+      # page uses (Redact; the session's folder stays as it is). By shape
+      # only, so not proof that a text is safe to publish (docs/plugins.md).
+      # Bytes that aren't valid in the text's encoding are dropped first. An
+      # error is raised, never answered with the text as it was.
+      # @param text [String]
+      # @return [String] UTF-8
+      # @raise [ArgumentError] +text+ isn't a String
+      def redact(text)
+        raise ArgumentError, "ctx.redact takes a String, not #{text.class}" unless text.is_a?(String)
+
+        # Raw bytes are read as UTF-8; another encoding is converted, since
+        # the patterns would miss a key in UTF-16 bytes.
+        utf8 = if [Encoding::UTF_8, Encoding::BINARY, Encoding::US_ASCII].include?(text.encoding)
+                 text.dup.force_encoding(Encoding::UTF_8).scrub("")
+               else
+                 text.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: "")
+               end
+        Redact.text(utf8, Redact::Viewer.new(cwd: nil))
       end
 
       # The newest answer's text as the user saw it (AnswerText.visible): the

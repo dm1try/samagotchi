@@ -367,6 +367,8 @@ ctx.peers.waiting
 ctx.peers.waiting(arg 1) required
 ctx.project
 ctx.prompt_files
+ctx.redact
+ctx.redact(arg 1) required
 ctx.reload
 ctx.reply
 ctx.reply(actions:)
