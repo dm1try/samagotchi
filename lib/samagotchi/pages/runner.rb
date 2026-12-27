@@ -51,7 +51,10 @@ module Samagotchi
           end
         end
 
-        def runtime = @runtime ||= Runtime.new(page: @name)
+        def runtime = @runtime ||= Runtime.new(page: @name) { @read_text = true }
+
+        # Whether the script got text of the owner's sessions.
+        def read_text? = @read_text == true
 
         # The script's `param name, choices, label:`: the run's value for
         # +name+ (Pages::Params#declare).
@@ -111,7 +114,7 @@ module Samagotchi
         # StandardError, but a script's own bug all the same.
         rescue StandardError, ScriptError, SystemExit, SystemStackError, NoMemoryError => e
           recording.synchronize do
-            Store.record_failure(name, message: message(e, path), line: line(e, path), script_sha: sha)
+            Store.record_failure(name, message: message(e, path, read_text: collector&.read_text?), line: line(e, path), script_sha: sha)
             done[0] = true
           end
           1
@@ -179,8 +182,17 @@ module Samagotchi
       end
 
       # The error as the page shows it: a syntax error without its leading
-      # "path:line:" (its line is #line's), an exit as what it was.
-      def message(error, path)
+      # "path:line:" (its line is #line's), an exit as what it was. An error
+      # quotes what it failed on, so once the script got text of the sessions
+      # (+read_text+) only its kind is said, or the exit's status: the failure
+      # is saved. An asked value's words stay: they are the run's own.
+      def message(error, path, read_text: false)
+        if read_text && !error.is_a?(Params::AskedRefused)
+          return "the script called exit #{error.status}" if error.is_a?(SystemExit)
+
+          return "#{error.class} (its words are left out: this page read text of your sessions)"
+        end
+
         case error
         when ScriptError then error.message.sub(/\A#{Regexp.escape(path)}:\d+:\s*/, "")
         when SystemExit

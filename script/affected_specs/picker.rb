@@ -41,7 +41,7 @@ module AffectedSpecs
                  lib/samagotchi/bundle_command/page_calls.rb
                  lib/samagotchi/pages/runner.rb lib/samagotchi/pages/builder.rb lib/samagotchi/pages/runtime.rb
                  lib/samagotchi/session_stats.rb lib/samagotchi/turn_excerpts.rb lib/samagotchi/follow_ups.rb
-                 lib/samagotchi/guard_blocks.rb].freeze
+                 lib/samagotchi/guard_blocks.rb lib/samagotchi/saved_turns.rb lib/samagotchi/saved_calls.rb].freeze
 
   # Specs that read docs or source as text, or print a file's words through
   # another layer (the attached TUI's), which no name points at: a changed path

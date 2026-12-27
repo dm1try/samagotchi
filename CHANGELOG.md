@@ -19,10 +19,12 @@ and commands may change between minor versions. How releases are made:
 - `tool_call_completed` log records say how a call that didn't go well ended: `status=error`, `blocked` or `stopped`, as the session's own numbers count it. A command that exited non-zero had no mark before; `error=true` still means an `Error:` answer.
 - `turn_started` log records have the turn's id (`turn_id`) and its message's (`enqueued_id`), and `question_requested` the question's (`id`), to join them with the records that follow and the session's analytics.
 - `input_merged` log records name the messages that went into the running turn (`enqueued_ids`), and `interrupted_turn_settled` the message whose turn a killed worker left (`enqueued_id`), with its turn's id (`turn_id`) also when the worker died before the turn's first step.
+- Pages: `runtime.turns(project:, days:) { |session| … }` gives a page your turns and their tool calls over the last days, one session at a time: who opened a turn, how each call ended, which guard blocked it, and whether a fork copied it. With `include_text: true` it gives their texts too, with known key shapes replaced by `[redacted]` and nothing of a participant's turn or of a step you hid with `/edits`. Experimental ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
 
 ### Changed
 
 - For bundle authors: the test kit refuses values chi never sends. `bundle.fire` and `bundle.after_turn` raise on a value of the wrong kind and say what chi sends (`after_turn's status: is "completed" or "canceled", not "ok"`). `bundle.http` is now only the fake server, with no `call` and no `stream`: give an object of your plugin `bundle.ctx.http`. A bundle's test may turn red after the update; the installed bundle works as before ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
+- Pages: when a page that read text of your sessions fails, only the kind of the error and the line are saved and shown, without the error's words, because they could quote that text.
 
 ### Fixed
 

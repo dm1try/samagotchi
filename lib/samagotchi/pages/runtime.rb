@@ -23,6 +23,9 @@ module Samagotchi
     #   runtime.guard_blocks(project:, days:) the calls a guard blocked and
     #                                what the model did next
     #                                (GuardBlocks::Result)
+    #   runtime.turns(project:, days:) { |session| … } your turns and their
+    #                                tool calls, one session at a time
+    #                                (SavedTurns::Session, SavedTurns::Result)
     #   runtime.launch_dir           the folder `chi page run` was typed in
     #   runtime.settings             a bundle page's own config.yml settings
     #   runtime.data_dir             a bundle page's own plugin data folder
@@ -91,8 +94,11 @@ module Samagotchi
       end
 
       # @param page [String, nil] the page this run is of (Runner's), for #settings
-      def initialize(page: nil)
+      # @yield the page has got text of your sessions (Runner leaves the words
+      #   of a later error out of the saved failure)
+      def initialize(page: nil, &on_text)
         @page = page
+        @on_text = on_text || -> {}
       end
 
       # @return [ScheduleList]
@@ -128,7 +134,7 @@ module Samagotchi
       # @return [TurnExcerpts::Result]
       def turn_excerpts(turns, include_text: false)
         require_relative "../turn_excerpts"
-        TurnExcerpts.read(turns, include_text: include_text == true)
+        TurnExcerpts.read(turns, include_text: include_text == true).tap { @on_text.call }
       end
 
       # What you wrote after each answer over the last days: the answer's
@@ -140,7 +146,7 @@ module Samagotchi
       # @return [FollowUps::Result]
       def follow_ups(project: nil, days: 7)
         require_relative "../follow_ups"
-        FollowUps.read(project: project, days: days)
+        FollowUps.read(project: project, days: days).tap { @on_text.call }
       end
 
       # The calls a guard (a rule or a hook) blocked over the last days, with
@@ -154,7 +160,26 @@ module Samagotchi
       # @return [GuardBlocks::Result]
       def guard_blocks(project: nil, days: 14, include_text: false)
         require_relative "../guard_blocks"
-        GuardBlocks.read(project: project, days: days, include_text: include_text == true)
+        GuardBlocks.read(project: project, days: days, include_text: include_text == true).tap { @on_text.call if include_text == true }
+      end
+
+      # Your turns and their tool calls over the last days, one session at a
+      # time: SavedTurns.read's sessions and value as they are.
+      # @param project [String, :all, nil] as #sessions takes it
+      # @param days [Integer] 1 to 366 whole days, and today; the retention
+      #   may give fewer (Result#days)
+      # @param include_text [Boolean] true adds the texts, whole, redacted
+      #   when they are read: text from your sessions
+      # @yieldparam session [SavedTurns::Session] the oldest first
+      # @return [SavedTurns::Result]
+      def turns(project: nil, days: 14, include_text: false)
+        require_relative "../saved_turns"
+        raise ArgumentError, SavedTurns::NO_BLOCK unless block_given?
+
+        SavedTurns.read(project: project, days: days, include_text: include_text == true) do |session|
+          @on_text.call if include_text == true
+          yield session
+        end
       end
 
       # The folder `chi page run` was typed in (absolute), nil when chi

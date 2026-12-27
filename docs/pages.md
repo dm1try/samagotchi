@@ -220,9 +220,10 @@ it. On an older chi `runtime` is a `NameError`, and the run fails with it (the l
   realpath'd. Read it only: the runtime never creates it, so it may not exist yet (say so on the page). nil for your
   own page: nil means only "not a bundle's page".
 
-The next three give **text from your sessions** (`guard_blocks` only when asked). They are **experimental**: they and
+The next four give **text from your sessions** (`guard_blocks` and `turns` only when asked). They are **experimental**: they and
 what they return may change in any release. `runtime.turn_excerpts` is from chi 0.195.0, `runtime.follow_ups` from
-0.223.0 and `runtime.guard_blocks` from 0.226.0.
+0.223.0, `runtime.guard_blocks` from 0.226.0 and `runtime.turns` from the chi after 0.226.0. When a page that got such
+text fails, only the kind of the error and its line are saved and shown: an error's words may quote the text.
 
 - **`runtime.turn_excerpts(turns, include_text: false)`**: for each `[session_id, turn_id]` (worst first, as
   `runtime.sessions` gives them), the turn's failing tool calls with their error results: **text from your
@@ -269,11 +270,47 @@ what they return may change in any release. `runtime.turn_excerpts` is from chi 
     block a fork copied counts once.
   - `unpaired` (blocks whose call couldn't be found, not in `blocks`), `project`, `picked_by`, `days`, `since`,
     `sessions_capped`, `unreadable`: as `runtime.sessions` gives them.
+- **`runtime.turns(project: nil, days: 14, include_text: false) { |session| … }`**: your turns and their tool calls over
+  the last days, one session at a time, the oldest first. Facts for your page to judge; chi says nothing about what is
+  wrong. Keep what you need of a session and let it go, so a big window doesn't fill the memory:
+
+  ```ruby
+  slow = []
+  runtime.turns(project: :all, days: 30) do |session|
+    session.turns.select(&:counted).each { |turn| slow << [session.id, turn.at, turn.calls.size] if turn.calls.size > 50 }
+  end
+  page "Long turns" do |ui|
+    ui.table slow.map { |id, at, calls| { "id" => id, "at" => at, "calls" => calls } },
+             columns: { "id" => "Session", "at" => "Started", "calls" => "Calls" }
+  end
+  ```
+
+  - `project:` as `runtime.sessions` takes it. `days:` counts whole days before today, and today is read too. A session
+    updated in the days comes whole, with its older turns: `counted` says which are in the days.
+  - **A session**: `id`, `project` and `working_directory` (`~` for your home; nil for none), `continues` (the id of the
+    session it goes on from), `card_texts` (how many texts you typed on a question's card in the days; at least; nil when
+    they didn't read) and `turns`.
+  - **A turn**: `id`, `at` (when it started; nil when nothing says), `by` (`you`, `participant`, `other`; nil for what
+    stands before the session's first message), `via_send` (it came through `chi send`), `counted` (it started in the days,
+    or at no known time, and is no copy a fork made), `skills` (the system memories' skills its message names) and `calls`.
+  - **A call**: `tool`, `step` (the calls of one step share it), `outcome` (`ok`, `error`, `stopped`, `blocked` by a guard,
+    `declined` by you or a parent agent, `none`: no result found), `guard` (named as `guard_blocks` does; nil unless
+    blocked), `alike` (the same calls of a session share a number), `counted` (as the turn's, for this call: a fork copies
+    a turn, then goes on in it), `started_at` and `ended_at`.
+  - **With `include_text: true`** a turn has `message` and `answer` (its last), a call `args` and `result` (a blocked
+    call's is the guard's reason, without its advice to the model): **text from your sessions**, whole, with known key
+    shapes redacted, your home as `~` and control characters taken out. nil in a participant's turn, for a call whose step
+    you hid or masked with `/edits`, and for a message or answer until such an edit is applied; then it reads as the model
+    reads it. Printing a session, a turn or a call shows no text, and `to_h` gives the facts only.
+  - **Pick first, then read.** A text is cleaned each time you read it, and that is slow for many: choose the turns and
+    calls by their facts, read the texts of those, and cut what you show. What you put on the page is in its saved result.
+  - It returns the numbers of the read: `unmatched` (results whose call couldn't be found, by outcome: `{"ok" => 2}`),
+    and `project`, `picked_by`, `days`, `since`, `sessions_capped`, `unreadable` as `runtime.sessions` gives them.
 
 ### What stays
 
 Everything on this page a script calls is **stable** (`page`, `param`, `ui`, `runtime`), and so are the names of what
-`runtime.schedules` and `runtime.sessions` return, but for the three experimental reads above. A stable name goes away
+`runtime.schedules` and `runtime.sessions` return, but for the four experimental reads above. A stable name goes away
 only as [plugins.md](plugins.md#stable-for-bundles) says; new names may come. Not promised: the limits (500 rows,
 30 seconds), the words a value has (`"failed"`), and what a param's rules refuse.
 

@@ -2507,7 +2507,7 @@ that calls it, or for a real external bundle that does. No method on the chance 
      `runtime.schedules`, `runtime.sessions(project:, days:)` with the names of what they return (their rows too),
      `runtime.launch_dir`, `runtime.settings`, `runtime.data_dir`, and `Samagotchi::Pages::Runtime::Unreadable`, what a read
      raises that can't be done ([pages.md](pages.md#reading-chis-data-runtime)). `runtime.turn_excerpts`,
-     `runtime.follow_ups` and `runtime.guard_blocks` are **experimental**. In the list of the surface these names start with
+     `runtime.follow_ups`, `runtime.guard_blocks` and `runtime.turns` are **experimental**. In the list of the surface these names start with
      `page.`; `chi bundle check` reads the page scripts against them, as it reads a plugin's calls.
 
 `Samagotchi::Testing::Boundary::ALLOWED` is the checked copy of items 1-6 and `Pages::Runtime::Unreadable`,

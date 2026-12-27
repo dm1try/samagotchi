@@ -99,6 +99,7 @@ lib/samagotchi/reply_wait/poll.rb
 lib/samagotchi/reply_wait/target.rb
 lib/samagotchi/revise_anchor.rb
 lib/samagotchi/run_options.rb
+lib/samagotchi/saved_turns.rb
 lib/samagotchi/send_command.rb
 lib/samagotchi/send_command/usage.rb
 lib/samagotchi/session.rb
