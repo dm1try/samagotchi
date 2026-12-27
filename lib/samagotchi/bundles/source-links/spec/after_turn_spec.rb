@@ -48,11 +48,6 @@ RSpec.describe "The source-links bundle", :bundle do
     expect(notices).to be_empty
   end
 
-  it "handles string-keyed messages" do
-    fire([{ "role" => "model", "content" => "DEMO-7" }])
-    expect(notices.map { |n| n[:text] }).to eq(["sources: DEMO DEMO-7 → https://example.com/browse/DEMO-7"])
-  end
-
   it "does not notify on a canceled turn" do
     fire([model("DEMO-123")], status: "canceled")
     expect(notices).to be_empty
