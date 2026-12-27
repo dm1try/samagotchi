@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "bundler"
+require "fileutils"
 require "open3"
 require "rbconfig"
 require "tmpdir"
@@ -19,13 +21,15 @@ RSpec.describe "The built gem" do
   RUBY
 
   before(:context) do
-    Dir.mktmpdir("gem-contents") do |dir|
-      out, err, status = Open3.capture3(RbConfig.ruby, "-e", lister, File.join(dir, "s.gem"), chdir: root)
-      raise "building the gem failed: #{err}" unless status.success?
+    @dir = Dir.mktmpdir("gem-contents")
+    @gem = File.join(@dir, "s.gem")
+    out, err, status = Open3.capture3(RbConfig.ruby, "-e", lister, @gem, chdir: root)
+    raise "building the gem failed: #{err}" unless status.success?
 
-      @files = out.lines(chomp: true)
-    end
+    @files = out.lines(chomp: true)
   end
+
+  after(:context) { FileUtils.rm_rf(@dir) }
 
   let(:files) { @files }
 
@@ -39,7 +43,7 @@ RSpec.describe "The built gem" do
   it "ships nothing from the dev tree" do
     leaked = files.select do |f|
       f.match?(%r{\A(spec|tmp|pkg|script|node_modules|\.claude)/}) || f == "AGENTS.md" ||
-        f.split("/").any? { |part| part.start_with?(".") }
+        (f != "lib/.document" && f.split("/").any? { |part| part.start_with?(".") })
     end
     expect(leaked).to eq([])
   end
@@ -61,13 +65,27 @@ RSpec.describe "The built gem" do
     expect(files.reject { |f| f.match?(%r{\A(lib|bin|docs)/}) || %w[README.md LICENSE CHANGELOG.md].include?(f) }).to eq([])
   end
 
-  # rdoc never finishes Engine's many includes, so `gem install` would hang at
-  # "Parsing documentation".
-  it "keeps every lib file out of the docs `gem install` builds" do
-    options = Gem::Specification.load(File.join(root, "samagotchi.gemspec")).rdoc_options
-    excluded = options.each_cons(2).filter_map { |flag, value| Regexp.new(value) if flag == "--exclude" }
-    lib = files.grep(%r{\Alib/})
-    expect(lib).to include("lib/samagotchi/engine.rb")
-    expect(lib.reject { |f| excluded.any? { |pattern| pattern.match?(f) } }).to eq([])
+  # rdoc never finishes Engine's many includes, so a docs build that reads lib/
+  # hangs. Installed as `gem update` does it (Gem::DependencyInstaller#install):
+  # RubyGems then builds the docs twice, and on the second pass rdoc has emptied
+  # the spec's rdoc_options. The child ends itself when the docs don't end.
+  it "lets `gem update` finish the docs, which RubyGems builds twice there" do
+    updater = <<~RUBY
+      Thread.new { sleep 20; warn "the docs did not end in 20 s"; exit!(1) }
+      require "rubygems/dependency_installer"
+      require "rubygems/rdoc"
+      Gem.load_plugins
+      exit!(3) if Gem.done_installing_hooks.empty?
+      Gem::DependencyInstaller.new(document: %w[ri], domain: :local, ignore_dependencies: true).install(ARGV[0])
+    RUBY
+    home = File.join(@dir, "home")
+    # Ruby 4.0 keeps rdoc in Ruby's own gem folder.
+    env = { "GEM_HOME" => home, "GEM_PATH" => [home, Gem.default_dir].join(File::PATH_SEPARATOR), "HOME" => home, "GEMRC" => nil }
+    out, status = Bundler.with_unbundled_env { Open3.capture2e(env, RbConfig.ruby, "-e", updater, @gem, chdir: @dir) }
+    skip "this Ruby's rdoc builds no docs at install (Ruby 3.4's own)" if status.exitstatus == 3
+    expect(status).to be_success, out
+    expect(out).to include("Parsing documentation for samagotchi-")
+    expect(Dir.glob(File.join(home, "doc/samagotchi-*/ri"))).not_to be_empty
+    expect(Dir.glob(File.join(home, "doc/samagotchi-*/ri/Samagotchi*"))).to eq([])
   end
 end

@@ -1,0 +1,3 @@
+# Empty on purpose: RDoc documents only the files a .document names, so it builds no
+# ri/rdoc pages for lib/. chi has no Ruby API to read there, and rdoc never finishes
+# Engine's many includes (`gem install` and `gem update` hung on "Parsing documentation").

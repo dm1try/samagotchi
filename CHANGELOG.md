@@ -35,6 +35,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- `gem update samagotchi` no longer hangs at "Parsing documentation". The fix in 0.222.0 helped only `gem install`: an update builds the docs twice, and the second time still read all of chi's code. If an update to an older version hangs there, stop it with Ctrl-C: the new version is already installed.
 - `chi bundle check` says that `requires_chi` admits a too old chi for 12 more calls and keywords, such as `ctx.tool_id`, `ctx.session_state_dir`, `ctx.peers.outbox`, `ctx.turn_running?` and `chi.tool(refs:)`. Before, it said nothing, or named an older chi than the call needs. The CI example for a bundle's own repo has a lane for the oldest chi ([docs/bundle-authoring-repo.md](docs/bundle-authoring-repo.md#ci)).
 - A bundle's page no longer runs when another Ruby file in the bundle's `scripts/` was edited after the install. Before, only the page's own file was checked, so an edited helper ran. The run fails and names the file; reinstall the bundle ([docs/pages.md](docs/pages.md#pages-from-a-bundle)).
 - reflect 0.4.1: one session with a path such as `~nobody/x` is no longer left out of the Guards page, and text of a tool result that looks like a guard's answer no longer shows as a guard's name. `chi update` brings it.
