@@ -729,13 +729,21 @@ RSpec.describe Samagotchi::Worker do
         expect(conversation).to eq([{ role: "user", kind: "input", source: "chi_send", content: "line 0", at: message_at }])
       end
 
-      it "records each input it merges into the turn's enqueued_id (input/merged/), before the claimed file goes" do
-        on_disk = {}
-        allow(FileUtils).to receive(:rm_f).and_wrap_original do |original, path, *rest|
-          if path.to_s.end_with?(".json.processing")
-            on_disk[File.basename(path.to_s)] = Samagotchi::SessionInbox.merged_into(session_dir, "m1")&.into
-          end
-          original.call(path, *rest)
+      # A kill at any point leaves the message in a claimed file or in the
+      # conversation, with its id on the mark (LeftInputs reads both).
+      it "saves what it merges, then records each into the turn's enqueued_id (input/merged/), then deletes the claimed files" do
+        engine.session = session
+        allow(engine).to receive(:live_conversation).and_return([{ role: "user", content: "task" }])
+        merged_into = -> { Samagotchi::SessionInbox.merged_into(session_dir, "m1")&.into }
+        seen = []
+        allow(Samagotchi::SessionInbox).to receive(:mark_merged).and_wrap_original do |original, *args, **kwargs|
+          saved = Samagotchi::Session.load(session.id, state_dir: tmpdir)
+          seen << [:record, saved.messages.last[:content], saved.interrupted_turn.merged, Samagotchi::SessionInbox.claimed_input?(session_dir, "m1")]
+          original.call(*args, **kwargs)
+        end
+        allow(FileUtils).to receive(:rm_f).and_wrap_original do |original, paths, *rest|
+          seen << [:delete, paths.size, merged_into.call] if paths.is_a?(Array) && paths.any? { |path| path.end_with?(".json.processing") }
+          original.call(paths, *rest)
         end
         allow(engine).to receive(:run_turn) do |_session, prompt, **kwargs|
           if prompt == "task"
@@ -750,11 +758,27 @@ RSpec.describe Samagotchi::Worker do
                                                                 state_dir: tmpdir)
 
         expect(next_turn&.last&.map(&:text)).to eq(["steer", "no id"])
-        expect(on_disk.values).to include("host-1")
+        expect(seen).to eq([[:record, "steer\n\nno id", ["m1"], true], [:delete, 2, "host-1"]])
         merged_dir = File.join(session_dir, Samagotchi::SessionInbox::INPUT_DIR, Samagotchi::SessionInbox::MERGED_DIR)
         expect(Dir.children(merged_dir)).to eq(["m1"])
-        expect(Samagotchi::SessionInbox.merged_into(session_dir, "m1")&.into).to eq("host-1")
+        expect(merged_into.call).to eq("host-1")
+        expect(Samagotchi::SessionInbox.claimed_input?(session_dir, "m1")).to be(false)
         expect(Samagotchi::TurnCheckpoint.settled_turn(session_dir, "m1")).to be_nil
+      end
+
+      it "leaves no claimed file when the boundary fails, and hands the text back" do
+        restored = Queue.new
+        engine.event_log.subscribe(observer: ->(event) { restored << event[:prompt] if event[:type] == :prompt_restored })
+        allow(engine).to receive(:live_conversation).and_raise("broken")
+        allow(engine).to receive(:run_turn) do |_session, prompt, **kwargs|
+          Samagotchi::SessionInbox.write_input(session_dir, prompt: "steer", client_id: "cli:send", enqueued_id: "m1") if prompt == "task"
+          kwargs[:pending_input].call
+        end
+        start_worker(poll_interval: 0.02)
+        Samagotchi::SessionManager.write_turn_input(session.id, prompt: "task", client_id: "web:x", enqueued_id: "host-1", state_dir: tmpdir)
+
+        expect(Array.new(2) { pop!(restored, "a restored prompt") }).to eq(%w[task steer])
+        expect(Samagotchi::SessionInbox.claimed_input?(session_dir, "m1")).to be(false)
       end
 
       it "drops a fallback file whose next-step steer was already merged" do
@@ -764,9 +788,10 @@ RSpec.describe Samagotchi::Worker do
         allow(engine).to receive(:run_turn) do |_session, prompt, **kwargs|
           if prompt == "task"
             Samagotchi::SessionInbox.write_input(session_dir, prompt: "steer", enqueued_id: "m1", now: Time.at(1))
+            merged = kwargs[:pending_input].call
             Samagotchi::SessionInbox.write_input(session_dir, prompt: "fallback", enqueued_id: "m1", now: Time.at(2))
           end
-          turns << [prompt, mono, kwargs[:pending_input].call]
+          turns << [prompt, mono, [*merged, *kwargs[:pending_input].call]]
           Samagotchi::Session.mark_stopped(session.id, state_dir: tmpdir)
           result
         end

@@ -579,8 +579,8 @@ module Samagotchi
     MERGED_DIR = "merged"
 
     # Records that the input +id+ went into the turn +into+ (both
-    # enqueued_ids) as a steer, before the drain deletes its claimed file
-    # (Worker#pending_input_drain): a wait for it (ReplyWait's turn:) then
+    # enqueued_ids) as a steer, once the session file has its text and before
+    # the drain deletes its claimed file (Worker#pending_input_drain): a wait for it (ReplyWait's turn:) then
     # waits for that turn (Poll#follow_merge). Nothing for an id that
     # can't name a file, nor for a turn with none; a failed write only
     # logs (a wait for that input then never follows it to that turn).

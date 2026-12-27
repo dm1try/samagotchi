@@ -141,6 +141,17 @@ RSpec.describe Samagotchi::TurnCheckpoint do
     expect(on_disk_messages.last).to include("role" => "user", "kind" => "input", "source" => "chi_send", "content" => "also this")
   end
 
+  it "names the messages a boundary merged on its own mark only; a mark without them loads with none" do
+    checkpoint.boundary(conversation, merging: [Samagotchi::Steer::Line.new(text: "steer", source: nil)], merged_ids: %w[m1])
+    expect(on_disk["interrupted_turn"]).to include("merged" => %w[m1])
+    expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).interrupted_turn.merged).to eq(%w[m1])
+
+    checkpoint.boundary(conversation)
+    session.save(state_dir: tmpdir)
+    expect(on_disk["interrupted_turn"]).not_to have_key("merged")
+    expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).interrupted_turn.merged).to be_nil
+  end
+
   it "copies each message: an edit the loop makes later in place doesn't reach the copy" do
     checkpoint.boundary(conversation)
     conversation.last[:content] = "edited"

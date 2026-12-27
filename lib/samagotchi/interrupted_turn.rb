@@ -16,9 +16,11 @@ module Samagotchi
   # or a worker from before it wrote one. author: a participant's turn's
   # "p:<id>" (nil for the owner's), which its settled record keeps, so a
   # chi web restarted since still knows whose wait it is
-  # (ParticipantAccess#turn_author).
-  InterruptedTurn = Data.define(:id, :started_at, :at, :iteration, :enqueued_id, :author) do
-    def initialize(id: nil, started_at: nil, at: nil, iteration: nil, enqueued_id: nil, author: nil) = super
+  # (ParticipantAccess#turn_author). merged: the enqueued_ids of the messages
+  # this checkpoint's boundary merged (nil for none): a kill before their
+  # claimed files go leaves them in the conversation (Worker#pending_input_drain).
+  InterruptedTurn = Data.define(:id, :started_at, :at, :iteration, :enqueued_id, :author, :merged) do
+    def initialize(id: nil, started_at: nil, at: nil, iteration: nil, enqueued_id: nil, author: nil, merged: nil) = super
 
     # A saved record (string or symbol keys), an InterruptedTurn as it is;
     # nil for anything else.

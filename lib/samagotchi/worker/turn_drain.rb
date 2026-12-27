@@ -12,8 +12,8 @@ module Samagotchi
     # #run_engine_turn hands to Engine#run_turn (pending_input:), claiming
     # the input files that arrive while a turn runs and merging them at
     # each iteration boundary — with #input_waiting? (the input_waiting:
-    # probe), #turn_author_fields, #merged_line, #take_child_reports and
-    # #resolve_relays. Writes @pending_input_drain (memoized) and
+    # probe), #mergeable_input, #turn_author_fields, #merged_line,
+    # #take_child_reports and #resolve_relays. Writes @pending_input_drain (memoized) and
     # @merged_this_turn (concat; #run_engine_turn resets it per turn).
     # Reads @session, @session_dir, @turn_author, @turn_enqueued_id,
     # @turn_state, @participant_gate, @event_log, @engine, @checkpoint,
@@ -44,57 +44,72 @@ module Samagotchi
           # and the owner's turn takes no participant's (SessionInbox.turn_end_data?).
           files = SessionInbox.find_new_input_files(@session_dir).sort
                               .reject { |input_file| SessionInbox.waits_for_turn_end?(input_file, running_author: @turn_author) }
+          # The files whose text this boundary takes: each stays claimed until
+          # the session file has the text, so a kill in between leaves it for
+          # the next worker (LeftInputs).
+          claimed = []
           merged = files.filter_map do |input_file|
-            claimed_file = SessionInbox.claim_input_file(input_file)
-            next unless claimed_file
-
-            begin
-              input = SessionInbox.read_input(claimed_file)
-              enqueued_id = input.origin.enqueued_id
-              if SessionInbox.input_taken?(@session_dir, @session, enqueued_id) || !@turn_state.claim_enqueued_id(enqueued_id)
-                Log.info(:worker, "duplicate_input_dropped", enqueued_id: enqueued_id)
-                next
-              end
-              begin
-                # A participant's line gets the checks their queued turn gets at
-                # its start (WorkerParticipantGate#refusal: the link, the cap): refused,
-                # it is taken off as that turn would be, and never merged.
-                if (author = input.origin.participant_author) && (reason = @participant_gate.refusal(author))
-                  @participant_gate.refuse(input.origin, reason)
-                  next
-                end
-                prompt = input.prompt.to_s.strip
-                # Which turn took it, on disk before its file goes (a wait for
-                # it reads this, not an inference: ReplyWait::Poll#follow_merge).
-                SessionInbox.mark_merged(@session_dir, enqueued_id, into: @turn_enqueued_id) unless prompt.empty?
-                prompt.empty? ? nil : [prompt, input.origin]
-              ensure
-                @turn_state.finish_enqueued_id(enqueued_id)
-              end
-            ensure
-              FileUtils.rm_f(claimed_file)
-            end
+            claimed_file = SessionInbox.claim_input_file(input_file) or next
+            claimed << claimed_file
+            taken = mergeable_input(claimed_file)
+            FileUtils.rm_f(claimed.pop) unless taken
+            taken
           end
+          @merged_this_turn.concat(merged)
           merged.each { |_prompt, origin| user_input(origin.client_id) }
           # Delegate children's reports: never handed back on a failure
           # (their rings stay for the next turn), so not in @merged_this_turn.
           reports, mark = take_child_reports
-          unless merged.empty? && reports.empty?
-            @event_log.announce(type: :input_merged, count: merged.size + reports.size,
-                                origins: (merged.map(&:last) + reports.map(&:origin)).filter_map(&:wire))
-            @merged_this_turn.concat(merged)
-          end
           # Each line keeps its sender (Steer.source_for_client): a chi send or
           # a delegating parent's line is saved and shown to the model as theirs,
           # a participant's with its author (Engine#author_fields).
           lines = merged.map { |prompt, origin| merged_line(prompt, origin) } + reports.map(&:line)
           # A wake turn starts with its first line, whoever sent it.
           lines[0] = lines[0].with(mark: mark) if mark && lines.any?
-          # The turn so far, with what this boundary merges (its input files
-          # are gone now), on disk at most every TurnCheckpoint::INTERVAL;
-          # its metrics so far with it, so a turn a KILL ends keeps them.
-          @engine.checkpoint_metrics if @checkpoint.boundary(@engine.live_conversation, merging: lines, turn_id: @turn_id)
+          # The turn so far, with what this boundary merges, on disk (at most
+          # every TurnCheckpoint::INTERVAL when it merges nothing); its
+          # metrics so far with it, so a turn a KILL ends keeps them.
+          ids = merged.filter_map { |_prompt, origin| origin.enqueued_id }
+          @engine.checkpoint_metrics if @checkpoint.boundary(@engine.live_conversation, merging: lines, merged_ids: ids, turn_id: @turn_id)
+          # Only now which turn took each (a wait for it reads this, not an
+          # inference: ReplyWait::Poll#follow_merge), then its file goes.
+          ids.each { |id| SessionInbox.mark_merged(@session_dir, id, into: @turn_enqueued_id) }
+          FileUtils.rm_f(claimed)
+          unless lines.empty?
+            @event_log.announce(type: :input_merged, count: lines.size,
+                                origins: (merged.map(&:last) + reports.map(&:origin)).filter_map(&:wire))
+          end
           lines
+        rescue StandardError
+          # The turn fails and hands their texts back (@merged_this_turn).
+          FileUtils.rm_f(claimed) if claimed
+          raise
+        end
+      end
+
+      # A claimed file as the running turn takes it: [prompt, origin], nil
+      # for one it doesn't (a repeated id, a participant's refused line, an
+      # empty one).
+      def mergeable_input(claimed_file)
+        input = SessionInbox.read_input(claimed_file)
+        origin = input.origin
+        id = origin.enqueued_id
+        if SessionInbox.input_taken?(@session_dir, @session, id) || !@turn_state.claim_enqueued_id(id)
+          Log.info(:worker, "duplicate_input_dropped", enqueued_id: id)
+          return
+        end
+        begin
+          # A participant's line gets the checks their queued turn gets at
+          # its start (WorkerParticipantGate#refusal: the link, the cap): refused,
+          # it is taken off as that turn would be, and never merged.
+          if (author = origin.participant_author) && (reason = @participant_gate.refusal(author))
+            return @participant_gate.refuse(origin, reason)
+          end
+
+          prompt = input.prompt.to_s.strip
+          prompt.empty? ? nil : [prompt, origin]
+        ensure
+          @turn_state.finish_enqueued_id(id)
         end
       end
 
