@@ -25,10 +25,12 @@ and commands may change between minor versions. How releases are made:
 
 - For bundle authors: the test kit refuses values chi never sends. `bundle.fire` and `bundle.after_turn` raise on a value of the wrong kind and say what chi sends (`after_turn's status: is "completed" or "canceled", not "ok"`). `bundle.http` is now only the fake server, with no `call` and no `stream`: give an object of your plugin `bundle.ctx.http`. A bundle's test may turn red after the update; the installed bundle works as before ([docs/plugins.md](docs/plugins.md#testing-a-bundle-experimental)).
 - Pages: when a page that read text of your sessions fails, only the kind of the error and the line are saved and shown, without the error's words, because they could quote that text.
+- reflect 0.4.1: the Guards page reads your sessions through `runtime.turns`. It counts whole days and today. It no longer uses text of a participant's turn or of a step you hid with `/edits` to say that a block looks wrong, so a few blocks that looked wrong before now only count as blocks. It needs this chi: `chi update` updates both.
 
 ### Fixed
 
 - A bundle's page no longer runs when another Ruby file in the bundle's `scripts/` was edited after the install. Before, only the page's own file was checked, so an edited helper ran. The run fails and names the file; reinstall the bundle ([docs/pages.md](docs/pages.md#pages-from-a-bundle)).
+- reflect 0.4.1: one session with a path such as `~nobody/x` is no longer left out of the Guards page, and text of a tool result that looks like a guard's answer no longer shows as a guard's name. `chi update` brings it.
 - A stopped worker always leaves its `stop` record in the debug log. Before, a signal that came just as the worker left could end it first.
 - The Running now list works again in a session whose folder was deleted (a removed worktree), when the session started no background tasks.
 - loop-guard 0.4.2: an edit that differs from earlier ones only in its indentation is no longer denied as a repeat. Before, a model that tried a third indentation for a Python or YAML line could be denied with "You already ran this exact call 2 times". The same goes for the texts of `write` and `memory_write`, and for commands of several lines. In a command of one line, extra spaces still make no difference ([docs/bundles.md](docs/bundles.md#the-loop-guard-bundle)).

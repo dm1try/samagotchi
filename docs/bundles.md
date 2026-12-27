@@ -583,11 +583,12 @@ start of your next message, both cut, read by `runtime.follow_ups` ([pages.md](p
 ### The Guards page
 
 A guard (known-names, loop-guard, slow-commands, a rule, a hook) can block a call that was fine. The **Guards** page
-(`#/p/guards`, `chi page run guards`; from the chi after 0.225.0) shows what each one blocked in all your projects, what
+(`#/p/guards`, `chi page run guards`; from the chi after 0.225.0; reflect 0.4.1 needs the chi after 0.226.0) shows what each one blocked in all your projects, what
 the model did next, and how many of the blocks look wrong. Read-only, no model: it reads the results your sessions already
-keep, through `runtime.guard_blocks` ([pages.md](pages.md#reading-chis-data-runtime)).
+keep, through `runtime.turns` ([pages.md](pages.md#reading-chis-data-runtime)). It always reads the calls' text, to see such things as
+whether a blocked word stood in an earlier result; with `show=counts` none of that text gets onto the page.
 
-- **Choices**: `days` (`14`, `30`, `90`; at most `session.retention_days`, and the page prints the days it really read)
+- **Choices**: `days` (`14`, `30`, `90` whole days, and today; at most `session.retention_days`, and the page prints the days it really read)
   and `show`: `counts` (the default) or `cases`.
 - **The table** has a row for each guard: its blocks, in how many sessions, and the model's next step in that turn (the
   same call again, the same tool with other arguments, another tool, or the turn ended). `config.yml`'s own rules are
@@ -599,6 +600,9 @@ keep, through `runtime.guard_blocks` ([pages.md](pages.md#reading-chis-data-runt
     shows here); or a file was written after the last of them, so a new result was possible (the same file for a read,
     any file for a command). A file that a command changed isn't seen;
   - slow-commands has no sign. The page says how long the tasks started in its place ran.
+- **A sign can be missing**, since the page gets no text of a participant's turn, of a step you hid (`/edits`), or of what
+  chi took out as a possible secret: a block there, or one whose sign stands only there, counts as a block but doesn't look
+  wrong. The same goes for how long a task ran.
 - **`show=cases`** adds at most 20 blocks, those that look wrong first, then the newest: the day, the session, why it looks
   wrong, the guard's reason, the blocked call and the next one. This is text from your sessions, cut, with known key
   shapes redacted. A case shows no text ("not shown") in a participant's turn, or when you hid a message of that step or the
