@@ -56,6 +56,7 @@ and commands may change between minor versions. How releases are made:
 - `chi web`: a long whole number on a page, such as the id of a post, shows all its digits. Before, a number over 2^53 was rounded (`1739284756102938624` read `1739284756102938600`), so an id copied from the page was wrong. A page needs no new run ([docs/pages.md](docs/pages.md#what-ui-takes)).
 - knowledge 0.3.9: when secrets can't be taken out of a past session's title, the refresh of the past sessions fails and says why. Before, that session was left out of the results without a word. No session's text is ever stored without that step.
 - agents-md 0.1.4: a repository made inside the checkout during a session (`git init` in a subfolder, or a new worktree there) is seen at once. Before, if a file in that folder had been touched earlier, the folder's `AGENTS.md` could still be added to the conversation ([docs/bundles.md](docs/bundles.md#the-agents-md-bundle)).
+- `chi update` says when the chi you typed isn't the chi home's and stays old, and what to run for it. Before, it could end on "everything is up to date" while `chi --version` stayed old. A chi older than this release can't say its version, so its row says only `older` ([docs/cli.md](docs/cli.md#updating)).
 
 ## [0.226.0] - 2026-12-26
 

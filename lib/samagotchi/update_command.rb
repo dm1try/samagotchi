@@ -15,6 +15,7 @@ require_relative "memory_bundle/remote_tags"
 require_relative "memory_bundle/shipped_update"
 require_relative "memory_bundle/system_bundle"
 require_relative "session"
+require_relative "this_chi"
 require_relative "update_command/helper_refresh"
 require_relative "update_lock"
 require_relative "version"
@@ -83,6 +84,10 @@ module Samagotchi
     # it doesn't exec again. An env marker, not a flag: the home's chi may
     # be older than the one exec'ing it, and refuse a flag it doesn't know.
     IN_HOME_ENV = "SAMAGOTCHI_UPDATE_IN_HOME"
+    # With it, who the chi that exec'd is: "VERSION COMMAND", the command being
+    # what updates that chi (ThisChi.install_step). A marker of its own, since
+    # an older home's chi leaves it in the env for the chi it installs.
+    TYPED_ENV = "SAMAGOTCHI_UPDATE_TYPED"
     # The switches the newer gem's update gets again (hand_over).
     HANDED_OVER = { "--no-gem" => :no_gem, "--no-bundles" => :no_bundles, "--no-desktop" => :no_desktop,
                     "--no-register" => :no_register, "--to" => :to, "--json" => :json }.freeze
@@ -105,7 +110,7 @@ module Samagotchi
     # @param exec [#call] argv → replaces this process (the new chi's update)
     # @param bundler [Boolean] running under Bundler (bundle exec)
     # @param home [#current, #record_first!] the chi home (ChiHome)
-    # @param env [Hash] IN_HOME_ENV is taken out of it
+    # @param env [Hash] IN_HOME_ENV and TYPED_ENV are taken out of it
     # @param lock [#acquire, #holder] the one-update-at-a-time lock (UpdateLock)
     def initialize(argv, stdout: $stdout, stderr: $stderr, gem_spec: InstalledGem.spec,
                    shipped_dir: MemoryBundle::SourceNormalizer::SHIPPED_DIR, helper: HelperLaunch.new, helper_child: nil,
@@ -114,6 +119,8 @@ module Samagotchi
       @home = home
       @lock = lock
       @in_home = env.delete(IN_HOME_ENV) == "1"
+      # Exec'd by a chi that doesn't say who it is: one from before TYPED_ENV.
+      @typed = env.delete(TYPED_ENV) || ("" if @in_home)
       @unattended = env[ChildEnv::UNATTENDED_UPDATE] == "1"
       # Built after the home is known: its install env goes into the home.
       @gem_update_given = gem_update
@@ -211,7 +218,7 @@ module Samagotchi
                     GemUpdate.new(gem_bin: ChiHome.gem_bin(@run_home), install_env: ChiHome.install_env(@run_home))
       @dry_run = options[:dry_run]
       gem = gem_row(options)
-      rows = [gem, system_bundle_row, *bundle_rows(options), *external_rows(options), desktop_row(options), *live_rows].compact
+      rows = [gem, system_bundle_row, *bundle_rows(options), *external_rows(options), desktop_row(options), typed_row(gem), *live_rows].compact
       if options[:json]
         @stdout.puts(JSON.generate(rows.map { |row| row.to_h.merge(failed: !!row.failed, kept: row.kept || [], merged: row.merged || [], earlier: row.earlier || []) }))
       else
@@ -245,7 +252,7 @@ module Samagotchi
     def to_home(options)
       notice(options, "updating the chi home (#{@run_home.ruby})")
       @stdout.flush
-      @exec.call([ChildEnv.unbundled.merge(IN_HOME_ENV => "1"), *@run_home.boot_argv(run: ChiHome::CHI_BOOT), "--",
+      @exec.call([ChildEnv.unbundled.merge(IN_HOME_ENV => "1", TYPED_ENV => "#{VERSION} #{ThisChi.install_step}"), *@run_home.boot_argv(run: ChiHome::CHI_BOOT), "--",
                   "update", *@argv])
       0 # only when exec is a spec's stand-in
     end
@@ -321,7 +328,8 @@ module Samagotchi
       passed += HANDED_OVER.except("--to").select { |_, key| options[key] }.keys
       args = ["update", "--no-gem", "--gem-from", VERSION, *passed]
       @stdout.flush
-      @exec.call(@run_home ? @run_home.boot_argv(run: ChiHome::CHI_BOOT) + ["--", *args] : [RbConfig.ruby, wrapper, *args])
+      command = @run_home ? @run_home.boot_argv(run: ChiHome::CHI_BOOT) + ["--", *args] : [RbConfig.ruby, wrapper, *args]
+      @exec.call(@typed ? [{ TYPED_ENV => @typed }, *command] : command)
       done(row, :update) # only when exec is a spec's stand-in
     end
 
@@ -485,6 +493,26 @@ module Samagotchi
       row.status = result.status
       row.failed = result.failed
       row
+    end
+
+    # The chi the user typed, when it isn't the home's and stays older than it:
+    # `chi --version` in that shell keeps its old answer. A value that doesn't
+    # read is a chi that can't say more than that it is older.
+    # @param gem [Row] the gem's row: a dry run names the version to come there
+    # @return [Row, nil]
+    def typed_row(gem)
+      return nil unless @typed
+
+      version, command = @typed.dup.force_encoding(Encoding::UTF_8).scrub.split(" ", 2)
+      unless !command.to_s.empty? && Gem::Version.correct?(version)
+        return Row.new(component: "chi you typed", from: "older",
+                       status: "not updated: run chi home, then gem install samagotchi with its \"running\" Ruby")
+      end
+
+      home = (@dry_run && gem.to) || VERSION
+      return nil unless Gem::Version.new(version) < Gem::Version.new(home)
+
+      Row.new(component: "chi you typed", from: version, status: "not the chi home's, so not updated: run #{command}")
     end
 
     def live_rows

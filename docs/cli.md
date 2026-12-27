@@ -306,7 +306,10 @@ Also shipped, not installed: dev (mcp, skills, source-links) (chi bundle install
 - **The chi home.** With a [chi home](configuration.md#the-chi-home), a `chi
   update` started on another Ruby first says `updating the chi home (<ruby>)`
   and runs the home's chi update instead (the version check, `--to` and the
-  rows are the home's); chi web's **Update** runs the home's too. Without
+  rows are the home's); chi web's **Update** runs the home's too. When the
+  chi you typed is older than the home's, it stays as it is: the row `chi you
+  typed` says so and how to update it (`older` instead of its version when
+  it is too old to say it). Without
   one, the first `chi update` (not `--dry-run`, not under Bundler, and only
   once its own checks passed) records one: of the desktop helper's Ruby and
   the Ruby it runs on, the one with the newer chi, and says `chi home set to

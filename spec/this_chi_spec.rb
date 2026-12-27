@@ -4,6 +4,14 @@ require "spec_helper"
 require "samagotchi/this_chi"
 
 RSpec.describe Samagotchi::ThisChi do
+  describe ".install_step" do
+    it "is this Ruby's own gem command, quoted for a shell when its path has a space" do
+      expect(described_class.install_step).to eq("#{File.join(RbConfig::CONFIG["bindir"], "gem")} install samagotchi")
+      allow(Samagotchi::ChiHome).to receive(:gem_bin).with(nil).and_return("/my rubies/bin/gem")
+      expect(described_class.install_step).to eq("/my\\ rubies/bin/gem install samagotchi")
+    end
+  end
+
   describe ".update_step" do
     let(:gem_spec) { Gem::Specification.new("samagotchi", "1.2.3") }
 

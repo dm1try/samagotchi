@@ -1315,12 +1315,13 @@ RSpec.describe Samagotchi::UpdateCommand do
           Samagotchi::ChiHome::Record.new(ruby: "/home/bin/ruby", gem_home: "/hg", gem_path: "/hg", mise: nil,
                                           set_at: "t", set_by_version: "1")
         end
+        let(:typed_here) { "#{Samagotchi::VERSION} #{Samagotchi::ThisChi.install_step}" }
 
         it "execs the home's chi update once, with this run's args, saying so" do
           expect(gem_runner).not_to receive(:run)
           expect(run("--to", newer, "--no-desktop")).to eq(0)
           expect(out.string).to eq("updating the chi home (/home/bin/ruby)\n")
-          expect(execs).to eq([[{ described_class::IN_HOME_ENV => "1" }, *boot, "--", "update", "--to", newer,
+          expect(execs).to eq([[{ described_class::IN_HOME_ENV => "1", described_class::TYPED_ENV => typed_here }, *boot, "--", "update", "--to", newer,
                                 "--no-desktop"]])
         end
 
@@ -1333,7 +1334,8 @@ RSpec.describe Samagotchi::UpdateCommand do
           it "execs the home's chi update outside the bundle" do
             allow(Samagotchi::ChildEnv).to receive(:unbundled).and_return({ "RUBYOPT" => nil, "BUNDLE_GEMFILE" => nil })
             expect(run("--no-desktop")).to eq(0)
-            expect(execs).to eq([[{ "RUBYOPT" => nil, "BUNDLE_GEMFILE" => nil, described_class::IN_HOME_ENV => "1" },
+            expect(execs).to eq([[{ "RUBYOPT" => nil, "BUNDLE_GEMFILE" => nil, described_class::IN_HOME_ENV => "1",
+                                    described_class::TYPED_ENV => typed_here },
                                   *boot, "--", "update", "--no-desktop"]])
           end
         end
@@ -1346,13 +1348,61 @@ RSpec.describe Samagotchi::UpdateCommand do
         end
 
         it "doesn't exec again in the run it exec'd, and takes the marker out of the env" do
-          env = { described_class::IN_HOME_ENV => "1" }
+          env = { described_class::IN_HOME_ENV => "1", described_class::TYPED_ENV => typed_here }
           described_class.new(%w[--no-gem --no-desktop], stdout: out, stderr: err, gem_spec: gem_spec, supported: false,
                                                           state_dir: state_dir, web: web, exec: ->(argv) { execs << argv },
                                                           bundler: false, home: chi_home, env: env).run
           expect(execs).to be_empty
           expect(env).to be_empty
           expect(line("chi (gem)")).to end_with("skipped (--no-gem)")
+        end
+      end
+
+      describe "the chi that was typed, not the home's" do
+        def typed(value, *argv, in_home: true)
+          env = { described_class::IN_HOME_ENV => ("1" if in_home), described_class::TYPED_ENV => value }.compact
+          run("--no-gem", "--no-desktop", *argv, env: env).tap { expect(env).to be_empty }
+        end
+
+        def typed_line = line("chi you typed").squeeze(" ")
+
+        it "has a row with its version and what updates it, paths with spaces too, and fails nothing" do
+          expect(typed("0.0.9 /my\\ rubies/bin/gem install samagotchi")).to eq(0)
+          expect(typed_line)
+            .to eq("chi you typed 0.0.9 not the chi home's, so not updated: run /my\\ rubies/bin/gem install samagotchi")
+          expect(out.string.lines.last).to eq("done\n")
+        end
+
+        it "is only older when it doesn't say who it is, or says it in no way this chi reads" do
+          [nil, "", " ", "0.0.9", "0.0.9 ", "junk /y/bin/gem install samagotchi", "\xFF\xFE /y"].each do |value|
+            expect(typed(value)).to eq(0)
+            expect(typed_line).to eq("chi you typed older not updated: run chi home, then gem install samagotchi " \
+                                     "with its \"running\" Ruby"), value.inspect
+          end
+        end
+
+        it "has no row when it is as new as the home's or newer, or when the home's own chi was typed" do
+          ["#{Samagotchi::VERSION} gem", "#{newer} gem"].each do |value|
+            typed(value)
+            expect(out.string).not_to include("chi you typed")
+          end
+          typed(nil, in_home: false)
+          expect(out.string).not_to include("chi you typed")
+        end
+
+        it "is compared with the version a dry run would install" do
+          env = { described_class::IN_HOME_ENV => "1", described_class::TYPED_ENV => "#{Samagotchi::VERSION} /y/gem install samagotchi" }
+          run("--dry-run", "--no-desktop", "--to", newer, env: env)
+          expect(typed_line)
+            .to eq("chi you typed #{Samagotchi::VERSION} not the chi home's, so not updated: run /y/gem install samagotchi")
+        end
+
+        it "goes on to the chi this run installs" do
+          { "0.0.9 gem" => "0.0.9 gem", nil => "" }.each do |value, passed|
+            execs.clear
+            run("--no-desktop", "--to", newer, env: { described_class::IN_HOME_ENV => "1", described_class::TYPED_ENV => value }.compact)
+            expect(execs.first.first(2)).to eq([{ described_class::TYPED_ENV => passed }, boot.first])
+          end
         end
       end
 
