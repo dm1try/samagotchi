@@ -45,6 +45,42 @@ RSpec.describe Samagotchi::ToolRunner do
                   on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
   end
 
+  describe "in a folder that was deleted (a removed worktree)" do
+    let(:folder) { File.join(File.realpath(Dir.mktmpdir("gone-")), "app-fix-b").tap { |dir| Dir.mkdir(dir) } }
+    let(:context) { run_context(tools: nil, cwd: folder, session: Struct.new(:id).new("1ab32d6a")) }
+
+    after { FileUtils.rm_rf(File.dirname(folder)) }
+
+    # The call's error, from a process whose own folder is +folder+, deleted.
+    def error_there
+      Dir.chdir(folder) do
+        Dir.rmdir(folder)
+        yield if block_given?
+        run
+        nil
+      rescue StandardError => e
+        e
+      end
+    end
+
+    it "runs no hook and no tool: the error names the folder and what to do, as the turn's own line" do
+      allow(hooks).to receive(:fire)
+      error = error_there
+      expect(Samagotchi::FailureLine.for(error))
+        .to eq("this session's folder is gone: #{folder} (deleted), so its tools can't run. Put it back " \
+               "(a git worktree: git worktree add) and run chi sessions restart 1ab32d6a, or start a new session in another folder")
+      expect(dispatched).to be_empty
+      expect(events).to be_empty
+      expect(hooks).not_to have_received(:fire)
+    end
+
+    it "says a restart is enough when the folder is there again" do
+      error = error_there { Dir.mkdir(folder) }
+      expect(Samagotchi::FailureLine.for(error))
+        .to eq("this session's folder #{folder} was deleted and made again, so its tools can't run until a restart: chi sessions restart 1ab32d6a")
+    end
+  end
+
   describe "a stream callback or an after_tool_call fire that raises" do
     before { allow(Samagotchi::Log).to receive(:warn) }
 

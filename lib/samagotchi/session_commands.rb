@@ -306,6 +306,8 @@ module Samagotchi
       command = text.delete_prefix(SHELL_BANG_PREFIX).strip
       return reply("!: please provide a shell command after '!'", status: :error) if command.empty?
 
+      require_relative "session_folder_gone"
+      SessionFolderGone.check!(@engine.session&.working_directory, @engine.session)
       env = Samagotchi::ProjectEnv.tools_env.merge(Samagotchi::Tools::Builtins.cli_model_unset)
       stop = cancellation ? { cancelled: cancellation.method(:cancelled?), stop_reason: -> { cancellation.reason } } : {}
       output = Samagotchi::Tools::Execute.call(command, env: env, **shell_limit, **stop)
@@ -315,6 +317,8 @@ module Samagotchi
       # Rolling back past this would silently drop the command output.
       @turn_flow.note_conversation_changed
       Result.new(status: :ok, output: output, changed: [:messages], model_name: model_name, resume: false, shell: true)
+    rescue SessionFolderGone => e
+      reply(e.message, status: :error)
     end
 
     # What Execute does with a `!cmd` still running at its limit: a worker
