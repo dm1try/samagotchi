@@ -51,9 +51,9 @@ RSpec.describe "The slow-commands bundle" do
     end
 
     before do
-      # This chi meets the bundle's requires_chi floor (">= 0.173.0", the release
-      # with Samagotchi::TaskFiles); the code running is still this checkout's.
-      stub_const("Samagotchi::VERSION", "0.173.0")
+      # This chi meets the bundle's requires_chi floor (">= 0.195.0", the release
+      # with ctx.project); the code running is still this checkout's.
+      stub_const("Samagotchi::VERSION", "0.195.0")
       FileUtils.mkdir_p(system_dir)
       allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
       @installer = Samagotchi::MemoryBundle::Installer.new(source: shipped, name: "slow-commands", scope: "system", strict: true)

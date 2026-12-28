@@ -60,6 +60,7 @@ and commands may change between minor versions. How releases are made:
 - `chi update` says when the chi you typed isn't the chi home's and stays old, and what to run for it. Before, it could end on "everything is up to date" while `chi --version` stayed old. A chi older than this release can't say its version, so its row says only `older` ([docs/cli.md](docs/cli.md#updating)).
 - `chi home doctor` no longer suggests `chi home set` from a chi that is older than the home's: it says how to update that chi. `chi home set` says when the new home has an older chi than the one before ([docs/configuration.md](docs/configuration.md#checking-it-chi-home-doctor)).
 - mcp 0.9.10: a server no longer starts just because a session opens in another folder or worktree. Its saved tool list now belongs to its config, and the folder counts only when you set `cwd:`. Each server without a `cwd:` starts once more after the update. If a server's tools depend on the folder, set its `cwd:` ([docs/bundles.md](docs/bundles.md#the-mcp-bundle)).
+- slow-commands 0.2.9: all worktrees of a repository share one list, and so do the subfolders of a `chi project init` folder, so a slow command is learned once per project. Before, each worktree learned it again. An old entry whose text starts with a `cd` to an absolute path in the checkout, or that ran in a folder outside it, is learned once more ([docs/bundles.md](docs/bundles.md#the-slow-commands-bundle)).
 
 ## [0.226.0] - 2026-12-26
 
