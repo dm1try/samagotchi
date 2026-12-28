@@ -9,6 +9,7 @@ require_relative "cli/exit"
 require_relative "cli/flags"
 require_relative "installed_gem"
 require_relative "paths"
+require_relative "this_chi"
 require_relative "version"
 
 module Samagotchi
@@ -122,7 +123,8 @@ module Samagotchi
       ChiHome.write!(home, path: @path)
       @stdout.puts("chi home set to #{home.ruby} (chi #{home.newest_version}); new workers and launches boot it")
       if earlier && home.newest_version < earlier.newest_version
-        @stdout.puts("this home is older than the one before (#{earlier.ruby}, chi #{earlier.newest_version}): chi update brings it up to date")
+        @stdout.puts("this home is older than the one before (#{earlier.ruby}, chi #{earlier.newest_version}): " \
+                     "#{ThisChi.home_step(home, gem_spec: @gem_spec)} brings it up to date")
       end
       print_followups(home)
       CLI::Exit::OK

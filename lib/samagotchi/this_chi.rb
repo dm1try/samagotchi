@@ -43,6 +43,20 @@ module Samagotchi
       "chi update updates the chi home (#{home.ruby}), not this chi, so run #{install_step}"
     end
 
+    # How to update the chi home's chi. `chi update` does it from any
+    # installed chi and refuses from a checkout, where it is the home's own
+    # gem command with the env chi update gives it: a shell's GEM_HOME would
+    # send the gem elsewhere.
+    # @param home [ChiHome::Record]
+    # @param gem_spec [Gem::Specification, nil] the installed gem (nil: a checkout)
+    # @return [String]
+    def self.home_step(home, gem_spec: InstalledGem.spec)
+      return "chi update" if gem_spec
+
+      gems = ChiHome.install_env(home).slice("GEM_HOME", "GEM_PATH").map { |name, value| "#{name}=#{value.shellescape}" }
+      ["env", *gems, home.gem_bin.shellescape, "install samagotchi"].join(" ")
+    end
+
     # The gem install that updates this very chi, whatever the chi home is: its
     # Ruby's own gem command, for the shell it was typed in (whose GEM_HOME, if
     # any, is where this chi lives).
