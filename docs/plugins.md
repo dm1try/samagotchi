@@ -2607,7 +2607,9 @@ bundle.shutdown
 - **More:** `bundle.plugin` (the instance `register` ran on, for its own methods), `bundle.declarations` (the
   `chi.*` calls `register` made, in order, as made), `bundle.namespace`, `bundle.hook_names(event)`,
   `bundle.run_inits`, `sandbox.save_session(cwd:, parent:)` (a saved session's id, for `host: { session_id: }`: what
-  `ctx.context`, `ctx.peers` and `ctx.delegate?` read; `parent:` makes it a delegate child), `sandbox.log_records(event)`
+  `ctx.context`, `ctx.peers` and `ctx.delegate?` read; `parent:` makes it a delegate child), `sandbox.worktrees` (a real
+  git repository with two linked worktrees, and a plain folder, made on the first call: `main`, `one`, `two` and `plain`,
+  for `host: { cwd: }`; it needs a chi newer than 0.226.0), `sandbox.log_records(event)`
   (what `ctx.log` wrote: `level`, `event`, `fields`), `sandbox.chi_executable` (this chi as `chi` on `PATH`, for a
   script that calls it), `sandbox.write_memory(name, text, scope:)` / `memory_dir`, `sandbox.fake_executable(name,
   body)` (first on `PATH`).
