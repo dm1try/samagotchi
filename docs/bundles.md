@@ -176,7 +176,7 @@ bundles:
 - **Start: from a cache, on the first call.** A server's `tools/list` is
   saved in the bundle's data dir (`$XDG_STATE_HOME/samagotchi/plugins/mcp/
   tools-<server>.json`), keyed by a digest of its `command`, `env` (names
-  and values: only the digest is stored) and `cwd` (a remote server's: its
+  and values: only the digest is stored) and `cwd:` when you set it (a remote server's: its
   `url`, `headers` and `bearer_token_env`, never the token's value). A session with a saved
   list can search its tools at once and **doesn't start the server**: the
   first call of one of its tools does (the call's row shows the wait). So a
@@ -186,6 +186,13 @@ bundles:
   change, so the prompt cache keeps. The saved file also keeps the first
   sentence of the server's `instructions` (from `initialize`), for its line
   in `find_tools`.
+- **One list for every folder.** A server starts in the session's folder, but its saved list is the same in every
+  project, worktree and subfolder: opening a session in another folder doesn't start it. A server whose tools
+  depend on the folder can so show another folder's list, until one of its tools is called there or the daily
+  refresh runs. Set its `cwd:` to an absolute path: the list is then
+  that folder's (one per server: a changed `cwd:` makes it again). A relative `cwd:` is taken from the session's
+  folder, so it still means another folder, and another start, in each worktree. The list is the same for projects
+  with another environment (mise) too.
 - **The first run** (no saved list, or the config changed) starts the
   server in an [init task](plugins.md#chiinitlabel-provides_tools-false-quiet-false-timeout-nil-failed-nil--ctx--):
   every UI shows `Starting MCP server x (first run, saving its tools)`, and
