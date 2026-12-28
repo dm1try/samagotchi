@@ -1177,7 +1177,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 |---|---|
 | `ctx.session_id` | the session's id (nil before there is one) |
 | `ctx.cwd` | the session's working directory |
-| `ctx.repo_root` | the git checkout holding `cwd`, or nil |
+| `ctx.repo_root` | the git checkout holding `cwd`, or nil. It is **another folder in each linked worktree**: for what belongs to the project, use `ctx.project` ([What am I saving, and who owns it?](#what-am-i-saving-and-who-owns-it)) |
 | `ctx.project` | the project `cwd` belongs to, as chi's memories find it, frozen: `kind` (`:git`, `:marker` for a `chi project init` folder, `:none`), `root` (a repository's **main checkout**, for every linked worktree too; the marked folder; nil for none), `key` (the memories key, `<name>_<hash>` or the marker's id; nil for none), `memories_dir` (where `memory_read`/`memory_write`'s project scope is for this folder, a link in its path resolved: a folder in no project has its own), `system_memories_dir`, `chi_dirs` (chi's state dir, config dir and an outside hooks dir), `secret_root?(path)` (a folder a participant's turn never reads: chi's dirs, `~/.ssh` and the other home secrets, as given and as it resolves) and `secret_name?(relative_path)` (a file inside an allowed folder named like a secret: `.env*`, `credentials*`, keys, a `.git` config). Use it rather than chi's memory paths. Each call looks the project up now (`chi project init` may have run since), so don't keep it over turns. A session saved before its project folder moved can still hold the old root in `Session#project_root`; `ctx.project` reads the folder now. Session and context listings use the memories key for a marked project, so they follow it after a move. Needs a chi newer than 0.194.0 (guard it with `ctx.respond_to?(:project)`) |
 | `ctx.scratch?` | whether the session is a `chi scratch` one (deleted when it ends) |
 | `ctx.delegate?` | whether the session is a delegate child: a task another session handed over |
@@ -1233,6 +1233,26 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.cache_confirm(line, changed:)` | inside a command: nil to apply a prompt-cache-restarting change now, or a confirm to return as `[text, confirm]`: see [Commands that ask](#commands-that-ask-ctxcache_confirm). Needs chi 0.132.0 |
 
 The Engine itself is never handed to a plugin.
+
+### What am I saving, and who owns it?
+
+`ctx.data_dir` is one folder for every session on the machine, so what a bundle keeps there needs a key that says whose
+it is. People and agents work in several git worktrees of one project: with the folder as the key, each worktree learns
+everything again. Pick the key by the owner:
+
+| What you save | Its owner | The key |
+|---|---|---|
+| what follows from a setting (a server's tool list) | the setting | a digest of the setting; the folder counts only when the setting names one |
+| what is true of the project (which command is slow, notes, an index) | the project | `ctx.project.root`, or a folder `project-<key>` (the `ctx.data_dir` row above) |
+| what is true of these files now (a build's output, a changed file) | the checkout | `ctx.repo_root` |
+| what belongs to one conversation | the session | `ctx.session_dir`: no key needed |
+| what the user allowed (a permission, a trusted folder) | exactly what they said yes to | never a wider one: a yes in one worktree is not a yes in another |
+
+- **A path inside a saved key or text is relative to the checkout** (`ctx.repo_root`): `/work/app-fix-a/web` is `web`, the
+  same in every worktree.
+- `ctx.project.root` names the project; don't run or read there. It is the main checkout, often on another branch, and a
+  git folder for a bare repository. It is nil outside a project: fall back to `ctx.cwd`.
+- Test it with the kit's `sandbox.worktrees`: learn in `one`, ask in `two` (known) and in `plain` (not known).
 
 ### Editing what the model is sent: `ctx.conversation`
 

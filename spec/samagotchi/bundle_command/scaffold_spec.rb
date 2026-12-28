@@ -37,6 +37,7 @@ RSpec.describe "chi bundle new" do
     expect(out).to include("info registered plugin.rb: command /todo-list\n")
     expect(status.exitstatus).to eq(0)
 
+    expect(File.read(File.join(dir, "test/todo_list_test.rb"))).to include('  #   load_bundle(BUNDLE, host: { cwd: folders.one }).command("/todo-list learn')
     test_out, _err, test_status = chi("test", chdir: dir)
     expect(test_out).to include("3 runs, 6 assertions, 0 failures, 0 errors")
     expect(test_status.exitstatus).to eq(0)

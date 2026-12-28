@@ -142,6 +142,17 @@ module Samagotchi
               assert_equal "It failed.", session.turn("run it", answers: answers)
               assert_includes session.notices.map(&:text), "the command exited 3"
             end
+
+            # Does the bundle keep something in ctx.data_dir? Every session on the machine shares that folder, so test whose
+            # it is: what one git worktree learned is known in the other, and not in another folder (docs/plugins.md,
+            # "What am I saving, and who owns it?").
+            #
+            # def test_what_it_learned_is_the_projects
+            #   folders = sandbox.worktrees
+            #   load_bundle(BUNDLE, host: { cwd: folders.one }).command("/#{@name} learn something")
+            #   assert_includes load_bundle(BUNDLE, host: { cwd: folders.two }).command("/#{@name} list"), "something"
+            #   refute_includes load_bundle(BUNDLE, host: { cwd: folders.plain }).command("/#{@name} list"), "something"
+            # end
           end
         RUBY
       end
