@@ -488,9 +488,9 @@ begin
     model_name: options[:model],
     scratch: scratch
   ).run
-  # The turn failed, ended with no answer or at the iteration limit, or
-  # Ctrl-C cancelled it.
-  exit 1 if %i[turn_failed empty_answer iteration_limit].include?(ended)
+  # The turn failed, was stopped by a hook, ended with no answer or at the
+  # iteration limit, or Ctrl-C cancelled it.
+  exit 1 if %i[turn_failed turn_stopped empty_answer iteration_limit].include?(ended)
   exit Samagotchi::CLI::Exit::INTERRUPTED if ended == :interrupted
 rescue Samagotchi::TerminalUI::SessionBusy, Samagotchi::Session::NotFound, Samagotchi::Session::Corrupted,
        Samagotchi::ModelProfile::MissingModel, Samagotchi::Toolkit::Refused => e

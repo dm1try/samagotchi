@@ -14,7 +14,8 @@
 # deny sticks. The counts are per turn: before_turn resets them (a new
 # user message can make an old call right again); steering merged mid-turn
 # does not. A file change makes the reads of that file and every execute
-# right again too (see #forget).
+# right again too, and a write or an edit that is new this turn the other
+# changes (see #forget).
 #
 # It also watches the model's thinking while it streams (the
 # :generation_progress hook): thinking that goes round in the same few
@@ -299,6 +300,9 @@ class Plugin
   FILE_TEXTS = { "write" => %w[content], "edit" => %w[old_text new_text], "memory_write" => %w[content] }.freeze
   # chi's tools that change a file, and the ones that read one.
   CHANGES = %w[write edit memory_write].freeze
+  # The changes that count as progress (#progress?): a note doesn't, or a
+  # model that writes "try 7" between the same edits would never be stopped.
+  PROGRESS = %w[write edit].freeze
   READS = %w[read memory_read].freeze
   MEMORY_SCOPES = %w[project system].freeze
   # What a notice and the stop card show of a built-in's call.
@@ -414,6 +418,10 @@ class Plugin
     @shown = {}        # key => a short form of its call
     @attempts = Hash.new(0) # key => calls this turn, denied ones too
     @warned = {}       # key => true once notified this turn
+    # The writes and edits that worked this turn (keys). Never derived from
+    # the counts above, which #forget clears: two edits that undo each other
+    # would each look new for ever.
+    @progress = {}
     @denials = 0
     @pending = nil
     @stop_card = nil   # the stop's card, posted after the denied call
@@ -474,22 +482,40 @@ class Plugin
   end
 
   # A file changed: a read of it, and any command, may return something else
-  # now, so what they returned is forgotten and they start from zero. The
-  # rest of the turn stays: reads of other files, the change's own count (the
-  # same edit again is a repeat) and @denials, so a turn that keeps earning
-  # denies between its edits is still stopped.
+  # now, so what they returned is forgotten and they start from zero. A
+  # write or an edit that is new this turn is progress: every other change
+  # starts from zero too (a debug line put in and taken out again between
+  # fixes is no loop). The rest of the turn stays: reads of other files, the
+  # change's own count (the same edit again is a repeat) and @denials, so a
+  # turn that keeps earning denies between its edits is still stopped.
   def forget(change, ctx)
     project = ctx.project
     place = { cwd: ctx.cwd, "project" => project.memories_dir, "system" => project.system_memories_dir }.compact
-    changed = files(key_for(change), place)
+    made = key_for(change)
+    others = progress?(made)
+    changed = files(made, place)
     # chi keeps a memory folder's index up to date with its files.
     memories = place.values_at(*MEMORY_SCOPES).compact.map { |dir| real(dir, place) }
     changed += (changed.map { |path| File.dirname(path) } & memories).map { |dir| File.join(dir, "index.md") }
     @attempts.each_key.to_a.each do |key|
-      next unless key.first == "execute" || (READS.include?(key.first) && files(key, place).intersect?(changed))
-
-      [@last_result, @results, @attempts, @warned].each { |known| known.delete(key) }
+      again = case key.first
+              when "execute" then true
+              when *READS then files(key, place).intersect?(changed)
+              when *CHANGES then others && key != made
+              end
+      [@last_result, @results, @attempts, @warned].each { |known| known.delete(key) } if again
     end
+  end
+
+  # Whether this change, which worked, is a write or an edit made for the
+  # first time this turn. An edit that puts back the text it takes out
+  # changes nothing.
+  def progress?(key)
+    tool, fields = key
+    return false if !PROGRESS.include?(tool) || @progress.key?(key)
+    return false if tool == "edit" && fields["old_text"] && fields["old_text"] == fields["new_text"]
+
+    @progress[key] = true
   end
 
   # The files a read or a change names, as real paths. A memory is its file
@@ -575,7 +601,8 @@ class Plugin
 
   def advice(key, times)
     "You already ran this exact call #{times} times this turn and it returned the same result each time " \
-      "(#{@previews[key]}). Don't repeat it. Try a different approach, or tell the user what you're stuck on."
+      "(#{@previews[key]}). #{"This call was not run, so it changed nothing. " if CHANGES.include?(key.first)}" \
+      "Don't repeat it. Try a different approach, or tell the user what you're stuck on."
   end
 
   def key_for(call)

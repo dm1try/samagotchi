@@ -118,6 +118,26 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "input from a pipe" do
     expect(screen.lines).to include("no answer: the model returned nothing (after 1 retry)")
   end
 
+  # A bundle's stop (cancelled_by), or another client's Stop.
+  it "ends with :turn_canceled when its turn is stopped" do
+    start
+    @push.call("type" => "turn_started", "prompt" => "hello", "origin" => origin)
+    @push.call("type" => "turn_canceled", "cancellation_reason" => "hook", "cancelled_by" => "loop-guard", "origin" => origin)
+
+    expect(result).to eq(:turn_canceled)
+    expect(screen.lines).to include(a_string_including("turn stopped by loop-guard"))
+  end
+
+  it "ends with :detached when only another client's turn was stopped" do
+    start
+    @push.call("type" => "turn_started", "prompt" => "other", "origin" => { "client_id" => "web:2", "enqueued_id" => "w1" })
+    @push.call("type" => "turn_canceled", "cancellation_reason" => "user", "origin" => { "client_id" => "web:2", "enqueued_id" => "w1" })
+    @push.call("type" => "turn_started", "prompt" => "hello", "origin" => origin)
+    @push.call("type" => "turn_completed", "turn_summary" => { "output" => "hi there", "tool_activity" => [] }, "origin" => origin)
+
+    expect(result).to eq(:detached)
+  end
+
   it "ends with :unanswered when the turn asks a question nobody can answer" do
     start
     @push.call("type" => "turn_started", "prompt" => "hello", "origin" => origin)

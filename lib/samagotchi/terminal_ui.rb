@@ -3,6 +3,7 @@
 require "json"
 require "fileutils"
 
+require_relative "cancellation_controller"
 require_relative "client_id"
 require_relative "iteration_limit"
 require_relative "left_inputs"
@@ -20,6 +21,7 @@ require_relative "bridge/turn_drawings"
 require_relative "bridge/pending_card"
 require_relative "engine"
 require_relative "turn_flow"
+require_relative "turn_note"
 require_relative "session_commands"
 require_relative "composer_route"
 require_relative "degrade"
@@ -191,10 +193,10 @@ module Samagotchi
     # Run the -p prompt as one turn (a session command as that command),
     # then return; with no prompt, nothing (no session is made).
     # @return [Symbol, nil] :turn_failed when the turn failed or the command
-    #   was refused, :empty_answer when the turn ended with no answer,
-    #   :iteration_limit when the iteration limit cut it short (bin/chi exits
-    #   1 on all three), :interrupted when Ctrl-C cancelled it (bin/chi
-    #   exits 130)
+    #   was refused, :turn_stopped when a hook stopped the turn,
+    #   :empty_answer when the turn ended with no answer, :iteration_limit
+    #   when the iteration limit cut it short (bin/chi exits 1 on all four),
+    #   :interrupted when Ctrl-C cancelled it (bin/chi exits 130)
     def run
       return if @prompt.nil?
       # A UI-only command (/stats, /exit …) isn't run without a terminal,
@@ -293,14 +295,18 @@ module Samagotchi
       save_before_first_turn(session)
       attach_mentioned_context(session, prompt)
       max_iterations = IterationLimit.for(no_interrupt: true)
+      # Ours, to read who stopped the turn and why (#one_shot_stopped).
+      controller = CancellationController.new
       begin
         result = @engine.run_turn(session, prompt, on_event: events, max_iterations: max_iterations,
-                                                   cancel_controller: nil, images: ImageInput.extract(prompt))
+                                                   cancel_controller: controller, images: ImageInput.extract(prompt))
       rescue LLM::ProviderError, ImageStore::Error, ServedLookup::Refused => e
         return one_shot_failed(session, e)
       rescue Interrupt
         return one_shot_interrupted(session)
       end
+      return one_shot_stopped(session, controller, sink) if result.canceled?
+
       # No answer (the empty-answer retries used up): no text, or the chat
       # loop's placeholder (LLM::ModelResult#empty_answer?).
       if result.empty_answer?
@@ -340,6 +346,26 @@ module Samagotchi
         warn "chi: the session is kept with your prompt; continue it with: chi --resume #{session.id}"
       end
       :turn_failed
+    end
+
+    # A turn a hook stopped (stop_turn, or a cut with no retry left; before
+    # the model was asked too): nothing on stdout, and a last line with who,
+    # why and how to go on, unless the session goes with this run. A
+    # stop_turn's own notice said why already; the line says it all by itself.
+    # @param controller [CancellationController] the turn's
+    # @return [Symbol] :turn_stopped
+    def one_shot_stopped(session, controller, sink)
+      session.save unless @scratch
+      by = controller.stopped_by
+      why = TurnNote.one_line(controller.detail.reason) if controller.reason == :hook && controller.detail.respond_to?(:reason)
+      line = "chi: the turn was stopped"
+      line += " by #{by}" if by
+      line += ": #{why}" unless why.to_s.empty?
+      line += "; continue it with: chi --resume #{session.id}" unless @scratch
+      # The after_turn hooks' notices first: the line is the last one.
+      sink.flush
+      warn line
+      :turn_stopped
     end
 
     # A turn the iteration limit cut short: a line on stderr, with how to go

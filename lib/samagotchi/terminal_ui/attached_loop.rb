@@ -201,6 +201,7 @@ module Samagotchi
       #   :failed when the first command (--model) didn't go through or
       #   the prompt can't be read any more (#reader_dead), or
       #   (wait_at_eof) :turn_failed when one of this run's prompts failed,
+      #   :turn_canceled when one's turn was stopped (a hook, a Stop),
       #   :empty_answer when one ended with no answer, and :unanswered when
       #   a question came after the input ended; :removed when this run took
       #   back its only queued prompt before it ran

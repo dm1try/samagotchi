@@ -667,8 +667,12 @@ loop-guard breaks that:
   change in a memory folder also counts for that folder's index. Everything else keeps its count: reads of other
   files, plugin and MCP tools, and the change itself (the same edit again and again is still a loop). A failed or
   denied change forgets nothing, and an `execute` is never taken for a change. The denies of the turn are not
-  forgotten, so a turn that keeps earning them between its edits still stops. What this doesn't catch: a model that
-  makes a different edit each time and gets the same test failure each time.
+  forgotten, so a turn that keeps earning them between its edits still stops.
+- A `write` or `edit` that worked and is new in this turn is progress: every other change starts from zero too. So
+  a debug line put in and taken out again between fixes is no loop, while two edits that only undo each other are:
+  each is new once. A `memory_write` is no progress, nor is an edit whose old and new text are the same. What this
+  doesn't catch: a model that makes a different edit each time and gets the same test failure each time.
+- When the denied call is a change, the advice also says `This call was not run, so it changed nothing.`
 - The polling tools, where repeating is the point, are ignored.
 - A repeat can also leave what the model is sent (`drop_repeats`): a step whose every call returned what an
   earlier same call did this turn is dropped at the next request (one batch, note "a repeat of an earlier call,

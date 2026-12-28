@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require "fileutils"
 require "json"
 require "open3"
@@ -315,6 +316,7 @@ RSpec.describe Samagotchi::BundleCommand::Try::Sandbox do
         expect(status).to eq(1)
         expect(out).to include("tools:\n", "answer:\n", "exit 1  (")
         expect(err).to include("can't reach host")
+        expect(err).not_to include("the session is kept")
       end
     end
 
@@ -368,6 +370,42 @@ RSpec.describe Samagotchi::BundleCommand::Try::Sandbox do
       end
     ensure
       FileUtils.rm_rf(kept_root) if kept_root
+      server&.stop
+    end
+
+    it "exits 1 when the tried bundle's plugin stops the turn, with who and why on stderr" do
+      server = FakeProviderServer.start
+      server.answer("half an answer")
+      Dir.mktmpdir do |dir|
+        source = File.join(dir, "source")
+        plugin = <<~RUBY
+          class Plugin
+            def initialize(_settings = {}) = nil
+            def register(chi) = chi.on(:before_generation) { |_event, ctx| ctx.stop_turn("over the cap") }
+          end
+        RUBY
+        FileUtils.mkdir_p(source)
+        File.write(File.join(source, "plugin.rb"), plugin)
+        File.write(File.join(source, "manifest.yml"), <<~YAML)
+          name: try-stopper
+          version: 0.1.0
+          scope: system
+          trust_level: reviewed
+          plugin:
+            file: plugin.rb
+            sha256: sha256:#{Digest::SHA256.hexdigest(plugin)}
+        YAML
+        write_chat_host(dir, server)
+        env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_RETRY_MAX" => "0")
+        out, err, status = try_here(source, "-p", "hi", "--timeout", run_timeout, env: env)
+
+        expect(status).to eq(1), err
+        expect(out).to include("exit 1  (")
+        # No --resume advice: the session goes with the sandbox.
+        expect(err.lines).to include("chi: the turn was stopped by try-stopper: over the cap\n")
+        expect(err).not_to include("--resume")
+      end
+    ensure
       server&.stop
     end
 
@@ -768,6 +806,22 @@ RSpec.describe Samagotchi::BundleCommand::Try::Sandbox do
           result = described_class.new(sandbox).run(prompt: "test", options: {}, timeout: 5)
 
           expect(result.exit_status).to eq(1)
+        end
+      end
+
+      it "leaves out the child's --resume advice, and keeps the rest of each line" do
+        Dir.mktmpdir do |dir|
+          sandbox = stub_child(dir, <<~RUBY)
+            warn "Session: s1"
+            warn "chi: the iteration limit (5) was reached before the turn finished; continue it with: chi --resume s1"
+            warn "chi: canceled (Ctrl-C); the session is kept: continue it with chi --resume s1"
+            warn "chi: the session is kept with your prompt; continue it with: chi --resume s1"
+          RUBY
+
+          result = described_class.new(sandbox).run(prompt: "test", options: {}, timeout: 5)
+
+          expect(result.stderr).to eq("Session: s1\nchi: the iteration limit (5) was reached before the turn finished\nchi: canceled (Ctrl-C)\n")
+          expect(result.session_id).to eq("s1")
         end
       end
 

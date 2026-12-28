@@ -203,7 +203,7 @@ one experimental JSON object to stdout and human trace lines to stderr; its keys
 `--timeout` is interrupted like a Ctrl-C and still prints the trace it got to, with `timed_out: true` (text output:
 the trace lines, then `timed out after N seconds` on stderr). That turn keeps its tool calls, as a Ctrl-C does, so
 they show with their `args`; a call the interrupt cut short has status `interrupted`. Exit status: 2 for usage,
-1 for install/turn failure or timeout, 130 for Ctrl-C, otherwise the child's status.
+1 for install/turn failure, a turn a plugin stopped, or timeout, 130 for Ctrl-C, otherwise the child's status.
 
 `try` runs the bundle's code and the model's tools with your real HOME, account and keys. Its temporary working
 directory and filtered config do not make untrusted code safe: a plugin, hook or model tool can still access files
@@ -637,8 +637,9 @@ Notes:
   ended, 3 a question or an approval waits for an answer (stderr gets the
   whole question as `chi send --wait` prints it, with the
   `chi answer ID --question QID --option N` command; the worker keeps it
-  open, and `chi answer` or the web answers it), 1 the turn failed, ended
-  with no answer (stderr: `chi: the model gave an empty answer`, as with
+  open, and `chi answer` or the web answers it), 1 the turn failed, was
+  stopped (by a bundle such as loop-guard, or by a Stop; the `■` line says
+  which), ended with no answer (stderr: `chi: the model gave an empty answer`, as with
   `--non-interactive`) or the worker went away. For a
   script, `chi send --new --wait` is the better entry point: stdout holds the
   answer alone (see [Starting a session](sessions.md#starting-a-session)).
@@ -658,7 +659,10 @@ Notes:
   --resume ID` (exit 1). A turn the iteration limit (`turn.max_iterations`)
   cut short prints what the model wrote so far, then `chi: the iteration limit
   (N) was reached before the turn finished; continue it with: chi --resume ID`
-  on stderr (exit 1). Ctrl-C saves the session with the prompt and a
+  on stderr (exit 1). A turn a bundle or a hook stopped (loop-guard, cost-cap,
+  work-cap) prints nothing on stdout, and as the last line on stderr `chi: the
+  turn was stopped by loop-guard: <why>; continue it with: chi --resume ID`
+  (exit 1; a scratch session has no `continue it` part). Ctrl-C saves the session with the prompt and a
   cancel note and exits 130.
   Nobody can answer there: an approval is denied, and a question the model
   asks (`ask_user_question`) is dismissed at once (one line on stderr), never
