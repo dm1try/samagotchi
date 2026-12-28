@@ -5,8 +5,8 @@ module Samagotchi
     # This run's own prompts and commands. Sent prompts are always recorded so
     # only this run's failed prompts can return to the input. With pipe input
     # (+active+), this also tracks turns still open, prompts merged into a
-    # running turn, whether input ended, and whether a turn failed, was empty, was removed,
-    # or still has an answer display pending. #outcome is what #run returns
+    # running turn, whether input ended, and whether a turn failed, was stopped, was empty,
+    # was removed, or still has an answer display pending. #outcome is what #run returns
     # once those turns finish.
     class OwnTurns
       def initialize(active:)
@@ -16,6 +16,7 @@ module Samagotchi
         @merged = Set.new
         @input_ended = false
         @failed = false
+        @canceled = false
         @empty = false
         @removed = false
         @display_pending = false
@@ -38,11 +39,12 @@ module Samagotchi
         @merged << enqueued_id if @open.include?(enqueued_id)
       end
 
-      def ended(enqueued_id, failed:, empty:, display_pending:)
+      def ended(enqueued_id, failed:, canceled:, empty:, display_pending:)
         return unless @active
 
         ours = @open.include?(enqueued_id) || !@merged.empty?
         @failed = true if ours && failed
+        @canceled = true if ours && canceled
         @empty = true if ours && empty
         @display_pending = true if ours && display_pending
         @open.delete(enqueued_id)
@@ -71,6 +73,7 @@ module Samagotchi
 
       def outcome
         return :turn_failed if @failed
+        return :turn_canceled if @canceled
         return :empty_answer if @empty
         return :removed if @removed
 

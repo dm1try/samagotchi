@@ -174,10 +174,15 @@ RSpec.describe Samagotchi::ParentReport do
 
     canceled = Samagotchi::ReplyWait::Result.new(status: :no_reply, outcome: "canceled", cancel_reason: "hook",
                                                  stopped_by: "loop-guard")
-    expect(json(canceled)).to include("status" => "canceled", "cancel_reason" => "hook", "stopped_by" => "loop-guard")
+    expect(json(canceled)).to eq("status" => "canceled", "session_id" => id, "cancel_reason" => "hook", "stopped_by" => "loop-guard",
+                                 "detail" => "the turn was canceled: stopped by loop-guard; chi --attach #{id} shows it")
 
     by_user = Samagotchi::ReplyWait::Result.new(status: :no_reply, outcome: "canceled", cancel_reason: "user")
     expect(json(by_user).keys).to eq(%w[status session_id cancel_reason detail])
+    expect(described_class.no_reply_line(by_user)).to eq("the turn was canceled")
+    # An older worker says a hook did it, not which.
+    unnamed = Samagotchi::ReplyWait::Result.new(status: :no_reply, outcome: "canceled", cancel_reason: "hook", stopped_by: "")
+    expect(described_class.no_reply_line(unnamed)).to eq("the turn was canceled")
   end
 
   it "says a file-delivered command's outcome as the command's (no turn ran), its exit code as a turn's" do

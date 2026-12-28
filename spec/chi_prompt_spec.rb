@@ -85,6 +85,69 @@ RSpec.describe "chi -p --non-interactive" do
     server&.stop
   end
 
+  # A hook that stops the turn (loop-guard, cost-cap, work-cap do): no
+  # answer comes, so the run fails and its last line says who and why.
+  describe "a turn a hook stopped" do
+    # chi's run with config.yml's hook +event+: a Stopper whose #call is +body+.
+    # @return [Array] stdout, stderr, status, [the saved session, id first]
+    def stopped_run(event, body, *args, config: "", **answer)
+      server = FakeProviderServer.start
+      server.answer("half an answer", **answer)
+      Dir.mktmpdir do |dir|
+        write_chat_host(dir, server, "hooks:\n  #{event}:\n    - path: stopper.rb\n#{config}")
+        hooks = File.join(dir, "config", "samagotchi", "hooks")
+        FileUtils.mkdir_p(hooks)
+        File.write(File.join(hooks, "stopper.rb"), "class Stopper\n  def call(event)\n    #{body}\n  end\nend\n")
+        env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model", "SAMAGOTCHI_RETRY_MAX" => "0")
+        out, err, status = run_or_fork_chi("-p", "hi", "--non-interactive", *args, spawn: false, env: env, chdir: dir)
+        id = err[/\ASession: (\S+)/, 1]
+        saved = JSON.parse(File.read(File.join(dir, "state", "samagotchi", "sessions", "#{id}.json")))
+        return [out, err, status, id, saved]
+      end
+    ensure
+      server&.stop
+    end
+
+    let(:thinking) { "I look at the file again. " * 120 }
+
+    it "exits 1 with who stopped it, why and how to go on, and nothing on stdout" do
+      out, err, status, id, saved = stopped_run("before_generation", 'event[:stop_turn].call("went\nround in circles")')
+
+      expect(status.exitstatus).to eq(1), err
+      expect(out).to eq("")
+      expect(err.lines.last).to eq("chi: the turn was stopped by stopper.rb (config): went round in circles; continue it with: chi --resume #{id}\n")
+      # The hook's own notice stays above it.
+      expect(err).to include("stopped the turn: went")
+      expect(saved["last_turn"]).to include("outcome" => "canceled", "cancel_reason" => "hook", "stopped_by" => "stopper.rb (config)")
+    end
+
+    it "keeps its line the last one, after an after_turn hook's notice" do
+      body = 'event[:type] == :after_turn ? event[:notify].call("bye") : event[:stop_turn].call("over the cap")'
+      _out, err, _status, id, = stopped_run("before_generation", body, config: "  after_turn:\n    - path: stopper.rb\n")
+
+      expect(err.lines.last(2).map(&:chomp)).to eq(
+        ["hook> bye", "chi: the turn was stopped by stopper.rb (config): over the cap; continue it with: chi --resume #{id}"]
+      )
+    end
+
+    it "says the same of a turn stopped before the model was asked" do
+      out, err, status, id, = stopped_run("before_turn", 'event[:stop_turn].call("over the cap")')
+
+      expect([out, status.exitstatus]).to eq(["", 1]), err
+      expect(err.lines.last).to eq("chi: the turn was stopped by stopper.rb (config): over the cap; continue it with: chi --resume #{id}\n")
+    end
+
+    it "says why when a cut generation has no retry left (the cut gives no notice of its own)" do
+      out, err, status, id, = stopped_run("generation_progress", 'event[:stop_generation].call("its thinking went round")',
+                                          config: "retry:\n  empty_answer: 0\n", reasoning: thinking, finish_reason: nil, hold: true)
+
+      expect([out, status.exitstatus]).to eq(["", 1]), err
+      expect(err.lines.map(&:chomp)).to eq(
+        ["Session: #{id}", "chi: the turn was stopped by stopper.rb (config): its thinking went round; continue it with: chi --resume #{id}"]
+      )
+    end
+  end
+
   # Ctrl-C mid-turn (the model is still streaming): exit 130, the prompt
   # saved for --resume, no backtrace.
   it "exits 130 at a Ctrl-C and keeps the session with the prompt" do

@@ -13,10 +13,16 @@ RSpec.describe "chi scratch" do
   # chi *args in its own temp home, forked or with +spawn+ a real process:
   # [stdout, stderr, status, the session files left, the log]. +log_until+:
   # the log is read once it matches (a detached worker's last lines can
-  # come after chi exits).
-  def chi_scratch(*args, server: nil, spawn: false, log_until: nil)
+  # come after chi exits). +config+: more of config.yml; +hook+: the body of
+  # hooks/stopper.rb's #call.
+  def chi_scratch(*args, server: nil, spawn: false, log_until: nil, config: nil, hook: nil)
     Dir.mktmpdir do |dir|
-      write_chat_host(dir, server)
+      write_chat_host(dir, server, config)
+      if hook
+        hooks = File.join(dir, "config", "samagotchi", "hooks")
+        FileUtils.mkdir_p(hooks)
+        File.write(File.join(hooks, "stopper.rb"), "class Stopper\n  def call(event)\n    #{hook}\n  end\nend\n")
+      end
       env = isolated_chi_env(dir, "SAMAGOTCHI_DEFAULT_MODEL" => "spec-model")
       out, err, status = run_or_fork_chi(*args, spawn: spawn, env: env, chdir: dir)
       log = File.join(dir, "state", "samagotchi", Samagotchi::LogPath::FILENAME)
@@ -46,6 +52,20 @@ RSpec.describe "chi scratch" do
     expect(request.body).not_to include("delegate_result")
     expect(request.tool_names).not_to include("delegate")
     expect(request.message_text).not_to match(/\bdelegate\b.*child session/i)
+  ensure
+    server&.stop
+  end
+
+  it "exits 1 when a hook stopped the turn, with no --resume line: the session is gone" do
+    server = FakeProviderServer.start
+    server.answer("half an answer")
+    config = "hooks:\n  before_generation:\n    - path: stopper.rb\n"
+    out, err, status, left = chi_scratch("scratch", "-p", "hi", "--non-interactive", server: server, config: config,
+                                                                                     hook: 'event[:stop_turn].call("over the cap")')
+
+    expect([out, status.exitstatus]).to eq(["", 1]), err
+    expect(err.lines.last).to eq("chi: the turn was stopped by stopper.rb (config): over the cap\n")
+    expect(left).to be_empty
   ensure
     server&.stop
   end

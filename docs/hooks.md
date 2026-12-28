@@ -256,7 +256,10 @@ pull request" exit) or `timeout` (killed after 20 s).
 Two ways to act:
 
 - `event[:stop_turn].call(reason)`: as anywhere, a warn notice and the turn
-  ends cancelled (hook). The socket closes at once.
+  ends cancelled (hook). The socket closes at once. For a script such a turn is
+  no success: `chi -p … --non-interactive` exits 1 with who stopped it and why
+  on stderr, and so does a `chi -p` with input from a pipe
+  ([cli.md](cli.md#entrypoint-scenarios)).
 - `event[:stop_generation].call(reason)`: cut **this generation** only. The
   turn goes on: the model is asked again with a hidden note ("your last
   reply was cut off by <bundle>: <reason>. Don't start the same reasoning
@@ -270,7 +273,8 @@ What a cut is, in detail:
 - It is an empty answer made early: it uses the `retry.empty_answer` budget
   ([configuration.md](configuration.md#llama-network-retry-behavior)). With
   no retry left (`retry.empty_answer: 0`, or already used) and nothing
-  queued, the turn ends cancelled (hook): "■ turn canceled (by a hook)".
+  queued, the turn ends cancelled (hook): "■ turn stopped by <bundle>", the
+  same as after a `stop_turn`.
 - It shows nothing by itself: post your own notice (`event[:notify]`) to say
   why. The bundle and the reason go into the note the model reads and the
   log (`generation_stopped`).

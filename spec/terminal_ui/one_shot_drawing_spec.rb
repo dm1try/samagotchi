@@ -16,7 +16,7 @@ RSpec.describe Samagotchi::TerminalUI, "a one-shot turn's drawing" do
   it "leaves one line whose drawing has the turn's hook notice" do
     ui = described_class.new(host_registry: registry, prompt: "list files")
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "alpha:gemma-small", working_directory: Dir.pwd)
-    result = instance_double(Samagotchi::LLM::ModelResult, empty_answer?: false, output: "a.txt", resumable?: false)
+    result = instance_double(Samagotchi::LLM::ModelResult, canceled?: false, empty_answer?: false, output: "a.txt", resumable?: false)
     allow(ui.engine).to receive(:run_turn) do |sess, prompt, on_event:, **|
       on_event.call({ type: :turn_started, prompt: prompt, turn_id: "t1", origin: {} })
       on_event.call({ type: :generation_started, iteration: 1 })

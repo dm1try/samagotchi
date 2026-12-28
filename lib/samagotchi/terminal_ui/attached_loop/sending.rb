@@ -241,6 +241,7 @@ module Samagotchi
           completed = event[:type] == :turn_completed
           @own_turns.ended(origin_of(event[:origin]).enqueued_id,
                            failed: event[:type] == :turn_failed,
+                           canceled: event[:type] == :turn_canceled,
                            empty: completed && event.dig(:turn_summary, :empty_answer),
                            display_pending: completed && event[:display_pending])
         end

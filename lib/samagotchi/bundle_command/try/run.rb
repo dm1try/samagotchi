@@ -25,6 +25,10 @@ module Samagotchi
         READER_GRACE = 2
         GROUP_TERM_GRACE = 0.1
         POLL_INTERVAL = 0.05
+        # The child's advice to go on with its session (TerminalUI's
+        # one-shot lines), left out: the session is in the sandbox, where the
+        # printed command doesn't look.
+        RESUME_ADVICE = /^chi: the session is kept with your prompt; .*\n|; (?:the session is kept: )?continue it with:? chi --resume \S+$/
 
         def initialize(sandbox)
           @sandbox = sandbox
@@ -59,7 +63,7 @@ module Samagotchi
               trap_state[:pid] = nil
               out, err = finish_readers(readers, streams)
               code = timed_out ? CLI::Exit::FAILED : exit_code(status, trap_state)
-              Result.new(exit_status: code, stdout: out, stderr: err, session_id: err[/^Session: (\S+)/, 1],
+              Result.new(exit_status: code, stdout: out, stderr: err.gsub(RESUME_ADVICE, ""), session_id: err[/^Session: (\S+)/, 1],
                          timed_out: timed_out)
             end
           rescue SystemCallError => e
