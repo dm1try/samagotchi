@@ -228,6 +228,9 @@ RSpec.describe "The loop-guard plugin, replayed", :bundle do
     let(:read) { ["read", { "path" => "a.rb" }] }
     let(:edit) { ["edit", { "path" => "a.rb", "old_text" => "x", "new_text" => "y" }] }
     let(:recall) { ["memory_read", { "name" => "notes", "scope" => "project" }] }
+    # A debug line put in, and taken out again.
+    let(:add) { ["edit", { "path" => "a.rb", "old_text" => "x", "new_text" => "x\nwarn 1" }] }
+    let(:remove) { ["edit", { "path" => "a.rb", "old_text" => "x\nwarn 1", "new_text" => "x" }] }
 
     # @return [Array<Integer>] the steps loop-guard denied, counted from 1
     def denied(*steps, **options)
@@ -315,6 +318,55 @@ RSpec.describe "The loop-guard plugin, replayed", :bundle do
       expect(denied(edit, edit, edit)).to eq([3])
       expect(denied(note("notes"), note("notes"), note("notes"))).to eq([3])
       expect(denied(edit, lint, edit, lint, edit, lint, lint)).to eq([5, 7])
+    end
+
+    def new_edit(number) = ["edit", { "path" => "b.rb", "old_text" => "b#{number}", "new_text" => "c#{number}" }]
+
+    it "takes a new edit for progress: a debug line put in and taken out again between fixes is no loop" do
+      rounds = Array.new(6) { |i| [add, lint, remove, lint, new_edit(i), lint] }
+      expect(denied(*rounds.flatten(1))).to be_empty
+
+      writes = Array.new(6) { |i| [add, lint, remove, lint, ["write", { "path" => "b.rb", "content" => "v#{i}" }]] }
+      expect(denied(*writes.flatten(1))).to be_empty
+    end
+
+    it "still stops edits that only undo each other" do
+      expect(denied(*([add, lint, remove, lint] * 5))).to eq([11, 13, 14, 15])
+      expect(stops.last.first).to eq(15)
+      expect(denied(*([add, remove] * 6))).to eq([6, 7, 8, 9])
+      expect(stops.last.first).to eq(9)
+      expect(denied(*([edit_of("a.rb"), edit_of("b.rb"), edit_of("c.rb")] * 5))).to eq([9, 10, 11, 12])
+    end
+
+    it "still stops the same insert, and an edit that keeps failing" do
+      insert = ["edit", { "path" => "a.rb", "start_line" => 2, "new_text" => "warn 1" }]
+      expect(denied(*([insert] * 6))).to eq([3, 4, 5, 6])
+      expect(denied(*([[*edit, "error"]] * 6))).to eq([3, 4, 5, 6])
+    end
+
+    it "takes neither a new note, an edit that changes nothing, nor a failed one for progress" do
+      no_op = ->(i) { ["edit", { "path" => "b.rb", "old_text" => "b#{i}", "new_text" => "b#{i}" }] }
+      [->(i) { note("try#{i}") }, no_op, ->(i) { [*new_edit(i), "error"] }].each do |other|
+        expect(denied(*Array.new(7) { |i| [edit, other.call(i)] }.flatten(1))).to eq([5, 7, 9, 11])
+      end
+    end
+
+    it "keeps the turn's denies over a new edit, and forgets in the next turn which edits were new" do
+      expect(denied(edit, edit, edit, edit, edit, new_edit(1), edit, edit, edit)).to eq([3, 4, 5, 9])
+      expect(stops.last.first).to eq(9)
+      expect(denied(edit, edit, new_edit(1), edit)).to be_empty
+    end
+
+    it "tells the model that a denied change was not made, and says nothing of it for another call" do
+      deny_text = lambda do |step|
+        calls = Array.new(3) { { "message" => 1, "name" => step[0], "arguments" => step[1], "output" => "[#{step[0]}]\nsame" } }
+        replay(guard, { "prompt" => "x", "calls" => calls }).last[:verdict].deny_text
+      end
+      [edit, ["write", { "path" => "a.rb", "content" => "y" }], note("notes")].each do |change|
+        expect(deny_text.call(change)).to include("repeated call. The user was not asked.")
+          .and include("(same). This call was not run, so it changed nothing. Don't repeat it.")
+      end
+      expect(deny_text.call(lint)).not_to include("changed nothing")
     end
 
     it "catches a new loop at the normal count, with a new notice" do
