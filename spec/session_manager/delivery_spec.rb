@@ -579,20 +579,29 @@ RSpec.describe Samagotchi::SessionManager do
                                      author: "p:p_1", state_dir: tmpdir, bridge: bridge)
       end
 
+      # The lock goes once the holder wait has seen it held: after the first
+      # try answered :held, never inside that try (it would write the file).
+      # Returns the outcomes the wait saw, in order.
+      def release_during_wait
+        seen = []
+        allow(Samagotchi::WorkerLink).to receive(:await).and_wrap_original do |await, *args, give_up:, **options|
+          watched = lambda do |outcome|
+            seen << outcome
+            give_up.call(outcome).tap { locks.last.release if seen.size == 1 }
+          end
+          await.call(*args, give_up: watched, **options)
+        end
+        seen
+      end
+
       it "writes one file and wakes a worker when a leaving worker releases during the wait" do
         own("worker")
         locks.last.mark_leaving(wait: 5)
         allow(described_class).to receive(:resume_session)
-        releaser = Thread.new do
-          sleep 0.05 # sleep-ok: the first held check runs before the lock lets go
-          locks.last.release
-        end
-        begin
-          result = participant_delivery(bridge: -> {})
-        ensure
-          join!(releaser, "the leaving worker's release")
-        end
+        waited_on = release_during_wait
+        result = participant_delivery(bridge: -> {})
 
+        expect(waited_on.first).to be_a(Samagotchi::WorkerLink::Leaving)
         expect(result).to have_attributes(status: :accepted, via: :file)
         expect(input_files.size).to eq(1)
         expect(described_class).to have_received(:resume_session).twice
@@ -603,18 +612,12 @@ RSpec.describe Samagotchi::SessionManager do
         own("worker")
         locks.last.mark_leaving(wait: 5)
         allow(described_class).to receive(:resume_session)
-        releaser = Thread.new do
-          sleep 0.05 # sleep-ok: the first held check runs before the lock lets go
-          locks.last.release
-        end
+        waited_on = release_during_wait
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        begin
-          result = participant_delivery(bridge: -> {})
-        ensure
-          join!(releaser, "the leaving worker's release")
-        end
+        result = participant_delivery(bridge: -> {})
         elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
 
+        expect(waited_on.first).to be_a(Samagotchi::WorkerLink::Leaving)
         expect(result).to have_attributes(status: :accepted, via: :file)
         expect(elapsed).to be < 1.5
         expect(input_files.size).to eq(1)
@@ -749,16 +752,10 @@ RSpec.describe Samagotchi::SessionManager do
         locks.last.mark_leaving(wait: 5)
         Samagotchi::Session.mark_stopped(session.id, state_dir: tmpdir)
         allow(described_class).to receive(:resume_session)
-        releaser = Thread.new do
-          sleep 0.05 # sleep-ok: the first held check runs before the lock lets go
-          locks.last.release
-        end
-        begin
-          result = participant_delivery(bridge: -> {})
-        ensure
-          join!(releaser, "the leaving worker's release")
-        end
+        waited_on = release_during_wait
+        result = participant_delivery(bridge: -> {})
 
+        expect(waited_on.first).to be_a(Samagotchi::WorkerLink::Leaving)
         expect(result).to have_attributes(status: :refused, code: 409, ack: described_class::DeliverResult::STOPPED)
         expect(input_files).to be_empty
         expect(described_class).not_to have_received(:resume_session)
