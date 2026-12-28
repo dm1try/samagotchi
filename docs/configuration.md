@@ -1685,7 +1685,8 @@ keeps its version and the keys this chi doesn't know when the same home is set a
   `chi home` shows it; `chi home doctor` checks it (see [CLI](cli.md#commands)).
   After setting, `chi home set` also lists the doctor's warnings that follow from the move
   (e.g. the desktop helper to upgrade, the chi script tools run), each with its fix. When the new home has an older
-  chi than the one before, it says so: `chi update` brings it up to date.
+  chi than the one before, it says so: `chi update` brings it up to date (run from a source checkout, which `chi update` refuses, it
+  names the home's own `gem install samagotchi`).
 - **What follows it.** Every session worker (whoever starts or wakes it: a terminal, `chi send`, chi web, a
   delegating session, a restart), chi web's restart and its **Update** button, `chi update` (from another Ruby it
   runs the home's `chi update`, and installs into the home's gems with the home's `gem`), `chi bootstrap`'s
@@ -1719,7 +1720,7 @@ fails (a launch can't boot what it should), 0 otherwise. Run it in a project fol
 | this chi | `warn`: the chi you ran is another Ruby's, or another version, than the home's (`ok` for a source checkout, which starts its own code) | older than the home's: `gem install samagotchi` with its own Ruby (the row has the command); else `chi home set` to make this one the home, or run the home's |
 | the last worker boot | `fail`: the newest worker boot in the debug log since the home was set is a `boot_failed` line (the home's Ruby couldn't load chi), not a worker's `start`; nothing without a log file | `gem install samagotchi` with the home's Ruby (or `chi home set` another), then `chi sessions restart ID` |
 | the desktop helper (when installed, and its chi reads this chi's config dir: none with `XDG_CONFIG_HOME` elsewhere) | `fail`: its launch file's Ruby or chi is gone; `warn`: it runs `[ruby, chi]` (installed before the home), boots the home as it was before a `chi home set`, or sets `GEM_HOME`/`GEM_PATH` | `chi desktop install --force` / `chi desktop upgrade` |
-| sessions | `warn`: sessions last saved by a newer chi than the home's (their workers run without what it added) | `chi update` |
+| sessions | `warn`: sessions last saved by a newer chi than the home's (their workers run without what it added) | `chi update`, or from a source checkout the home's own `gem install samagotchi` (the row has the command) |
 | the tools' `chi` | `warn`: `$XDG_STATE_HOME/samagotchi/bin/chi` boots another chi than the home | the next worker start rewrites it (`chi sessions restart ID` for a running session) |
 | this project's Gemfile.lock | `warn`: the nearest Gemfile.lock up to the git root bundles samagotchi (`bundle exec chi` isn't supported) | `bundle remove samagotchi` there; run chi itself |
 | mise | `ok` with the mise found; without one, `warn` when `session.project_env: mise` is set explicitly (`ok` for the default) | install mise, or `session.project_env: off` |

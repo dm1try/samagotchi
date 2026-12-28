@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "open3"
 require "rbconfig"
 require "tmpdir"
 require "yaml"
@@ -60,6 +61,7 @@ module Samagotchi
         @root = nil
         @saved = nil
         @outer = nil
+        @worktrees = nil
       end
 
       # Point ENV at fresh temp folders (and remember the previous ENV).
@@ -88,7 +90,7 @@ module Samagotchi
         Log.reset!
         FileUtils.rm_rf(@root)
         Sandbox.current = @outer
-        @root = @saved = @outer = nil
+        @root = @saved = @outer = @worktrees = nil
       end
 
       # Write config.yml (what Config.get reads): a Hash or YAML text.
@@ -186,6 +188,28 @@ module Samagotchi
       # @return [String] a temp folder for the session's cwd
       def work_dir = File.join(@root, "work")
 
+      # The folders of #worktrees: +main+ (a repository's main checkout),
+      # +one+ and +two+ (its linked worktrees, each on a branch of its own)
+      # and +plain+ (a folder in no project).
+      Worktrees = Data.define(:main, :one, :two, :plain)
+
+      # A real git repository with two linked worktrees, and a plain folder,
+      # made once per sandbox: what a bundle learned in +one+, a session in
+      # +two+ should know, and one in +plain+ shouldn't. Load the bundle for
+      # each with host: { cwd: sandbox.worktrees.one }.
+      # @return [Worktrees]
+      def worktrees
+        @worktrees ||= begin
+          dir = File.join(@root, "projects")
+          folders = Worktrees.new(*%w[app app-fix-a app-fix-b notes].map { |name| File.join(dir, name) })
+          FileUtils.mkdir_p([folders.main, folders.plain])
+          git(folders.main, "init", "-q", "-b", "main")
+          git(folders.main, "-c", "user.name=Kit", "-c", "user.email=kit@example.com", "commit", "-q", "--allow-empty", "-m", "first")
+          { "fix-a" => folders.one, "fix-b" => folders.two }.each { |branch, folder| git(folders.main, "worktree", "add", "-q", "-b", branch, folder) }
+          folders
+        end
+      end
+
       # @return [String] the folder first on PATH (#fake_executable's)
       def bin_dir = File.join(@root, "bin")
 
@@ -226,6 +250,12 @@ module Samagotchi
         # The log resolves its file from the (now temp) state home.
         Log.reset!
         Sandbox.current = self
+      end
+
+      # Run git in +dir+; its own words when it fails.
+      def git(dir, *args)
+        output, status = Open3.capture2e("git", "-C", dir, *args)
+        raise "git #{args.join(" ")}: #{output.strip}" unless status.success?
       end
 
       # Run the block with +dir+ as the process's cwd (the memory tools

@@ -103,9 +103,18 @@ RSpec.describe Samagotchi::HomeCommand do
       older = "this home is older than the one before (#{ruby}, chi 1.10.0): chi update brings it up to date\n"
       { "1.10.0" => set_line + older, "1.2.3" => set_line, "1.2.2" => set_line }.each do |version, printed|
         Samagotchi::ChiHome.write!(earlier_home(version), path: path)
-        expect(run("set")).to eq(0)
+        expect(run("set", gem_spec: instance_double(Gem::Specification))).to eq(0)
         expect(out.string).to eq(printed), version
       end
+    end
+
+    it "names the home's own gem command, with the home's gems, from a checkout, where chi update refuses" do
+      allow(Samagotchi::ChiHome).to receive(:from_running).and_return(home)
+      Samagotchi::ChiHome.write!(earlier_home("1.10.0"), path: path)
+      expect(run("set")).to eq(0)
+      expect(out.string.lines.last)
+        .to eq("this home is older than the one before (#{ruby}, chi 1.10.0): " \
+               "env GEM_HOME=#{gems} GEM_PATH=#{gems} #{File.dirname(ruby)}/gem install samagotchi brings it up to date\n")
     end
 
     it "rewrites a home that can't be used without a word about its chi" do

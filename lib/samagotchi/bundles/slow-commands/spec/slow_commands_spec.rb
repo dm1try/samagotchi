@@ -24,7 +24,7 @@ RSpec.describe "The slow-commands bundle", :bundle do
 
   def notices(p) = p.notices.map { |notice| [notice.text, notice.level] }
 
-  def normalize(text, cwd: nil) = mod::Plugin.normalize(text, cwd: cwd, project: project, base: project)
+  def normalize(text, cwd: nil) = mod::Plugin.normalize(text, cwd: cwd, top: project, base: project)
 
   def execute(command, cwd: nil) = { name: "execute", content: command, cwd: cwd }.compact
 
@@ -365,6 +365,113 @@ RSpec.describe "The slow-commands bundle", :bundle do
         call(p, "make", result: timed_out, elapsed_s: 120)
         expect(call(p, "make").deny_text).to include("task_wait (timeout 1380)", "took 15m00s.")
       end
+    end
+  end
+
+  describe "one list per project" do
+    let(:folders) { sandbox.worktrees }
+
+    def session(cwd) = load_bundle(bundle_dir, host: { cwd: cwd })
+
+    # Whether +command+ is denied in a new session in +cwd+.
+    def denied?(cwd, command, **) = call(session(cwd), command, **).deny?
+
+    def learn(cwd, command, **) = call(session(cwd), command, result: timed_out, elapsed_s: 120, **)
+
+    it "knows in one worktree what another learned, and in no other folder" do
+      learn(folders.one, "rspec")
+      learn(folders.one, "npm test", cwd: "web")
+
+      [folders.two, folders.main, folders.one].each do |dir|
+        expect(denied?(dir, "rspec")).to be(true), dir
+        expect(denied?(dir, "npm test", cwd: File.join(dir, "web"))).to be(true), dir
+        expect(denied?(dir, "npm test")).to be(false), dir
+      end
+      expect(denied?(folders.plain, "rspec")).to be(false)
+      expect(session(folders.two).command("/slow-commands")).to include("1. rspec: ", "2. npm test: ")
+    end
+
+    it "keeps a folder outside the checkout apart: ../x is another one beside each worktree" do
+      nested = File.join(folders.main, "trees", "deep").tap { |dir| FileUtils.mkdir_p(dir) }
+      system("git", "-C", folders.main, "worktree", "add", "-q", "-b", "deep", File.join(nested, "app"), exception: true, err: File::NULL)
+      learn(folders.one, "make", cwd: "../lib")
+      learn(folders.one, "cd ../tool && make")
+
+      beside = File.dirname(folders.one)
+      expect(store.map { |e| e["command"] }).to eq(["cd #{beside}/lib && make", "cd #{beside}/tool && make"])
+      expect(denied?(folders.two, "make", cwd: "../lib")).to be(true)
+      expect(denied?(folders.two, "cd ../tool && make")).to be(true)
+      expect(denied?(File.join(nested, "app"), "make", cwd: "../lib")).to be(false)
+      expect(denied?(File.join(nested, "app"), "cd ../tool && make")).to be(false)
+    end
+
+    it "keys a cd to this checkout's own folders by its place in the checkout" do
+      learn(folders.one, "cd #{folders.one} && rspec")
+      learn(folders.one, "cd #{folders.one}/web && npm test")
+
+      expect(denied?(folders.two, "rspec")).to be(true)
+      expect(denied?(folders.two, "cd #{folders.two}/web && npm test")).to be(true)
+      expect(denied?(folders.two, "npm test", cwd: "web")).to be(true)
+      expect(store.map { |e| e["command"] }).to eq(["rspec", "cd web && npm test"])
+      # Another checkout's folder, or one outside, stays as typed.
+      learn(folders.one, "cd #{folders.plain} && make")
+      expect(store.last["command"]).to eq("cd #{folders.plain} && make")
+    end
+
+    it "is shared by a marked project's subfolders" do
+      FileUtils.mkdir_p([File.join(folders.plain, ".chi"), File.join(folders.plain, "web")])
+      File.write(File.join(folders.plain, ".chi", "project.yml"), "id: notes-1a2b3c4d\n")
+      learn(File.join(folders.plain, "web"), "npm test")
+      expect(denied?(folders.plain, "npm test", cwd: "web")).to be(true)
+      expect(denied?(folders.plain, "npm test")).to be(false)
+    end
+
+    it "is the folder's alone outside a project" do
+      sub = File.join(folders.plain, "sub").tap { |dir| FileUtils.mkdir_p(dir) }
+      learn(sub, "make")
+      expect([denied?(sub, "make"), denied?(folders.plain, "make", cwd: "sub")]).to eq([true, false])
+    end
+
+    it "still knows and forgets what 0.2.8 saved, a worktree's own entries in that worktree" do
+      old = { "slow_at" => Time.now.utc.iso8601, "limit_s" => 120, "elapsed_s" => 120, "timed_out" => true }
+      File.write(File.join(data_dir, "commands.json"),
+                 JSON.generate([old.merge("project" => folders.main, "command" => "rspec"),
+                                old.merge("project" => folders.one, "command" => "make")]))
+      expect([denied?(folders.two, "rspec"), denied?(folders.one, "make"), denied?(folders.two, "make")]).to eq([true, true, false])
+      expect(session(folders.one).command("/slow-commands forget all")).to eq("slow-commands: forgot 2 commands")
+      expect(store).to eq([])
+    end
+
+    it "lists a command once, and forgets it, when the worktree's old entry is there beside the project's" do
+      old = { "command" => "rspec", "slow_at" => Time.now.utc.iso8601, "limit_s" => 120, "elapsed_s" => 120, "timed_out" => true }
+      File.write(File.join(data_dir, "commands.json"),
+                 JSON.generate([old.merge("project" => folders.one), old.merge("project" => folders.main)]))
+      expect(session(folders.one).command("/slow-commands").lines.grep(/rspec/).size).to eq(1)
+      expect(session(folders.one).command("/slow-commands forget 1")).to eq("slow-commands: forgot rspec")
+      expect(denied?(folders.one, "rspec")).to be(false)
+    end
+
+    it "keys a cd before ; or a new line by its place in the checkout too, and keeps the ;" do
+      learn(folders.one, "cd #{folders.one}/web; npm test")
+      learn(folders.one, "cd #{folders.one}\nrspec")
+
+      expect(store.map { |e| e["command"] }).to eq(["cd web ; npm test", "rspec"])
+      expect(denied?(folders.two, "cd #{folders.two}/web\nnpm test")).to be(true)
+      expect(denied?(folders.two, "cd web; npm test")).to be(true)
+      expect(denied?(folders.two, "cd web && npm test")).to be(false)
+    end
+
+    it "names how long the checkout's own finished task took" do
+      dir = File.join(folders.two, "tmp", "tasks", "a")
+      FileUtils.mkdir_p(dir)
+      started = Time.at(Time.now.to_i) - 3600
+      File.write(File.join(dir, "task.json"), JSON.generate("command" => "cd #{folders.two} && rspec", "cwd" => folders.two,
+                                                            "started_at" => started.utc.iso8601))
+      File.write(File.join(dir, "exit_code"), "0")
+      File.utime(started + 250, started + 250, File.join(dir, "exit_code"))
+      learn(folders.one, "rspec")
+
+      expect(call(session(folders.two), "rspec").deny_text).to include("A finished task of this command took 4m10s.")
     end
   end
 

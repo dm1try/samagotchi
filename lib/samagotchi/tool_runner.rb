@@ -3,6 +3,7 @@
 require_relative "tool_activity"
 require_relative "tool_row_fields"
 require_relative "row_refs"
+require_relative "session_folder_gone"
 require_relative "tool_ids"
 require_relative "tool_found"
 require_relative "file_ref"
@@ -93,7 +94,10 @@ module Samagotchi
     # @param tool_id [String, nil] the id the run's output is saved under
     #   (ToolIds, handed out before the batch runs), on both tool events
     #   so a UI's row and the saved output share it
+    # @raise [SessionFolderGone] the session's folder was deleted: the turn ends
     def run(call, context:, iteration:, call_index:, call_count:, on_stream_event:, max_tool_output_chars:, tool_id: nil)
+      SessionFolderGone.check!(context.cwd, context.session)
+
       # A call_tool of one of chi's own tools runs as that tool, from here
       # on (the gate, the row, the result): rules, approvals and hooks see
       # the real call, with via: (Tools::ToolIndex#unwrap).

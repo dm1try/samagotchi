@@ -178,6 +178,10 @@ RSpec.describe Samagotchi::HomeDoctor do
       expect(lines).to include("warn  2 sessions were last saved by a newer chi (1.4.0) than the home's 1.2.3: " \
                                "their workers run without what it added; chi update brings the home up to date")
     end
+
+    it "names the home's own gem command from a checkout, where chi update refuses" do
+      expect(lines(spec: nil).join("\n")).to include("; env GEM_HOME=#{gems} GEM_PATH=#{gems} #{File.dirname(ruby)}/gem install samagotchi brings the home up to date")
+    end
   end
 
   it "warns about a chi script for tools that doesn't boot the home, not about a missing one" do

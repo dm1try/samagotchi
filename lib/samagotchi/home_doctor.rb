@@ -152,7 +152,7 @@ module Samagotchi
 
       count = newer.size == 1 ? "1 session was" : "#{newer.size} sessions were"
       warn_row("#{count} last saved by a newer chi (#{newer.max}) than the home's #{newest}: " \
-           "their workers run without what it added; chi update brings the home up to date")
+           "their workers run without what it added; #{ThisChi.home_step(@home, gem_spec: @gem_spec)} brings the home up to date")
     end
 
     def shim_row

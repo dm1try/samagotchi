@@ -5,10 +5,14 @@
 # project, and the next identical `execute` is denied with advice: start it
 # with task_create, then task_wait with a timeout that fits.
 #
-# A command is keyed by its project (the session's git checkout, else its
-# working directory) and its text: the ShellLex words and operators joined
-# by one space, the call's cwd: folded in as a leading `cd <dir> &&`
-# (relative to the project), and a trailing output filter dropped (a final
+# A command is keyed by its project (ctx.project's root: one for every
+# worktree of a repository and for a `chi project init` folder's subfolders;
+# else the session's working directory) and its text: the ShellLex words and
+# operators joined by one space, the folder it runs in (the call's cwd:, or a
+# leading `cd` to an absolute path in this checkout) as a leading
+# `cd <dir> &&` relative to the top of the session's own checkout (Place;
+# absolute outside it),
+# and a trailing output filter dropped (a final
 # 2>&1, `| tail …`, `| head …`, `| grep …`: they don't change how long it
 # runs). Arguments stay: `bundle exec rspec` (the suite) is not
 # `bundle exec rspec spec/x_spec.rb`. Wrappers a model adds by habit are
@@ -40,8 +44,8 @@
 # record counts at once), written whole (AtomicFile), entries older than
 # ttl_days dropped on write.
 #
-# The advice names how long a finished task of the same command took: the
-# project's tmp/tasks/*/task.json read as files (never TaskRuntime's
+# The advice names how long a finished task of the same command took: this
+# checkout's tmp/tasks/*/task.json read as files (never TaskRuntime's
 # list_records, which mkdirs, runs ps and writes), the exit_code file's
 # mtime minus started_at (finished_at is when chi noticed). The exit_code
 # file is the record's exit_code_path (a handed-over execute keeps it in
@@ -61,7 +65,6 @@
 # /slow-commands lists this project's entries; /slow-commands forget <n|all>
 # drops them.
 require "json"
-require "pathname"
 require "time"
 require "samagotchi/atomic_file"
 require "samagotchi/config"
@@ -91,6 +94,15 @@ class Plugin
   DURATION = /\A(\d+(?:\.\d+)?|\.\d+)([smhd]?)\z/
   UNIT_SECONDS = { "" => 1, "s" => 1, "m" => 60, "h" => 3600, "d" => 86_400 }.freeze
 
+  # Whose list a session reads, and where it stands: +project+ names the list
+  # (a bare repository's is a git dir, so never a folder to run in or show),
+  # +top+ is the folder a key's paths are relative to, the session's own
+  # checkout's. In a linked worktree the two differ.
+  Place = Data.define(:project, :top) do
+    # Before 0.2.9 the list was the checkout's: a worktree still reads its own.
+    def owns?(entry) = [project, top].include?(entry["project"])
+  end
+
   def initialize(settings = {})
     @mode = settings["mode"].to_s == "notify" ? :notify : :deny
     ratio = Float(settings["warn_ratio"].to_s, exception: false)
@@ -110,8 +122,9 @@ class Plugin
   end
 
   # The command text as the store keys it, or nil when it can't be keyed
-  # (empty, unterminated). +cwd+: where it runs (nil: the session's).
-  def self.normalize(text, cwd:, project:, base:)
+  # (empty, unterminated). +cwd+: where it runs (nil: the session's, +base+);
+  # +top+: what its folder is relative to (Place).
+  def self.normalize(text, cwd:, top:, base:)
     text = text.to_s.strip
     return nil if text.empty? || LEX.unterminated?(text)
 
@@ -120,13 +133,37 @@ class Plugin
 
     tokens = unwrap(tokens).first
     tokens = strip_filters(tokens)
+    from = File.expand_path(cwd.to_s.strip.empty? ? base : cwd.to_s.strip, base)
+    joint = "&&"
+    if (dir = leading_cd(tokens, top, from))
+      from = dir
+      joint = tokens[2][1].tr("\n", ";")
+      tokens = tokens.drop(3)
+    end
     return nil if tokens.empty?
 
     words = tokens.map { |kind, value| kind == :op ? value.tr("\n", ";") : quote(value) }
-    dir = folded_dir(cwd, project: project, base: base)
-    words = ["cd", quote(dir), "&&", *words] if dir
+    dir = folded_dir(from, top)
+    words = ["cd", quote(dir), joint, *words] if dir
     words.join(" ")
   end
+
+  # The folder of a leading `cd DIR` (then `&&`, `;` or a new line) run in +from+, DIR an absolute path in
+  # +top+ or one that starts with `..`; nil for any other start (a folder
+  # below is the same text in every checkout).
+  def self.leading_cd(tokens, top, from)
+    first, second, third = tokens
+    return nil unless word?(first) && first[1] == "cd" && word?(second)
+    return nil unless third && third[0] == :op && third[1].match?(/\A(&&|;|\n+)\z/)
+
+    return File.expand_path(second[1], from) if second[1].match?(%r{\A\.\.(/|\z)})
+    return nil unless File.absolute_path?(second[1])
+
+    dir = File.expand_path(second[1])
+    dir if inside?(dir, top)
+  end
+
+  def self.inside?(dir, top) = dir == top || dir.start_with?("#{top}/")
 
   # The tokens without the wrappers at the start of each simple command
   # (time, timeout), assignments sorted and the neutral ones dropped, and
@@ -245,13 +282,12 @@ class Plugin
     word.empty? || word.match?(/[\s'"]/) ? "'#{word.gsub("'", "'\\\\''")}'" : word
   end
 
-  # The run dir relative to +project+, or nil for the project itself.
-  def self.folded_dir(cwd, project:, base:)
-    dir = File.expand_path(cwd.to_s.strip.empty? ? base : cwd.to_s.strip, base)
-    rel = Pathname.new(dir).relative_path_from(Pathname.new(File.expand_path(project))).to_s
-    rel == "." ? nil : rel
-  rescue ArgumentError
-    dir
+  # The run dir relative to +top+, nil for +top+ itself; one outside it as it
+  # is: `../x` is another folder beside each worktree.
+  def self.folded_dir(dir, top)
+    return dir unless inside?(dir, top)
+
+    dir.delete_prefix(top).delete_prefix("/").then { |rel| rel unless rel.empty? }
   end
 
   private
@@ -266,12 +302,13 @@ class Plugin
     return unless call.is_a?(Hash) && call[:name].to_s == Samagotchi::Tools::Execute::NAME && verdict
     return if verdict.deny?
 
-    key = key_for(call, ctx)
+    place = place_of(ctx)
+    key = key_for(call, ctx, place)
     return unless key
     return if @denied[key]
     return if over_limit_timeout(call, verdict, ctx, key)
 
-    entry = live_entries(ctx).find { |e| e["project"] == key[0] && e["command"] == key[1] }
+    entry = live_entries(ctx).find { |e| place.owns?(e) && e["command"] == key }
     return unless entry
 
     @denied[key] = true
@@ -280,7 +317,7 @@ class Plugin
       return
     end
 
-    verdict.deny!("slow command", source: SOURCE, advice: advice(entry, ctx, key))
+    verdict.deny!("slow command", source: SOURCE, advice: advice(entry, ctx, key, place))
     ctx.notify("execute #{short(call[:content])}: #{what(entry)} before, denied", level: :warn)
   end
 
@@ -316,28 +353,31 @@ class Plugin
     # Denied, or cut short by a stop: its time says nothing.
     return if elapsed_ms.nil? || event[:status] == "stopped"
 
-    key = key_for(call, ctx)
+    place = place_of(ctx)
+    key = key_for(call, ctx, place)
     return unless key
 
     limit = Samagotchi::Tools::Execute.timeout_seconds
     shown = call[:content].to_s.strip
     result = event[:result].to_s
     if (timed_out = result[TIMED_OUT, 1] || result[HANDED_OVER, 1])
-      remember(ctx, key, shown, limit_s: timed_out.to_i, elapsed_s: timed_out.to_i, timed_out: true)
+      remember(ctx, place, key, shown, limit_s: timed_out.to_i, elapsed_s: timed_out.to_i, timed_out: true)
     elsif elapsed_ms >= @warn_ratio * limit * 1000
-      remember(ctx, key, shown, limit_s: limit, elapsed_s: (elapsed_ms / 1000.0).round, timed_out: false)
+      remember(ctx, place, key, shown, limit_s: limit, elapsed_s: (elapsed_ms / 1000.0).round, timed_out: false)
     elsif elapsed_ms < 0.5 * limit * 1000 && exit_zero?(result) && !self.class.filtered?(call[:content])
-      forget_key(ctx, key)
+      forget_key(ctx, place, key)
     end
   end
 
-  def key_for(call, ctx)
-    project = project_of(ctx)
-    command = self.class.normalize(call[:content], cwd: call[:cwd], project: project, base: ctx.cwd)
-    command ? [project, command] : nil
+  def key_for(call, ctx, place)
+    self.class.normalize(call[:content], cwd: call[:cwd], top: place.top, base: ctx.cwd)
   end
 
-  def project_of(ctx) = ctx.repo_root || ctx.cwd
+  def place_of(ctx)
+    project = ctx.project
+    marked = project.root if project.kind == :marker
+    Place.new(project: project.root || ctx.cwd, top: ctx.repo_root || marked || ctx.cwd)
+  end
 
   def exit_zero?(result)
     result.scan(/^exit: (-?\d+)/).last == ["0"]
@@ -367,23 +407,23 @@ class Plugin
   end
 
   # +shown+: the command as this run typed it (the list shows it).
-  def remember(ctx, key, shown, limit_s:, elapsed_s:, timed_out:)
-    list = entries(ctx).reject { |e| e["project"] == key[0] && e["command"] == key[1] }
-    list << { "project" => key[0], "command" => key[1], "shown" => shown, "slow_at" => Time.now.utc.iso8601,
+  def remember(ctx, place, key, shown, limit_s:, elapsed_s:, timed_out:)
+    list = entries(ctx).reject { |e| place.owns?(e) && e["command"] == key }
+    list << { "project" => place.project, "command" => key, "shown" => shown, "slow_at" => Time.now.utc.iso8601,
               "limit_s" => limit_s, "elapsed_s" => elapsed_s, "timed_out" => timed_out }
     save(ctx, list)
   end
 
-  def forget_key(ctx, key)
+  def forget_key(ctx, place, key)
     list = entries(ctx)
-    kept = list.reject { |e| e["project"] == key[0] && e["command"] == key[1] }
+    kept = list.reject { |e| place.owns?(e) && e["command"] == key }
     save(ctx, kept) if kept.size != list.size
   end
 
   # --- the deny's advice ---
 
-  def advice(entry, ctx, key)
-    took = task_duration(ctx, key)
+  def advice(entry, ctx, key, place)
+    took = task_duration(ctx, key, place)
     wait = took ? [WAIT_DEFAULT, ((took * 1.5) / 60.0).ceil * 60].max : WAIT_DEFAULT
     date = entry["slow_at"].to_s[0, 10]
     seen = if entry["timed_out"]
@@ -408,24 +448,24 @@ class Plugin
   end
 
   # Seconds the newest finished (exit 0) task of this key took, or nil.
-  def task_duration(ctx, key)
-    roots = [ctx.cwd, project_of(ctx)].uniq
+  def task_duration(ctx, key, place)
+    roots = [ctx.cwd, place.top].uniq
     records = roots.flat_map do |root|
       Dir.glob(File.join(root, Samagotchi::TaskFiles::TASKS_DIR, "*", "task.json"))
     end.uniq
-    found = records.filter_map { |path| finished_task(path, ctx, key) }
+    found = records.filter_map { |path| finished_task(path, ctx, key, place) }
     found.max_by(&:first)&.last
   end
 
   # [started_at, seconds] for a task record of +key+ that ended with exit 0.
-  def finished_task(path, ctx, key)
+  def finished_task(path, ctx, key, place)
     record = JSON.parse(File.read(path))
     exit_code = record["exit_code_path"].to_s
     exit_code = File.join(File.dirname(path), Samagotchi::TaskFiles::EXIT_CODE_FILENAME) unless File.absolute_path?(exit_code)
     return nil unless File.file?(exit_code) && File.read(exit_code).strip == "0"
 
-    command = self.class.normalize(record["command"], cwd: record["cwd"], project: key[0], base: ctx.cwd)
-    return nil unless command == key[1]
+    command = self.class.normalize(record["command"], cwd: record["cwd"], top: place.top, base: ctx.cwd)
+    return nil unless command == key
 
     started = Time.iso8601(record["started_at"].to_s)
     seconds = (File.mtime(exit_code) - started).round
@@ -437,22 +477,23 @@ class Plugin
   # --- /slow-commands ---
 
   def command(args, ctx)
-    project = project_of(ctx)
-    mine = live_entries(ctx).select { |e| e["project"] == project }.sort_by { |e| e["slow_at"].to_s }
+    place = place_of(ctx)
+    # A worktree may still have its own entry from before 0.2.9 beside the project's: one line, the newest.
+    mine = live_entries(ctx).select { |e| place.owns?(e) }.sort_by { |e| e["slow_at"].to_s }.reverse.uniq { |e| e["command"] }.reverse
     case args
     when ""
-      return "slow-commands: none recorded for #{project}" if mine.empty?
+      return "slow-commands: none recorded for #{place.top}" if mine.empty?
 
       lines = mine.each_with_index.map do |e, i|
         "#{i + 1}. #{shown(e)}: #{what(e)} (#{e["slow_at"].to_s[0, 10]})"
       end
-      "slow-commands in #{project}:\n#{lines.join("\n")}\n/slow-commands forget <n|all> drops an entry"
+      "slow-commands in #{place.top}:\n#{lines.join("\n")}\n/slow-commands forget <n|all> drops an entry"
     when /\Aforget\s+(all|\d+)\z/
       which = Regexp.last_match(1)
       drop = which == "all" ? mine : [mine[which.to_i - 1]].compact
       return "slow-commands: no entry #{which} (/slow-commands lists them)" if drop.empty?
 
-      save(ctx, entries(ctx).reject { |e| drop.any? { |d| d["project"] == e["project"] && d["command"] == e["command"] } })
+      save(ctx, entries(ctx).reject { |e| place.owns?(e) && drop.any? { |d| d["command"] == e["command"] } })
       "slow-commands: forgot #{drop.size == 1 ? shown(drop.first) : "#{drop.size} commands"}"
     else
       "usage: /slow-commands (list this project's slow commands), /slow-commands forget <n|all>"

@@ -101,6 +101,18 @@ RSpec.describe Samagotchi::Testing::Sandbox do
     end
   end
 
+  it "makes a repository with two linked worktrees and a plain folder, once" do
+    described_class.with do |sandbox|
+      folders = sandbox.worktrees
+      expect(folders.to_h.values).to all(start_with(File.join(sandbox.root, "projects/")))
+      tops = [folders.main, folders.one, folders.two].map { |dir| `git -C #{dir} rev-parse --show-toplevel --abbrev-ref HEAD`.split("\n") }
+      expect(tops).to eq([[folders.main, "main"], [folders.one, "fix-a"], [folders.two, "fix-b"]])
+      projects = folders.to_h.transform_values { |dir| Samagotchi::Plugin::Project.for(dir).root }
+      expect(projects).to eq(main: folders.main, one: folders.main, two: folders.main, plain: nil)
+      expect(sandbox.worktrees).to be(folders)
+    end
+  end
+
   it "puts fake commands first on PATH, a body replaced in place" do
     described_class.with do |sandbox|
       path = sandbox.fake_executable("gh", "echo one \"$@\"")

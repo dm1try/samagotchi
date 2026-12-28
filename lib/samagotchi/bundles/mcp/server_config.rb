@@ -20,8 +20,10 @@ class Plugin
   private
 
   # The command, env and cwd the server runs with, and their digest (the
-  # cache's key: command, args, env names and values, and the cwd; the
-  # env itself is never stored).
+  # cache's key: command, args, env names and values, and the cwd only when
+  # the config sets it: the server starts in the session's folder, but its
+  # tools are taken to be the same in every folder; the env itself is never
+  # stored).
   def resolve(server, ctx)
     return resolve_url(server) if server.config.key?("url")
 
@@ -30,8 +32,9 @@ class Plugin
     server.command = Array(command).map(&:to_s)
     env = server.config["env"].is_a?(Hash) ? server.config["env"] : {}
     server.env = env.to_h { |key, value| [key.to_s, value.to_s] }
-    server.cwd = server.config["cwd"] ? File.expand_path(server.config["cwd"].to_s) : ctx.cwd
-    server.digest = Digest::SHA256.hexdigest(JSON.generate([server.command, server.env.sort, server.cwd]))
+    own_cwd = server.config["cwd"] && File.expand_path(server.config["cwd"].to_s)
+    server.cwd = own_cwd || ctx.cwd
+    server.digest = Digest::SHA256.hexdigest(JSON.generate([server.command, server.env.sort, own_cwd].compact))
   end
 
   # A remote server's url, headers, token variable and oauth: map, and

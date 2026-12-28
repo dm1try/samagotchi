@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "json"
 require "rbconfig"
 require "samagotchi/testing/rspec"
@@ -21,8 +22,8 @@ RSpec.describe "The mcp bundle", :bundle do
     end
   end
 
-  # The command of a server that has no tools. It writes its RUBYLIB and
-  # the pids it started to +report+, once it runs. A +stubborn+ one ignores TERM
+  # The command of a server that has no tools. It writes its RUBYLIB,
+  # its folder and the pids it started to +report+, once it runs. A +stubborn+ one ignores TERM
   # and its stdin's end, and has two children that ignore TERM: one in its
   # process group, one in a group of its own.
   def server(report, stubborn: false)
@@ -38,7 +39,7 @@ RSpec.describe "The mcp bundle", :bundle do
           pids << Process.spawn("/bin/sh", "-c", "trap '' TERM; exec sleep 30", in: File::NULL, out: File::NULL, err: File::NULL, **group)
         end
       end
-      File.write("#{report}.new", JSON.generate(pids: pids, rubylib: ENV["RUBYLIB"]))
+      File.write("#{report}.new", JSON.generate(pids: pids, rubylib: ENV["RUBYLIB"], cwd: Dir.pwd))
       File.rename("#{report}.new", report)
       $stdin.each_line do |line|
         request = JSON.parse(line)
@@ -86,5 +87,37 @@ RSpec.describe "The mcp bundle", :bundle do
 
     expect(report_of(reports["plain"])["rubylib"]).to be_nil
     expect(report_of(reports["own"])["rubylib"]).to eq("/server/lib")
+  end
+
+  describe "the saved tool list in another folder" do
+    # A session's start in +cwd+ with the small server configured: the
+    # server's folder when it ran, nil when its saved list was enough.
+    def start_in(cwd, **config)
+      report = File.join(sandbox.root, "report.json")
+      FileUtils.rm_f(report)
+      bundle = load_bundle(bundle_dir, settings: { servers: { small: { command: server(report), **config } } }, host: { cwd: cwd })
+      bundle.run_inits
+      ran = File.file?(report)
+      report_of(report)["cwd"] if ran
+    ensure
+      bundle&.shutdown
+    end
+
+    it "is the server's: one start serves every worktree, subfolder and project" do
+      folders = sandbox.worktrees
+      sub = File.join(folders.one, "sub").tap { |dir| FileUtils.mkdir_p(dir) }
+
+      expect(start_in(folders.one)).to eq(folders.one)
+      expect([folders.two, folders.main, sub, folders.plain, folders.one].map { |dir| start_in(dir) }).to all(be_nil)
+    end
+
+    it "is made again when the server's command, env: or cwd: changes" do
+      folders = sandbox.worktrees
+      expect(start_in(folders.one, cwd: folders.main)).to eq(folders.main)
+      expect(start_in(folders.two, cwd: folders.main)).to be_nil
+      expect(start_in(folders.two, cwd: folders.plain)).to eq(folders.plain)
+      expect(start_in(folders.two, cwd: folders.plain, env: { "A" => "1" })).to eq(folders.plain)
+      expect(start_in(folders.two)).to eq(folders.two)
+    end
   end
 end

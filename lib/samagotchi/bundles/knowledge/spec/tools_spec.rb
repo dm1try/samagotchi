@@ -53,6 +53,14 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
     expect(descriptions.join).not_to match(/\d+ (?:sources|chunks)|project-docs as of/)
   end
 
+  it "keeps one catalog per project: every worktree's, and one apart outside a project" do
+    dirs = sandbox.worktrees.to_h.transform_values do |cwd|
+      load_bundle(bundle_dir, host: { cwd: cwd }).then { |loaded| loaded.plugin.catalog_for(loaded.ctx, nil).dir }
+    end
+    expect(dirs.values_at(:one, :two)).to all(eq(dirs[:main]))
+    expect(dirs[:plain]).to end_with("/system")
+  end
+
   it "refuses reload during an embedding pass, then allows it when idle" do
     started = Queue.new
     finish = Queue.new

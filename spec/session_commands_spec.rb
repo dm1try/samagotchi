@@ -795,6 +795,18 @@ RSpec.describe Samagotchi::SessionCommands do
 
     def cancelled(reason) = Samagotchi::CancellationController.new.tap { |controller| controller.cancel!(reason) }
 
+    it "says the session's folder is gone, and saves nothing, when it was deleted" do
+      folder = Dir.mktmpdir("gone-")
+      session.working_directory = folder
+      result = Dir.chdir(folder) do
+        Dir.rmdir(folder)
+        commands.run("!echo hi")
+      end
+      expect(result).to have_attributes(status: :error, changed: [])
+      expect(result.output).to start_with("this session's folder is gone: #{folder} (deleted), so its tools can't run.")
+      expect(session.messages.size).to eq(2)
+    end
+
     it "hands a slow one over as a task with hand_over_shell: (a worker's): the message names it in its field" do
       worker = described_class.new(engine: engine, turn_flow: turn_flow, default_model: nil, hand_over_shell: true)
       text = "#{Samagotchi::Tools::Execute.handed_over_line(120)}\ntask_id: 20261223101500-3f9a2c1d\n"

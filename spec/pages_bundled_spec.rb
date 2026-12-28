@@ -165,6 +165,15 @@ RSpec.describe Samagotchi::Pages::Bundled do
         install_page_bundle(pages: { "other.rb" => BundlePages::PAGE_BODY })
         expect(message("board")).to eq("no page board: bundle pager has it, but not in the installed version: chi bundle upgrade pager")
       end
+
+      it "names the source of a dev install that doesn't list the page: an upgrade refuses it" do
+        src = File.join(tmp, "src")
+        FileUtils.mkdir_p(src)
+        File.write(File.join(src, "manifest.yml"), "name: pager\nversion: 1.0.0\nfiles: {}\n")
+        Samagotchi::MemoryBundle::Installer.new(source: src, name: "pager", scope: "system", dev: true).run
+        expect(message("board")).to eq("no page board: bundle pager has it, but this is a dev install, " \
+                                       "whose source doesn't list it: add board.rb to pages: in #{src}/manifest.yml")
+      end
     end
 
     it "adds nothing for a name no bundle has, nor for a page that is there now" do

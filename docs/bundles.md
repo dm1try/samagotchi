@@ -176,7 +176,7 @@ bundles:
 - **Start: from a cache, on the first call.** A server's `tools/list` is
   saved in the bundle's data dir (`$XDG_STATE_HOME/samagotchi/plugins/mcp/
   tools-<server>.json`), keyed by a digest of its `command`, `env` (names
-  and values: only the digest is stored) and `cwd` (a remote server's: its
+  and values: only the digest is stored) and `cwd:` when you set it (a remote server's: its
   `url`, `headers` and `bearer_token_env`, never the token's value). A session with a saved
   list can search its tools at once and **doesn't start the server**: the
   first call of one of its tools does (the call's row shows the wait). So a
@@ -186,6 +186,13 @@ bundles:
   change, so the prompt cache keeps. The saved file also keeps the first
   sentence of the server's `instructions` (from `initialize`), for its line
   in `find_tools`.
+- **One list for every folder.** A server starts in the session's folder, but its saved list is the same in every
+  project, worktree and subfolder: opening a session in another folder doesn't start it. A server whose tools
+  depend on the folder can so show another folder's list, until one of its tools is called there or the daily
+  refresh runs. Set its `cwd:` to an absolute path: the list is then
+  that folder's (one per server: a changed `cwd:` makes it again). A relative `cwd:` is taken from the session's
+  folder, so it still means another folder, and another start, in each worktree. The list is the same for projects
+  with another environment (mise) too.
 - **The first run** (no saved list, or the config changed) starts the
   server in an [init task](plugins.md#chiinitlabel-provides_tools-false-quiet-false-timeout-nil-failed-nil--ctx--):
   every UI shows `Starting MCP server x (first run, saving its tools)`, and
@@ -960,8 +967,8 @@ the same. slow-commands remembers such a command for the project:
   [execute] Error: denied by guardrail (bundle slow-commands): slow command. The user was not asked. This command ran past the execute limit (120 s) here on 2026-10-09. Start it with task_create, then task_wait (timeout 600). A finished task of this command took 4m10s.
   ```
 
-  The last sentence is there when a task of the same command (and cwd)
-  finished with exit 0 in the project's `tmp/tasks`; a longer one raises the
+  The last sentence is there when a task of the same command (and folder)
+  finished with exit 0 in this checkout's `tmp/tasks`; a longer one raises the
   `task_wait` timeout it suggests. The user sees one line:
   `slow-commands> execute bundle exec rspec: ran past 120 s before, denied`.
 - **Once per command per turn**: the same `execute` again in that turn runs.
@@ -972,10 +979,13 @@ the same. slow-commands remembers such a command for the project:
   `timeout` never fires. In task mode it runs on as a task until `timeout`
   fires. `timeout`'s exit codes (124, 137) mean nothing special here.
 
-A command is the same when its project and its text match. The project is
-the session's git checkout (else its working directory). The text is the
-command's words and operators (`a && b` is not `a b`), the call's `cwd:`
-folded in as `cd web && …`, and a trailing `2>&1`, `| tail …`, `| head …`
+A command is the same when its project and its text match. All worktrees of a
+repository are one project, and so are the subfolders of a `chi project init`
+folder; in no project it is the session's working directory. The text is the
+command's words and operators (`a && b` is not `a b`), the folder it runs in
+(the call's `cwd:`, or a leading `cd` to an absolute path in this checkout)
+as `cd web && …`, relative to the top of the session's own checkout (absolute for a folder outside it), so the
+same command reads the same in every worktree, and a trailing `2>&1`, `| tail …`, `| head …`
 or `| grep …` dropped (they don't change how long it runs). Arguments stay:
 `bundle exec rspec` (the suite) is slow, `bundle exec rspec
 spec/foo_spec.rb` isn't the same command, and stays the fast path. A
