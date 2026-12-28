@@ -309,7 +309,7 @@ RSpec.describe Samagotchi::ScheduleCommand do
       schedules.disable(entry.id)
       status, printed, error = run("list")
       expect(status).to eq(0), error
-      expect(printed).to eq("no schedules\n#{tick_warning}\n")
+      expect(printed).to eq("no schedules\n1 disabled, not shown: chi schedule list --all\n#{tick_warning}\n")
 
       status, printed, error = run("list", "--all")
       expect(status).to eq(0), error
@@ -326,6 +326,33 @@ RSpec.describe Samagotchi::ScheduleCommand do
       status, printed, error = run("list", "--all")
       expect(status).to eq(0), error
       expect(printed).to include("#{entry.id} ", "disabled after 1 skip")
+      expect(printed).not_to include("not shown")
+    end
+
+    it "says under the rows how many disabled ones it leaves out, one turned off by skips too" do
+      id = session
+      schedules.add(target: id, title: "Deps watch", prompt: "Audit", recurrence: every, max_skips: 1)
+      Samagotchi::SessionInbox.write_input(Samagotchi::Session.session_dir(id, state_dir: @dir), prompt: "busy")
+      schedules.tick(now: @clock + 120)
+      shown = schedules.add(target: id, title: "Hourly", prompt: "Look", recurrence: hourly)
+
+      lines = run("list")[1].lines(chomp: true)
+      expect(lines.first).to start_with("#{shown.id}  Hourly  ")
+      expect(lines.drop(1)).to eq(["1 disabled, not shown: chi schedule list --all"])
+
+      schedules.disable(shown.id)
+      expect(run("list")[1].lines(chomp: true)).to eq(["no schedules", "2 disabled, not shown: chi schedule list --all"])
+    end
+
+    it "says nothing of the disabled ones in --format json" do
+      schedules.disable(schedules.add(target: session, prompt: "Audit", recurrence: hourly).id)
+      expect(run("list", "--format", "json")).to eq([0, "[]\n", "#{tick_warning}\n"])
+    end
+
+    it "reads schedules.json once" do
+      schedules.add(target: session, prompt: "Audit", recurrence: hourly)
+      expect(schedules).to receive(:read).once.and_call_original
+      run("list")
     end
 
     it "says when failures disabled an entry" do
@@ -435,6 +462,13 @@ RSpec.describe Samagotchi::ScheduleCommand do
       status, printed, error = run("list", "--all", store: store)
       expect([status, error]).to eq([0, ""])
       golden("list_all.txt", printed)
+    end
+
+    it "without --all counts the disabled ones but the one-offs that ran or are firing, before the unreadable line" do
+      lines = run("list", store: store)[1].lines(chomp: true)
+      expect(lines.first(2).map { |line| line[0, 8] }).to eq(%w[a1b2c3d4 d0e1f2a3])
+      # Pod logs (skips), Nightly build (failures), the recap (the owner), Demo prep (failed), Dentist (missed)
+      expect(lines.drop(2)).to eq(["5 disabled, not shown: chi schedule list --all", unreadable, tick_warning])
     end
 
     it "prints the JSON listing as before, the unreadable entries' line and the tick warning on stderr" do

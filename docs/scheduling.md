@@ -255,7 +255,10 @@ hit while pruning stops the pruning for that firing, is logged, and is not a
 schedule failure.
 
 `skips >= max_skips` (default 12) or `failures >= max_failures` (default 3)
-disables the entry and `chi schedule list` says why. **Any successful firing resets
+disables the entry and `chi schedule list --all` says why. Plain `list` leaves
+disabled entries out and says how many in one line (`1 disabled, not shown: chi
+schedule list --all`; `list --format json` doesn't). A one-off that ran isn't
+counted; one that failed or was missed is. **Any successful firing resets
 both counters**, so twelve skips spread over months do not kill a healthy weekly
 schedule. `list` prints the skip budget as a time window — 12 skips at a 5 minute
 tick is about an hour of patience, which is what the count really measures.

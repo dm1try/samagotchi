@@ -221,25 +221,30 @@ module Samagotchi
       refused = format_refusal(@opts[:format])
       return refused if refused
 
-      entries = @schedules.entries(include_disabled: @opts[:include_disabled] ? true : false)
-      unreadable = unreadable_line
+      listing = listing_now
+      entries = @opts[:include_disabled] ? listing.entries : listing.entries.select(&:enabled)
+      unreadable = unreadable_line(listing.unreadable_ids)
       if @opts[:format] == "json"
         @stdout.puts(JSON.pretty_generate(entries.map { |entry| entry_line_json(entry) }))
         @stderr.puts(unreadable) if unreadable
-        print_tick_warning(@stderr)
-        return CLI::Exit::OK
-      end
-      if entries.empty?
-        @stdout.puts("no schedules")
-        @stdout.puts(unreadable) if unreadable
-        print_tick_warning
+        @stderr.puts(listing.warning) if listing.warning
         return CLI::Exit::OK
       end
       name_width = ScheduleDisplay.name_width(entries)
       entries.each { |entry| @stdout.puts(entry_line(entry, name_width: name_width)) }
-      @stdout.puts(unreadable) if unreadable
-      print_tick_warning
+      @stdout.puts("no schedules") if entries.empty?
+      hidden = ScheduleDisplay.hidden_line(listing.entries - entries, "chi schedule list --all")
+      [hidden, unreadable, listing.warning].compact.each { |line| @stdout.puts(line) }
       CLI::Exit::OK
+    end
+
+    # The file read once, so list's rows, its counts and the tick warning
+    # agree. A file that isn't JSON lists as no schedules.
+    # @return [Schedules::ListingPart::Listing]
+    def listing_now
+      @schedules.listing
+    rescue Schedules::Corrupt
+      Schedules::ListingPart::Listing.new(entries: [], unreadable_ids: [], warning: @schedules.tick_warning)
     end
 
     def show
@@ -406,12 +411,11 @@ module Samagotchi
 
     # The entries of schedules.json that don't read, which list leaves out:
     # one line naming them and the way out (Schedules#cancel takes one by its
-    # id, #cancel_unreadable), nil when there are none. A file that isn't
-    # JSON lists as no schedules, as before.
+    # id, #cancel_unreadable), nil when there are none.
     UNREADABLE_IDS_SHOWN = 5
 
-    def unreadable_line
-      ids = @schedules.listing.unreadable_ids
+    # @param ids [Array<String, nil>] Listing#unreadable_ids
+    def unreadable_line(ids)
       named = ids.compact
       nameless = ids.size - named.size
       parts = []
@@ -422,8 +426,6 @@ module Samagotchi
       end
       parts << "#{plural(nameless, "schedule")} with no id can't be read: fix or remove it in schedules.json" if nameless.positive?
       parts.empty? ? nil : parts.join("; ")
-    rescue Schedules::Corrupt
-      nil
     end
 
     def plural(count, word) = "#{count} #{word}#{"s" unless count == 1}"
@@ -439,9 +441,9 @@ module Samagotchi
       @stdout.puts(ScheduleDisplay.stopped_line(target))
     end
 
-    def print_tick_warning(stream = @stdout)
+    def print_tick_warning
       warning = @schedules.tick_warning
-      stream.puts(warning) if warning
+      @stdout.puts(warning) if warning
     end
   end
 end

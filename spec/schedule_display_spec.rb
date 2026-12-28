@@ -52,6 +52,16 @@ RSpec.describe Samagotchi::ScheduleDisplay do
     expect(described_class.off_reason(one_off.with(history: one_off.history + [{ status: "edited", detail: "title" }]))).to eq("done")
   end
 
+  it "tells how many disabled ones a listing leaves out, never a one-off that ran or is firing" do
+    line = ->(*names) { described_class.hidden_line(entries.values_at(*names), "--all") }
+    expect(line.call("Release notes", "Quarterly", "Standup")).to be_nil
+    expect(line.call).to be_nil
+    expect(line.call("Release notes", "Dentist")).to eq("1 disabled, not shown: --all")
+    expect(line.call("Pod logs", "Nightly build", "b2c3d4e5", "Demo prep")).to eq("4 disabled, not shown: --all")
+    off_mid_turn = entries.fetch("Inbox").with(enabled: false)
+    expect(described_class.hidden_line([off_mid_turn], "--all")).to eq("1 disabled, not shown: --all")
+  end
+
   it "puts name, state and off_reason after the stored fields, so an extra key never shadows them" do
     entry = entries.fetch("Heartbeat")
     shadowed = entry.with(extra: entry.extra.merge("state" => "theirs", "name" => "theirs", "off_reason" => "theirs"))
