@@ -2,6 +2,7 @@
 
 require "securerandom"
 require "tmpdir"
+require "fileutils"
 require "spec_helper"
 require "samagotchi/tools/schedule_task"
 require "samagotchi/tools/list_schedules"
@@ -238,14 +239,14 @@ RSpec.describe Samagotchi::Tools::ListSchedules do
       schedules.disable(other.id)
 
       lines = described_class.call(nil, peers: peers(dir)).split("\n")
-      expect(lines.size).to eq(1)
+      expect(lines.drop(1)).to eq(["1 disabled, not shown: call with include_disabled: true"])
       expect(lines.first).to include(entry.id.to_s, "chain · #{anchor[0, 8]}", "every 1h")
 
       with_disabled = described_class.call(nil, include_disabled: true, peers: peers(dir)).split("\n")
       # The lines are in next-due order, which the clock decides (on a Wednesday
       # before 18:00 the weekly one is due first): find each by its id.
       expect(with_disabled.size).to eq(2)
-      expect(with_disabled.find { |line| line.include?(other.id.to_s) }).to include("disabled after 0 failures")
+      expect(with_disabled.find { |line| line.include?(other.id.to_s) }).to end_with("  disabled")
       expect(with_disabled.find { |line| line.include?(entry.id.to_s) }).not_to include("disabled")
     end
   end
@@ -278,7 +279,44 @@ RSpec.describe Samagotchi::Tools::ListSchedules do
       schedules.disable(schedules.add(target: anchor, prompt: "Audit", recurrence: Samagotchi::Schedules.recurrence(every: "1h")).id)
 
       expect(described_class.call(nil, include_disabled: "true", peers: peers(dir)).split("\n").size).to eq(1)
-      expect(described_class.call(nil, peers: peers(dir))).to eq("No schedules.")
+      expect(described_class.call(nil, peers: peers(dir))).to eq("No schedules.\n1 disabled, not shown: call with include_disabled: true")
+    end
+  end
+
+  it "says what turned a schedule off: skips, failures or you" do
+    Dir.mktmpdir("schedule-list") do |root|
+      dir = File.join(root, "sessions")
+      FileUtils.mkdir_p(dir)
+      FileUtils.cp(File.expand_path("../fixtures/schedules/listing_store.json", __dir__), File.join(root, "schedules.json"))
+
+      rows = described_class.call(nil, include_disabled: true, peers: peers(dir)).lines(chomp: true)
+      expect(rows.join).not_to include("not shown")
+      row = ->(id) { rows.find { |line| line.start_with?(id) } }
+      expect(row.call("c3d4e5f6")).to end_with("skips 12 of 12, disabled after 12 skips")
+      expect(row.call("d4e5f6a7")).to end_with("disabled after 3 failures")
+      expect(row.call("b2c3d4e5")).to end_with("  disabled")
+    end
+  end
+
+  it "counts only this chain's disabled ones, before the chain line" do
+    Dir.mktmpdir("schedule-list") do |root|
+      dir = File.join(root, "sessions")
+      mine = session_here(dir).id
+      other = session_here(dir).id
+      schedules = Samagotchi::Schedules.new(state_dir: dir)
+      hourly = Samagotchi::Schedules.recurrence(every: "1h")
+      off = ->(target, prompt) { schedules.disable(schedules.add(target: target, prompt: prompt, recurrence: hourly).id) }
+      off.call(mine, "Mine")
+      2.times { |n| off.call(other, "Theirs #{n}") }
+      here = Struct.new(:session_id, :state_dir).new(mine, dir)
+
+      line = "disabled, not shown: call with include_disabled: true"
+      expect(described_class.call(nil, peers: here).lines(chomp: true))
+        .to match([start_with("No schedules in this session's chain."), "1 #{line}"])
+      on = schedules.add(target: mine, prompt: "On", recurrence: hourly)
+      expect(described_class.call(nil, peers: here).lines(chomp: true))
+        .to match([start_with(on.id), "1 #{line}", start_with("These are this session's chain only")])
+      expect(described_class.call(nil, all: true, peers: here).lines(chomp: true)).to match([start_with(on.id), "3 #{line}"])
     end
   end
 

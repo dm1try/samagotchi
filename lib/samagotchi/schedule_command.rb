@@ -351,13 +351,11 @@ module Samagotchi
     # notes (skips, why it is disabled, the last result, the link its prune
     # waits at: Schedules::PrunePart.waiting). +name_width+ is the
     # widest name among the rows printed; without it the name column is just
-    # the name. "disabled after N" only when that budget is spent: a one-off
-    # whose firing failed (ScheduleDisplay.off_reason "failures") reads
-    # " disabled" here.
+    # the name.
     def entry_line(entry, name_width: nil)
       note = ""
       note += " skips #{entry.skips} of #{entry.max_skips} (#{ScheduleDisplay.skip_window(entry)})" if entry.skips.positive?
-      note += off_note(entry) unless entry.enabled
+      note += " #{ScheduleDisplay.off_words(entry)}" unless entry.enabled
       note += " if: #{ScheduleDisplay.condition_words(entry, chars: ScheduleDisplay::PROMPT_CHARS)}" unless entry.condition.nil?
       note += " last: #{entry.last_result}" if entry.last_result
       note += " pruning held at #{Schedules::PrunePart.waiting(entry).link[0, 8]}" if Schedules::PrunePart.waiting(entry)
@@ -391,20 +389,6 @@ module Samagotchi
       by = condition[:by] == Schedules::ConditionPart::CONDITION_BY ? "the CLI" : condition[:by].inspect
       "#{condition[:cmd]}  (set from #{by} #{clock(condition[:set_at])}; timeout #{@schedules.condition_timeout_seconds} s; " \
         "run-now skips it)"
-    end
-
-    def off_note(entry)
-      case ScheduleDisplay.off_reason(entry)
-      when "skips"
-        return " disabled" unless entry.skips >= entry.max_skips
-
-        " disabled after #{entry.skips} #{entry.skips == 1 ? "skip" : "skips"}"
-      when "failures"
-        return " disabled" unless entry.failures >= entry.max_failures || Schedules::NoticesPart.config_failed?(entry)
-
-        " disabled after #{entry.failures} #{entry.failures == 1 ? "failure" : "failures"}"
-      else " disabled"
-      end
     end
 
     def entry_line_json(entry) = ScheduleDisplay.json(entry)

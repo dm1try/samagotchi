@@ -349,7 +349,9 @@ refuse past them, naming the key. A schedule the chain already has — the same 
 and recurrence, or the same title — is refused too, naming its id, so a routine that
 tells each of its links to "make sure the Monday audit is scheduled" cannot multiply
 itself. `schedule_task`, `list_schedules` and `cancel_schedule` see only schedules of
-the calling session's chain (`all: true` steps outside it); `chi schedule list` is
+the calling session's chain (`all: true` steps outside it). `list_schedules` counts
+the disabled ones it leaves out in the same kind of line as `chi schedule list`, those of
+the chain only (`include_disabled: true` lists them); `chi schedule list` is
 always the machine-wide view. An entry that doesn't read (`list` counts it, "chi schedule
 cancel ID removes one") is cancelled by its exact id with `chi schedule cancel ID`, and by
 `cancel_schedule` when its stored `anchor` or `head` is a link of the chain; one with

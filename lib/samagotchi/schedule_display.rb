@@ -88,6 +88,26 @@ module Samagotchi
       end
     end
 
+    # What a row says of a schedule that isn't enabled. "disabled after N"
+    # only when that budget is spent (or a failure no retry fixes turned it
+    # off): a one-off whose firing failed (off_reason "failures") reads
+    # "disabled".
+    # @param entry [Schedules::Entry]
+    # @return [String]
+    def self.off_words(entry)
+      case off_reason(entry)
+      when "skips"
+        return "disabled" unless entry.skips >= entry.max_skips
+
+        "disabled after #{entry.skips} #{entry.skips == 1 ? "skip" : "skips"}"
+      when "failures"
+        return "disabled" unless entry.failures >= entry.max_failures || Schedules::NoticesPart.config_failed?(entry)
+
+        "disabled after #{entry.failures} #{entry.failures == 1 ? "failure" : "failures"}"
+      else "disabled"
+      end
+    end
+
     # The line under a listing that leaves the disabled schedules out, so one
     # that turned itself off doesn't look deleted; nil when there is nothing to
     # tell. A one-off that ran is finished, and one still firing is about to
