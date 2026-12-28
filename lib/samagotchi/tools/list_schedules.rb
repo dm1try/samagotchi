@@ -8,7 +8,8 @@ module Samagotchi
     # line names the schedule (its title, or the start of its prompt), then its
     # mode, recurrence, next due and target. Another session's schedules are
     # out of reach unless the call says `all: true`; `chi schedule list` is the
-    # machine-wide view. Schedules is required inside the call, so the testing
+    # machine-wide view. Disabled ones it leaves out are counted in one line
+    # (ScheduleDisplay.hidden_line). Schedules is required inside the call, so the testing
     # kit does not pay for the session lifecycle at load time.
     class ListSchedules
       NAME = ToolNames::ListSchedules::NAME
@@ -27,19 +28,24 @@ module Samagotchi
         schedules = Samagotchi::Schedules.new(state_dir: peers&.state_dir)
 
         scoped = !want_all && peers&.session_id
-        entries = scoped ? schedules.for_chain(peers.session_id, include_disabled: wanted) : schedules.entries(include_disabled: wanted)
+        # Read once, disabled ones too: the rows and the count agree.
+        every = scoped ? schedules.for_chain(peers.session_id, include_disabled: true) : schedules.entries(include_disabled: true)
+        entries = wanted ? every : every.select(&:enabled)
+        hidden = ScheduleDisplay.hidden_line(every - entries, "call with include_disabled: true")
 
         if entries.empty?
-          scoped ? "No schedules in this session's chain. `chi schedule list` shows every schedule on this machine." : "No schedules."
+          none = scoped ? "No schedules in this session's chain. `chi schedule list` shows every schedule on this machine." : "No schedules."
+          [none, hidden].compact.join("\n")
         else
           lines = entries.map do |entry|
             flags = []
             flags << "skips #{entry.skips} of #{entry.max_skips}" if entry.skips.positive?
-            flags << "disabled after #{entry.failures} failures" unless entry.enabled
+            flags << ScheduleDisplay.off_words(entry) unless entry.enabled
             flags << "if: #{ScheduleDisplay.condition_words(entry)}" unless entry.condition.nil?
             "#{entry.id}  #{ScheduleDisplay.name(entry)}  #{entry.target_words}  #{entry.recurrence_words}  " \
               "next #{entry.next_due}  #{flags.join(", ")}".rstrip
           end
+          lines << hidden if hidden
           lines << "These are this session's chain only; `chi schedule list` shows every schedule on this machine." if scoped
           lines.join("\n")
         end

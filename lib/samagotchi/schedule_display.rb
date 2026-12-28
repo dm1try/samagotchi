@@ -88,6 +88,41 @@ module Samagotchi
       end
     end
 
+    # What a row says of a schedule that isn't enabled. "disabled after N"
+    # only when that budget is spent (or a failure no retry fixes turned it
+    # off): a one-off whose firing failed (off_reason "failures") reads
+    # "disabled".
+    # @param entry [Schedules::Entry]
+    # @return [String]
+    def self.off_words(entry)
+      case off_reason(entry)
+      when "skips"
+        return "disabled" unless entry.skips >= entry.max_skips
+
+        "disabled after #{entry.skips} #{entry.skips == 1 ? "skip" : "skips"}"
+      when "failures"
+        return "disabled" unless entry.failures >= entry.max_failures || Schedules::NoticesPart.config_failed?(entry)
+
+        "disabled after #{entry.failures} #{entry.failures == 1 ? "failure" : "failures"}"
+      else "disabled"
+      end
+    end
+
+    # The line under a listing that leaves the disabled schedules out, so one
+    # that turned itself off doesn't look deleted; nil when there is nothing to
+    # tell. A one-off that ran is finished, and one still firing is about to
+    # be: neither counts, or the line would never go away.
+    # @param left_out [Array<Schedules::Entry>] the entries the listing doesn't show
+    # @param how [String] what shows them
+    # @return [String, nil]
+    def self.hidden_line(left_out, how)
+      count = left_out.count do |entry|
+        reason = off_reason(entry)
+        reason ? reason != "done" : entry.recurrence[:kind] != "date"
+      end
+      "#{count} disabled, not shown: #{how}" if count.positive?
+    end
+
     # The line `chi schedule` prints (and the schedule_task tool's result
     # text carries) when the session the entry runs against is stopped: the
     # schedule is skipped until it starts and turns itself off after enough

@@ -255,7 +255,10 @@ hit while pruning stops the pruning for that firing, is logged, and is not a
 schedule failure.
 
 `skips >= max_skips` (default 12) or `failures >= max_failures` (default 3)
-disables the entry and `chi schedule list` says why. **Any successful firing resets
+disables the entry and `chi schedule list --all` says why. Plain `list` leaves
+disabled entries out and says how many in one line (`1 disabled, not shown: chi
+schedule list --all`; `list --format json` doesn't). A one-off that ran isn't
+counted; one that failed or was missed is. **Any successful firing resets
 both counters**, so twelve skips spread over months do not kill a healthy weekly
 schedule. `list` prints the skip budget as a time window — 12 skips at a 5 minute
 tick is about an hour of patience, which is what the count really measures.
@@ -346,7 +349,9 @@ refuse past them, naming the key. A schedule the chain already has — the same 
 and recurrence, or the same title — is refused too, naming its id, so a routine that
 tells each of its links to "make sure the Monday audit is scheduled" cannot multiply
 itself. `schedule_task`, `list_schedules` and `cancel_schedule` see only schedules of
-the calling session's chain (`all: true` steps outside it); `chi schedule list` is
+the calling session's chain (`all: true` steps outside it). `list_schedules` counts
+the disabled ones it leaves out in the same kind of line as `chi schedule list`, those of
+the chain only (`include_disabled: true` lists them); `chi schedule list` is
 always the machine-wide view. An entry that doesn't read (`list` counts it, "chi schedule
 cancel ID removes one") is cancelled by its exact id with `chi schedule cancel ID`, and by
 `cancel_schedule` when its stored `anchor` or `head` is a link of the chain; one with

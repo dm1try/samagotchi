@@ -492,6 +492,7 @@ chi schedule add --session 3f9a1c2e --weekday 1 --time 09:00 -m "Audit the open 
 chi schedule add --continues 3f9a1c2e --every 30m --mode same -m "Check the build"
 
 chi schedule list                # id  name  mode  recurrence  next due  target  [skips 3 of 12 (≈1 h at a 5 min tick)]
+                                 # then "2 disabled, not shown: chi schedule list --all" when it leaves some out
 chi schedule list --all --format json     # the disabled ones and the fired one-offs too
 chi schedule show 4b7e9a         # the entry in full: anchor, head, prompt, counters, where its prune waits, its last 20 outcomes
 chi schedule tick                # fire everything due; quiet when nothing is
