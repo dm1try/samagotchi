@@ -4,6 +4,7 @@ require "yaml"
 require_relative "../pages"
 require_relative "../installed_bundles"
 require_relative "../log"
+require_relative "../paths"
 require_relative "../degrade"
 
 module Samagotchi
@@ -96,6 +97,12 @@ module Samagotchi
         return "bundle #{bundle} has it, but #{standing.refusal.text}: #{update_step}" if standing.too_new?
         return "bundle #{bundle} has it, but chi can't use its installed manifest: chi bundle status #{bundle}" unless manifest_read?(standing)
         return nil if standing.record.manifest.pages.include?(file) # installed since the caller looked
+
+        # A dev install's manifest is its source's (a link); an upgrade refuses it.
+        if standing.record.dev
+          manifest = File.join(Paths.tilde(standing.record.source), "manifest.yml")
+          return "bundle #{bundle} has it, but this is a dev install, whose source doesn't list it: add #{file} to pages: in #{manifest}"
+        end
 
         # chi bundle status has nothing to say of a copy that is only older.
         "bundle #{bundle} has it, but not in the installed version: chi bundle upgrade #{bundle}"
