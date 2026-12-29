@@ -26,6 +26,9 @@ RSpec.describe Samagotchi::IdleClient do
 
   def request_body = server.requests.last.json
 
+  # Without the model list a local server is asked for first.
+  def chat_requests = server.requests.select { |request| request.path == "/v1/chat/completions" }
+
   describe "#summarize" do
     it "returns the assistant prose, trimmed" do
       reply(content: "  the recap text  ")
@@ -73,12 +76,58 @@ RSpec.describe Samagotchi::IdleClient do
       server.default("/v1/chat/completions", status: 503, json: { error: { message: "busy" } })
 
       expect { client.summarize("hi") }.to raise_error(described_class::SummarizeError, /busy/)
-      expect(server.requests.size).to eq(1)
+      expect(chat_requests.size).to eq(1)
     end
 
     it "raises SummarizeError when the response has no parseable message" do
       server.enqueue("/v1/chat/completions", json: { choices: [] })
       expect { client.summarize("hi") }.to raise_error(described_class::SummarizeError)
+    end
+  end
+
+  # Splash 1.9.3 thinks at low for "none" on a model that can't stop.
+  describe "a thinking budget of 0" do
+    def list(owner) = server.default("/v1/models", json: { data: [{ id: "gemma-small", owned_by: owner }] })
+
+    it "goes to a Splash server, with the off fields" do
+      list("splash")
+      reply(content: "ok")
+      client.ask([{ role: "user", content: "q" }])
+      expect(request_body).to include("thinking_token_budget" => 0, "reasoning_effort" => "none",
+                                      "chat_template_kwargs" => { "enable_thinking" => false })
+    end
+
+    it "doesn't go to another local server, or one that lists nothing" do
+      reply(content: "ok")
+      client.summarize("hi")
+      expect(request_body).not_to have_key("thinking_token_budget")
+
+      list("llamacpp")
+      reply(content: "ok")
+      client.summarize("hi")
+      expect(request_body).not_to have_key("thinking_token_budget")
+    end
+
+    it "asks a hosted provider for no model list" do
+      hosted = described_class.new(model: "m", base_url: "https://llm.example.com/v1")
+      adapter = hosted.instance_variable_get(:@chat)
+      allow(adapter).to receive(:chat).and_return(Samagotchi::LLM::ChatResponse.new(text: "ok", reasoning: "", tool_calls: [],
+                                                                                    usage: nil, finish_reason: "stop"))
+      expect_any_instance_of(Samagotchi::LLM::OpenAIChat).not_to receive(:list_models)
+      hosted.summarize("hi")
+      expect(adapter).to have_received(:chat).with(hash_including(options: hash_excluding(:thinking_token_budget)))
+    end
+
+    it "takes the answer, never the one token of thinking Splash may still write" do
+      list("splash")
+      reply(content: "42", reasoning_content: "The")
+      expect(client.ask([{ role: "user", content: "q" }]).text).to eq("42")
+
+      reply({ content: "Done. Then", reasoning_content: "The" }, finish_reason: "length")
+      expect(client.summarize("hi").text).to eq("Done.")
+
+      reply(content: "", reasoning_content: "The")
+      expect(client.summarize("hi")).to be_nil
     end
   end
 
@@ -133,7 +182,7 @@ RSpec.describe Samagotchi::IdleClient do
       expect(client.summarize("summarize this").text).to eq("the recap.")
       expect(client.summarize("summarize that").text).to eq("again.")
 
-      bodies = server.requests.map(&:json)
+      bodies = chat_requests.map(&:json)
       expect(bodies.map { |b| b.key?("reasoning_effort") }).to eq([true, false, false])
       expect(bodies.map { |b| b.key?("chat_template_kwargs") }).to eq([true, false, false])
     end
@@ -142,7 +191,7 @@ RSpec.describe Samagotchi::IdleClient do
       server.enqueue("/v1/chat/completions", status: 400, json: { error: { message: "bad temperature" } })
 
       expect { client.summarize("summarize this") }.to raise_error(described_class::SummarizeError)
-      expect(server.requests.size).to eq(1)
+      expect(chat_requests.size).to eq(1)
     end
 
     it "sends the key of a host that needs one, and no header otherwise" do
