@@ -98,6 +98,8 @@ module Samagotchi
         if @session
           @session.bundles_out = Array(@session.bundles_out) - [bundle]
           save_quietly(@session)
+          # An open tab reads its buttons, panels and chips again.
+          announce_chips(@session.id)
         end
         Log.info(:plugins, "bundle_brought_in", bundle: bundle)
         true

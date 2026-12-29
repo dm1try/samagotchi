@@ -295,7 +295,7 @@ the chain's ← → links, the children chip, the archived button, the card's ti
 marks `paintActive`, `composer` and `infoBar`; `touch(name)` marks one redraw for an input the store doesn't hold
 (the clock, versions, the stream, `liveTurn.running`). They run synchronously, once each, at the end of the outermost
 `batch()` (at once for a bare write), in one `ORDER`: `lists`, `paintActive`, the open panels (`settingsPanel`,
-`workingSetStrategy`, `workingSet`, `workingSetTokens`), `featureGates`, `composer`, `infoBar`. `lists` comes before
+`workingSetStrategy`, `workingSet`, `workingSetTokens`), `featureGates`, `composer`, `blocks` (a bundle brought in: its waiting blocks draw), `infoBar`. `lists` comes before
 the bar because `updateSessionTitle` reads the strip's active card; `composer` before the bar as `setTurnRunning`
 runs them. Not a rAF (a background tab runs none, and the title badge tests run there; the e2e per-frame checks would
 see the composer move a frame late) and not a microtask (code that reads the page right after a write would see it
@@ -572,6 +572,10 @@ A bundle's manifest `panels:` ([plugins.md](../plugins.md#panels)) reach the pag
 from a worker: the owner's `session_bar` ones on each `GET …/context` read, which `context_chips.js` hands whole to
 `onRead` (`{}` when the session closes), a participant's `participant_bar` ones on their show (`setCapabilities` →
 `participant.shown(viewer, {panels})`). `plugin_panel.js` is the one module that reads them; nothing else knows a row.
+A bundle that is out of the session ([bundles.md](bundles.md)) has no rows, the buttons' and chips' too: chi web asks
+`SessionBundles.of(session)`, the session file, so with no worker running as well. `Engine#bring_in` ends in
+`:chips_updated`, so an open page reads `GET …/context` again and they appear. Its `out_bundles`, which the show carries
+too, is the store's `outBundles`: the block renderers and the unknown-command hint read it. A participant's is always `[]`.
 
 - **Every `session_bar` panel is a chip** in `.panel-chips` (`sessionBarPanels`: `{id, text, title, heading, bundle,
   view, dot, state, rev}`; one BAR_ITEMS item, `panels`, rank 1.5: the panels fold together, after toolkit and dir

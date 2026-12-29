@@ -9,15 +9,17 @@ module Samagotchi
     # /api/sessions/:id/context's +chips+: the web draws them after the peer
     # chips and the sources (plugin_chip.js). Read from the session's folder,
     # so they show with no worker running. A bundle that isn't usable now
-    # (uninstalled, refused, too new for this chi) has its chips left out.
+    # (uninstalled, refused, too new for this chi), or is out of the session,
+    # has its chips left out.
     # Included in App: card_body_html (MessageDisplay) renders a chip's body
     # as a card's.
     module PluginChipRows
+      # @param bundles [SessionBundles] which are out of the session
       # @return [Array<Hash>] {key, bundle, name, label, state, dot, title,
       #   at, body_html, actions}, by bundle then as the bundle set them
-      def plugin_chip_rows(id)
+      def plugin_chip_rows(id, bundles:)
         SessionChips.read(id, state_dir: default_state_dir).flat_map do |bundle, chips|
-          next [] unless InstalledBundles.standing(bundle)&.usable?
+          next [] if bundles.out?(bundle) || !InstalledBundles.standing(bundle)&.usable?
 
           chips.map { |name, chip| plugin_chip_row(bundle, name, chip) }
         end

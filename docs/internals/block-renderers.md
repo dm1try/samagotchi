@@ -22,7 +22,10 @@ model. The TUI is untouched: it shows a fence as source.
 3. `block_watch.js` (`createBlockWatch`, made by `block_host.js`'s `createBlockHost`, wired by `diagram_wiring.js wireDiagrams` from `app.js`; a participant's page
    gets the core drawers only, no bundle's renderers: `block_renderers`) finds and watches the blocks; `block_host.js` is its frame drawer (`createFrameDrawer`). The watcher asks an
    ordered list of drawers, core ones first (`inline_widgets.js` for `chi-ui`: [inline-widgets.md](inline-widgets.md)), then the frame drawer, which waits for `/api/block_renderers`;
-   the first that `claims` the block's language draws it, and a language none claims is left alone. The contract
+   the first that `claims` the block's language draws it, and a language none claims is left alone. The list is the
+   machine's; the frame drawer claims nothing for a bundle that is out of the open session (`leftOut`: the
+   store's `outBundles`, the show's and `GET …/context`'s `out_bundles`), so its blocks stay plain code. When it changes
+   (`/bundle NAME`: the store's `blocks` redraw, in `wireDiagrams`) the turn roots are scanned again. The contract
    (`claims`, `needsDraw`, `draw`, its `reconsider`, `sessionChanged`) is in the module's header. The shared DOM
    helpers live there too: `failBlock` and its `.block-note` (a click copies it), `holdingView`, `rejoin`, the
    toggle's listener; frames, the cache, hang marks, size checks, the click that opens the picture viewer and the theme

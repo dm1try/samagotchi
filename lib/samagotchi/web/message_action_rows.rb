@@ -13,7 +13,8 @@ module Samagotchi
     # (message_actions.js). Read from the installed manifests, as the panels
     # (PluginPanelRows), so they show with no worker and no plugin loaded; a
     # bundle that isn't usable now has none. Left out too: a button whose
-    # command is one of chi's own, and what web.hidden_message_actions hides.
+    # command is one of chi's own, what web.hidden_message_actions hides, and
+    # the buttons of a bundle that is out of the session.
     # Included in App.
     module MessageActionRows
       HIDDEN = "web.hidden_message_actions"
@@ -21,16 +22,17 @@ module Samagotchi
       PRIVILEGE = :session_controls
 
       # @param principal [Principal]
+      # @param bundles [SessionBundles] which are out of the session
       # @return [Array<Hash>] by bundle, each one's in its manifest's order:
       #   {key, bundle, name, on, label, title, command}
-      def message_action_rows(principal)
+      def message_action_rows(principal, bundles:)
         return [] unless principal.permits?(PRIVILEGE)
 
         hidden = MessageActionRows.hidden
         return [] if hidden.include?("all")
 
         InstalledBundles.standings.flat_map do |standing|
-          next [] if !standing.usable? || hidden.include?(standing.name)
+          next [] if !standing.usable? || bundles.out?(standing.name) || hidden.include?(standing.name)
 
           standing.record.manifest.message_actions.filter_map do |action|
             next if hidden.include?("#{standing.name}/#{action.name}") || SessionCommandCatalog.builtin_name(action.command)

@@ -328,10 +328,10 @@ test("unknownCommandHint: a typo of a command gets the hint, a prompt gets none"
 });
 
 test("a bundle that is out of the session: its word is a command, with text too, and a hint names it last", () => {
-  const commands = [{ name: "/model" }, { name: "/btw", out: "btw" }, { name: "/wiki", out: "wiki" }, { name: "/btw2", out: "btw" }];
+  const commands = [{ name: "/model" }, { name: "/btw", out: "btw" }, { name: "/wiki", out: "wiki" }];
   assert.equal(sessionCommandLine("/btw what was that?", commands), true);
   assert.equal(unknownCommandHint("/btw", commands), null);
-  assert.equal(unknownCommandHint("/xyz", commands),
+  assert.equal(unknownCommandHint("/xyz", commands, ["btw", "wiki"]),
     "Unknown command /xyz. /help lists the commands. Out of this session: btw, wiki (/bundle NAME loads one).");
 });
 
