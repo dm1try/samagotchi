@@ -192,6 +192,10 @@ if options[:sets] && web
   warn "Error: --set is a new session's (chi --set, chi send --new --set), not chi web's"
   exit 2
 end
+if options[:bundles] && web
+  warn "Error: --bundle is a new session's (chi --bundle NAME, chi send --new --bundle NAME; /bundle NAME in a session), not chi web's"
+  exit 2
+end
 # --parent-answers: a level in any case (no abbreviations), else a usage
 # error, as chi send's.
 if options[:parent_answers]
