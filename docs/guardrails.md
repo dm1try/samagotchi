@@ -1594,6 +1594,9 @@ Three right spellings are let through: a known name after a glued `-r`
 (`ruby -rNAME/x`), one followed by a backslash (`NAME\.rb`), and one with
 another separator (`coffee-assistant` for `coffee_assistant`; with no
 separator, `coffeeassistant` is still a near miss).
+The folder name of a git worktree of this repository that is there is never a
+near miss (`app-fix-b` seen from `app-fix-a`); in a worktree the main checkout's
+name is protected too.
 
 By default (`mode: reject`) the call is denied with advice in place of the
 usual tail, so the model retries it corrected:

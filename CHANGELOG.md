@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- known-names 0.2.5 no longer blocks the folder name of another existing git worktree (`app-fix-b` seen from `app-fix-a`); in a worktree, the main checkout's name is protected too.
+
 ## [0.227.0] - 2026-12-29
 
 ### Added
