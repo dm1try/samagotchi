@@ -120,9 +120,11 @@ chi bootstrap                            # try localhost 8080, 11434, 1234, 8000
   `web: markdown: true` already, it asks `Render answers as Markdown in chi web? [Y/n]`
   (a closed stdin is no). Yes installs the `commonmarker` gem when it is
   missing (`gem install commonmarker` through the Ruby chi runs on; it can take
-  a while where no precompiled build exists) and writes `web: markdown: true`
+  a while on a Ruby with no ready-made build yet: compiling it needs Rust, `cargo`,
+  and without one the build downloads a temporary copy) and writes `web: markdown: true`
   into config.yml, its comments kept ("web: markdown on (config.yml)"). A failed
-  install says so in one line with gem's last output line, writes nothing and
+  install says so in one line with gem's own error (when the build failed: install
+  Rust, or go on without Markdown), writes nothing and
   leaves the exit code as it was. Without a terminal it doesn't ask; a new
   config's next steps then name `chi web --web-markdown`. `--dry-run` says it
   would ask.
@@ -1604,7 +1606,9 @@ Settings: `image.*` and `vision:` in [Configuration](configuration.md#images).
 Web responses are escaped text by default. To render completed assistant
 responses as HTML, enable the renderer for the web server (it uses
 `commonmarker`, which `bundle install` pulls in from the Gemfile; outside
-Bundler, `gem install commonmarker`):
+Bundler, `gem install commonmarker`; a Ruby with no ready-made commonmarker yet
+needs Rust, `cargo`, to compile it, and without one the build downloads a
+temporary copy):
 
 ```sh
 chi web --web-markdown
