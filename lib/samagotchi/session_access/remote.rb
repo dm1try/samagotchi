@@ -210,6 +210,7 @@ module Samagotchi
       # @param spec [NewSession] its setup a SetupWords
       # @return [Created]
       def create(spec)
+        require_feature!(BUNDLES_FEATURE) if spec.setup && !spec.setup.bundles.empty?
         reply = request(:post, "/api/sessions", body: create_body(spec))
         raise_refusal(reply) unless reply.status == 201
 
@@ -327,6 +328,8 @@ module Samagotchi
                        lan: json["lan"] == true, warning: json["warning"], starting: json["starting"] == true)
       end
 
+      # Web::App::BUNDLES_FEATURE: a create takes bundles (--bundle).
+      BUNDLES_FEATURE = "on_demand_bundles"
       # Web::App::BOUND_FEATURE: POST …/participants takes an identity.
       BOUND_FEATURE = "bound_grants"
       # Web::App::CHAIN_DELETE_FEATURE: DELETE …/chain.
@@ -903,7 +906,8 @@ module Samagotchi
         llm = words.llm_context&.to_h { |field, word| [LLM_CONTEXT_KEYS.fetch(field), word] }
         { llm_context: llm, thinking: words.thinking, toolkit: words.toolkit,
           tools: (words.tools unless Array(words.tools).empty?), no_tools: (words.no_tools unless Array(words.no_tools).empty?),
-          settings: words.settings, parent_answers: words.parent_answers }.compact
+          settings: words.settings, parent_answers: words.parent_answers,
+          bundles: (words.bundles unless words.bundles.empty?) }.compact
       end
 
       # SetupWords' llm_context fields as the create route names them

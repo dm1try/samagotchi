@@ -69,13 +69,16 @@ module Samagotchi
       #   session's toolkit (config's toolkit.default without); an existing
       #   session keeps its own
       # @param toolkit_flags [Array<String>] which of those were given, for
-      #   the line an existing session's run prints (--set too)
+      #   the line an existing session's run prints (--set and --bundle too)
       # @param settings [SessionConfig::Settings, nil] --set's values:
       #   a new session's setup carries them; an existing session keeps its own
       # @param parent_answers [String, nil] --parent-answers: a new session's
       #   own guardrails.parent_answers; an existing session keeps its own
       #   (never sent as a /parent-answers command: that would be a
       #   loosening route from a command line)
+      # @param bundles [Array<String>] --bundle: in a new session although
+      #   config.yml's bundle.on_demand leaves them out; an existing session
+      #   keeps its own
       # @param scratch [Boolean] `chi scratch`: a new scratch session (its
       #   worker's Engine saves nothing), stopped and deleted however the
       #   attach ends; its worker deletes it too once no client is left
@@ -96,7 +99,7 @@ module Samagotchi
       #   :turn_canceled / :empty_answer / :removed / :unanswered (AttachedLoop#run)
       def run(attach: nil, resume: nil, prompt: nil, model: nil, no_interrupt: false, default_input: true,
               memories: [], muted_memories: [], llm_context: {}, thinking: nil, appended_prompt_files: [], toolkit: nil,
-              toolkit_flags: [], settings: nil, parent_answers: nil, scratch: false, verbose: false, state_dir: nil,
+              toolkit_flags: [], settings: nil, parent_answers: nil, bundles: [], scratch: false, verbose: false, state_dir: nil,
               connector: nil)
         state_dir ||= Session.default_state_dir
         running_before = verbose && !connector && worker_running?(attach || resume, state_dir)
@@ -107,7 +110,7 @@ module Samagotchi
                    connect(attach: attach, resume: resume, model: model, state_dir: state_dir,
                            memories: memories, muted_memories: muted_memories, llm_context: llm_context,
                            thinking: thinking, appended_prompt_files: appended_prompt_files, toolkit: toolkit,
-                           toolkit_flags: toolkit_flags, settings: settings, parent_answers: parent_answers,
+                           toolkit_flags: toolkit_flags, settings: settings, parent_answers: parent_answers, bundles: bundles,
                            scratch: scratch)
                  end
         $stdout.puts(SCRATCH_BANNER) if scratch
@@ -276,7 +279,7 @@ module Samagotchi
       # @raise [Error]
       def connect(attach: nil, resume: nil, model: nil, state_dir: nil, wait: BRIDGE_WAIT,
                   memories: [], muted_memories: [], llm_context: {}, thinking: nil, appended_prompt_files: [], toolkit: nil,
-                  toolkit_flags: [], settings: nil, parent_answers: nil, scratch: false, err: $stderr)
+                  toolkit_flags: [], settings: nil, parent_answers: nil, bundles: [], scratch: false, err: $stderr)
         sd = state_dir || Session.default_state_dir
         connected = false
         if attach || resume
@@ -299,7 +302,7 @@ module Samagotchi
                       memories: memories, muted: muted_memories,
                       llm_context: (LLMContextOverride.update(nil, llm_context) unless llm_context.empty?),
                       thinking: thinking, appended_prompt_files: appended_prompt_files,
-                      toolkit: toolkit, settings: settings, parent_answers: parent_answers
+                      toolkit: toolkit, settings: settings, parent_answers: parent_answers, bundles: bundles
                     )
                     # --model as typed (a blank one is none named).
                     SessionManager.spawn_session(prompt: nil, model_name: model, state_dir: sd,

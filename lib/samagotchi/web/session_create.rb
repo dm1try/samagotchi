@@ -9,6 +9,7 @@ require_relative "../prompt_history"
 require_relative "../send_command/parent_gate"
 require_relative "../send_command/vision"
 require_relative "../session"
+require_relative "../session_bundles"
 require_relative "../session_access"
 require_relative "../session_chain"
 require_relative "../session_config"
@@ -35,7 +36,7 @@ module Samagotchi
     # docs/architecture.md (chi web's routes).
     module SessionCreate
       # What a continue takes from the previous link: refused beside it.
-      CONTINUE_TAKES = %w[dir llm_context thinking settings toolkit tools no_tools parent_answers].freeze
+      CONTINUE_TAKES = %w[dir llm_context thinking settings toolkit tools no_tools parent_answers bundles].freeze
 
       private
 
@@ -127,6 +128,11 @@ module Samagotchi
         parent_answers, error = request_parent_answers(body["parent_answers"])
         return [nil, nil, error] if error
 
+        # bundles: in the session although config.yml's bundle.on_demand
+        # leaves them out of a new one (chi --bundle).
+        bundles, error = request_bundles(body["bundles"])
+        return [nil, nil, error] if error
+
         # driver: the agent (agent:<name>) the owner names its driver (chi
         # send --new --driver); none: its creator when that is an agent.
         driver = body["driver"]
@@ -146,7 +152,7 @@ module Samagotchi
         # A create takes no memories, mutes or prompt files (paths of this
         # machine's terminal), nor reasoning_history.
         setup = SessionSetup.from_request(llm_context: llm_context, thinking: thinking, settings: settings, toolkit: toolkit,
-                                          parent_answers: parent_answers)
+                                          parent_answers: parent_answers, bundles: bundles)
         folder[:setup] = setup unless setup.empty?
         [folder, parent_answers, nil]
       end
@@ -173,7 +179,7 @@ module Samagotchi
         if (fields = CONTINUE_TAKES.select { |key| body.key?(key) }).any?
           return error_response(400, "invalid_continues",
                                 "continues takes the previous session's folder, llm_context, thinking, toolkit, " \
-                                "settings and parent_answers; leave out #{fields.join(", ")}")
+                                "bundles, settings and parent_answers; leave out #{fields.join(", ")}")
         end
 
         preview = idle ? body["preview"].to_s.strip : ""
@@ -276,6 +282,17 @@ module Samagotchi
         end
 
         [Toolkit.from_flags(name: name, add: lists["tools"] || [], remove: lists["no_tools"] || []), nil]
+      end
+
+      # The create request's bundles (a list of installed ones' names):
+      # [names or nil, nil], or [nil, a 400 response].
+      def request_bundles(raw)
+        return [nil, nil] if raw.nil?
+        return [nil, error_response(400, "invalid_bundles", "bundles is a list of names")] unless raw.is_a?(Array) && raw.all?(String)
+
+        [SessionBundles.check!(raw), nil]
+      rescue SessionBundles::Unknown => e
+        [nil, error_response(400, "invalid_bundles", e.message)]
       end
 
       # The create request's parent_answers (hard, standard or soft;

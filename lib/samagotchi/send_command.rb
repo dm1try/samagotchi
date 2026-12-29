@@ -70,6 +70,7 @@ module Samagotchi
       f.value "--tool", key: :tools, repeat: true
       f.value "--no-tool", key: :no_tools, repeat: true
       f.value "--set", key: :sets, repeat: true
+      f.value "--bundle", key: :bundles, repeat: true
       f.value "--parent-answers", key: :parent_answers
       f.value "--image", key: :images, repeat: true
       f.switch "--wait"
@@ -216,6 +217,7 @@ module Samagotchi
       TOOLKIT_FLAGS.each { |key, flag| return usage_error("#{flag} needs --new") unless Array(options[key]).empty? }
       LLM_CONTEXT_FLAGS.each { |key, flag| return usage_error("#{flag} needs --new") if options[key] }
       return usage_error("--set needs --new") unless Array(options[:sets]).empty?
+      return usage_error("--bundle needs --new") unless Array(options[:bundles]).empty?
       return usage_error("--parent-answers needs --new") if options[:parent_answers]
       return usage_error("give session ids") if options[:ids].empty?
 
@@ -238,10 +240,11 @@ module Samagotchi
         taken = [("--dir" if options[:dir])] +
                 LLM_CONTEXT_FLAGS.filter_map { |key, flag| flag if options[key] } + [("--thinking" if options[:thinking])] +
                 [("--toolkit" if options[:toolkit])] + TOOLKIT_FLAGS.filter_map { |key, flag| flag unless Array(options[key]).empty? } +
-                [("--set" unless Array(options[:sets]).empty?), ("--parent-answers" if options[:parent_answers])]
+                [("--set" unless Array(options[:sets]).empty?), ("--bundle" unless Array(options[:bundles]).empty?),
+                 ("--parent-answers" if options[:parent_answers])]
         unless taken.compact.empty?
           return usage_error("--continues takes the previous session's folder, LLM context, thinking level, " \
-                             "toolkit, bundle settings and parent_answers; " \
+                             "toolkit, bundles, bundle settings and parent_answers; " \
                              "leave out #{taken.compact.join(", ")}")
         end
       end
@@ -275,7 +278,8 @@ module Samagotchi
       options[:toolkit_value] = toolkit if toolkit
       begin
         options[:settings] = SessionConfig.from_flags(options[:sets]) unless Array(options[:sets]).empty?
-      rescue SessionConfig::Error => e
+        SessionBundles.check!(options[:bundles])
+      rescue SessionConfig::Error, SessionBundles::Unknown => e
         return usage_error(e.message)
       end
 
@@ -308,7 +312,8 @@ module Samagotchi
       options[:setup_words] = SessionAccess::SetupWords.new(
         llm_context: (llm_words unless llm_words.empty?), thinking: options[:thinking]&.to_s,
         toolkit: options[:toolkit], tools: Array(options[:tools]), no_tools: Array(options[:no_tools]),
-        settings: (settings unless settings.empty?), parent_answers: options[:parent_answers]
+        settings: (settings unless settings.empty?), parent_answers: options[:parent_answers],
+        bundles: SessionBundles.split(options[:bundles])
       )
       options
     end
@@ -399,6 +404,7 @@ module Samagotchi
       # sender's flags, not a terminal's).
       setup = options[:setup_words] || SessionSetup.from_request(llm_context: options[:llm_context], thinking: options[:thinking],
                                                                  toolkit: options[:toolkit_value], settings: options[:settings],
+                                                                 bundles: options[:bundles],
                                                                  parent_answers: options[:parent_answers])
       # --driver: the agent the owner names as its driver (Session#driver).
       start[:driver] = ClientId.agent(AgentCaller.clean(options[:driver])) if options[:driver]

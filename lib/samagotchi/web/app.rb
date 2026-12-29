@@ -1142,8 +1142,11 @@ module Samagotchi
       # {chained: false, link}), and a delete takes a plain session's stopped
       # delegates: chi --remote sessions delete --dry-run asks for this first.
       DELETE_PLAN_FEATURE = "delete_plan_all"
+      # A create takes bundles (chi --bundle): an older chi web would ignore
+      # it and start the session without them, so chi --remote asks first.
+      BUNDLES_FEATURE = "on_demand_bundles"
       INFO_FEATURES = ["dir", "newest_workers", SessionAccessRoutes::FEATURE, SessionAccessRoutes::ATTACH_FEATURE,
-                       BOUND_FEATURE, CHAIN_DELETE_FEATURE, STOP_TASKS_FEATURE, DELETE_PLAN_FEATURE, ASK_FEATURE, ASK_LAST_FEATURE, AskCreate::FEATURE, McpRoute::FEATURE, Delivery::AGENT_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE].freeze
+                       BOUND_FEATURE, CHAIN_DELETE_FEATURE, STOP_TASKS_FEATURE, DELETE_PLAN_FEATURE, BUNDLES_FEATURE, ASK_FEATURE, ASK_LAST_FEATURE, AskCreate::FEATURE, McpRoute::FEATURE, Delivery::AGENT_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE].freeze
 
       # The models a new session can start on, spelled as chi spells them
       # elsewhere: bare for the default host (what default.model holds), and
