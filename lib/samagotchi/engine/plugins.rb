@@ -80,8 +80,31 @@ module Samagotchi
                   Plugin::StartLines.trial?(outcome.bundle, outcome.code_hash)
           Plugin::StartLines.note(dir, outcome.bundle, outcome.code_hash, trial: trial)
         end
-        outcome
+        outcome.kind == :reloaded && bring_in(outcome.bundle) ? outcome.with(commands_changed: true) : outcome
       end
+
+      # A bundle that was out of the session (SessionBundles) loaded: it is
+      # in from now on. Its memories show, its stand-in commands go, and the
+      # name leaves the session's saved list, so a restarted worker loads it
+      # too. Every way in comes here: /bundle, /reload, a question's apply
+      # line, the agent's approved switch.
+      # @return [Boolean] whether it was out
+      def bring_in(bundle)
+        return false unless @session_bundles.bring_in(bundle)
+
+        @command_registry.drop_out(bundle)
+        # A word it shared with one that is still out.
+        SessionCommandCatalog.register_out_bundles(@command_registry, @session_bundles.command_words)
+        if @session
+          @session.bundles_out = Array(@session.bundles_out) - [bundle]
+          save_quietly(@session)
+          # An open tab reads its buttons, panels and chips again.
+          announce_chips(@session.id)
+        end
+        Log.info(:plugins, "bundle_brought_in", bundle: bundle)
+        true
+      end
+      private :bring_in
 
       # A context note from plugins (Plugin::ReloadWords::NOTE_SOURCE) for
       # the model's next request, through the road `chi note` takes
@@ -124,6 +147,19 @@ module Samagotchi
       end
       private :prompt_section_failed
 
+      # The memories of +bundle+, out of the session, that its load puts into
+      # the prompt: the preloads of its own and its model notes for the
+      # effective model. None that the user muted.
+      # @return [Hash{String => String}] name => text
+      def out_memory_texts(bundle)
+        its = ->(name) { @session_bundles.memory_owner(name) == bundle && !MutedMemories.muted?(name, @muted_memory_names) }
+        return {} if @session_bundles.none?
+
+        notes = model_notes(muted: @muted_memory_names, warn: false).select { |note| its.call(note.name) }
+        @prompt_builder.preload_texts(&its).merge(notes.to_h { |note| [note.name, note.body] })
+      end
+      private :out_memory_texts
+
       # A Plugin::Reload over this Engine's plugins (#reload_plugin's, and
       # the agent's switch's read).
       def plugin_reloader
@@ -147,6 +183,7 @@ module Samagotchi
                                Plugin::Reload::PeerFacts.new
                              end
                            },
+                           memory_texts: ->(bundle) { out_memory_texts(bundle) },
                            kit_change: ->(bundle, kits) { @toolkit_binding.plugin_kit_change(bundle, kits) },
                            toolkit_check: ->(bundle, kits) { @toolkit_binding.validate_plugin_kits(bundle, kits) },
                            service_stop: ->(bundle, services, reason = nil) { stop_plugin_services(bundle, services, reason) },
@@ -296,7 +333,8 @@ module Samagotchi
 
       def load_plugins
         host = plugin_host
-        runtime = @plugin_runtime = Plugin::Runtime.new(failures: @plugin_failures, guard_failures: @guardrail_failures)
+        runtime = @plugin_runtime = Plugin::Runtime.new(failures: @plugin_failures, guard_failures: @guardrail_failures,
+                                                        bundles: @session_bundles)
         @plugin_registries = Plugin::Registries.new(
           commands: @command_registry, tools: @tools, hooks: @hooks,
           context_for: lambda { |bundle, settings, label, reload: nil|
@@ -337,7 +375,7 @@ module Samagotchi
         # What plugins show while they load (an MCP server that didn't
         # start) waits for the first turn, beside the load warnings: no UI
         # is there yet, and the Engine isn't built.
-        @extension_load.load_plugins(@plugin_registries, failures: @plugin_failures) do
+        @extension_load.load_plugins(@plugin_registries, failures: @plugin_failures, bundles: @session_bundles) do
           warn_undeclared_judgments
           warn_bundle_settings
         end
@@ -348,11 +386,12 @@ module Samagotchi
       def plugin_edges = {}
       private :plugin_edges
 
-      # config.yml bundles: names and keys that do nothing (BundleSettingsCheck),
+      # config.yml bundles: names and keys that do nothing (BundleSettingsCheck)
+      # and bundle.on_demand's names that can't be out (SessionBundles),
       # held like the judgments' line, for the same reason. Logged by every
       # Engine; shown by the first to find them (BundleSettingsCheck.unshown).
       def warn_bundle_settings
-        lines = BundleSettingsCheck.warnings(@extension_load.bundle_settings)
+        lines = BundleSettingsCheck.warnings(@extension_load.bundle_settings) + SessionBundles.config_warnings
         lines.each { |line| Log.warn(:config, "bundle_setting_unknown", msg: line) }
         BundleSettingsCheck.unshown(lines).each { |line| hook_notify(line, :warn, "config") }
       end
@@ -363,6 +402,8 @@ module Samagotchi
       def warn_undeclared_judgments
         @warned_undeclared_judgments ||= Set.new
         @judgments.undeclared.each do |name|
+          # Declared once its bundle loads (a judgment's first word is it).
+          next if @session_bundles.out?(name.split(".").first)
           next unless @warned_undeclared_judgments.add?(name)
 
           Log.warn(:config, "judgment_undeclared", judgment: name)

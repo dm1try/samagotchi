@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Bundles on demand: list bundles in config.yml under `bundle: {on_demand: [btw]}` and new sessions start without them, so their tools, prompt texts, commands, memories and buttons take no room. `/bundle NAME` loads one in a session, for good; `/bundle` lists what is out; `chi --bundle NAME` starts a session with it, and so does `--set NAME.KEY=VALUE`. The command of a bundle that is out answers how to load it, and nothing goes to the model. A delegate child whose toolkit comes from such a bundle gets the bundle with it. Sessions you have keep every bundle. Guards, mcp, participants and bundles without a plugin always load ([docs/configuration.md](docs/configuration.md#bundles-on-demand)).
+- For bundle authors: `guard: true` in the manifest says that the bundle guards the session, so chi always loads it. loop-guard 0.4.4, cost-cap 0.3.2, work-cap 0.1.6 and slow-commands 0.2.10 set it ([docs/plugins.md](docs/plugins.md#a-guard)).
+
 ### Fixed
 
 - known-names 0.2.5 no longer blocks the folder name of another existing git worktree (`app-fix-b` seen from `app-fix-a`); in a worktree, the main checkout's name is protected too.

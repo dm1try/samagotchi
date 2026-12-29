@@ -6,7 +6,7 @@ module Samagotchi
   class SendCommand
     USAGE = <<~TEXT
       Usage: chi send [-m TEXT] [--image PATH]... [--cut | --queue] [--as NAME] (ID|PREFIX)...
-             chi send --new [--dir DIR] [--model M] [--llm-context LAYERS] [--thinking LEVEL] [--toolkit NAME] [--set KEY=VALUE]... [--parent-answers LEVEL] [--driver NAME] [-m TEXT] [--image PATH]...
+             chi send --new [--dir DIR] [--model M] [--llm-context LAYERS] [--thinking LEVEL] [--toolkit NAME] [--set KEY=VALUE]... [--bundle NAME]... [--parent-answers LEVEL] [--driver NAME] [-m TEXT] [--image PATH]...
              chi send --new --continues (ID|PREFIX|last:ID) [--model M] [-m TEXT] [--image PATH]...
              chi send --wait [--timeout S] [--format json] [-m TEXT] [--image PATH]... (--new | ID)
              chi send --queue --wait [--timeout S] [--format json] [-m TEXT] ID
@@ -36,8 +36,8 @@ module Samagotchi
                     (--new) start the next link of that session's chain:
                     in its folder, on its model (or --model's; one whose
                     host is gone falls back to the default, with a
-                    warning), LLM context, thinking level, toolkit and
-                    bundle settings, with a note carrying its recap and
+                    warning), LLM context, thinking level, toolkit,
+                    bundles and their settings, with a note carrying its recap and
                     last answer; it
                     is archived.
                     last:ID names the chain's latest link.
@@ -66,6 +66,11 @@ module Samagotchi
                     booleans (true, off, no) are typed, the rest is
                     text); repeatable: --set recap.enabled=false,
                     --set cost-cap.cap=3
+        --bundle NAME
+                    (--new) start with this bundle although config.yml's
+                    bundle.on_demand leaves it out of new sessions
+                    (repeatable, a comma list too; a --set BUNDLE.KEY
+                    brings its bundle in as well)
         --parent-answers LEVEL
                     (--new) what a parent agent may answer on its
                     questions: hard, standard or soft, only stricter than

@@ -30,15 +30,21 @@ module Samagotchi
     # @param reset_prompt [#call] → build the system prompts again
     # @param refresh_index [#call] → the tool index's search tool described
     #   for the Registry's toolkit (Tools::ToolIndex#refresh!)
+    # @param bundles_hint [#call] → SessionBundles#hint, for a kit that
+    #   doesn't resolve: it may be an out bundle's
     # @param emit         [#call] (sink, event) → emits to a turn's sink + observers
     # @param notify       [#call] (text, level, source, extra:) → a notice
-    def initialize(tools:, session:, state_dir:, can_stage:, reset_prompt:, emit:, notify:, refresh_index: -> {})
+    def initialize(tools:, session:, state_dir:, can_stage:, reset_prompt:, emit:, notify:, refresh_index: -> {}, muted: -> { session.call&.muted_memory_names },
+                   bundles_hint: -> { "" })
       @tools = tools
       @session = session
+      # The memory names the session doesn't see: a kit in one is none of its.
+      @muted = muted
       @state_dir = state_dir
       @can_stage = can_stage
       @reset_prompt = reset_prompt
       @refresh_index = refresh_index
+      @bundles_hint = bundles_hint
       @emit = emit
       @notify = notify
       # The toolkits plugins declare (chi.toolkit), beside the built-in and
@@ -94,6 +100,21 @@ module Samagotchi
         end
       end
       kits
+    end
+
+    # The bundles whose plugins declare kit +name+ and the kits it builds
+    # on: what a new session on it needs (SessionManager.spawn_session's
+    # kit_bundles:).
+    # @return [Array<String>] [] for a kit of no plugin, or an unknown name
+    def kit_bundles(name)
+      all = kits
+      plugins = @plugin_kits.to_a
+      chain = []
+      while (kit = all[name.to_s]) && !chain.include?(kit)
+        chain << kit
+        name = kit.base
+      end
+      (chain & plugins).map(&:source).uniq
     end
 
     # The session's toolkit resolved (Toolkit::Resolved): what its next
@@ -308,7 +329,7 @@ module Samagotchi
     # Read once per (folder, muted names): a call before the session exists
     # (no project folder yet) never hides the project's kits afterwards.
     def memory_kits_for(session)
-      key = [session&.working_directory, MutedMemories.normalize_list(session&.muted_memory_names)]
+      key = [session&.working_directory, MutedMemories.normalize_list(@muted.call.to_a)]
       @memory_kits = { key => load_memory_kits(*key) } unless @memory_kits&.key?(key)
       @memory_kits[key]
     end
@@ -415,7 +436,7 @@ module Samagotchi
       lines = errors.dup
       if resolved.fallback
         lines << "#{Toolkit.of(session&.toolkit).label}: #{resolved.fallback}; this session declares every tool (full) " \
-                 "until it resolves"
+                 "until it resolves#{@bundles_hint.call}"
       end
       (lines - @warned).each do |line|
         @warned << line

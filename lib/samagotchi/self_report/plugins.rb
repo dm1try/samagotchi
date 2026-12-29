@@ -134,7 +134,7 @@ module Samagotchi
       end
 
       def row_lines(row, names: false)
-        ["- #{row_head(row)}", "  can reload: #{reload_words(row)}", waiting_line(row), *(names ? name_lines(row) : [])].compact
+        ["- #{row_head(row)}", "  can #{row["out"] ? "load" : "reload"}: #{reload_words(row)}", waiting_line(row), *(names ? name_lines(row) : [])].compact
       end
 
       # The most names of one kind `chi self plugins NAME` shows.
@@ -180,6 +180,8 @@ module Samagotchi
         name = row["bundle"]
         case row["state"]
         when "not_loaded"
+          return "#{name}: out of this session (config.yml's bundle.on_demand when it was created)" if row["out"]
+
           # Not on disk at all (ReloadCheck's unknown: no standing, nothing
           # running): a test bundle the agent's approved switch waits to
           # load (plan D), not one installed after the worker started. A
@@ -224,6 +226,10 @@ module Samagotchi
       def reload_words(row)
         reload = row["reload"] || {}
         name = row["bundle"]
+        if reload["can"] && row["out"]
+          return "yes (the user types /bundle #{name}; the agent asks with plugin_reload)"
+        end
+
         if reload["can"]
           back = row["back"] ? "; --back loads #{row["back"][0, SHOWN]}" : ""
           return "yes (the user types #{NAME} #{name}; the agent asks with plugin_reload#{back})"

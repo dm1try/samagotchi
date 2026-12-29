@@ -19,6 +19,7 @@ module Samagotchi
       # The session's toolkit (ToolkitBinding): the kits, what its next turn
       # declares, ctx.use_toolkit and the turn-start apply.
       def toolkit_kits(errors = []) = @toolkit_binding.kits(errors)
+      def kit_bundles(name) = @toolkit_binding.kit_bundles(name)
       def resolved_toolkit(session, errors = []) = @toolkit_binding.resolved(session, errors)
       def toolkit_explained(toolkit = nil) = @toolkit_binding.explained(toolkit)
       def toolkit_summary = @toolkit_binding.summary
@@ -35,7 +36,7 @@ module Samagotchi
       # The tools this session registered (Tools::Registry), declared or not.
       attr_reader :tools
 
-      public :tools, :published_tools, :toolkit_kits, :resolved_toolkit, :toolkit_explained, :toolkit_summary
+      public :tools, :published_tools, :toolkit_kits, :kit_bundles, :resolved_toolkit, :toolkit_explained, :toolkit_summary
 
       # A plugin's ctx.load_tools: stage the reachable tools +names+ names
       # (Tools::ToolIndex#deferred_name, on the published Registry) that the

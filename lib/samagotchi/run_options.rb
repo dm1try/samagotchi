@@ -14,7 +14,7 @@ module Samagotchi
   module RunOptions
     # The flags an underscored spelling is refused for (--recap_base_url),
     # with the config registry's.
-    KNOWN = %w[--prompt --resume --attach --model --thinking --toolkit --tool --no-tool --set --parent-answers --memory --mute --append-system-prompt --dir --llm-context --llm-context-apply --llm-context-budget --no-interrupt --non-interactive --verbose --no-default-input --port --open --new-token --tunnel --start-dir].freeze
+    KNOWN = %w[--prompt --resume --attach --model --thinking --toolkit --tool --no-tool --set --bundle --parent-answers --memory --mute --append-system-prompt --dir --llm-context --llm-context-apply --llm-context-budget --no-interrupt --non-interactive --verbose --no-default-input --port --open --new-token --tunnel --start-dir].freeze
 
     # An OptionParser that also records each switch it took, as the
     # normalized [flag] or [flag, value] (a --[no-]x as --x or --no-x; an
@@ -249,6 +249,8 @@ module Samagotchi
                                    "--set recap.enabled=false, --set cost-cap.cap=3") do |v|
           (options[:sets] ||= []) << v
         end
+        opts.on("--bundle NAME", "Start this session with a bundle that config.yml's bundle.on_demand leaves out of new sessions " \
+                                 "(repeatable; a comma list too; in the session, /bundle NAME loads one)") { |n| (options[:bundles] ||= []) << n }
         opts.on("--parent-answers LEVEL", "What a parent agent may answer on this session's questions: " \
                                           "hard|standard|soft, only stricter than config.yml's guardrails.parent_answers (saved in the " \
                                           "session; only you loosen it, with /parent-answers in the terminal or the web)") do |v|

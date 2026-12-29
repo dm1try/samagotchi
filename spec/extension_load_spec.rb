@@ -67,6 +67,6 @@ RSpec.describe Samagotchi::ExtensionLoad do
     extension_load.load_plugins(:registries, failures: failures)
 
     expect(Samagotchi::Plugin::Loader).to have_received(:load_installed)
-      .with(:registries, failures: failures, guardrail_failures: hook_failures, settings: { "b" => {} })
+      .with(:registries, failures: failures, guardrail_failures: hook_failures, settings: { "b" => {} }, bundles: nil)
   end
 end

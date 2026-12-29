@@ -74,8 +74,10 @@ module Samagotchi
       #   waiting     the agent's switch that waits for its turn's end
       #               ({form:, hash:, asked_by: "agent"}; hash nil for an
       #               out), nil (plan D)
+      #   out         whether the bundle is out of the session (#left_out?;
+      #               its state is "not_loaded" then)
       Row = Data.define(:bundle, :state, :code_hash, :origin, :since, :registered, :names, :guard, :failure, :back, :kept,
-                        :left, :installed, :reload, :waiting) do
+                        :left, :installed, :reload, :waiting, :out) do
         # The wire's shape (JSON keys).
         def to_wire = to_h.transform_keys { |key| key == :code_hash ? :hash : key }
       end
@@ -99,7 +101,10 @@ module Samagotchi
       # @param failures [Guardrails::LoadFailures] the plugin failures
       # @param guard_failures [Guardrails::LoadFailures, nil] where a required
       #   plugin's start failure went
-      def initialize(failures:, guard_failures: nil)
+      # @param bundles [SessionBundles, nil] which bundles the session
+      #   started without
+      def initialize(failures:, guard_failures: nil, bundles: nil)
+        @bundles = bundles
         @failures = failures
         @guard_failures = guard_failures
         @versions = KeptVersions.new
@@ -192,6 +197,11 @@ module Samagotchi
         @records = @records.except(bundle).freeze
         record
       end
+
+      # Whether +bundle+ is one the session started without (bundles on
+      # demand) and that nothing brought in; not a test bundle taken out
+      # (#out?).
+      def left_out?(bundle) = @bundles&.out?(bundle) || false
 
       # Whether +bundle+ was taken out and nothing of it loaded since.
       def out?(bundle) = @out.include?(bundle.to_s)
@@ -324,7 +334,7 @@ module Samagotchi
                         guard: record&.guard ? true : false, failure: failure(name, record, kept),
                         back: @versions.last_good(name)&.code_hash, kept: @versions.list(name).size,
                         left: @start_lines[name]&.code_hash, installed: installed, reload: reload(name, record, standing),
-                        waiting: waiting_of(name)))
+                        waiting: waiting_of(name), out: left_out?(name)))
       end
 
       def waiting_of(name)

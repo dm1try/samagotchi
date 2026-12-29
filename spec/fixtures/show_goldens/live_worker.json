@@ -319,6 +319,7 @@
       "description": "Help"
     }
   ],
+  "out_bundles": [],
   "markdown_warning": null,
   "markdown_tip": "Markdown answers: restart chi web with --web-markdown (or web.markdown: true in config.yml).",
   "capabilities": {

@@ -15,6 +15,7 @@ require_relative "../guardrails/approvals"
 require_relative "../llm_context_forms"
 require_relative "../llm_context_refs"
 require_relative "../working_set_part"
+require_relative "../session_bundles"
 require_relative "../session_command_catalog"
 require_relative "../session_inbox"
 require_relative "../session_messages"
@@ -162,6 +163,7 @@ module Samagotchi
         session = reads.session
         turn_snapshot = reads.turn_snapshot
         raw_messages = reads.raw_messages
+        bundles = SessionBundles.of(session)
         owner = session_owner(id)
         pending = shown_pending_question(session, turn_snapshot, owner)
         # What the worker's server said it served for that model (after a turn);
@@ -204,8 +206,12 @@ module Samagotchi
           init_tasks: snapshot_list(turn_snapshot, "init_tasks"),
           cards: cards_for_display(raw_cards, cwd: session.working_directory),
           # The composer's / autocomplete; the built-ins until a worker
-          # names its plugins' too.
-          commands: turn_snapshot&.fetch("commands", nil) || SessionCommandCatalog.builtin_registry.listing,
+          # names its plugins' too, with the words of the bundles that
+          # are out of the session.
+          commands: turn_snapshot&.fetch("commands", nil) || SessionCommandCatalog.idle_listing(bundles),
+          # The bundles that are out of the session: the page draws no block
+          # of theirs. GET …/context says it again, after a load.
+          out_bundles: bundles.out,
           markdown_warning: @markdown_renderer.warning,
           markdown_tip: @markdown_renderer.tip,
           **viewer_capabilities(req),

@@ -610,6 +610,27 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
       expect(read(issued.token).last["panels"]).to eq([])
     end
 
+    it "gives none of a bundle that is out of the session" do
+      stub_const("Samagotchi::Web::Roles::BUNDLE", { participant: %w[participants.view house.view] }.freeze)
+      source = File.join(root, "src-house")
+      FileUtils.mkdir_p(source)
+      code = "class Plugin\n  def register(chi) = nil\nend\n"
+      File.write(File.join(source, "plugin.rb"), code)
+      File.write(File.join(source, "manifest.yml"), YAML.dump(
+        "name" => "house", "version" => "1.0.0", "scope" => "system", "files" => {},
+        "plugin" => { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(code)}" },
+        "panels" => [{ "name" => "rules", "slot" => "participant_bar", "visible_to" => "house.view", "blocks" => [{ "text" => "hi" }] }]
+      ))
+      Samagotchi::MemoryBundle::Installer.new(source: source, name: "house", scope: "system", strict: true).run
+      bundles = -> { read(issued.token).last["panels"].map { |row| row["bundle"] } }
+      expect(bundles.call).to eq(%w[house participants])
+
+      session.bundles_out = ["house"]
+      session.save(state_dir: state_dir)
+      expect(bundles.call).to eq(%w[participants])
+      expect(read(issued.token).last["out_bundles"]).to eq([])
+    end
+
     it "gives a request with no grant no show at all, so no panels" do
       stub_const("Samagotchi::Web::Roles::BUNDLE", { participant: %w[participants.view] }.freeze)
       status, body = read("chp_not-a-grant-token-at-all")

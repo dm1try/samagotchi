@@ -55,6 +55,7 @@ function setup(html, opts = {}) {
     decodeImage: opts.decodeImage || (async () => ({ width: 320, height: 90 })),
     copy: opts.copy,
     openPicture: opts.openPicture || (() => {}),
+    leftOut: opts.leftOut,
     decodeTimeoutMs: opts.decodeTimeoutMs ?? 1000,
     theme: opts.theme || (() => ({ name: "dark" })),
     watch: opts.lazy ? (el, scroller, onNear) => near.push({ el, scroller, onNear }) : (_el, _scroller, onNear) => onNear(),
@@ -127,6 +128,20 @@ test("leaves a language with no renderer and an empty fence alone", async () => 
   await settle();
   assert.equal(calls.length, 0);
   assert.ok(!root.querySelector("figure, .block-note"));
+});
+
+test("leaves the blocks of a bundle that is out of the session as source; a scan once it is in draws them", async () => {
+  let out = ["b"];
+  const { root, host, calls } = setup(answer(block()), { leftOut: () => out });
+  await settle();
+  assert.equal(calls.length, 0);
+  assert.ok(!root.querySelector("figure, .block-note"));
+  assert.equal(root.querySelector("pre").hidden, false);
+  out = ["another"];
+  host.scan(root);
+  await settle();
+  assert.equal(calls.length, 1);
+  assert.ok(figureOf(root.querySelector("pre")));
 });
 
 test("asks for the list once per page load, and only when a block first appears", async () => {

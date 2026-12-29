@@ -410,6 +410,19 @@ if options[:sets]
   options[:toolkit_flags] = (options[:toolkit_flags] || []) + ["--set"]
 end
 
+# --bundle NAME: a bundle config.yml's bundle.on_demand leaves out of new
+# sessions, in this one.
+if options[:bundles]
+  require "samagotchi/session_bundles"
+  begin
+    Samagotchi::SessionBundles.check!(options[:bundles])
+  rescue Samagotchi::SessionBundles::Unknown => e
+    warn "Error: --bundle: #{e.message}"
+    exit 2
+  end
+  options[:toolkit_flags] = (options[:toolkit_flags] || []) + ["--bundle"]
+end
+
 # --parent-answers LEVEL: a new session's own guardrails.parent_answers. An
 # existing session's (--attach/--resume) is ignored with the flags' line,
 # never sent as a /parent-answers command: that would loosen it from a
@@ -450,7 +463,7 @@ if launch == :attached
                                                        appended_prompt_files: options[:appended_prompt_files] || [],
                                                        toolkit: options[:toolkit_value],
                                                        toolkit_flags: options[:toolkit_flags] || [],
-                                                       settings: options[:settings],
+                                                       settings: options[:settings], bundles: options[:bundles] || [],
                                                        parent_answers: options[:parent_answers],
                                                        scratch: scratch, verbose: options[:verbose])
   rescue Samagotchi::TerminalUI::AttachLauncher::Error, Samagotchi::Toolkit::Refused => e
@@ -484,6 +497,7 @@ begin
     toolkit: options[:toolkit_value],
     toolkit_flags: options[:toolkit_flags] || [],
     settings: options[:settings],
+    bundles: options[:bundles] || [],
     parent_answers: options[:parent_answers],
     model_name: options[:model],
     scratch: scratch

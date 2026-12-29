@@ -44,7 +44,7 @@ RSpec.describe Samagotchi::SessionSetup do
     # A session without a toolkit (from before them) is on full: its
     # continue and fork too, never config's default.
     expect(described_class.of(session)).to eq(described_class.new(toolkit: Samagotchi::Toolkit.new(name: "full"),
-                                                                  toolkit_origin: "inherited"))
+                                                                  toolkit_origin: "inherited", bundles_out: []))
     # One started on full when that was the default stays on it.
     session.toolkit = Samagotchi::Toolkit.new(name: "full")
     session.toolkit_origin = "default"

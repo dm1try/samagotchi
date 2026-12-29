@@ -127,7 +127,7 @@ module Samagotchi
         raise ArgumentError, "#{NAME} takes one toolkit name\n#{USAGE}" unless tools.empty?
 
         kits = @engine.toolkit_kits
-        raise ArgumentError, "no toolkit named #{verb} (toolkits: #{kits.keys.join(", ")})" unless kits.key?(verb)
+        raise ArgumentError, "no toolkit named #{verb} (toolkits: #{kits.keys.join(", ")})#{@engine.session_bundles.hint}" unless kits.key?(verb)
 
         Toolkit.new(name: verb)
       end

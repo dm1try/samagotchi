@@ -1,9 +1,11 @@
 ---
 name: slow-commands
-version: 0.2.9
+version: 0.2.10
 scope: system
 description: "Remembers commands that ran past the execute limit in a project; the next identical execute is denied once a turn with advice to run it with task_create and task_wait; /slow-commands lists and forgets them"
 trust_level: reviewed
+# config.yml bundle.on_demand can't leave it out of a session (an older chi ignores this)
+guard: true
 plugin:
   file: plugin.rb
   sha256: sha256:392fa5c29267d35b10f9baf280c5bb5d6e2e0e689e8ef977f47d4f2fc2b2ec2d

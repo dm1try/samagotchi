@@ -2,6 +2,7 @@
 
 require_relative "session"
 require_relative "session_access"
+require_relative "session_bundles"
 require_relative "session_access/remote"
 require_relative "launch_mode"
 require_relative "model_profile"
@@ -81,7 +82,8 @@ module Samagotchi
       words = SessionAccess::SetupWords.new(
         llm_context: (llm unless llm.empty?), thinking: @options[:thinking]&.to_s, toolkit: @options[:toolkit],
         tools: Array(@options[:tools]), no_tools: Array(@options[:no_tools]),
-        settings: (settings unless settings.empty?), parent_answers: @options[:parent_answers]
+        settings: (settings unless settings.empty?), parent_answers: @options[:parent_answers],
+        bundles: SessionBundles.split(@options[:bundles])
       )
       created = @access.create(SessionAccess::NewSession.new(prompt: nil, idle: true, working_directory: @options[:dir],
                                                              model_name: @options[:model], setup: words,
@@ -95,7 +97,7 @@ module Samagotchi
     # went unused, as chi --attach here says it.
     def ignored(id)
       flags = [("--dir" if @options[:dir]), ("--toolkit" if @options[:toolkit]), ("--tool" if @options[:tools]),
-               ("--no-tool" if @options[:no_tools]), ("--set" if @options[:sets]),
+               ("--no-tool" if @options[:no_tools]), ("--set" if @options[:sets]), ("--bundle" if @options[:bundles]),
                ("--parent-answers" if @options[:parent_answers])].compact
       TerminalUI::AttachLauncher.warn_memory_flags_ignored(id, [], [], @stderr, toolkit_flags: flags)
     end

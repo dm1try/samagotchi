@@ -141,6 +141,7 @@ RSpec.describe "Session file goldens (characterization)" do
       s.interrupted_turn = Samagotchi::InterruptedTurn.new(id: "t-2", started_at: "2026-11-08T11:50:00.000Z",
                                                            at: "2026-11-08T11:51:00.000Z", iteration: 3)
       s.parent_answers = "soft"
+      s.bundles_out = %w[btw mermaid]
       s.working_set_pins = [{ "kind" => "file", "key" => "/work/project/lib/a.rb" },
                             Samagotchi::WorkingSetPin.new(kind: "memory", key: "project/notes")]
       s.review = Samagotchi::SessionReview.new(subjects: ["lib/a.rb", "PR #12"], from: "golden-0004-source")

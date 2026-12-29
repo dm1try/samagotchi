@@ -1,9 +1,11 @@
 ---
 name: cost-cap
-version: 0.3.1
+version: 0.3.2
 scope: system
 description: "A per-session $ cap: at the cap the turn pauses on Continue (another cap's worth) / Stop, a warning at 80% goes to the user only; /cap shows or sets it; a chip in the web's session bar shows the spend against it"
 trust_level: reviewed
+# config.yml bundle.on_demand can't leave it out of a session (an older chi ignores this)
+guard: true
 plugin:
   file: plugin.rb
   sha256: sha256:91ac98ac1dfe40199c965e3f864305ab285263377ce8306f587c829f02252ca6

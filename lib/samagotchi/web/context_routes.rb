@@ -6,6 +6,7 @@ require_relative "../context_change"
 require_relative "../context_command"
 require_relative "../context_providers"
 require_relative "../context_sources"
+require_relative "../session_bundles"
 
 module Samagotchi
   module Web
@@ -35,10 +36,11 @@ module Samagotchi
         subs = own.subscriptions
         full = truthy_param?(req.GET["full"])
         labels = context_group_labels
+        bundles = SessionBundles.of(session)
         rows = attached_context(session, shadowed: full).map { |attached| context_row(attached, own, subs, full: full, labels: labels) }
-        body = { session_id: id, sources: rows, can_add_url: ContextProviders.any?, chips: plugin_chip_rows(id),
-                 panels: plugin_panel_rows(principal(req), slot: "session_bar", session_id: id),
-                 message_actions: message_action_rows(principal(req)) }
+        body = { session_id: id, out_bundles: bundles.out, sources: rows, can_add_url: ContextProviders.any?, chips: plugin_chip_rows(id, bundles: bundles),
+                 panels: plugin_panel_rows(principal(req), slot: "session_bar", bundles: bundles, session_id: id),
+                 message_actions: message_action_rows(principal(req), bundles: bundles) }
         # The candidates too, for chi context ls (no UI shows them yet).
         if full
           body[:candidates] = ContextCandidates.with_status(id, project_root: session.project_root, project_id: session.project_id,

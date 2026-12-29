@@ -450,6 +450,7 @@ RSpec.describe Samagotchi::BundleManifest do
         "pages" => [],
         "panels" => [],
         "command" => "draw.rb",
+        "guard" => true,
         "message_actions" => [],
         "session_settings" => ["cap"],
         "settings" => ["greeting"]
@@ -595,6 +596,33 @@ RSpec.describe Samagotchi::BundleManifest do
       it "names its floor once released (an Unreleased comment until then)" do
         since = described_class::SINCE
         expect(manifest({ "message_actions" => [aside] }).floor_keys).to eq(since.slice("message_actions"))
+      end
+    end
+
+    describe "guard:" do
+      it "is true or false, false when absent" do
+        expect(manifest({ "guard" => true }).guard).to be(true)
+        expect([manifest({ "guard" => false }).guard, manifest({}).guard]).to eq([false, false])
+      end
+
+      it "refuses anything else, and a kept manifest that has it counts as a guard" do
+        expect { manifest({ "guard" => "yes" }) }
+          .to raise_error(described_class::ValidationError, 'guard: must be true or false, not "yes"')
+        kept, problems = described_class.tolerant(path: write_manifest({ "guard" => "yes" }))
+        expect([kept.guard, problems.keys]).to eq([true, ["guard"]])
+      end
+
+      it "writes it back" do
+        Dir.mktmpdir do |dir|
+          described_class.write(dir: dir, name: "b", version: "1.0.0", files: {}, guard: true)
+          expect(described_class.read(dir: dir).guard).to be(true)
+        end
+      end
+
+      it "is set by the shipped bundles that guard a session" do
+        shipped = Dir[File.expand_path("../../lib/samagotchi/bundles/*/manifest.yml", __dir__)]
+        guards = shipped.map { |path| described_class.new(path: path) }.select(&:guard).map(&:name).sort
+        expect(guards).to eq(%w[cost-cap loop-guard slow-commands work-cap])
       end
     end
 

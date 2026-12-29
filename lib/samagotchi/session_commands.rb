@@ -34,6 +34,7 @@ module Samagotchi
   # load budget (spec/samagotchi/testing/sandbox_spec.rb).
   autoload :ObjectivesCommand, File.expand_path("objectives_command", __dir__)
   autoload :DriverCommand, File.expand_path("driver_command", __dir__)
+  autoload :OnDemandCommand, File.expand_path("on_demand_command", __dir__)
   autoload :ReloadCommand, File.expand_path("reload_command", __dir__)
   autoload :EditsCommand, File.expand_path("edits_command", __dir__)
   autoload :RunningCommand, File.expand_path("running_command", __dir__)
@@ -208,6 +209,7 @@ module Samagotchi
       return parent_answers(text, user_ui: user_ui) if entry.id == :parent_answers
       return driver(text, user_ui: user_ui) if entry.id == :driver
       return reload(text, confirm: confirm, user_ui: user_ui, asked_by: asked_by) if entry.id == :reload
+      return bundle(text, confirm: confirm, user_ui: user_ui) if entry.id == :bundle
       return callback(text, as_parent: as_parent) if entry.id == :callback
       return edits(text, yours: yours) if entry.id == :edits
       return shell(text, cancellation: cancellation) if entry.id == :shell
@@ -629,6 +631,12 @@ module Samagotchi
     def reload(text, confirm: false, user_ui: false, asked_by: nil)
       output, status, changed, ask = ReloadCommand.new(engine: @engine).run(text.delete_prefix(RELOAD_COMMAND), confirm:, user_ui:,
                                                                                                                   asked_by:)
+      reply(output, status: status, changed: changed, confirm: ask)
+    end
+
+    # /bundle (OnDemandCommand): NAME loads as /reload NAME does.
+    def bundle(text, confirm: false, user_ui: false)
+      output, status, changed, ask = OnDemandCommand.new(engine: @engine).run(text.delete_prefix(BUNDLE_COMMAND), confirm:, user_ui:)
       reply(output, status: status, changed: changed, confirm: ask)
     end
 

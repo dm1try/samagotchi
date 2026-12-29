@@ -182,8 +182,11 @@ module Samagotchi
       # @param after_switch [#call] (bundle, tools_changed) → publishes the
       #   tools; with prompt_changed: true when a prompt text changed (passed
       #   only then)
+      # @param memory_texts [#call, nil] bundle → {name => text}, the memories
+      #   its load adds to the prompt (a preload of a bundle that is out of
+      #   the session): counted as prompt texts
       def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil, peer_facts: nil,
-                     kit_change: nil, toolkit_check: nil, service_stop: nil, audience_swap: nil)
+                     kit_change: nil, toolkit_check: nil, service_stop: nil, audience_swap: nil, memory_texts: nil)
         @registries = registries
         @runtime = runtime
         @versions = runtime&.versions
@@ -193,6 +196,7 @@ module Samagotchi
         @settings = settings || {}
         @after_switch = after_switch
         @peer_facts = peer_facts
+        @memory_texts = memory_texts
         @kit_change = kit_change
         @toolkit_check = toolkit_check
         @service_stop = service_stop || ->(_bundle, services, reason = nil) { services.each { |service| service.stop(reason) } }
@@ -465,7 +469,7 @@ module Samagotchi
                                            detail: "prompt section #{unread[0]}: #{unread[1]}")
           end
 
-          prompt = PromptChange.between(running_prompt_texts(bundle), texts)
+          prompt = PromptChange.between(running_prompt_texts(bundle), texts.merge(@memory_texts&.call(bundle) || {}))
           peers = peer_change(bundle, api.peer_names)
           kit = kit_change(bundle, api.toolkit_entries)
           if (ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) || prompt || kit) &&

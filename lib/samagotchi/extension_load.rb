@@ -41,11 +41,13 @@ module Samagotchi
     # goes to +failures+, a required one (a guardrail plugin) to the hook
     # failures, where it denies every tool call, and the rest still load.
     # The block runs after them, still loading: what it shows is held with
-    # theirs.
-    def load_plugins(registries, failures:)
+    # theirs. +bundles+ (SessionBundles): the ones out of the session are
+    # left.
+    def load_plugins(registries, failures:, bundles: nil)
       @held_events = []
       @loading = true
-      Plugin::Loader.load_installed(registries, failures: failures, guardrail_failures: @hook_failures, settings: bundle_settings)
+      Plugin::Loader.load_installed(registries, failures: failures, guardrail_failures: @hook_failures, settings: bundle_settings,
+                                                bundles: bundles)
                     .tap { yield if block_given? }
     ensure
       @loading = false

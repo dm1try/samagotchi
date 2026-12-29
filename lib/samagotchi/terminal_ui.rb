@@ -80,7 +80,8 @@ module Samagotchi
     # @param surface [#commit, nil] where the answer goes (stdout by default)
     def initialize(prompt: nil, client: nil, host_registry: nil, profile: nil, session_id: nil, model_name: nil,
                    memories: [], muted_memories: [], surface: nil, scratch: false, llm_context: {}, thinking: nil,
-                   appended_prompt_files: [], toolkit: nil, toolkit_flags: [], settings: nil, parent_answers: nil)
+                   appended_prompt_files: [], toolkit: nil, toolkit_flags: [], settings: nil, parent_answers: nil,
+                   bundles: [])
       @scratch        = scratch
       @parent_answers = parent_answers
       @toolkit        = toolkit
@@ -139,6 +140,13 @@ module Samagotchi
         @muted_memory_names = (@resume_session.muted_memory_names + @muted_memory_names).uniq
         @appended_prompt_files = (@resume_session.appended_prompt_files + @appended_prompt_files).uniq
       end
+      # The bundles that are out: a resumed session's own, or what a new one
+      # starts without (#new_session_setup saves the same list).
+      @bundles_out = if @resume_session
+                       @resume_session.bundles_out
+                     else
+                       SessionBundles.requested(bundles, settings) || SessionBundles.configured
+                     end
       @surface = surface || PlainSurface.new
       @engine = Engine.new(
         client: client,
@@ -153,6 +161,7 @@ module Samagotchi
         model_typed: no_default ? @resumed_model_typed : nil,
         memories: @requested_memories,
         muted_memories: @muted_memory_names,
+        bundles: SessionBundles.new(@bundles_out),
         appended_prompt_files: @appended_prompt_files,
         scratch: scratch
       )
@@ -179,7 +188,7 @@ module Samagotchi
     # The setup a new one-shot session starts with (a resumed one keeps
     # its own; #run lays --llm-context* and --thinking over it). It is made
     # with Session.new_session, not spawn_session, so config's default
-    # toolkit is filled in here.
+    # toolkit and bundle.on_demand are filled in here.
     # @return [SessionSetup]
     def new_session_setup
       llm_context = LLMContextOverride.update(nil, @llm_context_words) unless @llm_context_words.empty?
@@ -187,6 +196,7 @@ module Samagotchi
                                         llm_context: llm_context, thinking: @thinking_word,
                                         appended_prompt_files: @appended_prompt_files, toolkit: @toolkit,
                                         settings: @session_settings, parent_answers: @parent_answers)
+                          .with(bundles_out: Array(@bundles_out))
       @toolkit ? setup : setup.with(toolkit: Toolkit.configured, toolkit_origin: "default")
     end
 

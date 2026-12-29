@@ -52,8 +52,11 @@ module Samagotchi
       #   (core's): the words every line of it answers, refused or run. A
       #   bundle's command of its name takes its place (#register,
       #   .from_listing), and no list shows it (#listing, #completions, /help)
+      # @!attribute out [String, nil] a fallback's bundle that is out of the
+      #   session (SessionBundles): listed, so a UI says how to load it, in
+      #   no completion nor /help; #drop_out takes it away
       Entry = Struct.new(:id, :name, :description, :mid_turn, :local, :uis, :match, :handler, :source, :annotations,
-                         :private_args, :private_command, :params, :fallback, keyword_init: true) do
+                         :private_args, :private_command, :params, :fallback, :out, keyword_init: true) do
         def match?(text) = match.call(text)
 
         # Whether every line of it runs at once, a turn running or not (D8).
@@ -83,9 +86,10 @@ module Samagotchi
       # The names core ever held as a fallback (Entry#fallback), kept after a
       # bundle's command took one's place: a test bundle may not take one
       # (Plugin::Reload), and #swap_source puts one back when no command
-      # holds its name any more.
+      # holds its name any more. Not an out bundle's word (Entry#out), which
+      # any bundle's command may take.
       # @return [Array<String>] frozen
-      def fallback_names = @fallbacks.keys.freeze
+      def fallback_names = @fallbacks.reject { |_, entry| entry.out }.keys.freeze
 
       # A UI without an Engine (attached) learns the session's commands from
       # its snapshot (#listing): +base+'s entries as they are (their match
@@ -106,7 +110,8 @@ module Samagotchi
 
           known << name
           private_command = item[:private] == true
-          registry.register(name, item[:description].to_s, mid_turn: listed_mid_turn(item), local: item[:local] == true,
+          out = item[:out]&.to_s
+          registry.register(name, item[:description].to_s, fallback: (item[:description].to_s if out), out: out, mid_turn: listed_mid_turn(item), local: item[:local] == true,
                                                            uis: item[:uis]&.map(&:to_sym), source: item[:source] || "core",
                                                            private_command: private_command,
                                                            params: Params.from_listing(item[:params]))
@@ -141,13 +146,14 @@ module Samagotchi
       # @param private_command [Boolean] see Entry; its words are hidden too
       # @param params [Params, nil] see Entry
       # @param fallback [String, nil] see Entry (core's only)
+      # @param out [String, nil] see Entry (a fallback's only)
       # @return [Entry]
       def register(name, description, id: nil, anytime: false, mid_turn: nil, local: false, uis: nil, match: nil,
                    source: "core", annotations: [], private_args: false, private_command: false, params: nil,
-                   fallback: nil, &handler)
+                   fallback: nil, out: nil, &handler)
         entry = build(name, description, id: id, anytime: anytime, mid_turn: mid_turn, local: local, uis: uis, match: match,
                                          source: source, annotations: annotations, private_args: private_args,
-                                         private_command: private_command, params: params, fallback: fallback, &handler)
+                                         private_command: private_command, params: params, fallback: fallback, out: out, &handler)
         @lock.synchronize do
           kept = source == "core" ? @entries : @entries.reject { |item| item.name == name && item.fallback }
           raise ArgumentError, "command #{name} is already registered" unless name_free?(kept, name, local: local, source: source)
@@ -163,7 +169,7 @@ module Samagotchi
       # @return [Entry]
       def build(name, description, id: nil, anytime: false, mid_turn: nil, local: false, uis: nil, match: nil,
                 source: "core", annotations: [], private_args: false, private_command: false, params: nil,
-                fallback: nil, &handler)
+                fallback: nil, out: nil, &handler)
         Entry.new(id: id || name.delete_prefix("/").to_sym, name: name, description: description,
                   mid_turn: mid_turn || (anytime ? :anytime : :refuse), local: local, uis: uis, match: match || default_match(name, any_case: private_command),
                   handler: handler, source: source, annotations: annotations.dup.freeze,
@@ -172,7 +178,7 @@ module Samagotchi
                                 else
                                   (private_args || private_command ? true : false)
                                 end,
-                  private_command: private_command ? true : false, params: params, fallback: fallback)
+                  private_command: private_command ? true : false, params: params, fallback: fallback, out: out)
       end
 
       # Make +source+'s commands +entries+ in one locked step: they take the
@@ -223,6 +229,19 @@ module Samagotchi
         end
         nil
       end
+
+      # +bundle+ is in the session: its stand-ins (Entry#out) go for good.
+      # @return [void]
+      def drop_out(bundle)
+        @lock.synchronize do
+          @fallbacks = @fallbacks.reject { |_, entry| entry.out == bundle }.freeze
+          @entries = @entries.reject { |entry| entry.out == bundle }.freeze
+        end
+        nil
+      end
+
+      # @return [Array<String>] the bundles that are out of the session (Entry#out)
+      def out_bundles = @entries.filter_map(&:out).uniq.sort
 
       # @return [Entry, nil] the first entry the session runs that matches +line+
       def lookup(line)
@@ -282,13 +301,16 @@ module Samagotchi
       # What a UI shows for an unknown command word, or nil when +line+ is
       # not one: `Unknown command /modle. Did you mean /model? /help lists
       # the commands.` The "Did you mean" part needs a close name among the
-      # entries (DidYouMean::SpellChecker).
+      # entries (DidYouMean::SpellChecker). It may be an out bundle's word,
+      # which chi doesn't know: those are named last.
       def unknown_command_hint(line)
         return nil unless unknown_command_word?(line)
 
         text = line.to_s.strip
         close = DidYouMean::SpellChecker.new(dictionary: @entries.map(&:name)).correct(text).first
-        "Unknown command #{text}. #{"Did you mean #{close}? " if close}/help lists the commands."
+        out = out_bundles
+        "Unknown command #{text}. #{"Did you mean #{close}? " if close}/help lists the commands." \
+          "#{" Out of this session: #{out.join(", ")} (/bundle NAME loads one)." unless out.empty?}"
       end
 
       # @return [Entry, nil] the first entry the UI runs itself (local) that
@@ -309,14 +331,16 @@ module Samagotchi
       #   with annotations adds annotations: [Annotation#to_h] (the web's
       #   selection bar; other UIs ignore the key); a private one private:
       #   true; one with
-      #   fields params: [Params::Field#to_h]. A fallback is left out.
+      #   fields params: [Params::Field#to_h]. A fallback is left out, but
+      #   an out bundle's is in, with out: its bundle (Entry#out).
       def listing
-        @entries.reject(&:fallback).map do |entry|
+        @entries.reject { |entry| entry.fallback && !entry.out }.map do |entry|
           item = { name: entry.name, description: entry.description, anytime: entry.anytime,
                    mid_turn: entry.mid_turn_label, local: entry.local ? true : false, uis: entry.uis&.map(&:to_s), source: entry.source }
           item[:annotations] = entry.annotations.map(&:to_h) if entry.annotations&.any?
           item[:private] = true if entry.private_command
           item[:params] = entry.params.listing if entry.params
+          item[:out] = entry.out if entry.out
           item
         end
       end

@@ -343,7 +343,7 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
       expect(run("--new", "--continues", previous.id, "--dir", folder, "--model", "M", "--llm-context", "stale",
                  "-m", "x")).to eq(2)
       expect(err.string).to include("--continues takes the previous session's folder, LLM context, thinking level, " \
-                                    "toolkit, bundle settings and parent_answers; leave out --dir, --llm-context")
+                                    "toolkit, bundles, bundle settings and parent_answers; leave out --dir, --llm-context")
       expect(run("--new", "--continues", previous.id, "--thinking", "low", "-m", "x")).to eq(2)
       expect(err.string).to include("leave out --thinking")
       expect(run("--new", "--continues", previous.id, "--toolkit", "lean", "--tool", "delegate", "-m", "x")).to eq(2)

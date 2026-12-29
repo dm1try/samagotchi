@@ -79,6 +79,10 @@
   "muted_memory_names": [
     "system/noisy"
   ],
+  "bundles_out": [
+    "btw",
+    "mermaid"
+  ],
   "prompt_notes": [
     {
       "name": "model_notes_gemma",

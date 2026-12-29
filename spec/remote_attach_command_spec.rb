@@ -38,8 +38,8 @@ RSpec.describe Samagotchi::RemoteAttachCommand do
 
   it "says which setup flags an existing session ignores, --dir among them" do
     allow(remote).to receive(:resolve).and_return("ab12")
-    run(resume: "ab", dir: "/x", toolkit: "lean", sets: ["a=b"])
-    expect(err.string).to eq("(--dir, --toolkit and --set apply to a new session; ab12 keeps its own)\n")
+    run(resume: "ab", dir: "/x", toolkit: "lean", sets: ["a=b"], bundles: ["btw"])
+    expect(err.string).to eq("(--dir, --toolkit, --set and --bundle apply to a new session; ab12 keeps its own)\n")
     expect(launcher).to have_received(:run).with(hash_including(resume: "ab12", attach: nil))
   end
 
@@ -50,13 +50,14 @@ RSpec.describe Samagotchi::RemoteAttachCommand do
     allow(remote).to receive(:create).and_return(created)
 
     expect(run(dir: "/Users/me/app", prompt: "hi", model: "m", thinking: "high", toolkit: "lean", tools: ["x"],
-               sets: ["cost-cap.cap=3"], parent_answers: "soft")).to eq(0)
+               sets: ["cost-cap.cap=3"], parent_answers: "soft", bundles: ["btw,wiki"])).to eq(0)
 
     expect(remote).to have_received(:create) do |spec|
       expect(spec).to have_attributes(prompt: nil, idle: true, working_directory: "/Users/me/app", model_name: "m",
                                       client_id: "tui:9@mac")
       expect(spec.setup).to have_attributes(thinking: "high", toolkit: "lean", tools: ["x"],
-                                            settings: { "cost-cap.cap" => "3" }, parent_answers: "soft")
+                                            settings: { "cost-cap.cap" => "3" }, parent_answers: "soft",
+                                            bundles: %w[btw wiki])
     end
     expect(launcher).to have_received(:run)
       .with(hash_including(attach: nil, resume: nil, prompt: "hi", model: nil, thinking: nil, llm_context: {},

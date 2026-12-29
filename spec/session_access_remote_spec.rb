@@ -346,6 +346,31 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
     end
   end
 
+  describe "a create with --bundle" do
+    def spec_with(bundles)
+      Samagotchi::SessionAccess::NewSession.new(prompt: "hi", idle: false, working_directory: "/x", model_name: nil, client_id: "cli:send",
+                                                setup: Samagotchi::SessionAccess::SetupWords.new(bundles: bundles))
+    end
+
+    it "asks for the chi web's on_demand_bundles feature first: an older one gets nothing" do
+      expect(described_class::BUNDLES_FEATURE).to eq(Samagotchi::Web::App::BUNDLES_FEATURE)
+      expect(Samagotchi::Web::App::INFO_FEATURES).to include(described_class::BUNDLES_FEATURE)
+      old, calls = scripted([201, { id: "new1" }], info: { app: "chi-web", version: "0.227.0", features: %w[session_commands] })
+      expect { old.create(spec_with(["btw"])) }
+        .to raise_error(Samagotchi::SessionAccess::RemoteTooOld, /runs chi 0\.227\.0, too old for this command/)
+      expect(calls.map { |call| call[1] }).not_to include("/api/sessions")
+
+      expect(old.create(spec_with([])).id).to eq("new1")
+      expect(calls.last[2][:body]).not_to have_key(:bundles)
+    end
+
+    it "sends the names as given" do
+      access, calls = scripted([201, { id: "new1" }], info: { app: "chi-web", version: "9.9.9", features: %w[session_commands on_demand_bundles] })
+      access.create(spec_with(%w[btw wiki]))
+      expect(calls.last[2][:body]).to include(bundles: %w[btw wiki])
+    end
+  end
+
   describe "a delete plan (chi --remote sessions delete --dry-run)" do
     it "names the feature chi web lists (Web::App::DELETE_PLAN_FEATURE), and that chi web lists it" do
       expect(described_class::DELETE_PLAN_FEATURE).to eq(Samagotchi::Web::App::DELETE_PLAN_FEATURE)

@@ -35,6 +35,10 @@ test("commandMatches offers nothing once arguments start, for other text, a term
   assert.deepEqual(commandMatches([null, { description: "no name" }], "/"), []);
 });
 
+test("commandMatches leaves out the word of a bundle that is out of the session", () => {
+  assert.deepEqual(commandMatches([{ name: "/btw", out: "btw" }, { name: "/bundle" }], "/b").map((c) => c.name), ["/bundle"]);
+});
+
 test("commandMatches offers a UI's own command that lists the web among its uis (/cut, /stats), not a terminal-only one", () => {
   assert.deepEqual(commandMatches(commands, "/cu").map((c) => c.name), ["/cut"]);
   assert.deepEqual(commandMatches(commands, "/st").map((c) => c.name), ["/stats"]);

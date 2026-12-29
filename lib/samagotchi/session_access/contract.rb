@@ -53,6 +53,9 @@ module Samagotchi
         "send --tool" => SUPPORTED,
         "send --no-tool" => SUPPORTED,
         "send --set" => SUPPORTED,
+        # A chi web without it (Remote#create checks its feature) refuses
+        # with RemoteTooOld, nothing started.
+        "send --bundle" => SUPPORTED,
         "send --parent-answers" => SUPPORTED,
         "send --image" => SUPPORTED,
         "send --wait" => SUPPORTED,
@@ -191,7 +194,7 @@ module Samagotchi
       # config: LOCAL_ONLY without being listed.
       RUN = {
         SUPPORTED => %w[--attach --resume -p --prompt --model --thinking --llm-context --llm-context-apply
-                        --llm-context-budget --toolkit --tool --no-tool --set --parent-answers --no-interrupt
+                        --llm-context-budget --toolkit --tool --no-tool --set --bundle --parent-answers --no-interrupt
                         --no-default-input --dir --version -h --help],
         LOCAL_ONLY => %w[--non-interactive -v --verbose --append-system-prompt --memory --mute --profile
                          --port --open --new-token --tunnel --start-dir --scope --web-markdown --no-web-markdown]

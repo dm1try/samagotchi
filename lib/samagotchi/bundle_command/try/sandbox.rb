@@ -29,7 +29,7 @@ module Samagotchi
         # The config.yml sections the sandbox drops (and their SAMAGOTCHI_<SECTION>_* env forms); context:
         # loses only its sources: (#write_config).
         CONFIG_DENYLIST = %w[
-          bundles hooks guardrails memories append_system_prompt recap session log web update kitty tmux broadcast
+          bundles bundle hooks guardrails memories append_system_prompt recap session log web update kitty tmux broadcast
         ].freeze
         CONFIG_DENYLIST_ENV_PREFIXES = CONFIG_DENYLIST.map do |section|
           prefix = if section == "guardrails"

@@ -74,6 +74,7 @@ module Samagotchi
       # One bundle of bare /reload's list (a Plugin::Runtime::Row).
       def row(state_row)
         name = state_row.bundle
+        return "- #{name}: out of this session (`/bundle #{name}` loads it)" if state_row.out
         return "- #{name}: not loaded in this worker" unless state_row.state == "running"
 
         hash = state_row.code_hash

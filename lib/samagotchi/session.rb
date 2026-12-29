@@ -89,6 +89,11 @@ module Samagotchi
     BOOLEAN = ->(value) { !!value }
     NAMES = ->(names) { name_list(names) }
     LIST = ->(value) { Array(value) }
+    # bundles_out: names with no path in them, nil for none.
+    BUNDLES_OUT = lambda do |names|
+      list = name_list(names).grep_v(%r{[/\\\0]}) - %w[. ..]
+      list.empty? ? nil : list
+    end
     ID = ->(value) { value&.to_s }
     # A text the user typed or pasted (a prompt, a title): the file gets it
     # as valid UTF-8 (nil stays nil), the session keeps what it was given.
@@ -115,7 +120,7 @@ module Samagotchi
       else level
       end
     end
-    private_constant :BOOLEAN, :NAMES, :LIST, :ID, :SCRUBBED, :VERDICTS, :TOOLKIT_ORIGIN, :TOOLKIT_ORIGIN_UNREAD, :KEPT_FIRST,
+    private_constant :BOOLEAN, :NAMES, :LIST, :BUNDLES_OUT, :ID, :SCRUBBED, :VERDICTS, :TOOLKIT_ORIGIN, :TOOLKIT_ORIGIN_UNREAD, :KEPT_FIRST,
                      :PARENT_ANSWERS
 
     # The fields of <id>.json, in the order #save writes them: key => its
@@ -186,6 +191,11 @@ module Samagotchi
       # Names as given; the engine normalizes them.
       SessionField.plain("preloaded_memory_names", [], cast: NAMES, write: LIST),
       SessionField.plain("muted_memory_names", [], cast: NAMES, write: LIST),
+      # The bundles that are out of the session (SessionBundles; config.yml's
+      # bundle.on_demand when it was created), less those /bundle NAME
+      # brought in. nil with none, and in files written before the field
+      # existed: every bundle is in.
+      SessionField.plain("bundles_out", nil, cast: BUNDLES_OUT, optional: true),
       # The model notes the session's system prompt carried at its last build
       # (Array<PromptNote>: name, scope, chars, digest; ModelNotes), set by the
       # Engine at each build (a start, a resume's or a woken worker's first
@@ -328,7 +338,12 @@ module Samagotchi
                   :used_memory_names, :preloaded_memory_names, :muted_memory_names, :parent_id, :scratch,
                   :continues, :first_turn_id, :first_turn_client_id, :driver, :project_id
     attr_writer :project_root, :delegate
-    attr_reader :appended_prompt_files, :written_by
+    attr_reader :appended_prompt_files, :written_by, :bundles_out
+
+    # Writers that only cast, through the field's row.
+    %w[bundles_out last_turn interrupted_turn toolkit review].each do |key|
+      define_method(:"#{key}=") { |value| instance_variable_set(:"@#{key}", load_field(key, value)) }
+    end
 
     def appended_prompt_files=(value)
       @appended_prompt_files = load_field("appended_prompt_files", value)
@@ -349,22 +364,6 @@ module Samagotchi
 
     def pending_question=(value)
       @pending_question = load_field("pending_question", value)
-    end
-
-    def last_turn=(value)
-      @last_turn = load_field("last_turn", value)
-    end
-
-    def interrupted_turn=(value)
-      @interrupted_turn = load_field("interrupted_turn", value)
-    end
-
-    def toolkit=(value)
-      @toolkit = load_field("toolkit", value)
-    end
-
-    def review=(value)
-      @review = load_field("review", value)
     end
 
     def verify_fresh=(value)

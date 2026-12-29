@@ -52,7 +52,7 @@ RSpec.describe "TUI hooks forwarding regression" do
       expect(services.warmup).to be_a(Samagotchi::PromptWarmup)
       expect(services.question_handler).to respond_to(:call)
       expect(services.generation_guard).to respond_to(:call)
-      expect(services.muted_memory_names).to eq(engine.muted_memory_names)
+      expect(services.muted_memory_names.to_a).to eq(engine.muted_memory_names)
     end
 
     it "shares the same registry instance so Engine#register_hook is visible to KernelLoop" do

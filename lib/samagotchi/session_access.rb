@@ -160,11 +160,12 @@ module Samagotchi
     # chi send --new's setup flags as typed, for a Remote: +llm_context+
     # {strategy:, apply:, budget_tokens:} words, +thinking+ and
     # +parent_answers+ level words, +toolkit+ a name, +tools+ and
-    # +no_tools+ names, +settings+ {"KEY" => "VALUE"} as --set gave them.
+    # +no_tools+ names, +settings+ {"KEY" => "VALUE"} as --set gave them,
+    # +bundles+ --bundle's names.
     # The server reads each as its create route does (POST /api/sessions).
-    SetupWords = Data.define(:llm_context, :thinking, :toolkit, :tools, :no_tools, :settings, :parent_answers) do
+    SetupWords = Data.define(:llm_context, :thinking, :toolkit, :tools, :no_tools, :settings, :parent_answers, :bundles) do
       def initialize(llm_context: nil, thinking: nil, toolkit: nil, tools: [], no_tools: [], settings: nil,
-                     parent_answers: nil) = super
+                     parent_answers: nil, bundles: []) = super
     end
 
     # A session as a session command reads it (Local: the Session itself;

@@ -1,0 +1,24 @@
+---
+name: e2e-on-demand
+version: 0.1.0
+scope: system
+description: "The e2e suite's bundle on demand: a command, a button on an answer, a session bar chip and a block renderer"
+plugin:
+  file: plugin.rb
+  sha256: sha256:6298806516a0973a70d002a608fa893e953d0189056256ac76ff789e037a8965
+scripts:
+  draw.js: sha256:f2654063e0455a6e0866c8c4eee17cef50635e304ecec0cf4a30887db84169fe
+block_renderers:
+  - lang: e2e-later
+    load: [draw.js]
+message_actions:
+  - name: later
+    on: answer
+    label: E2E later
+    command: /e2e-later about {turn}
+panels:
+  - name: later
+    slot: session_bar
+    label: e2e later chip
+    blocks:
+      - text: "from the on-demand bundle"

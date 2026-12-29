@@ -34,6 +34,8 @@ module Samagotchi
       def reasoning_history = engine.reasoning_history_override
       # The kits a delegate may start its child on (Engine#toolkit_kits).
       def toolkit_names = engine.toolkit_kits.keys
+      # name → the bundles a kit comes from (Engine#kit_bundles), so its child has them.
+      def kit_bundles = engine.method(:kit_bundles)
 
       # The session's objectives now (the objectives tool), nil outside one.
       def objectives

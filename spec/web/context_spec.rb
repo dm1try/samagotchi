@@ -290,8 +290,9 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
       it "gives a participant none" do
         install_buttons("notes", aside)
         participant = Samagotchi::Web::Principal.new(kind: :participant, grant: nil)
-        expect(app.message_action_rows(participant)).to eq([])
-        expect(app.message_action_rows(Samagotchi::Web::Principal::OWNER).size).to eq(1)
+        none_out = Samagotchi::SessionBundles.new(nil)
+        expect(app.message_action_rows(participant, bundles: none_out)).to eq([])
+        expect(app.message_action_rows(Samagotchi::Web::Principal::OWNER, bundles: none_out).size).to eq(1)
       end
 
       describe "web.hidden_message_actions" do
@@ -319,6 +320,38 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
           expect(hide({ "notes" => true })).to eq(every)
         end
       end
+    end
+
+    # Bundles on demand: by the session's saved list, with no worker running.
+    it "leaves out the panels, buttons and chips of a bundle that is out of the session, and only in that session" do
+      source = "class Plugin\n  def register(chi) = nil\nend\n"
+      %w[later notes].each do |name|
+        src = File.join(tmpdir, "src-#{name}")
+        FileUtils.mkdir_p(src)
+        File.write(File.join(src, "plugin.rb"), source)
+        File.write(File.join(src, "manifest.yml"), YAML.dump(
+          "name" => name, "version" => "1.0.0", "scope" => "system", "files" => {}, "panels" => [share],
+          "plugin" => { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(source)}" },
+          "message_actions" => [{ "name" => "aside", "on" => "answer", "label" => "Ask", "command" => "/note about {turn}" }]
+        ))
+        Samagotchi::MemoryBundle::Installer.new(source: src, name: name, scope: "system", strict: true).run
+      end
+      dir = Samagotchi::Session.session_dir(session.id, state_dir: state_dir)
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, "chips.json"), JSON.generate(%w[later notes].to_h { |name| [name, { "c" => { "label" => name } }] }))
+      shown = lambda do
+        body = call("/api/sessions/#{session.id}/context")[1]
+        %w[panels message_actions chips].map { |key| body[key].map { |row| row["bundle"] } }
+      end
+      expect(shown.call).to eq([%w[later notes]] * 3)
+
+      session.bundles_out = ["later"]
+      session.save(state_dir: state_dir)
+      expect(shown.call).to eq([%w[notes]] * 3)
+      # The page leaves its renderers' blocks as code by out_bundles.
+      expect(call("/api/sessions/#{session.id}")[1]["commands"]).to include(a_hash_including("name" => "/later", "out" => "later"))
+      expect(call("/api/sessions/#{session.id}")[1]).to include("out_bundles" => ["later"])
+      expect(call("/api/sessions/#{session.id}/context")[1]).to include("out_bundles" => ["later"])
     end
 
     it "leaves out a bundle this chi can't use, and is an empty list with none" do

@@ -6,6 +6,7 @@ require_relative "viewer"
 require_relative "session_summary"
 require_relative "../worker_link"
 require_relative "../bridge_client"
+require_relative "../session_bundles"
 require_relative "../participant_messages"
 require_relative "../audience_view_store"
 require_relative "../verify_anchor"
@@ -122,6 +123,7 @@ module Samagotchi
           init_tasks: [],
           cards: [],
           commands: [],
+          out_bundles: [],
           # The owner's chi web's own setup notes: never a participant's.
           markdown_warning: nil,
           markdown_tip: nil,
@@ -132,7 +134,7 @@ module Samagotchi
           last_event_id: reads.audience&.fetch("event_id", nil),
           timing: timing,
           fresh_running: VerifyFresh.running(reads.id, state_dir: default_state_dir).map { |row| row[:of] }.uniq,
-          panels: plugin_panel_rows(principal(req), slot: "participant_bar")
+          panels: plugin_panel_rows(principal(req), slot: "participant_bar", bundles: SessionBundles.of(session))
         })
       end
 

@@ -251,7 +251,7 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       expect(beta.failure).to eq(kind: "load", reason: ("SyntaxError: x" * 100)[0, 500], location: "plugin.rb:1")
       expect(gamma.to_h).to include(state: "not_loaded", failure: nil, reload: { can: true })
       expect(gone.to_h).to include(state: "running", installed: nil, reload: { can: false, why: "out_only", detail: nil })
-      expect(alpha.to_wire.keys).to eq(%i[bundle state hash origin since registered names guard failure back kept left installed reload waiting])
+      expect(alpha.to_wire.keys).to eq(%i[bundle state hash origin since registered names guard failure back kept left installed reload waiting out])
       expect(alpha.to_wire[:hash]).to eq(alpha.code_hash)
     end
 

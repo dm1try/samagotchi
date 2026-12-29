@@ -13,7 +13,8 @@ module Samagotchi
     # ones their show (ParticipantShow). Read from each installed bundle's
     # kept manifest (InstalledBundles::Manifest, cached by stat), so they show
     # with no worker and on every session at once; a bundle that isn't usable
-    # now (refused, too new for this chi) has its panels left out. Who sees
+    # now (refused, too new for this chi), or is out of the session, has its
+    # panels left out. Who sees
     # which is Panels.visible over the principal's permits?. Included in App:
     # card_body_html (MessageDisplay) renders a session_bar text block as a
     # card's body; a participant_bar one stays the plain line it was declared.
@@ -24,6 +25,7 @@ module Samagotchi
     module PluginPanelRows
       # @param principal [Principal]
       # @param slot [String] one of Panels::SLOTS
+      # @param bundles [SessionBundles] which are out of the session
       # @param session_id [String, nil] the session whose words a view
       #   panel's row takes (GET …/context's; none: the manifest's alone)
       # @return [Array<Hash>] by bundle then name: {key, bundle, name, slot,
@@ -31,10 +33,10 @@ module Samagotchi
       #   (session_bar) or {type: "text", text:} (participant_bar); {key,
       #   bundle, name, slot, label, title, view, version, tip, dot, dot_until,
       #   state, rev} for a view panel
-      def plugin_panel_rows(principal, slot:, session_id: nil)
+      def plugin_panel_rows(principal, slot:, bundles:, session_id: nil)
         words = nil
         InstalledBundles.standings.flat_map do |standing|
-          next [] unless standing.usable?
+          next [] if !standing.usable? || bundles.out?(standing.name)
 
           manifest = standing.record.manifest
           panels = manifest.panels.select { |panel| panel.slot == slot }

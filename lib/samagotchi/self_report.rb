@@ -298,8 +298,9 @@ module Samagotchi
       end
     end
 
-    # The --mute list of the session chi self runs in (its execute exports
-    # SAMAGOTCHI_PARENT_SESSION); [] outside one.
+    # The memories hidden from the session chi self runs in (its --mute list
+    # and its out bundles'; its execute exports SAMAGOTCHI_PARENT_SESSION);
+    # [] outside one.
     def session_muted(env)
       Degrade.call(:config, "session_mutes_unreadable", fallback: []) do
         id = env[PARENT_SESSION_ENV].to_s
@@ -308,7 +309,8 @@ module Samagotchi
         state_dir = Session.default_state_dir(env: env)
         return [] unless Session.exist?(id, state_dir: state_dir)
 
-        MutedMemories.normalize_list(Session.load(id, state_dir: state_dir).muted_memory_names)
+        session = Session.load(id, state_dir: state_dir)
+        MutedMemories.normalize_list(session.muted_memory_names) | SessionBundles.of(session).memory_names
       end
     end
 

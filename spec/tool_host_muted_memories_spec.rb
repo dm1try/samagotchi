@@ -55,7 +55,7 @@ RSpec.describe "memory_read with muted memories" do
     allow(Samagotchi::ConfigFile).to receive(:preloaded_memories).and_return([])
     engine = Samagotchi::Engine.new(client: test_client, profile: "gemma4", muted_memories: ["project/gh-helper.md"])
     expect(engine.muted_memory_names).to eq(["gh-helper"])
-    expect(engine_tool_host(engine).services.muted_memory_names).to eq(["gh-helper"])
+    expect(engine_tool_host(engine).services.muted_memory_names.to_a).to eq(["gh-helper"])
   end
 
   it "Engine does not count a refused read as a used memory" do
