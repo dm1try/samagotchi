@@ -22,9 +22,8 @@ plugin:
     embedder.rb: sha256:e8e7fd78c9cf8478be670b77d769ca592c739081066cc74807359bbe8b4ef894
     move.rb: sha256:03599e56cff2d6780195b1cdbd2f10cff720db12024867d7f1b269a96586e45c
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
-requires_chi: ">= 0.226.0"
+requires_chi: ">= 0.227.0"
 # ctx.redact is new. No fallback for an older chi: it would put unredacted text in an index.
-requires_chi_next: true
 # Context after a move needs SessionStats and AttachedContext to match a moved project by its memories key.
 # The catalog tools' owner-only declaration moved from chi.tool(participant: :deny)
 # to chi.tool(privilege: "knowledge.manage"), which needs the next chi (an older

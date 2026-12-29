@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.227.0] - 2026-12-29
+
 ### Added
 
 - For bundle authors: `ctx.redact(text)` gives a copy of a text with common key shapes, `token=…`-like values and URL passwords replaced by `[redacted]`, and the home folder by `~`, by the rules chi uses for what participants read. It is a second line of defence, not proof that a text is safe to publish ([docs/plugins.md](docs/plugins.md#the-context-ctx)).
@@ -69,6 +71,8 @@ and commands may change between minor versions. How releases are made:
 - `chi send --wait`, `chi answer`, the MCP server and delegates name the bundle that stopped a turn: `the turn was canceled: stopped by loop-guard`. Before, they said only `the turn was canceled`.
 - `chi bootstrap` says what to do when the Markdown gem (commonmarker) has no ready-made build for your Ruby yet and building it failed: install Rust, or go on without Markdown. Before, it only advised the command that had just failed ([docs/cli.md](docs/cli.md#first-setup)).
 - Recaps, `/btw`, decision cards and chi's other short side questions get their answer from Splash 1.9.3 with a model that can't turn thinking off, such as NemoChonk or Muse Glimmer. The model could use the whole answer limit for thinking, and the answer came empty or cut. chi now also sends Splash `thinking_token_budget: 0` with these requests; no other server gets it ([docs/configuration.md](docs/configuration.md#thinking)).
+
+Update with `chi update` (agents-md 0.1.4, check-in 0.4.2, decision-card 0.2.4, knowledge 0.3.9, loop-guard 0.4.3, mcp 0.9.10, memory-history 0.1.1, reflect 0.4.2, ruby 0.1.3, skills 0.1.14, slow-commands 0.2.9, source-links 0.7.3, the dev profile 0.7.23).
 
 ## [0.226.0] - 2026-12-26
 
@@ -8302,7 +8306,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.226.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.227.0...HEAD
+[0.227.0]: https://github.com/dm1try/samagotchi/compare/v0.226.0...v0.227.0
 [0.226.0]: https://github.com/dm1try/samagotchi/compare/v0.225.0...v0.226.0
 [0.225.0]: https://github.com/dm1try/samagotchi/compare/v0.224.0...v0.225.0
 [0.224.0]: https://github.com/dm1try/samagotchi/compare/v0.223.0...v0.224.0

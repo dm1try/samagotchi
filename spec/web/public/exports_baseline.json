@@ -598,6 +598,9 @@
   "edits_wiring.js": [
     "wireEdits"
   ],
+  "exact_json.js": [
+    "exactJson"
+  ],
   "families_view.js": [
     "createFamilyPop",
     "familyChipTemplate",
