@@ -92,9 +92,13 @@ RSpec.describe "chi --set" do
     end
   end
 
-  it "refuses it with chi web" do
+  it "refuses it with chi web, and --bundle too" do
     err, status, = chi_set("web", "--set", "cost-cap.cap=1", turn: false)
     expect(status).to eq(2)
     expect(err).to include("--set is a new session's")
+    # A bad port ends a chi web that takes the flag, before it listens.
+    err, status, = chi_set("web", "--bundle", "cost-cap", "--port", "99999999", turn: false)
+    expect(status).to eq(2), err
+    expect(err).to include("--bundle is a new session's").and include("/bundle NAME in a session")
   end
 end
