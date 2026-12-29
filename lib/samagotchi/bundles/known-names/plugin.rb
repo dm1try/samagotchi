@@ -11,12 +11,15 @@ require "samagotchi/git_env"
 # A token with a shell glob (*?[]{}) is not checked. In "~name" the name
 # after "~" is checked. For a name with a digit, a token that differs from
 # it only in digits (ISSUE-8932 for ISSUE-8926, run-3 for run-2) is not a
-# near miss: numbered siblings, not a misspelling.
+# near miss: numbered siblings, not a misspelling. Nor is the name of a
+# worktree of this repository that is there (app-fix-b seen from app-fix-a).
 #
 # Settings (config.yml, `bundles: known-names:`), all optional:
 #   names: [jonathandoe]         names to protect besides the derived ones
 #   mode: reject                 reject (default) | correct | ask
-#   derive: [home, user, git, repo]   which names to derive (default all)
+#   derive: [home, user, git, repo]   which names to derive (default all);
+#                                repo: this checkout's folder name and the
+#                                main checkout's
 #   ignore: [jondoe]             names never to protect (a real near name)
 #   min_length: 6                shorter names and tokens are skipped
 #   max_distance: 2              edits allowed; default 1 for a name under
@@ -49,6 +52,7 @@ class KnownNames
     max = settings["max_distance"].to_i
     @max_distance = max.positive? ? max : nil
     @git_cache = {}
+    @main_cache = {}
   end
 
   def call(event)
@@ -100,6 +104,7 @@ class KnownNames
     names = known_names(event)
     return nil if names.empty?
 
+    siblings = nil
     scan_targets(event).each do |where, text|
       text.split(TOKEN_SPLIT).each do |raw_token|
         next if exempt_whole_token?(raw_token, names)
@@ -124,6 +129,10 @@ class KnownNames
 
             d = self.class.distance(down, bare)
             next unless d.between?(1, max)
+
+            # Asked only here: a git call at a near miss, not at every call.
+            siblings ||= worktree_names(event)
+            next if siblings.include?(down) || siblings.include?(raw_token.gsub(EDGE_SEPARATORS, "").downcase)
 
             hit = { miss: candidate, name: name, distance: d, where: where }
             glued_option = option
@@ -230,11 +239,34 @@ class KnownNames
     names << ENV["USER"].to_s if @derive.include?("user")
     context = event[:context].is_a?(Hash) ? event[:context] : {}
     root = context[:repo_root].to_s
-    names << File.basename(root) if @derive.include?("repo") && !root.empty?
+    names.push(File.basename(root), main_name(root)) if @derive.include?("repo") && !root.empty?
     names.concat(git_names(root)) if @derive.include?("git") && !root.empty?
     names.map { |name| name.to_s.strip }.reject(&:empty?)
   rescue StandardError
     names
+  end
+
+  # The main checkout's folder name, from any of its worktrees; "" for a bare
+  # repository. One git call per repo root.
+  def main_name(root)
+    @main_cache[root] ||= begin
+      main = worktrees(root).first.to_s
+      File.exist?(File.join(main, ".git")) ? File.basename(main) : ""
+    end
+  end
+
+  # The folder names, downcased, of the session's repository's checkouts
+  # that are there now (one made earlier in this session counts).
+  def worktree_names(event)
+    root = event.dig(:context, :repo_root).to_s
+    return [] if root.empty?
+
+    worktrees(root).select { |dir| File.directory?(dir) }.map { |dir| File.basename(dir).downcase }
+  end
+
+  # Every checkout git knows of the repository at +root+, the main one first.
+  def worktrees(root)
+    git(root, "worktree", "list", "--porcelain").scan(/^worktree (.+)$/).flatten
   end
 
   # The words of git's user.name and the local part of user.email, one
@@ -247,8 +279,10 @@ class KnownNames
     end
   end
 
-  def git_config(root, key)
-    IO.popen(Samagotchi::GitEnv::UNSET, ["git", "-C", root, "config", "--get", key], err: File::NULL, &:read).to_s.strip
+  def git_config(root, key) = git(root, "config", "--get", key)
+
+  def git(root, *args)
+    IO.popen(Samagotchi::GitEnv::UNSET, ["git", "-C", root, *args], err: File::NULL, &:read).to_s.strip
   rescue StandardError
     ""
   end

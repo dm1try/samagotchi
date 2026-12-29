@@ -259,6 +259,55 @@ RSpec.describe "The known-names bundle", :bundle do
     end
   end
 
+  # A repository with worktrees: each session's repo_root is its own checkout.
+  context "in a linked worktree" do
+    let(:main) { File.join(File.dirname(@shared_repo), "coffeeshop") }
+    let(:repo) { File.join(File.dirname(@shared_repo), "coffeeshop-fix-a") }
+    let(:settings) { {} }
+
+    before do
+      unless File.directory?(main)
+        git = ->(*args) { system("git", "-C", main, *args, out: File::NULL, err: File::NULL, exception: true) }
+        FileUtils.mkdir_p(main)
+        git.call("init", "-q")
+        git.call("-c", "user.name=Ann", "-c", "user.email=ann@example.com", "commit", "-q", "--allow-empty", "-m", "first")
+        %w[a b].each { |name| git.call("worktree", "add", "-q", "-b", name, "#{main}-fix-#{name}") }
+      end
+    end
+
+    it "lets through the name of another worktree that is there, from every checkout" do
+      ["ls ../coffeeshop-fix-b", "git -C #{main}-fix-b/lib status", "cd ../coffeeshop-fix-b && ls ../coffeeshop-fix-a"].each do |command|
+        expect(shell(command)).to be_allow, command
+      end
+      expect(verdict_for({ name: "execute", content: "ls", cwd: "../coffeeshop-fix-b" })).to be_allow
+      expect(bundle.tool_call({ name: "execute", content: "ls coffeeshop-fix-a" }, cwd: main)).to be_allow
+      expect(notices).to be_empty
+    end
+
+    it "leaves another worktree's name as written in correct mode" do
+      settings["mode"] = "correct"
+      shell("rm -r ../coffeeshop-fix-b/tmp")
+      expect(notices).to be_empty
+    end
+
+    it "still rejects a name no worktree has, and a typo after a real one" do
+      expect(shell("ls ../coffeeshop-fix-c").reason).to include('away from the known name "coffeeshop-fix-a"')
+      expect(shell("diff ../coffeeshop-fix-b ../cofeeshop-fix-a").reason).to include('"cofeeshop-fix-a" in the command')
+    end
+
+    it "protects the main checkout's name too" do
+      expect(shell("ls ../cofeeshop/lib").reason)
+        .to include('"cofeeshop" in the command is 1 edit away from the known name "coffeeshop"')
+    end
+
+    it "asks git for the worktrees only at a near miss" do
+      klass = bundle.namespace.const_get(:KnownNames)
+      shell("ls ../coffeeshop") # the main checkout's name is kept from here on
+      expect_any_instance_of(klass).not_to receive(:worktrees)
+      expect(shell("ls ../coffeeshop-fix-a ../elsewhere")).to be_allow
+    end
+  end
+
   it "lets through a numbered sibling of a configured name" do
     settings.merge!("names" => ["build-2"])
     expect(shell("ls build-3")).to be_allow
