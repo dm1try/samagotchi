@@ -1324,6 +1324,7 @@ module Samagotchi
         reset_prompt: -> { reset_prompt!(:toolkit) },
         refresh_index: -> { @tool_index.refresh! },
         muted: -> { @hidden_memories },
+        bundles_hint: -> { @session_bundles.hint },
         emit: ->(sink, event) { emit_event(sink, event) },
         notify: ->(text, level, source, extra:) { hook_notify(text, level, source, extra: extra) }
       )

@@ -42,7 +42,7 @@ module Samagotchi
     # What a new session with nothing named starts without: config.yml's
     # names, less those that can't be out (.refusal).
     # @param named [Array<String>] bundles the session's start names
-    #   (--bundle, --set BUNDLE.KEY): in it
+    #   (--bundle, --set BUNDLE.KEY, its toolkit's): in it
     # @return [Array<String>]
     def self.configured(named: [])
       (ConfigFile.bundles_on_demand - named).select { |name| refusal(name).nil? }
@@ -161,6 +161,13 @@ module Samagotchi
     def out?(name) = @standings.key?(name.to_s)
 
     def none? = @standings.empty?
+
+    # The end of a line about a name the session doesn't know, which may be
+    # an out bundle's.
+    # @return [String] "" with none out
+    def hint
+      none? ? "" : ". Out of this session: #{out.join(", ")} (/bundle NAME loads one, --bundle NAME starts a session with it)"
+    end
 
     # +name+ is in the session from now on. One frozen Hash is swapped for
     # another: a reader on another thread sees one whole list.

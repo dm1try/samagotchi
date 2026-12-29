@@ -15,6 +15,7 @@ require "samagotchi/session_bundles"
 require "samagotchi/session_commands"
 require "samagotchi/session_manager"
 require "samagotchi/terminal_ui"
+require "samagotchi/tools/delegate"
 require "samagotchi/worker"
 
 # Bundles on demand in a real Engine: what config.yml's bundle.on_demand
@@ -198,6 +199,47 @@ RSpec.describe "Bundles on demand" do
       kept = new_session
       config({})
       expect(one_shot.call(session_id: kept.id).engine.session_bundles.out).to eq(["notes"])
+    end
+  end
+
+  describe "a toolkit of an out bundle" do
+    before do
+      shipped("coordinator")
+      install("notes", command_plugin("notes"))
+      on_demand("coordinator", "notes")
+      allow(Process).to receive_messages(spawn: 12_345, detach: nil)
+    end
+
+    def delegated(parent_engine, **given)
+      peers = Samagotchi::Engine::PeerView.new(parent_engine)
+      out = Samagotchi::Tools::Delegate.call("build it", wait: false, peers: peers, **given)
+      id = out[/^session: (\S+)/, 1] or raise out
+      Samagotchi::Session.load(id, state_dir: state_dir)
+    end
+
+    it "comes into a delegate child whose parent has it, named or as config's toolkit.child, and nothing else does" do
+      engine = engine_for(new_session)
+      expect(run(engine, "/bundle coordinator").status).to eq(:ok)
+      child = delegated(engine, toolkit: "coding")
+      expect(child.bundles_out).to eq(["notes"])
+      expect(delegated(engine).bundles_out).to eq(%w[coordinator notes])
+      built = engine_for(child)
+      expect(built.resolved_toolkit(child)).to have_attributes(name: "coding", fallback: nil, prompt: include("Be concise"))
+
+      config("bundle" => { "on_demand" => %w[coordinator notes] },
+             "toolkit" => { "child" => "mine", "kits" => { "mine" => { "base" => "coding", "remove" => ["edit"] } } })
+      based = engine_for(new_session(setup: Samagotchi::SessionSetup.new(bundles_out: ["notes"])))
+      expect(delegated(based).bundles_out).to eq(["notes"])
+    end
+
+    it "declares everything where its bundle can't be known, and the warning names what is out" do
+      engine = engine_for(new_session(setup: Samagotchi::SessionSetup.new(toolkit: Samagotchi::Toolkit.new(name: "coordinator"))))
+      events = []
+      engine.instance_variable_get(:@toolkit_binding).apply!(engine.session, ->(event) { events << event })
+      hint = "Out of this session: coordinator, notes (/bundle NAME loads one, --bundle NAME starts a session with it)"
+      expect(events.map { |event| event[:message] })
+        .to eq(["coordinator: no toolkit named coordinator; this session declares every tool (full) until it resolves. #{hint}"])
+      expect(run(engine, "/toolkit coding").output).to end_with(". #{hint}")
     end
   end
 

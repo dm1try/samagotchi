@@ -186,6 +186,7 @@ module Samagotchi
         child = SessionManager.spawn_session(prompt: task, working_directory: folder,
                                              model_name: child_model(model, parent),
                                              parent_id: parent.id, delegate: true, setup: setup, state_dir: state_dir,
+                                             kit_bundles: peers.kit_bundles,
                                              client_id: ClientId.delegate(parent.id))
         DelegateWait.mark_started(parent.id, child, state_dir: state_dir)
         # An unlisted model's line: notice_lines when the child's conversation

@@ -2064,7 +2064,8 @@ A loaded bundle stays for the rest of the session, after a worker restart too. T
 start a new session.
 
 The list is taken when a session is created and saved in it. An edit of config.yml changes no session there is; a
-continue and a fork keep the list of their session; a delegate child is a new session and gets config's. A bundle you install later is in every session.
+continue and a fork keep the list of their session; a delegate child is a new session and gets config's, less the bundle its
+toolkit comes from (`delegate(toolkit: "coding")` brings coordinator in). A bundle you install later is in every session.
 
 Some bundles always load. chi says so in one line at the start and ignores the name:
 
@@ -2079,6 +2080,9 @@ session. Ask its author for `guard: true`, and don't list it until then.
 Good to know:
 
 - A bundle's guardrail rules stay on while the bundle is out.
+- A session you start on an out bundle's toolkit (`chi --toolkit coordinator`, `toolkit.default`) declares every tool
+  and says so, naming the bundles that are out: chi can't know whose toolkit it is. Add `--bundle coordinator`, or
+  `/bundle coordinator` in the session.
 - A bundle upgraded to a guard while it is out stays out of the sessions that run, until a restart or `/bundle NAME`.
 - `/skill list`, `/skill show` and the knowledge index read the memory folders, so they still show an out bundle's
   memories (a memory you `--mute` too).

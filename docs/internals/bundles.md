@@ -264,6 +264,9 @@ doubt a bundle loads). `InstalledBundles.standings` stays whole: installed is no
 - The stand-ins: `SessionCommandCatalog.register_out_bundles` registers a fallback with `Commands::Registry::Entry#out`
   for the bundle's name and its buttons' commands, before the plugins load. `Registry#listing` has them (`out`), no
   completion and no `/help` does. Their words stay out of sight (`private_args`), as the bundle's own command may want.
+- A toolkit: `spawn_session`'s `kit_bundles:` brings in the bundles the session's kit comes from, whether the kit was
+  named or is config's. Only a delegate's parent knows them (`ToolkitBinding#kit_bundles`, its loaded plugins' kits). Any
+  other new session on an out bundle's kit runs on `full`, with a warning that names the out bundles (`SessionBundles#hint`).
 
 **`/reload NAME`** (hot reload; the user's words: [cli.md](../cli.md#session-commands)). `ReloadCommand` (the
 words, the sender check, the question) over `Engine#reload_plugin`, which builds a `Plugin::Reload` with the Engine's
