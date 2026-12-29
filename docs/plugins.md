@@ -2204,6 +2204,21 @@ context_group: PRs               # optional: the web's one chip for two or more 
   `manifest.yml` when the list is read, so sources attached before the label
   existed group as soon as the bundle that names it is installed.
 
+## A guard
+
+```yaml
+# manifest.yml
+guard: true
+```
+
+The bundle guards the session (loop-guard, cost-cap), so chi always loads it. **Set it on every bundle that guards:** a
+plugin that only denies in an ordinary `before_tool_call` hook looks like any other to chi, and without the key a user
+can leave it out of a session. With it, config.yml's `bundle.on_demand`
+([configuration.md](configuration.md#bundles-on-demand)) can't leave it out. chi also always loads a bundle whose
+plugin is `required: true`, has a fail-closed hook, declares an audience (`chi.audience`) or a late tool source
+(`chi.tool_source`): these need no key. `guard:` changes nothing else: when the plugin fails to load, no tool call is
+denied (that is `plugin: required: true`). An older chi ignores the key.
+
 ## Block renderers
 
 A bundle can draw a fenced code block as a picture in chi web's answers: the model writes ```` ```mermaid ````, the

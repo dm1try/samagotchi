@@ -36,6 +36,11 @@ module Samagotchi
   #   requires_chi_next: true     # optional, shipped bundles — ignored here:
   #                          #   `rake release:bump` raises requires_chi to
   #                          #   the released chi (docs/releasing.md)
+  #   guard: true            # optional — the bundle guards the session: chi
+  #                          #   always loads it (config.yml's
+  #                          #   bundle.on_demand can't leave it out of a
+  #                          #   session). Unlike plugin: required:, a failed
+  #                          #   load denies nothing
   #   needs:                 # optional — outside commands the memories rely on
   #     - command: gh        #   (checked on PATH, never installed; docs/memory.md)
   #       why: reads PRs     #   optional
@@ -134,7 +139,7 @@ module Samagotchi
     # and the Installer say.
     KEYS = %w[name version scope description files hooks trust_level plugin requires_chi requires_chi_next needs
               scripts context_providers context_group block_renderers pages panels message_actions includes session_settings settings
-              command].freeze
+              command guard].freeze
 
     # The first chi release that reads each manifest key or shape (from git:
     # the first tag whose manifest.rb reads it), for `chi bundle check`'s
@@ -164,6 +169,7 @@ module Samagotchi
       "panels.view" => "0.206.0",
       "command" => "0.225.0",
       "message_actions" => "0.225.0"
+      # Unreleased: "guard".
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →
@@ -175,6 +181,9 @@ module Samagotchi
 
     # The scripts/ file `chi bundle run` runs, nil without one.
     attr_reader :command
+
+    # Whether chi always loads the bundle (guard: true).
+    attr_reader :guard
 
     def initialize(path:)
       @path = path
@@ -209,6 +218,7 @@ module Samagotchi
       @pages = parse_pages(raw["pages"])
       @panels = parse_panels(raw["panels"])
       @command = parse_command(raw["command"])
+      @guard = parse_guard(raw["guard"])
       @message_actions, @message_actions_left_out = parse_message_actions(raw["message_actions"])
       @includes = parse_includes(raw["includes"])
       @session_settings = self.class.parse_session_settings(raw["session_settings"])
@@ -350,6 +360,7 @@ module Samagotchi
       found["panels"] = SINCE["panels"] if !@panels.empty? && SINCE.key?("panels")
       found["panels.view"] = SINCE["panels.view"] if @panels.any?(&:view) && SINCE.key?("panels.view")
       found["command"] = SINCE["command"] if @command && SINCE.key?("command")
+      found["guard"] = SINCE["guard"] if @guard && SINCE.key?("guard")
       found["message_actions"] = SINCE["message_actions"] if !@message_actions.empty? && SINCE.key?("message_actions")
       found["plugin.required"] = SINCE["plugin.required"] if @plugin&.dig(:required) && SINCE.key?("plugin.required")
       found["plugin.parts"] = SINCE["plugin.parts"] if @plugin&.dig(:parts) && SINCE.key?("plugin.parts")
@@ -366,7 +377,7 @@ module Samagotchi
     def self.write(dir:, name:, version:, files:, scope: nil, description: "", trust_level: nil,
                    plugin: nil, requires_chi: nil, needs: nil, scripts: {}, context_providers: [], context_group: nil, block_renderers: [], file_descriptions: {},
                    session_settings: [], session_setting_types: {}, settings: nil, setting_types: {}, pages: [], panels: [],
-                   command: nil, message_actions: [], message_actions_left_out: [])
+                   command: nil, guard: false, message_actions: [], message_actions_left_out: [])
       FileUtils.mkdir_p(dir)
       manifest = {
         "name" => name,
@@ -396,6 +407,7 @@ module Samagotchi
       manifest["pages"] = pages.map(&:to_s) unless pages.empty?
       manifest["panels"] = panels.map(&:to_h) unless panels.empty?
       manifest["command"] = command.to_s if command
+      manifest["guard"] = true if guard
       # An entry this chi leaves out is written as it was.
       actions = message_actions.map(&:to_h) + message_actions_left_out.map(&:entry)
       manifest["message_actions"] = actions unless actions.empty?
@@ -528,6 +540,7 @@ module Samagotchi
       @pages = tolerate(problems, "pages", []) { parse_pages(raw["pages"], script_names) }
       @panels = tolerate(problems, "panels", []) { parse_panels(raw["panels"]) }
       @command = tolerate(problems, "command", nil) { parse_command(raw["command"], script_names) }
+      @guard = tolerate(problems, "guard", true) { parse_guard(raw["guard"]) }
       @message_actions, @message_actions_left_out = tolerate(problems, "message_actions", [[], []]) { parse_message_actions(raw["message_actions"]) }
       @includes = tolerate(problems, "includes", []) { parse_includes(raw["includes"]) }
       @session_settings, @session_setting_types = tolerate(problems, "session_settings", [[], {}]) do
@@ -609,6 +622,15 @@ module Samagotchi
         text = v["description"].to_s.strip
         acc[k] = text unless text.empty?
       end
+    end
+
+    # guard: → true or false (absent); anything else is a ValidationError.
+    # A kept manifest whose value doesn't parse counts as a guard
+    # (#read_tolerantly): in doubt the bundle loads.
+    def parse_guard(raw)
+      raise ValidationError, "guard: must be true or false, not #{raw.inspect}" unless [nil, true, false].include?(raw)
+
+      raw == true
     end
 
     # plugin: {file:, sha256:, required:, parts:} → {file:, sha256:} (sha ""

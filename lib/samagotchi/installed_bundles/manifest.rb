@@ -82,7 +82,7 @@ module Samagotchi
                                  :script_names, :context_providers, :context_group, :block_renderers, :pages, :panels, :message_actions, :message_actions_left_out, :session_settings,
                                  :session_setting_types, :settings, :setting_types, :file_descriptions,
                                  :plugin_required, :plugin_parts, :includes, :unknown_keys, :floor_keys, :problems,
-                                 :origin, :command)
+                                 :origin, :command, :guard)
       # The key problems names the kept file's standing under.
       KEPT_FILE = "manifest.yml"
       # How many manifests the cache holds before it starts again.
@@ -155,7 +155,7 @@ module Samagotchi
             block_renderers: pick.call("block_renderers", kept.block_renderers, mirrored.block_renderers),
             pages: pick.call("pages", kept.pages, mirrored.pages),
             panels: pick.call("panels", kept.panels, mirrored.panels),
-            command: pick.call("command", kept.command, mirrored.command),
+            command: pick.call("command", kept.command, mirrored.command), guard: kept.guard,
             message_actions: pick.call("message_actions", kept.message_actions, mirrored.message_actions),
             message_actions_left_out: pick.call("message_actions", kept.message_actions_left_out, mirrored.message_actions_left_out),
             session_settings: session.session_settings, session_setting_types: session.session_setting_types,
@@ -186,7 +186,7 @@ module Samagotchi
             block_renderers: parsed(problems, "block_renderers", []) { BlockRenderers.parse_list(raw["block_renderers"]) },
             pages: [],
             panels: [],
-            command: nil,
+            command: nil, guard: false,
             message_actions: [], message_actions_left_out: [],
             session_settings: list(raw["session_settings"]) || [],
             session_setting_types: types(raw["session_setting_types"]),

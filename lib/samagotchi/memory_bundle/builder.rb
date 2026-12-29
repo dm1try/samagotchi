@@ -232,6 +232,7 @@ module Samagotchi
           pages: manifest&.pages || [],
           panels: manifest&.panels || [],
           command: manifest&.command,
+          guard: manifest&.guard || false,
           message_actions: manifest&.message_actions || [],
           message_actions_left_out: manifest&.message_actions_left_out || [],
           file_descriptions: manifest ? manifest.file_descriptions.slice(*files_map.keys) : {},

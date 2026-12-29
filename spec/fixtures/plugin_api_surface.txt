@@ -539,6 +539,7 @@ manifest.context_group
 manifest.context_providers
 manifest.description
 manifest.files
+manifest.guard
 manifest.hooks
 manifest.includes
 manifest.message_actions experimental
