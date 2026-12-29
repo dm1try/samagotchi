@@ -152,6 +152,9 @@ Reloading a peer bundle swaps its declared names too. A dropped name's pairing s
 are refused as undeclared until a version declares it again. Waiting mail is read on the next worker mail pass after
 the name returns, without needing another message.
 
+A peer bundle that is out of a session ([Bundles on demand](configuration.md#bundles-on-demand)) declares no name
+there, so a message to that session is refused in the same words until `/bundle claude-peer` loads it.
+
 ## Saying something: `chi peer say`
 
 ```sh

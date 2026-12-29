@@ -125,6 +125,12 @@
     "respawn": "same",
     "continue": "same"
   },
+  "bundles_out": {
+    "fork": "same",
+    "delegate": "absent",
+    "respawn": "same",
+    "continue": "same"
+  },
   "prompt_notes": {
     "fork": "default",
     "delegate": "default",

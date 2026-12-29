@@ -9,6 +9,7 @@ require_relative "plugin/reload"
 require_relative "plugin/reload_words"
 require_relative "plugin/secrets"
 require_relative "plugin/trial_folder"
+require_relative "session_bundles"
 
 module Samagotchi
   # /reload: a bundle's plugin switched to other bytes from the next turn on
@@ -98,6 +99,9 @@ module Samagotchi
 
     def runtime = @engine.plugin_runtime
 
+    # Whether the session started without +name+ and nothing brought it in.
+    def left_out?(name) = runtime&.left_out?(name) || false
+
     # Whether +name+ has no standing on disk: a test bundle's name (plan J1).
     def test_bundle?(name) = InstalledBundles.standing(name).nil?
 
@@ -119,6 +123,7 @@ module Samagotchi
       end
       before = versions&.running(name)
       # Read before the build: a plugin's register may make it (ctx.data_dir).
+      @was_out = left_out?(name)
       @data_there = test_bundle?(name) && File.directory?(Paths.plugin_data_dir(name))
       @secrets_there = @data_there && stored_secrets?(name)
       again = ran_before?(line)
@@ -192,6 +197,7 @@ module Samagotchi
 
     def reloaded(outcome, line, before, again, earlier)
       return came_in(outcome, again, earlier) if test_bundle?(outcome.bundle) && outcome.running.nil?
+      return brought_in(outcome, earlier) if @was_out
       return installed_since(outcome, earlier) if outcome.since
 
       head = head(outcome, line, before, again)
@@ -200,6 +206,25 @@ module Samagotchi
       lines << differs_line(outcome)
       lines << only_out(outcome.bundle) if only_out?(outcome)
       lines.concat(after_switch_lines(outcome)).compact.join("\n")
+    end
+
+    # A bundle the session started without (SessionBundles) that came in: a
+    # part of the session from now on, its settings those of the start.
+    def brought_in(outcome, earlier)
+      name = outcome.bundle
+      head = "#{name}@#{short(outcome.code_hash)} is in this session from now on, the installed version"
+      head = "#{head} (from an earlier question)" if earlier
+      ["#{head}: #{registered(outcome.counts)}. From the next turn on.", index_line(outcome), *after_switch_lines(outcome)]
+        .compact.join("\n")
+    end
+
+    # A tool or prompt text change rebuilt the prompt: its memory index
+    # lists the bundle's memories then (nil), else later.
+    def index_line(outcome)
+      return nil if outcome.tools_changed || outcome.prompt_changed || !memories?(outcome.bundle)
+
+      "Its memories can be read now (memory_read); the prompt's memory index lists them after a restart, or sooner " \
+        "when the prompt is rebuilt."
     end
 
     # A bundle installed after this session started that came in (plan J2):
@@ -214,11 +239,7 @@ module Samagotchi
       head = "#{name}@#{short(outcome.code_hash)} is in, the installed version (installed after this session started)"
       head = "#{head} (from an earlier question)" if earlier
       waits = "Its settings wait for a restart (this session keeps what config.yml held at its start)."
-      # A tool or prompt text change rebuilt the prompt: its index lists them then.
-      if !outcome.tools_changed && !outcome.prompt_changed && memories?(name)
-        waits = "#{waits} Its memories can be read now (memory_read); the prompt's memory index lists them after a " \
-                "restart, or sooner when the prompt is rebuilt."
-      end
+      waits = [waits, index_line(outcome)].compact.join(" ")
       ["#{head}: #{registered(outcome.counts)}. From the next turn on.", waits, *after_switch_lines(outcome)].join("\n")
     end
 
@@ -548,8 +569,15 @@ module Samagotchi
       when :unknown then unknown(name, line)
       when :no_plugin then "bundle #{name} has no plugin"
       when :removed then removed(outcome)
-      when :not_at_start then "#{name} was installed after this session started: `#{way(name, :installed)}` loads it, or #{restart}"
+      when :not_at_start
+        return "#{name} is out of this session: `#{@agent ? way(name, :installed) : "/bundle #{name}"}` loads it" if left_out?(name)
+
+        "#{name} was installed after this session started: `#{way(name, :installed)}` loads it, or #{restart}"
       when :out_of_scope
+        if left_out?(name)
+          return "#{name} is out of this session and can't load on the fly (it has " \
+                 "#{outcome.detail.map { |key| plural(key) }.join(", ")}): #{start_with(name)}"
+        end
         if outcome.since
           return "#{name} was installed after this session started and can't load on the fly (its version on disk has " \
                  "#{outcome.detail.map { |key| plural(key) }.join(", ")}): #{restart} to load it"
@@ -626,8 +654,19 @@ module Samagotchi
       "no bundle named #{name} is installed"
     end
 
+    # How a bundle that is out comes in when nothing brings it in on the
+    # fly: a restart loads one that must load by now (an upgrade made it a
+    # guard); any other stays on the session's saved list.
+    def start_with(name)
+      SessionBundles.refusal(name) ? "#{restart} to load it" : "start a new session with --bundle #{name}"
+    end
+
     def guard(outcome)
       name = outcome.bundle
+      if left_out?(name)
+        return "#{name} is out of this session and is a guard (required: true or a fail-closed hook), which only a start " \
+               "loads: #{start_with(name)}"
+      end
       if outcome.since
         # Installed after the start (plan J2), its manifest's required: true
         # or the version on disk's fail-closed hook: nothing of it ran.

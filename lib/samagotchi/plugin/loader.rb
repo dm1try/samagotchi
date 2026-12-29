@@ -214,11 +214,15 @@ module Samagotchi
       #   required plugin's failure goes (the Engine's guardrail failures);
       #   nil: +failures+, still required
       # @param settings [Hash{String => Hash}] config.yml `bundles:`
+      # @param bundles [SessionBundles, nil] the ones out of the session don't
+      #   load; nil: every one does
       # @return [Array<String>] the bundles whose plugin loaded
-      def load_installed(registries, failures: nil, guardrail_failures: nil, settings: {})
+      def load_installed(registries, failures: nil, guardrail_failures: nil, settings: {}, bundles: nil)
         loaded = []
         InstalledBundles.standings(holding: :plugin) do |standing|
           bundle_name = standing.name
+          next if bundles&.out?(bundle_name)
+
           ok = load_bundle(bundle_name, standing.record, registries, failures: failures, guardrail_failures: guardrail_failures,
                                                                      settings: settings[bundle_name.to_s] || {}, standing: standing)
           loaded << bundle_name if ok

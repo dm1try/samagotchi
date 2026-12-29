@@ -88,6 +88,7 @@ require_relative "memory_orphans"
 require_relative "project_id_clash"
 require_relative "tools/memory"
 require_relative "muted_memories"
+require_relative "session_bundles"
 require_relative "used_memories"
 require_relative "turn_state"
 require_relative "turn_context"
@@ -216,13 +217,16 @@ module Samagotchi
     #   prompt's index, dropped from the preloads, refused by memory_read); a mute wins over a preload
     # @param appended_prompt_files [Array<String>] --append-system-prompt's files (absolute paths; a session's
     #   appended_prompt_files): their text goes into the system prompt after config.yml's append_system_prompt:
+    # @param bundles            [SessionBundles, nil] the bundles that are out of the session (not loaded, their
+    #   memories hidden); nil: none is
     # @param plugins            [Boolean] false: load no bundle plugins (a throwaway Engine for a prompt)
     # @param scratch            [Boolean] a `chi scratch` session: memory writes are refused, and there is no
     #   delegate (a child would outlive it) nor plugin fork
     # @param task_finish_notes  [Boolean] a worker's Engine whose finish wake reports a task the model leaves
     #   running (Worker, TaskWatch): execute's and task_create's descriptions say so
     def initialize(client: nil, host_registry: nil, profile: nil, session_id: nil, no_interrupt: false, model_name: nil, memories: [], muted_memories: [], kernel: nil, recap: nil, reminders: nil,
-                   plugins: true, scratch: false, model_typed: nil, appended_prompt_files: [], task_finish_notes: false)
+                   plugins: true, scratch: false, model_typed: nil, appended_prompt_files: [], task_finish_notes: false,
+                   bundles: nil)
       # The turn as other threads see it (flag, cancel controller, sink,
       # steers) and the idle layer's activity clock. Built first: a plugin
       # may steer or ask whether a turn runs while it loads.
@@ -237,6 +241,13 @@ module Samagotchi
       # What each turn ending keeps and announces (one lookup).
       @turn_endings = build_turn_endings
       @scratch = scratch
+      # Known before the plugins load (the loader leaves the out ones), which
+      # is before the session is bound; #reload_plugin takes one off it.
+      @session_bundles = bundles || SessionBundles.new(nil)
+      # The mutes never change during a session; a bundle brought in shows
+      # its memories (MutedMemories::Hidden).
+      @muted_memory_names = MutedMemories.normalize_list(muted_memories)
+      @hidden_memories = MutedMemories::Hidden.new(@muted_memory_names, @session_bundles)
       @no_interrupt = no_interrupt
       @chat_backend = nil
       @chat_backend_mutex = Mutex.new
@@ -328,7 +339,7 @@ module Samagotchi
       @first_turn = true
       # The tool host and what it reads of the Engine; then the kernel (built
       # here, or a spec's) and the native backend over it.
-      wire_kernel(kernel, muted_memories)
+      wire_kernel(kernel)
       # The turn-end warm-up's stage, over that kernel.
       @turn_warmup = build_turn_warmup
       Log.debug(:model, "backend", provider: backend.provider) if Log.level?(:debug)
@@ -390,6 +401,7 @@ module Samagotchi
       restrict_scratch_tools! if @scratch
       # Likewise the slash commands its SessionCommands run.
       @command_registry = SessionCommandCatalog.register_builtins(Commands::Registry.new)
+      SessionCommandCatalog.register_out_bundles(@command_registry, @session_bundles.command_words)
       # Installed bundles' plugins add commands, tools and hooks to these
       # (docs/plugins.md); one that fails is announced with the load
       # failures, and the rest still load.
@@ -467,10 +479,7 @@ module Samagotchi
     # guard), the kernel on it, and the native backend over that. After the
     # plugins load. Nothing per turn: a turn's TurnContext goes down the
     # backend's complete (#generate).
-    def wire_kernel(kernel, muted_memories)
-      # The mutes never change during a session: the host's memory_read
-      # guard reads the same list for every turn.
-      @muted_memory_names = MutedMemories.normalize_list(muted_memories)
+    def wire_kernel(kernel)
       # Where the approvals live; also where list_sessions and send_note
       # look for other sessions (a worker moves it, Worker).
       self.guardrail_state_dir = Session.default_state_dir
@@ -481,7 +490,7 @@ module Samagotchi
       # and what the log says of a cache miss.
       @reprefill = ReprefillMeter.new
       services = ToolHost::Services.new(
-        hooks: @hooks, tools: @tools, reminder_store: @reminder_store, muted_memory_names: @muted_memory_names,
+        hooks: @hooks, tools: @tools, reminder_store: @reminder_store, muted_memory_names: @hidden_memories,
         # ask_user_question blocks on the Engine's question flow (TUI/Web answer it).
         question_handler: proc { |payload| request_question(payload) },
         # list_sessions and send_note speak for whichever session runs now.
@@ -544,7 +553,7 @@ module Samagotchi
       EventFanout.new(
         observer: -> { @event_log },
         used_memories: -> { @used_memories },
-        muted: -> { @muted_memory_names },
+        muted: -> { @hidden_memories },
         steer_cut: -> { @steer_cut },
         thinking_notices: -> { @thinking_notices },
         metrics: -> { @metrics },
@@ -647,7 +656,7 @@ module Samagotchi
       SystemPrompt.new(profile: -> { profile }, tools: -> { @tools }, session: -> { @session },
                        thinking: -> { turn_thinking }, model: -> { model_identity },
                        model_notes: -> { model_notes }, memories: memories,
-                       muted_memory_names: @muted_memory_names, appended_files: appended_prompt_files,
+                       muted_memory_names: @hidden_memories, appended_files: appended_prompt_files,
                        participants: -> { @participants_line },
                        sections: -> { @prompt_sections ? @prompt_sections.render(@session&.id) : [] })
     end
@@ -1314,6 +1323,7 @@ module Samagotchi
         can_stage: -> { !turn_running? && !history? },
         reset_prompt: -> { reset_prompt!(:toolkit) },
         refresh_index: -> { @tool_index.refresh! },
+        muted: -> { @hidden_memories },
         emit: ->(sink, event) { emit_event(sink, event) },
         notify: ->(text, level, source, extra:) { hook_notify(text, level, source, extra: extra) }
       )

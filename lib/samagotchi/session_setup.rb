@@ -2,6 +2,7 @@
 
 require_relative "llm_context_override"
 require_relative "reasoning_history"
+require_relative "session_bundles"
 require_relative "thinking"
 require_relative "toolkit"
 require_relative "session_config"
@@ -26,7 +27,9 @@ module Samagotchi
   # +working_set_pins+ the items the user pinned in the working set
   # (WorkingSetPin; [] with none), +preloaded_memory_names+ and
   # +muted_memory_names+ the names --memory and --mute selected ([] with
-  # none). A delegate source's reserved memory is not copied to a normal
+  # none), +bundles_out+ the bundles the session starts without
+  # (Session#bundles_out): nil is config.yml's bundle.on_demand
+  # (SessionManager.spawn_session fills it in), a list, [] too, is kept. A delegate source's reserved memory is not copied to a normal
   # child, and a fork cannot inherit it because its parent_id would mark it
   # as a delegate.
   #
@@ -37,17 +40,18 @@ module Samagotchi
   # person's new-session request builds one with .from_request.
   SessionSetup = Data.define(:llm_context, :thinking, :reasoning_history, :appended_prompt_files,
                              :preloaded_memory_names, :muted_memory_names, :toolkit, :toolkit_origin, :settings,
-                             :parent_answers, :working_set_pins) do
+                             :parent_answers, :working_set_pins, :bundles_out) do
     def initialize(llm_context: nil, thinking: nil, reasoning_history: nil, appended_prompt_files: [], toolkit: nil,
                    preloaded_memory_names: [], muted_memory_names: [], toolkit_origin: nil, settings: nil,
-                   parent_answers: nil, working_set_pins: [])
+                   parent_answers: nil, working_set_pins: [], bundles_out: nil)
       toolkit_origin ||= "chosen" if toolkit
       super(llm_context: llm_context, thinking: thinking, reasoning_history: reasoning_history,
             appended_prompt_files: Array(appended_prompt_files).map(&:to_s).freeze, toolkit: toolkit,
             preloaded_memory_names: name_list(preloaded_memory_names),
             muted_memory_names: name_list(muted_memory_names), toolkit_origin: toolkit_origin&.to_s,
             settings: SessionConfig::Settings.of(settings), parent_answers: parent_answers&.to_s,
-            working_set_pins: WorkingSetPin.list(working_set_pins))
+            working_set_pins: WorkingSetPin.list(working_set_pins),
+            bundles_out: bundles_out.nil? ? nil : name_list(bundles_out))
     end
 
     # Every member at its default: none of the session's own settings.
@@ -74,12 +78,16 @@ module Samagotchi
     # @param toolkit [Toolkit, nil] --toolkit/--tool/--no-tool's
     # @param settings [SessionConfig::Settings, nil] --set's
     # @param parent_answers [String, Symbol, nil] --parent-answers' level
+    # @param bundles [Array<String>, nil] --bundle's: in the session, as is a
+    #   bundle +settings+ sets a key of; the others config.yml's
+    #   bundle.on_demand names are out (SessionBundles.requested)
     # @return [SessionSetup]
     def self.from_request(memories: nil, muted: nil, llm_context: nil, thinking: nil, appended_prompt_files: nil,
-                          toolkit: nil, settings: nil, parent_answers: nil)
+                          toolkit: nil, settings: nil, parent_answers: nil, bundles: nil)
       new(preloaded_memory_names: memories, muted_memory_names: muted, llm_context: llm_context,
           thinking: Thinking.session_level(thinking), appended_prompt_files: appended_prompt_files,
-          toolkit: toolkit, settings: settings, parent_answers: parent_answers)
+          toolkit: toolkit, settings: settings, parent_answers: parent_answers,
+          bundles_out: SessionBundles.requested(bundles, settings))
     end
 
     # A session's own setup, for a session that starts from it: each
@@ -113,6 +121,8 @@ module Samagotchi
   # it is: member => (session) -> value.
   SessionSetup::CARRY = {
     toolkit: ->(session) { Toolkit.of(session.toolkit) },
-    toolkit_origin: ->(_session) { "inherited" }
+    toolkit_origin: ->(_session) { "inherited" },
+    # Never nil: config.yml's list today is a new session's.
+    bundles_out: ->(session) { Array(session.bundles_out) }
   }.freeze
 end

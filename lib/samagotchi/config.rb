@@ -6,6 +6,7 @@ require_relative "log"
 require_relative "model_ref"
 require_relative "paths"
 require_relative "config/file_problem"
+require_relative "config/on_demand"
 require_relative "config/restart_watch"
 
 module Samagotchi
@@ -472,8 +473,9 @@ module Samagotchi
     # The keys a hosts.<name>.models.<id>.price may hold (ModelPrice.parse).
     MODEL_PRICE_KEYS = %w[input cache_read cache_write output].freeze
     # Section keys beyond the registry's: guardrails' YAML rules (Engine#guardrail_rules).
-    # And toolkit's kits (Toolkit.kits), and bundles' judgments' settings (SystemOne::JudgmentSettings).
-    SECTION_EXTRA_KEYS = { "guardrails" => %w[rules disable].freeze, "toolkit" => %w[kits].freeze, "system_one" => %w[judgments].freeze }.freeze
+    # And toolkit's kits (Toolkit.kits), bundles' judgments' settings (SystemOne::JudgmentSettings) and Config::OnDemand's.
+    SECTION_EXTRA_KEYS = { "guardrails" => %w[rules disable].freeze, "toolkit" => %w[kits].freeze, "system_one" => %w[judgments].freeze,
+                           "bundle" => %w[on_demand].freeze }.freeze
 
     # guardrails.system_one's keys that moved to system_one (SystemOne::Client.from_config).
     SYSTEM_ONE_MOVED_KEYS = %w[host model timeout_ms].freeze
@@ -778,6 +780,8 @@ module Samagotchi
             []
           elsif MAP_ENTRY_KEYS.key?(key)
             map_entry_problems(key, value)
+          elsif key == "bundle"
+            OnDemand.problems(value)
           elsif value.is_a?(Hash) && (known_sections.include?(key) || ENTRIES.any? { |e| e.yaml_path.size > 1 && e.section == key })
             value.flat_map { |leaf, inner| leaf_problems("#{key}.#{leaf}", inner) }
           elsif known_sections.include?(key)
@@ -1428,6 +1432,9 @@ module Samagotchi
     rescue StandardError # degrade-ok: Config↔Log: Log resolves its file and level through Config
       {}
     end
+
+    # @return [Array<String>] Config::OnDemand.names
+    def bundles_on_demand(env: ENV, path: global_path(env: env)) = Config::OnDemand.names(section("bundle", env: env, path: path))
 
     def model_aliases(env: ENV, path: global_path(env: env))
       aliases_in(read_yaml(env: env, path: path))

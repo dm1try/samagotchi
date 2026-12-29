@@ -37,7 +37,7 @@ module Samagotchi
       # loses the muted memories' lines; a muted name in a comma list is
       # refused with its own error line and the rest is read as usual.
       def muted_memory_read(call)
-        muted = Array(@host.services.muted_memory_names)
+        muted = @host.services.muted_memory_names || []
         content = call[:content].to_s
         read = lambda do |names|
           Tools::MemoryRead.call(names, scope: call[:scope], model_key: model_key, fallback_model_key: @context.fallback_model_key)
@@ -49,7 +49,7 @@ module Samagotchi
         refused, allowed = names.partition { |name| MutedMemories.muted?(name, muted) }
         return read.call(content) if refused.empty?
 
-        errors = refused.map { |name| "Error: memory '#{name}' is muted for this session" }
+        errors = refused.map { |name| "Error: memory '#{name}' #{MutedMemories.why(name, muted)}" }
         return errors.join("\n") if allowed.empty?
 
         found = read.call(allowed.join(","))

@@ -238,7 +238,8 @@ module Samagotchi
       end
 
       def not_at_start(name)
-        "#{name} was installed after this session started: #{TOOL}(bundle: #{name.inspect}) loads the installed version"
+        why = @runtime.left_out?(name) ? "is out of this session" : "was installed after this session started"
+        "#{name} #{why}: #{TOOL}(bundle: #{name.inspect}) loads the installed version"
       end
 
       # Step 4's verdict: tool plugin_reload, rule plugin-switch, a fresh

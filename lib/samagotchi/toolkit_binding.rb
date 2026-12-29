@@ -32,9 +32,11 @@ module Samagotchi
     #   for the Registry's toolkit (Tools::ToolIndex#refresh!)
     # @param emit         [#call] (sink, event) → emits to a turn's sink + observers
     # @param notify       [#call] (text, level, source, extra:) → a notice
-    def initialize(tools:, session:, state_dir:, can_stage:, reset_prompt:, emit:, notify:, refresh_index: -> {})
+    def initialize(tools:, session:, state_dir:, can_stage:, reset_prompt:, emit:, notify:, refresh_index: -> {}, muted: -> { session.call&.muted_memory_names })
       @tools = tools
       @session = session
+      # The memory names the session doesn't see: a kit in one is none of its.
+      @muted = muted
       @state_dir = state_dir
       @can_stage = can_stage
       @reset_prompt = reset_prompt
@@ -308,7 +310,7 @@ module Samagotchi
     # Read once per (folder, muted names): a call before the session exists
     # (no project folder yet) never hides the project's kits afterwards.
     def memory_kits_for(session)
-      key = [session&.working_directory, MutedMemories.normalize_list(session&.muted_memory_names)]
+      key = [session&.working_directory, MutedMemories.normalize_list(@muted.call.to_a)]
       @memory_kits = { key => load_memory_kits(*key) } unless @memory_kits&.key?(key)
       @memory_kits[key]
     end

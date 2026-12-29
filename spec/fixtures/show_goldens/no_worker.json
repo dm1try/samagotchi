@@ -419,6 +419,15 @@
       "source": "core"
     },
     {
+      "name": "/bundle",
+      "description": "load a bundle that is out of this session (NAME); alone, list them",
+      "anytime": false,
+      "mid_turn": "depends",
+      "local": false,
+      "uis": null,
+      "source": "core"
+    },
+    {
       "name": "/title",
       "description": "show or set this session's title (--clear: back to its first message)",
       "anytime": true,

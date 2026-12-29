@@ -31,8 +31,9 @@ module Samagotchi
     # - hooks: the Hooks::Registry the loops fire (nil: none); the Engine's
     # - tools: the Tools::Registry #dispatch runs (the built-ins by default)
     # - reminder_store: the ReminderStore the reminder tools write (nil: none)
-    # - muted_memory_names: the session's muted memories (normalized names,
-    #   MutedMemories), refused by memory_read; nil: none
+    # - muted_memory_names: what the session doesn't see (normalized names
+    #   or a MutedMemories::Hidden, the out bundles' too), refused by
+    #   memory_read; nil: none
     # - question_handler: answers ask_user_question (payload → answer
     #   string; the Engine's blocking request_question); nil: headless
     # - peers: Tools::Peers (or the Engine's PeerView): the session

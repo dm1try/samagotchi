@@ -40,6 +40,8 @@ module Samagotchi
     RUNNING_COMMAND = "/running"
     # ReloadCommand::NAME (a spec keeps them the same), as DRIVER_COMMAND.
     RELOAD_COMMAND = "/reload"
+    # OnDemandCommand::NAME (a spec keeps them the same), as DRIVER_COMMAND.
+    BUNDLE_COMMAND = "/bundle"
     REASONING_HISTORY_COMMAND = ReasoningHistoryCommand::NAME
     WORKING_SET_COMMAND = WorkingSetCommand::NAME
     # EditsCommand::NAME (a spec keeps them the same), as DRIVER_COMMAND:
@@ -130,6 +132,10 @@ module Samagotchi
       registry.register(RELOAD_COMMAND, "switch a bundle's plugin: NAME (as installed), --from PATH, --back, --to HASH; alone, list them", id: :reload, mid_turn: :queue) do |text|
         reload(text)
       end
+      # Loads a bundle that is out of the session, as /reload does; alone,
+      # it only lists them.
+      registry.register(BUNDLE_COMMAND, "load a bundle that is out of this session (NAME); alone, list them",
+                        id: :bundle, mid_turn: show_mid_turn(BUNDLE_COMMAND)) { |text| bundle(text) }
       # Only a name: renaming a running session doesn't wait for its turn.
       registry.register(TITLE_COMMAND, "show or set this session's title (--clear: back to its first message)",
                         id: :title, anytime: true, match: ->(text) { text.match?(%r{\A/title(?:\s+.*)?\z}) }) { |text| title(text) }
@@ -192,6 +198,33 @@ module Samagotchi
         end
       end
       registry
+    end
+
+    # The words of the bundles that are out of the session (/btw: SessionBundles#command_words)
+    # answer how to load one, with text after them too, so none of it goes
+    # to the model. A name the session has a command for already is left.
+    # Before the plugins load: a loaded bundle's command takes its place.
+    # @param words [Hash{String => String}] command name => out bundle
+    # @return [void]
+    def self.register_out_bundles(registry, words)
+      taken = registry.entries.map(&:name)
+      words.each do |name, bundle|
+        next if taken.include?(name)
+
+        text = "the bundle #{bundle} is out of this session: #{BUNDLE_COMMAND} #{bundle} loads it"
+        # private_args: the bundle's own command may keep its words out of sight.
+        registry.register(name, text, anytime: true, private_args: true, fallback: text, out: bundle) { |_text| reply("#{name}: #{text}", status: :error) }
+      end
+    end
+
+    # The commands of a session with no worker, as Registry#listing gives
+    # them: core's, and the words of the bundles that are out of it.
+    # @param bundles [SessionBundles]
+    # @return [Array<Hash>]
+    def self.idle_listing(bundles)
+      return builtin_registry.listing if bundles.none?
+
+      register_builtins(Commands::Registry.new).tap { |registry| register_out_bundles(registry, bundles.command_words) }.listing
     end
 
     # What a participants fallback answers, and what its refusal says.

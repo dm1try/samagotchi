@@ -31,6 +31,7 @@ RSpec.describe Samagotchi::ComposerRoute do
     "/thinking" => %w[command command],
     "/reasoning-history" => %w[command command],
     "/toolkit" => %w[command command],
+    "/bundle" => %w[command command],
     "/parent-answers" => %w[command command],
     "/title" => %w[command command],
     "/driver" => %w[command command],

@@ -36,7 +36,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
   the TUI shows its session's debug records (`TerminalUI::LogTail`). `chi scratch` runs attached on a scratch worker
   that deletes the session when its terminal leaves.
 - Flags that shape a *new* session (`--memory`, `--mute`, `--toolkit`/`--tool`/`--no-tool`, `--append-system-prompt`,
-  `--set`) are saved in it at creation and ignored with `--attach`/`--resume`; `--model` is for this run only,
+  `--set`, `--bundle`) are saved in it at creation and ignored with `--attach`/`--resume`; `--model` is for this run only,
   `--thinking` and `--llm-context*` are the session's own, saved. Saved means a respawn, a fork and a continue keep
   them (a toolkit is never re-resolved from config).
 - `--remote NAME` / `CHI_REMOTE` (the flag wins) runs the session commands (`send`, `answer`, `note`, a session's
@@ -115,6 +115,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - The project env (`ProjectEnv`, `session.project_env`, the chi shim) → `docs/sessions.md` (Project env); the env tools spawn with → `docs/internals/background-tasks.md`
 - Writing a bundle (the walkthrough, `chi bundle new`/`check`/`test`/`try`) → `docs/bundle-authoring.md`; a bundle in its own repo, pinned by chi (`MemoryBundle::Pin`) → `docs/bundle-authoring-repo.md`
 - Toolkits (which tools a session declares, `/toolkit`, `chi.toolkit`) → `docs/configuration.md` (Toolkits); the session field → `docs/sessions.md`
+- Bundles on demand (`bundle.on_demand`, `SessionBundles`, `/bundle`, `--bundle`) → `docs/internals/bundles.md`; the user side → `docs/configuration.md`
 - Bundle install, upgrade and build → `docs/internals/bundles.md`; `/reload NAME` (`ReloadCommand`, `Plugin::Reload`,
   `Plugin::Swap`, `Engine#reload_plugin`, `Plugin::Runtime`, `Plugin::ReloadCheck`) → `docs/internals/bundles.md` (`/reload NAME`);
   the agent's read (`chi self plugins`, `SelfReport::Plugins`, the Bridge's `GET /plugins`, `Bridge::PluginsRoute`) →

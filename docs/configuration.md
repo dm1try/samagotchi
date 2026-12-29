@@ -133,6 +133,7 @@ settings for its hooks, see [Hooks: Settings](hooks.md#settings); a session's ow
 `--set BUNDLE.KEY=VALUE`, for a key the bundle's manifest lists in `session_settings:`, lays over them, see
 [Per-session settings](plugins.md#per-session-settings); a name no installed bundle has, a key its manifest's `settings:` rules out, or a bundle this chi is too old for (its `requires_chi`), warns at the start of the first session to find it and again only when the findings change or come back (a digest of the lines shown is stamped in `$XDG_STATE_HOME/samagotchi/bundles_warned`; the log has them from every session); `--set KEY=VALUE` does the same for a few core keys,
 see "Per-session settings" below),
+`bundle:` (which bundles a new session starts without, see [Bundles on demand](#bundles-on-demand)),
 `memories:` and `append_system_prompt:` (see "Appended prompt files"). Their entry names (host names, model ids, aliases) are yours to
 choose. The `memories:` list is the persistent baseline for preloaded memory entries —
 the same name shape as `--memory` (bare name or `scope/name`), merged under
@@ -177,6 +178,7 @@ or `chi web` restart.
 | `guardrails.*` | Next tool call or approval | Guardrail rules and disable lists are reloaded when the config file changes; rule settings take effect on that evaluation. `guardrails.parent_answers` is checked when a parent answers a question. |
 | `system_one.host`, `system_one.model`, `system_one.timeout_ms`, `system_one.runs`, `system_one.judgments` | Next tool call or approval | Each ask reads them. |
 | `hooks`, `bundles` | Worker start | Hooks, plugins and their bundle settings load with the engine. |
+| `bundle.on_demand` | Session creation | A session saves the names that are out; an edit later changes no session there is. |
 | `recap.*` | Worker start | The engine builds its recap job at start, and again when it binds a session with its own `recap.enabled` or `recap.sentences` (`--set`, see "Per-session settings") and when `/recap on\|off\|default` changes the session's own value. |
 | `session.idle_exit_minutes`, `session.project_env`, `session.carry_last_answer`, `session.keep_empty`, `session.split_messages`, `session.max_children`, `session.delegate_reports`, `session.task_wakes`, `session.max_wakes` | Worker start or next matching lifecycle decision | Existing workers keep their idle-exit timer and project env; the other values are read for the next corresponding decision. |
 | `session.retention_*`, `session.max_count`, `session.keep_status`, `session.sweep_interval_hours` | Next retention sweep | `chi web` sweeps on its configured schedule and on `GET /api/sessions`; `chi sessions prune` uses the values for that invocation. The sweep interval is checked on the next hub tick. |
@@ -2034,6 +2036,55 @@ toolkit:
   (`api: anthropic`; [wire details](internals/anthropic.md#tool-changes-ctxload_tools)). It is never the system head,
   counts as conversation, is hidden in the web and TUI histories and goes to no other wire. Either way the names stay
   deferred for the session's life, across respawns, `--resume` and forks.
+
+## Bundles on demand
+
+```yaml
+bundle:
+  on_demand: [btw, wiki]    # new sessions start without these
+```
+
+A bundle listed here stays installed, and a new session starts without it: its plugin isn't loaded, so its tools,
+prompt text, hooks and commands aren't there; its memories are in no prompt and `memory_read` says how to load the
+bundle; and chi web shows none of its buttons, panels and chips in that session. This keeps the prompt short, and
+the tool list too, for bundles you use now and then. With nothing listed every bundle loads, as always.
+
+To have one in a session:
+
+- `/bundle NAME` in the session loads it, from the next turn on; `/bundle` alone lists what is out. Its command says
+  so too: `/btw what was that?` answers `/btw: the bundle btw is out of this session: /bundle btw loads it`, and the
+  question goes to nobody. When the bundle adds a tool or a prompt text, chi asks first, because the prompt cache
+  restarts once (as for `/reload`, see [Session commands](cli.md#session-commands)). Only you load one, at a terminal
+  or a web tab; an agent can ask you with its `plugin_reload` tool.
+- `chi --bundle NAME` starts a new session with it (repeatable, a comma list too; `chi send --new`, one-turn runs,
+  `chi --remote` and `POST /api/sessions`' `bundles` take it as well). `--set NAME.KEY=VALUE` brings its bundle in too.
+
+A loaded bundle stays for the rest of the session, after a worker restart too. There is no way to take it out again:
+start a new session.
+
+The list is taken when a session is created and saved in it. An edit of config.yml changes no session there is; a
+continue and a fork keep the list of their session; a delegate child is a new session and gets config's. A bundle you install later is in every session.
+
+Some bundles always load. chi says so in one line at the start and ignores the name:
+
+- guards: a bundle whose manifest has `guard: true` ([docs/plugins.md](plugins.md#a-guard): loop-guard, cost-cap,
+  work-cap, slow-commands), a `required: true` plugin or a fail-closed hook;
+- participants (what the people you invite see is the bundle's) and mcp (its tools are declared at a session's start);
+- a bundle with no plugin (guardrails, model-notes): there is nothing to load later.
+
+A guard from someone else that says none of this in its manifest or code can be left out, and then nothing guards that
+session. Ask its author for `guard: true`, and don't list it until then.
+
+Good to know:
+
+- A bundle's guardrail rules stay on while the bundle is out.
+- A bundle upgraded to a guard while it is out stays out of the sessions that run, until a restart or `/bundle NAME`.
+- `/skill list`, `/skill show` and the knowledge index read the memory folders, so they still show an out bundle's
+  memories (a memory you `--mute` too).
+- A peer bundle (claude-peer) that is out takes no messages: the other agent is told that no bundle in that session
+  declares the name. Mail that is already there waits until the bundle is loaded.
+- A memory of your own with the same name as one of an out bundle's is hidden too, as `--mute` hides both scopes.
+- `bundle:` is one letter from `bundles:`, where each bundle's settings are. A wrong key under it gets one warning.
 
 ## LLM context: the forget layer
 

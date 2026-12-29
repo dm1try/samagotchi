@@ -17,10 +17,14 @@ module Samagotchi
         @used_memories.names
       end
 
-      # @return [Array<String>] the memories hidden from this session (normalized names)
+      # @return [Array<String>] the memories the user muted in this session
+      #   (normalized names), not those of the bundles that are out of it
       def muted_memory_names
         @muted_memory_names.dup
       end
+
+      # @return [SessionBundles] which bundles are out of this session
+      attr_reader :session_bundles
 
       # @return [Array<String>] sorted, deduped names the prompt carries or
       #   will carry on a fresh session

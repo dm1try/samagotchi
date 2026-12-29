@@ -78,11 +78,13 @@ module Samagotchi
       end
 
       # The model notes for the effective model (ModelNotes): matched on its
-      # bare id and key, the session's mutes left out.
+      # bare id and key, the session's hidden memories left out.
+      # @param muted [Array<String>, MutedMemories::Hidden] the names to leave out
+      # @param warn [Boolean] ModelNotes.for's
       # @return [Array<ModelNotes::Note>]
-      def model_notes
+      def model_notes(muted: @hidden_memories, warn: true)
         ModelNotes.for(name: guardrail_model_name, key: @model_binding.model_key, fallback_key: @model_binding.fallback_model_key,
-                       muted: @muted_memory_names)
+                       muted: muted, warn: warn)
       end
 
       # The model notes the session's prompt carried at its last build

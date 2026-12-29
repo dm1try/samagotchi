@@ -199,7 +199,10 @@ RSpec.describe Samagotchi::Testing::Sandbox do
   #  320 with LLM::ControlTokens and LLM::LlamaServer (llm/control_tokens.rb, llm/llama_server.rb,
   #  the OpenAI adapter's guard for llama.cpp since 2026-12-25; stdlib json, log.rb): under 321,
   #  no margin.
-  it "requires no Engine with the kit, in under 321 chi files" do
+  #  323 with SessionBundles, MutedMemories and Config::OnDemand (session_bundles.rb,
+  #  muted_memories.rb, config/on_demand.rb: which bundles are out of a session, since
+  #  2026-12-29; small, over files the kit loads): under 324.
+  it "requires no Engine with the kit, in under 324 chi files" do
     lib = File.expand_path("../../../lib", __dir__)
     script = 'lib = ARGV.fetch(0); require "samagotchi/testing"; ' \
              'print [$LOADED_FEATURES.count { |f| f.start_with?(lib + "/samagotchi/") }, ' \
@@ -208,6 +211,6 @@ RSpec.describe Samagotchi::Testing::Sandbox do
     expect(status).to be_success, err
     count, engine = out.split
     expect(engine).to eq("nil")
-    expect(Integer(count)).to be < 321
+    expect(Integer(count)).to be < 324
   end
 end

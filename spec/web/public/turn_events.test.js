@@ -327,6 +327,14 @@ test("unknownCommandHint: a typo of a command gets the hint, a prompt gets none"
   assert.equal(unknownCommandHint("/stats", commands), null);
 });
 
+test("a bundle that is out of the session: its word is a command, with text too, and a hint names it last", () => {
+  const commands = [{ name: "/model" }, { name: "/btw", out: "btw" }, { name: "/wiki", out: "wiki" }, { name: "/btw2", out: "btw" }];
+  assert.equal(sessionCommandLine("/btw what was that?", commands), true);
+  assert.equal(unknownCommandHint("/btw", commands), null);
+  assert.equal(unknownCommandHint("/xyz", commands),
+    "Unknown command /xyz. /help lists the commands. Out of this session: btw, wiki (/bundle NAME loads one).");
+});
+
 test("webLocalReply: /archive, /exit and /quit are answered by the page, other commands go to the worker", () => {
   assert.match(webLocalReply("/archive"), /^\/archive: use the archive button/);
   assert.match(webLocalReply("  /EXIT now "), /^\/exit: /);

@@ -759,6 +759,8 @@ module Samagotchi
         # (re)spawn.
         memories: @session.preloaded_memory_names,
         muted_memories: @session.muted_memory_names,
+        # The bundles on demand it started without, less those brought in.
+        bundles: SessionBundles.of(@session),
         appended_prompt_files: @session.appended_prompt_files,
         # The finish wake reports a task the model leaves running: the tool
         # descriptions say so, fixed for this worker (a stable prompt prefix).

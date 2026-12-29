@@ -247,6 +247,24 @@ doesn't answer (any other outcome, a non-200, no reply) each print the plugins o
 version than the one on disk or failed. A child of `execute` asking its own worker while the turn runs was tried
 in a real worker before the route was built: the Bridge answers in milliseconds (each connection has its own thread).
 
+**Bundles on demand** (the user's side: [configuration.md](../configuration.md#bundles-on-demand)). `SessionBundles`
+answers "is NAME out of this session?" for everyone: built from `Session#bundles_out` (`.of`), less the bundles that
+are gone and those that must load (`.must_load`: `guard: true`, `required: true`, a manifest chi can't use or check, and
+a text scan of the plugin's files, `ALWAYS_IN_CODE`, for a fail-closed hook, `chi.audience` and `chi.tool_source`; in
+doubt a bundle loads). `InstalledBundles.standings` stays whole: installed is not the same as in this session.
+- The list: `SessionSetup#bundles_out` is nil (`spawn_session` and the one-shot fill it from
+  `SessionBundles.configured`) or a list, an empty one too (`.of` a session for a continue and a fork, `.requested` for
+  `--bundle` and `--set`), which is kept.
+- Who asks: `Plugin::Loader.load_installed(bundles:)`; `MutedMemories::Hidden`, the one list `SystemPrompt` and the tool
+  host read, which looks the names up at each use, so a load shows them (the user's mutes stay `muted_memory_names`);
+  `Plugin::Runtime#left_out?` for the words of `/reload`, `plugin_reload` and `chi self plugins`; the judgments' warning.
+- The load: `Engine#reload_plugin` takes the name off and saves the session, whoever asked (`/bundle`:
+  `OnDemandCommand` over `ReloadCommand`). A preloaded memory of the bundle, or a model note of it for the session's model, counts as a prompt text
+  (`Plugin::Reload`'s `memory_texts:`), so it asks and the prompt is rebuilt; an index line alone waits for the next build.
+- The stand-ins: `SessionCommandCatalog.register_out_bundles` registers a fallback with `Commands::Registry::Entry#out`
+  for the bundle's name and its buttons' commands, before the plugins load. `Registry#listing` has them (`out`), no
+  completion and no `/help` does. Their words stay out of sight (`private_args`), as the bundle's own command may want.
+
 **`/reload NAME`** (hot reload; the user's words: [cli.md](../cli.md#session-commands)). `ReloadCommand` (the
 words, the sender check, the question) over `Engine#reload_plugin`, which builds a `Plugin::Reload` with the Engine's
 registries, its `Plugin::Runtime`, `@plugin_failures`, `HookRoutes` and the `bundles:` settings read at start. It runs on

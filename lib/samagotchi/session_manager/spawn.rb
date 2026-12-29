@@ -127,6 +127,7 @@ module Samagotchi
         session.id = session_id if session_id
         session.toolkit = Toolkit.configured(delegate: delegate) if session.toolkit.nil?
         session.toolkit_origin = setup.toolkit_origin || "default"
+        session.bundles_out = SessionBundles.configured if setup.bundles_out.nil?
         # Saved before the worker starts: its first turn is already the requester's.
         session.verify_fresh = verify_fresh
         session.model_warning = model_warning

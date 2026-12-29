@@ -59,7 +59,7 @@ module Samagotchi
 
     # @return [Array<String>] the preload list: the config.yml `memories:`
     #   baseline + --memory (comma-split, deduped), minus the muted ones
-    attr_reader :requested_memories
+    def requested_memories = @preloads.reject { |raw| memory_muted?(raw) }
 
     # @param profile  [#call] → ModelProfile
     # @param tools    [#call] → Tools::Registry, nil (no tools): each build
@@ -70,7 +70,8 @@ module Samagotchi
     # @param model_notes [#call] → Array<ModelNotes::Note>, the effective
     #   model's (none: the section is left out)
     # @param memories [Array<String>] the --memory list
-    # @param muted_memory_names [Array<String>] normalized (MutedMemories)
+    # @param muted_memory_names [Array<String>, MutedMemories::Hidden]
+    #   normalized; a Hidden is asked at each build (#requested_memories too)
     # @param appended_files [Array<String>] chi --append-system-prompt's
     #   files (absolute paths), after config.yml's append_system_prompt:
     # @param participants [#call] → truthy while the session has
@@ -89,7 +90,8 @@ module Samagotchi
       @session_lookup = session
       @thinking_lookup = thinking
       @muted_memory_names = muted_memory_names
-      @requested_memories = effective_preload_list(preload_memory_list(memories))
+      @preloads = preload_memory_list(memories)
+      MutedMemories.warn_preloads(@preloads, @muted_memory_names)
       # Read once, as the memories: list is: a config edit is picked up by
       # a new process. The files' text is read at each build.
       @config_appended = Degrade.call(:prompt, "appended_list_unreadable", fallback: []) { ConfigFile.appended_prompt_files }
@@ -103,10 +105,23 @@ module Samagotchi
       @last = nil
     end
 
+    # The texts of the preloads (config.yml's `memories:`, --memory) whose
+    # name the block takes, hidden or not: what showing them would add.
+    # @return [Hash{String => String}] name => text, those that read
+    def preload_texts
+      @preloads.each_with_object({}) do |raw, texts|
+        scope, name = split_memory_scope(raw)
+        next unless yield(name)
+
+        body = Tools::MemoryRead.call(name, scope: scope, **overlay_keys).to_s
+        texts[name] = body unless body.start_with?("Error:")
+      end
+    end
+
     # @return [Array<String>] the names the session preloads, known before
     #   the prompt is built, unlike #activated_memory_names
     def preloaded_memory_names
-      @requested_memories.map { |raw| split_memory_scope(raw).last }.uniq
+      requested_memories.map { |raw| split_memory_scope(raw).last }.uniq
     end
 
     # A prompt #build made, with what it read while it did: the memory
@@ -735,19 +750,6 @@ module Samagotchi
       merged
     end
 
-    # The merged preload list minus the muted entries: a mute wins over a
-    # preload, whether the preload came from config.yml or --memory.
-    def effective_preload_list(merged)
-      return merged if @muted_memory_names.empty?
-
-      merged.reject do |raw|
-        next false unless memory_muted?(raw)
-
-        Log.warn(:memory, "preload_muted", echo: "Warning: preloaded memory '#{raw}' is muted for this session", memory: raw)
-        true
-      end
-    end
-
     # Once per name for this prompt (the Engine's, one per process): a
     # rebuild (another level, a /model switch) doesn't repeat it.
     def warn_preload_failed(name, echo)
@@ -758,11 +760,12 @@ module Samagotchi
     end
 
     def explicit_memory_section
-      return nil if @requested_memories.empty?
+      requested = requested_memories
+      return nil if requested.empty?
 
       items = []
       @activated_memory_names ||= []
-      @requested_memories.each do |raw|
+      requested.each do |raw|
         names = raw.split(",").map(&:strip).reject(&:empty?)
         names.each do |name|
           scope, actual_name = split_memory_scope(name)
