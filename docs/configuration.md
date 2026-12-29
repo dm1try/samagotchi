@@ -2046,8 +2046,9 @@ bundle:
 
 A bundle listed here stays installed, and a new session starts without it: its plugin isn't loaded, so its tools,
 prompt text, hooks and commands aren't there; its memories are in no prompt and `memory_read` says how to load the
-bundle; and chi web shows none of its buttons, panels and chips in that session. This keeps the prompt short, and
-the tool list too, for bundles you use now and then. With nothing listed every bundle loads, as always.
+bundle; and chi web shows none of its buttons, panels and chips in that session, and a code block it would draw (a
+diagram) as plain code. This keeps the prompt short, and the tool list too, for bundles you use now and then. With
+nothing listed every bundle loads, as always. An open page shows the bundle's parts as soon as it is loaded.
 
 To have one in a session:
 
