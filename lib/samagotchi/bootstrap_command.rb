@@ -83,6 +83,9 @@ module Samagotchi
     # The optional gem chi web renders Markdown with (web.markdown).
     MARKDOWN_GEM = "commonmarker"
     MARKDOWN_HINT = "answers stay plain text — gem install #{MARKDOWN_GEM}, then chi web --web-markdown".freeze
+    # RubyGems' words (Gem::Ext::Builder.build_error) when a gem had no
+    # ready-made build for this Ruby and compiling it failed.
+    NATIVE_BUILD_FAILED = "Failed to build gem native extension"
 
     # @param argv [Array<String>] the arguments after "bootstrap"
     # @param probe [Bootstrap::Probe, nil] (specs)
@@ -442,7 +445,7 @@ module Samagotchi
 
     # true when commonmarker is there or `gem install` (the chi home's gem
     # command, else this Ruby's own) put it there; else one line with gem's
-    # own error (GemUpdate.failure).
+    # own error (GemUpdate.failure), or what to do about a failed build.
     def install_markdown_gem
       return true if @gem_present.call
 
@@ -453,8 +456,22 @@ module Samagotchi
       output, ok = env.empty? ? @gem_runner.run(argv) : @gem_runner.run(argv, env: env)
       return true if ok
 
-      @stdout.puts("#{MARKDOWN_GEM}: install failed (#{GemUpdate.failure(output)}); #{MARKDOWN_HINT}")
+      why = if output.to_s.scrub.include?(NATIVE_BUILD_FAILED)
+              native_build_advice(home)
+            else
+              " (#{GemUpdate.failure(output)}); #{MARKDOWN_HINT}"
+            end
+      @stdout.puts("#{MARKDOWN_GEM}: install failed#{why}")
       false
+    end
+
+    # The Ruby it names is the one gem built for: the chi home's may be
+    # another than this process's, and home.json has no version of it.
+    def native_build_advice(home)
+      here = home.nil? || ChiHome.real(home.ruby) == ChiHome.real(RbConfig.ruby)
+      ": it has no ready-made build for #{here ? "Ruby #{RUBY_VERSION}" : "the chi home's Ruby (#{home.ruby})"} yet, and building it " \
+        "here failed; answers stay plain text — install Rust (rustup.rs), then gem install #{MARKDOWN_GEM} and " \
+        "chi web --web-markdown, or go on without Markdown for now"
     end
 
     def write_markdown

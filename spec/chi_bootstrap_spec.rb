@@ -783,6 +783,36 @@ RSpec.describe "chi bootstrap" do
                                "No such file or directory - /g); ")
       end
 
+      describe "when gem can't build the native extension" do
+        # gem's own output on Ruby 4.1.0 with no cargo and no network, cut.
+        let(:failing) do
+          fake_gem(["Building native extensions. This could take a while...\nERROR:  Error installing commonmarker:\n" \
+                    "\tERROR: Failed to build gem native extension.\n\n    current directory: /g/commonmarker-3.1.0/ext/commonmarker\n" \
+                    "checking for cargo... no\nmake failed, exit code 2\n", false])
+        end
+
+        it "names the running Ruby and advises Rust or no Markdown, and writes nothing" do
+          stub_const("RUBY_VERSION", "9.8.7")
+
+          code, out, err = markdown("y\n", gem_present: false, gem_runner: failing)
+
+          expect([code, err]).to eq([0, ""])
+          expect(out).to include("commonmarker: install failed: it has no ready-made build for Ruby 9.8.7 yet, and building it here failed; " \
+                                 "answers stay plain text — install Rust (rustup.rs), then gem install commonmarker and " \
+                                 "chi web --web-markdown, or go on without Markdown for now\n")
+          expect(written).not_to have_key("web")
+        end
+
+        it "names the chi home's Ruby when that is another one" do
+          record = Samagotchi::ChiHome::Record.new(ruby: "/home/bin/ruby", gem_home: "/hg", gem_path: "/hg", mise: nil,
+                                                   set_at: "t", set_by_version: "1")
+
+          _, out, = markdown("y\n", gem_present: false, gem_runner: failing, home: double("ChiHome", current: record, record_first!: nil))
+
+          expect(out).to include("no ready-made build for the chi home's Ruby (/home/bin/ruby) yet")
+        end
+      end
+
       it "leaves it off on no, and on a closed stdin despite the default" do
         ["n\n", ""].each do |input|
           FileUtils.rm_f(config)
