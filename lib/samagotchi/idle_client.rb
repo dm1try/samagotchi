@@ -55,6 +55,8 @@ module Samagotchi
     # always-thinking model on a Messages host): the thinking counts in the
     # limit, so 512 could all go to it and leave no answer.
     THINKING_MAX_TOKENS = 4096
+    # Seconds the model list of a local server may take (#splash?).
+    LIST_TIMEOUT_SECONDS = 2
 
     # @param base_url [String] the OpenAI API base, e.g. http://host:8081/v1
     # @param api_key_env [String, nil] the variable holding the host's key
@@ -85,6 +87,12 @@ module Samagotchi
                                   auth: auth, stream: false, retries: false, timeout: timeout, env: env, purpose: purpose,
                                   **(dialect ? { dialect: dialect } : {}),
                                   **(api.to_sym == :openai ? control_tokens_options(control_tokens, base_url, api_key_env, auth, env) : {}))
+      return unless api.to_sym == :openai && local?(base_url)
+
+      @lister = lambda do
+        LLM::Adapters.build(api: api, base_url: base_url.to_s, host_name: label, api_key_env: api_key_env, auth: auth,
+                            retries: false, timeout: [timeout, LIST_TIMEOUT_SECONDS].min, env: env)
+      end
     end
 
     # A client for +target+ (an IdleTarget: a recap's, ctx.ask_model's, a
@@ -174,10 +182,7 @@ module Samagotchi
     # without them.
     def control_tokens_options(mode, base_url, api_key_env, auth, env)
       uri = URI(base_url.to_s)
-      if mode.nil?
-        require_relative "host_address"
-        mode = uri.host.nil? || HostAddress.remote_address?(uri.scheme, uri.host) ? :keep : :ask
-      end
+      mode ||= local?(base_url) ? :ask : :keep
       return { control_tokens: mode } unless mode == :ask
 
       { control_tokens: mode, props: lambda { |model|
@@ -189,6 +194,28 @@ module Samagotchi
       { control_tokens: :keep }
     end
 
+    # Whether +base_url+ is a server on this machine or network, by its address.
+    def local?(base_url)
+      require_relative "host_address"
+      uri = URI(base_url.to_s)
+      !uri.host.nil? && !HostAddress.remote_address?(uri.scheme, uri.host)
+    rescue URI::Error
+      false
+    end
+
+    # Whether a local server's model list says it is a Splash. Asked before
+    # each request (another server may have taken the port); a hosted
+    # provider is never asked, and no answer counts as no.
+    def splash?(cancel_controller)
+      return false unless @lister
+
+      @lister.call.list_models(cancel_controller: cancel_controller).any?(&:splash?)
+    rescue LLM::RequestCancelled
+      raise
+    rescue StandardError # degrade-ok: the request goes as to any other host
+      false
+    end
+
     # One plain /chat/completions request. Returns a Summary of the cleaned
     # assistant text ("" when there is nothing after stripping), the served
     # model's name (the one asked when the reply names none) and the first token's
@@ -198,8 +225,9 @@ module Samagotchi
     # or all of it, with "…".
     def generate(messages, max_tokens: MAX_TOKENS, cancel_controller: nil, whole_sentences: true, kind: "recap", options: {},
                  session_id: nil, on_usage: nil)
+      splash = splash?(cancel_controller)
       response = begin
-        request(messages, max_tokens, cancel_controller, options, session_id)
+        request(messages, max_tokens, cancel_controller, options, session_id, splash)
       rescue LLM::BadRequest => e
         raise unless e.reasoning_refused? && next_thinking_step
 
@@ -215,8 +243,10 @@ module Samagotchi
       cut_off = response.finish_reason == "length"
       # Reasoning cut off by max_tokens is the model's thinking, not a recap
       # (a server that ignores the thinking switch thinks until the limit).
-      if content.empty? && cut_off
-        return Summary.new(text: "", model: answered_by(response), top_logprobs: response.top_logprobs, cut_off: true)
+      # Splash never puts an answer there, and may write one thinking token
+      # with a budget of 0.
+      if content.empty? && (cut_off || splash)
+        return Summary.new(text: "", model: answered_by(response), top_logprobs: response.top_logprobs, cut_off: cut_off)
       end
 
       # Prefer content, fall back to a finished reasoning_content (e.g.
@@ -275,8 +305,8 @@ module Samagotchi
       true
     end
 
-    def request(messages, max_tokens, cancel_controller, options, session_id)
-      fields = thinking_fields
+    def request(messages, max_tokens, cancel_controller, options, session_id, splash)
+      fields = thinking_fields(splash)
       max_tokens = [max_tokens, THINKING_MAX_TOKENS].max if @thinking_step == 1 && !fields.empty?
       @chat.chat(messages: messages, model: @model, tools: [], cancel_controller: cancel_controller,
                  options: { max_tokens: max_tokens, **fields, **options }, session_id: session_id)
@@ -287,10 +317,12 @@ module Samagotchi
     # thinking and the recap stops mid-sentence). Once the host refused
     # that, the adapter's fields for a model that always thinks (with a
     # limit of at least THINKING_MAX_TOKENS when there are any), then none
-    # (#next_thinking_step).
-    def thinking_fields
+    # (#next_thinking_step). Splash can't turn some models' thinking off
+    # and thinks at low without a refusal, so it also gets a budget of 0;
+    # another host may refuse the field.
+    def thinking_fields(splash)
       case @thinking_step.to_i
-      when 0 then @chat.thinking_fields(:off)
+      when 0 then { **@chat.thinking_fields(:off), **(splash ? { thinking_token_budget: 0 } : {}) }
       when 1 then @chat.thinking_off_refused_fields
       else {}
       end

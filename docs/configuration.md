@@ -783,6 +783,9 @@ models:
   thinking fields at all) gets none, at the normal limit. What a host refused is kept for the next recap, the next
   `ctx.ask_model` on the same model, and the rest of a broadcast. A recap and `ctx.ask_model` send the session's id
   as the turns do (`Session-Id`, and `x-session-affinity` under `dialect: fireworks`); a triage sends none.
+  Splash can't turn thinking off for some models (NemoChonk, Muse Glimmer) and thinks at `low` instead, so these requests
+  also send it `thinking_token_budget: 0`. chi reads the model list of a server on this machine or network before each of
+  them to see whether it is a Splash; no other server gets the field.
 
 On a chat host, chi uses a fresh model list's supported efforts, when available. An unavailable level runs at the
 nearest offered effort (ties go up, never to `off`), with a warning; a switch can instead rewrite the session's own level after confirmation or a notice, and an unlisted or refused value keeps it. If the
@@ -829,7 +832,8 @@ request again without them, and none of them after.
 
 On chat hosts: llama.cpp honours both off switches but ignores the effort (when its `/props` says
 `chat_template_caps.supports_reasoning_effort: false`, chi says so once per session and host, from the `/props`
-answer the turn already fetched for the window); Splash honours both off switches and passes the effort to the
+answer the turn already fetched for the window); Splash honours both off switches where the model can stop thinking (since
+1.9.3 the others think at `low`, and chi says so) and passes the effort to the
 model's template, which decides: Qwen3.6's ignores it (`low`, `medium` and `high` think the same), and the server's
 `--default-reasoning-effort` decides what `default` means there; OpenRouter translates `reasoning_effort` per model
 (some can't turn thinking off: Qwen3-30B-A3B thinks anyway, gpt-oss refuses).

@@ -12,6 +12,9 @@ module Samagotchi
         models.find { |info| info.id == name } || models.find { |info| info.id.casecmp?(name) }
       end
 
+      # Whether a Splash server lists it.
+      def splash? = raw.is_a?(Hash) && raw["owned_by"] == "splash"
+
       # true when the list says the model takes images, false when it says
       # it doesn't, else nil: OpenRouter's architecture.input_modalities,
       # Anthropic's capabilities.image_input.supported, Splash's top-level
