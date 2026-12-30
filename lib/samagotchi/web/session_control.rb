@@ -236,7 +236,8 @@ module Samagotchi
                               enqueued_id: (enqueued_id unless held))
         end
         client = wake ? live_bridge_client(id, within: @bridge_wait_timeout.to_f) : bridge_client(id)
-        relay(id, client, request, what: WorkerLink::COMMAND_NOT_RUN, cant: "run commands", woken: wake) do |reply|
+        what = enqueued_id && !held ? WorkerLink::COMMAND_MAY_HAVE_RUN : WorkerLink::COMMAND_NOT_RUN
+        relay(id, client, request, what: what, cant: "run commands", woken: wake) do |reply|
           next held_reply(line, reply) if held && HELD_STATUSES.include?(reply.status)
 
           case reply.status

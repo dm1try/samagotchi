@@ -90,6 +90,28 @@ RSpec.describe Samagotchi::Web::App, "a command while its worker starts or leave
     end
   end
 
+  # An earlier try with that id may still wait for the same worker, or have
+  # reached it: only a command nobody can send twice is told as not run.
+  it "doesn't say that a command with the page's id was not run: late, timed out, dropped or failed there" do
+    sent = { line: "/model x", client_id: "web:1", send_id: SecureRandom.uuid }
+    unknown = "it isn't known whether the command ran (sent again, it won't run twice)"
+    worker_holds_the_lock
+    app(bridge_wait_timeout: 0.05)
+    expect(post("command", sent))
+      .to eq(not_live("#{unknown}, try again in a moment: the worker for session #{session.id} is still starting"))
+    # A private one's worker isn't told the id.
+    expect(post("command", sent.merge(held: true)).last["detail"]).to start_with("the command was not run, ")
+
+    allow(app).to receive(:live_bridge_client).and_return(bridge)
+    timed_out = [504, { "error" => "worker_timeout", "detail" => "the session's worker did not answer, so #{unknown}" }]
+    allow(bridge).to receive(:post_command).and_raise(Errno::ETIMEDOUT)
+    expect(post("command", sent)).to eq(timed_out)
+    allow(bridge).to receive(:post_command).and_return(Samagotchi::BridgeClient::Response.new(status: 408, body: "{}"))
+    expect(post("command", sent)).to eq(timed_out)
+    allow(bridge).to receive(:post_command).and_return(Samagotchi::BridgeClient::Response.new(status: 500, body: ""))
+    expect(post("command", sent).last["detail"]).to eq("#{unknown}: the session's worker answered 500")
+  end
+
   it "says still starting for a worker just spawned that has no lock yet" do
     # Its starter's marker (this process stands in for the starter).
     Samagotchi::StartingMarker.mark(session.id, state_dir: state_dir)
