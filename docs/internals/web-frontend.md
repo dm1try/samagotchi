@@ -1392,7 +1392,13 @@ its ×, at its send (`chipsAfterSend`) or when its draft is dropped, never on a 
 no save on leave, nor on `pagehide`: `store.selected` is already the next id by `forgetSession`, and iOS gives no
 reliable leave event), under `chi_composer_draft:<session>` (`session_prefs.js`, the key from `draft_keys.js`) and the
 start page's under `chi_start_draft` (one per browser, not per `?dir`). An empty or white-space draft removes its key.
-Chips live in memory only.
+Chips live in memory only. A text that is a private command's (`/callback CODE`: `private_line.js`) removes it too: it stays in the
+box, over a switch of sessions, until a reload, and never moves under another text (`move` drops it, with a notice). `save`
+knows it by chi's own names and every private name this tab has seen in a session's commands. A bundle's name may come after
+the text was saved: `commandsRead()` (a session's read, a `/reload`) then removes the saved copies of the drafts this tab
+has read. A draft of a session not opened since stays until that session is opened, or the sweep of the view settings. Not
+covered: a bundle's private command typed on the start page before this tab read a session with that bundle. It is saved, and
+sent as the new session's preview (the worker blanks that one as it starts), until a session's read brings its name.
 
 **A line on its way** (`unanswered.js`, `resend.js`). Each message, typed command and bundle button's text goes with a
 `send_id`, a UUID of the page's: chi web tells by it a line sent again from a new one and runs it once
@@ -1403,7 +1409,16 @@ line out (`composerAfterAck`). `settle(key, line, error)` ends it:
 - answered: the entry and the id go;
 - failed (a refusal, no network): the entry goes and the line is the draft's again, its id saved beside it
   (`chi_draft_id:<session>`: the id, its text, what was sent, the armed Verify or Revise), so Enter is the same send,
-  after a reload too;
+  after a reload too. A draft that became another text gets the line back (`bringBack`): in an empty box alone, with its id
+  and what was armed (never over something armed since); else under that text, the caret left where it is, as a new line.
+  Held already (the text begins with it, or has it on lines of its own) or moved along with the draft: nothing is added. Where the
+  box is another line on its way, it waits for that one's end (its entry stays till then); typed and sent again meanwhile, it is
+  that send, with its id. A draft that moves takes the waiting lines along, and the others on their way come back there. An older
+  prompt on view (↑) isn't the draft: `ownText(key)` puts the person's own text back first, as before a move or a switch. In a
+  focused box the line is inserted as typed (`insertAtEnd`), so undo still works. A private line never goes under other
+  text. `settle` returns which it was, and `failed_send.js` has the notices' words by it: under other text, and with no 4xx,
+  chi may have the line already. `known: true` that didn't get through settles the same (`{back: true}`), and so does a
+  failed image upload (`uploading(key, line)`, before `sending`: no id yet);
 - cut by the page's end (no HTTP status, and `page_leaving.js soon()`: Chromium rejects the POST after `pagehide`,
   Safari before it, after `beforeunload`): all stays, for the next load.
 

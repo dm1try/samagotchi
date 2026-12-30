@@ -78,6 +78,7 @@ function fakePage({ selected = "s1", running = false, read = null, notice = true
       empty: () => !page.composerText.trim(),
       refill: rec("composer.refill", (text) => { page.composerText = text; }),
       setChips: rec("composer.setChips"),
+      commandsRead: rec("composer.commandsRead"),
     },
     getSession: rec("getSession", read || (async () => ({ messages: [] }))),
     commandBubble: rec("commandBubble", null),
@@ -470,6 +471,7 @@ test("command_ran: a /reload's command list replaces the session's, from any tab
   assert.deepEqual(page.current.commands, [{ name: "/spikey-four" }]);
   await handlers.command_ran({ line: "/title x", output: "title: x", model_name: "m", client_id: ME, changed: ["title"] });
   assert.deepEqual(page.current.commands, [{ name: "/spikey-four" }]);
+  assert.equal(page.names().filter((name) => name === "composer.commandsRead").length, 1, "the saved drafts are checked by the new names");
 });
 
 test("command_ran: a served model's id comes with the model; a switch to another model clears it", async () => {

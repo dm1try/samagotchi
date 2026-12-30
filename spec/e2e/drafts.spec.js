@@ -198,6 +198,46 @@ test("a send that failed: the text is in the box after a reload too, and Enter r
   await expect(page.locator(".bubble.user.queued")).toHaveCount(0);
 });
 
+test("typed over a line on its way, and its send fails: both texts are in the box, the caret where it was", async ({ page, script }) => {
+  script("plain");
+  await newSession(page, "Say pong");
+  const prompt = page.locator("#prompt");
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const failed = await nthTurnPost(page, 1, async (route) => { await held; await route.abort(); });
+  await prompt.fill("the first line");
+  await prompt.press("Enter");
+  await expect(page.locator(".bubble.user.queued")).toHaveCount(1);
+  await prompt.fill("typed since");
+  await prompt.press("ArrowLeft");
+  await prompt.press("ArrowLeft");
+  release();
+  await failed.reached;
+  await expect(prompt).toHaveValue("typed since\nthe first line");
+  await expect(page.locator("#toast")).toContainText("chi may already have it");
+  await page.keyboard.type("X");
+  await expect(prompt).toHaveValue("typed sinXce\nthe first line");
+  await page.reload();
+  await expect(prompt).toHaveValue("typed sinXce\nthe first line");
+  await page.unroute("**/turn");
+
+  // With an older prompt on view (↑), it goes under the person's own draft; undo takes it out again.
+  let release2;
+  const held2 = new Promise((resolve) => { release2 = resolve; });
+  const failed2 = await nthTurnPost(page, 1, async (route) => { await held2; await route.abort(); });
+  await prompt.fill("another line");
+  await prompt.press("Enter");
+  await expect(page.locator(".bubble.user.queued")).toHaveCount(1);
+  await prompt.fill("my own draft");
+  await prompt.press("ArrowUp");
+  await expect(prompt).toHaveValue("Say pong");
+  release2();
+  await failed2.reached;
+  await expect(prompt).toHaveValue("my own draft\nanother line");
+  await prompt.press("ControlOrMeta+z");
+  await expect(prompt).toHaveValue("my own draft");
+});
+
 // Holds continue →'s POST /api/sessions (a create is a POST there too: only the continue's).
 async function holdContinue(page) {
   let release;

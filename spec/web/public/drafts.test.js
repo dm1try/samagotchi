@@ -40,18 +40,24 @@ function setup({ shown = "s1", text = "", show = true, keep = false, commands = 
   const armed = [];
   const drafts = createDrafts({
     promptEl, view, fit: () => log.push("fit"), shownKey: () => key, revoke: (src) => revoked.push(src), leaving: watchLeaving(win), rearm: (what) => armed.push(what), commands: () => commands,
-    reveal: { openForVisit: () => log.push("openForVisit"), focusPrompt: () => log.push("focusPrompt") },
+    reveal: { openForVisit: () => log.push("openForVisit"), focusPrompt: () => log.push("focusPrompt") }, say: (words) => log.push(["say", words]),
   });
   if (show) drafts.show(shown);
   if (text) drafts.setText(shown, text);
   log.length = 0;
+  // The person looks at an older prompt (↑): +own+ is what ↓ would bring back.
+  let own = null;
+  view.leaveHistory = () => { const was = own; own = null; return was; };
+  const browse = (prompt) => { own = promptEl.value; drafts.setText(key, prompt); };
   // A switch as select / clearSelection make it: the key, then forgetSession's show.
   const switchTo = (next) => { key = next; drafts.show(next); };
   // The user typing into the box (its input event).
   const type = (value) => { promptEl.value = value; drafts.syncFromView(); };
+  // The open session's commands, as its read brings them.
+  const read = (list) => { commands = list; drafts.commandsRead(); };
   // The user adding an image (the mount pushes onto its list in place).
   const attach = (name) => { const chip = { name, file: {}, src: `blob:${name}` }; list.push(chip); return chip; };
-  return { win, armed, drafts, promptEl, log, view, revoked, switchTo, type, attach, chipNames: () => list.map((c) => c.name) };
+  return { win, armed, drafts, promptEl, log, view, revoked, switchTo, type, browse, read, attach, chipNames: () => list.map((c) => c.name) };
 }
 
 test("setText writes the box and fits it; reveal, focus and the caret at the end on demand", () => {
@@ -168,13 +174,13 @@ test("move into a draft with text: the moved text goes under it, the chips after
   type("in B\n");
   attach("b.png");
   drafts.move("A", "B");
-  assert.equal(promptEl.value, "in B\nfrom A");
+  assert.equal(promptEl.value, "in B\n\nfrom A", "the caret's empty line stays its own");
   assert.deepEqual(chipNames(), ["b.png", "a.png"]);
   assert.equal(drafts.text("A"), "");
   assert.ok(localStorage.getItem(KEY("A")) === null);
-  assert.equal(localStorage.getItem(KEY("B")), "in B\nfrom A");
+  assert.equal(localStorage.getItem(KEY("B")), "in B\n\nfrom A");
   drafts.move("A", "B");
-  assert.equal(promptEl.value, "in B\nfrom A", "an empty draft moves nothing");
+  assert.equal(promptEl.value, "in B\n\nfrom A", "an empty draft moves nothing");
 });
 
 test("saved in this browser: a session's text under chi_composer_draft:<id>, read back by a fresh page; chips never", () => {
@@ -552,4 +558,281 @@ test("handOver: another tab's follow moved the text first: this tab's own Contin
   one.drafts.handOver("A", "A2", null);
   assert.equal(one.drafts.text("A"), "other");
   assert.deepEqual(one.chipNames(), ["y.png"]);
+});
+
+// ── A failed line is never lost ───────────────────────────────────────────
+
+const DOWN = Object.assign(new Error("down"), { status: 502 });
+
+test("a failed line whose box holds other text goes under it, as a new line for chi; the caret stays", () => {
+  const { drafts, type, promptEl } = setup({ shown: "A" });
+  type("one");
+  const id = drafts.sending("A", "one");
+  type("two words");
+  promptEl.setSelectionRange(3, 5);
+  assert.equal(drafts.settle("A", "one", DOWN), "under");
+  assert.deepEqual([promptEl.value, promptEl.selectionStart, promptEl.selectionEnd], ["two words\none", 3, 5]);
+  assert.deepEqual([localStorage.getItem(KEY("A")), unanswered()], ["two words\none", []]);
+  assert.equal(drafts.settle("A", "one", DOWN), "gone", "the finally's second call");
+  assert.equal(promptEl.value, "two words\none");
+  assert.notEqual(drafts.sending("A", "two words\none"), id);
+});
+
+test("held already: the text begins with the line, or has it on lines of its own; elsewhere in a sentence it goes back", () => {
+  const box = (line, now) => {
+    const { drafts, type, promptEl } = setup({ shown: "A" });
+    type(line);
+    drafts.sending("A", line);
+    type(now);
+    return [drafts.settle("A", line, DOWN), promptEl.value];
+  };
+  assert.deepEqual(box("fix it", "fix it please"), ["held", "fix it please"]);
+  assert.deepEqual(box("fix it", "first this\n  fix it\nthen that"), ["held", "first this\n  fix it\nthen that"]);
+  assert.deepEqual(box("yes", "next: say yes to the other one"), ["under", "next: say yes to the other one\nyes"]);
+  assert.deepEqual(box("ok", "look at this"), ["under", "look at this\nok"]);
+  assert.deepEqual(box("да", "дай"), ["under", "дай\nда"]);
+  assert.deepEqual(box("one", "one"), ["alone", "one"]);
+});
+
+test("a failed line back in an empty box: the same send, armed again; one not on view as its draft shows", () => {
+  const verify = { turn_id: "t1", quote: "q" };
+  const what = { request: { verify } };
+  const h = setup({ shown: "A" });
+  h.type("check");
+  const id = h.drafts.sending("A", "check", what);
+  h.type("");
+  assert.equal(h.drafts.settle("A", "check", DOWN), "alone");
+  assert.deepEqual([h.promptEl.value, h.armed], ["check", [{ verify, revise: null }]]);
+  assert.equal(h.drafts.sending("A", "check", what), id);
+  h.type("");
+  h.switchTo("B");
+  h.armed.length = 0;
+  assert.equal(h.drafts.settle("A", "check", DOWN), "alone");
+  assert.deepEqual([h.promptEl.value, h.armed], ["", []]);
+  h.switchTo("A");
+  assert.deepEqual([h.promptEl.value, h.armed], ["check", [{ verify, revise: null }]]);
+  assert.equal(h.drafts.sending("A", "check", what), id);
+});
+
+test("images alone that failed bring no placeholder text", () => {
+  const { drafts, type, promptEl } = setup({ shown: "A" });
+  drafts.sending("A", "[Image #1]", { typed: false });
+  assert.equal(drafts.settle("A", "[Image #1]", DOWN), "alone");
+  drafts.sending("A", "[Image #1]", { typed: false });
+  type("since");
+  assert.equal(drafts.settle("A", "[Image #1]", DOWN), "held");
+  assert.equal(promptEl.value, "since");
+});
+
+test("a failed line waits while the box is another line on its way: that one's ack still empties the box, and a reload has both", () => {
+  const start = () => {
+    const h = setup({ shown: "A" });
+    h.type("first");
+    h.drafts.sending("A", "first");
+    h.type("second");
+    h.drafts.sending("A", "second");
+    assert.equal(h.drafts.settle("A", "first", DOWN), "later");
+    assert.equal(h.promptEl.value, "second");
+    assert.deepEqual([unanswered().map((e) => e.line).sort(), h.drafts.waiting("A")], [["first", "second"], true]);
+    return h;
+  };
+  const answered = start();
+  answered.drafts.clear("A");
+  answered.drafts.settle("A", "second");
+  assert.deepEqual([answered.promptEl.value, unanswered()], ["first", []]);
+  const both = start();
+  assert.equal(both.drafts.settle("A", "second", DOWN), "held");
+  assert.deepEqual([both.promptEl.value, unanswered()], ["second\nfirst", []]);
+  // Typed and sent again meanwhile: that send, which nothing brings back.
+  const again = start();
+  const first = unanswered().find((e) => e.line === "first").id;
+  again.type("first");
+  assert.equal(again.drafts.sending("A", "first"), first);
+  again.drafts.clear("A");
+  again.drafts.settle("A", "first");
+  again.drafts.settle("A", "second");
+  assert.deepEqual([again.promptEl.value, unanswered(), again.drafts.waiting("A")], ["", [], false]);
+});
+
+test("the lines of a session whose draft moved end up in that draft, once, also when they fail without its 404", () => {
+  const { drafts, type, switchTo, promptEl } = setup({ shown: "A" });
+  for (const line of ["first", "second", "third"]) {
+    type(line);
+    drafts.sending("A", line);
+  }
+  type("typed since");
+  drafts.settle("A", "first", DOWN);
+  type("third");
+  assert.equal(drafts.settle("A", "second", DOWN), "later");
+  drafts.move("A", "");
+  switchTo("");
+  assert.equal(promptEl.value, "third\nsecond");
+  assert.equal(drafts.settle("A", "third", DOWN), "carried");
+  assert.deepEqual([promptEl.value, drafts.has("A"), unanswered()], ["third\nsecond", false, []]);
+});
+
+test("an older prompt on view (↑) isn't the draft: a failed line, a given back one, a move and a switch keep the person's own", () => {
+  const h = setup({ shown: "A" });
+  h.type("line");
+  h.drafts.sending("A", "line");
+  h.type("a long draft");
+  h.browse("old prompt");
+  assert.equal(h.drafts.settle("A", "line", DOWN), "under");
+  assert.equal(h.promptEl.value, "a long draft\nline");
+  h.browse("old prompt");
+  h.drafts.giveBack("A", { id: "x", session: "A", send: "cut", line: "cut" });
+  assert.equal(h.promptEl.value, "a long draft\nline\ncut");
+  h.browse("old prompt");
+  h.drafts.move("A", "B");
+  assert.equal(h.drafts.text("B"), "a long draft\nline\ncut");
+  h.type("mine");
+  h.browse("old prompt");
+  h.switchTo("B");
+  assert.deepEqual([h.drafts.text("A"), localStorage.getItem(KEY("A"))], ["mine", "mine"]);
+  h.type("");
+  h.browse("picked prompt");
+  h.drafts.move("B", "C");
+  assert.equal(h.drafts.text("C"), "picked prompt", "with no text of their own, what they picked is it");
+});
+
+test("a line that moved with its draft doesn't come back where it was; one typed over goes along once", () => {
+  const gone = Object.assign(new Error("no"), { status: 404, code: "not_found" });
+  const { drafts, type } = setup({ shown: "A" });
+  type("line");
+  drafts.sending("A", "line");
+  drafts.move("A", "");
+  assert.equal(drafts.settle("A", "line", gone), "carried");
+  drafts.move("A", "");
+  assert.deepEqual([drafts.text("A"), drafts.text("")], ["", "line"]);
+  const over = setup({ shown: "A" });
+  over.type("line");
+  over.drafts.sending("A", "line");
+  over.type("other");
+  over.drafts.move("A", "");
+  assert.equal(over.drafts.settle("A", "line", gone), "carried");
+  over.drafts.move("A", "");
+  assert.deepEqual([over.drafts.text("A"), over.drafts.text("")], ["", "other\nline"]);
+});
+
+test("a dropped draft stays dropped: a late failure writes nothing", () => {
+  const { drafts, type } = setup({ shown: "A" });
+  type("line");
+  drafts.sending("A", "line");
+  drafts.drop("A");
+  assert.equal(drafts.settle("A", "line", DOWN), "gone");
+  assert.deepEqual([localStorage.getItem(KEY("A")), unanswered(), drafts.has("A")], [null, [], false]);
+});
+
+test("a line another tab dealt with isn't put back", () => {
+  const { drafts, type, promptEl } = setup({ shown: "A" });
+  type("line");
+  const id = drafts.sending("A", "line");
+  type("since");
+  localStorage.removeItem(`chi_unanswered:${id}`);
+  assert.equal(drafts.settle("A", "line", DOWN), "taken");
+  assert.equal(promptEl.value, "since");
+});
+
+test("a private line that failed: back into an empty box, never under other text", () => {
+  const { drafts, type, promptEl } = setup({ shown: "A", commands: [{ name: "/secret", private: true }] });
+  type("/secret word");
+  drafts.sending("A", "/secret word");
+  type("");
+  assert.equal(drafts.settle("A", "/secret word", DOWN), "alone");
+  assert.equal(promptEl.value, "/secret word");
+  drafts.sending("A", "/secret word");
+  type("since");
+  assert.equal(drafts.settle("A", "/secret word", DOWN), "lost");
+  assert.equal(promptEl.value, "since");
+});
+
+test("a /line sent before its session's commands were read: private until they are, then by their names", () => {
+  const under = (line, list) => {
+    const h = setup({ shown: "A" });
+    h.type(line);
+    h.drafts.sending("A", line);
+    h.type("since");
+    h.read(list);
+    return h.drafts.settle("A", line, DOWN);
+  };
+  const names = [{ name: "/model" }, { name: "/secret", private: true }];
+  assert.deepEqual([under("/model x", []), under("/model x", names), under("/secret x", names)], ["lost", "under", "lost"]);
+});
+
+test("an answer that it didn't get through, and an upload that failed, bring the line back too", () => {
+  const { drafts, type, promptEl } = setup({ shown: "A" });
+  type("line");
+  const id = drafts.sending("A", "line");
+  type("");
+  assert.equal(drafts.settle("A", "line", null, { back: true }), "alone");
+  assert.equal(promptEl.value, "line");
+  assert.notEqual(drafts.sending("A", "line"), id, "a new send");
+  drafts.settle("A", "line");
+  drafts.uploading("A", "line");
+  type("since");
+  assert.deepEqual([drafts.settle("A", "line", new Error("too large")), promptEl.value], ["under", "since\nline"]);
+});
+
+// ── A private command's text is never saved ───────────────────────────────
+
+const SECRET = [{ name: "/secret", private: true }, { name: "/plain" }];
+const saved = (word) => Object.entries({ ...localStorage }).filter(([, value]) => value.includes(word)).map(([key]) => key);
+
+test("a private command's text is in the box only: typed, switched away, moved, handed over; an ordinary one is saved", (t) => {
+  document.body.dataset.privateCommands = "/callback";
+  t.after(() => { delete document.body.dataset.privateCommands; });
+  const { drafts, type, switchTo, promptEl } = setup({ shown: "", commands: SECRET });
+  for (const line of ["/callback TOP", "/secret TOP", "/queue /secret TOP"]) {
+    type(line);
+    assert.deepEqual(saved("TOP"), [], line);
+  }
+  switchTo("A");
+  assert.deepEqual([promptEl.value, saved("TOP")], ["", []]);
+  switchTo("");
+  assert.equal(promptEl.value, "/queue /secret TOP", "a switch keeps it");
+  drafts.move("", "A");
+  assert.equal(drafts.text("A"), "/queue /secret TOP");
+  switchTo("B");
+  drafts.follow("A", "A2");
+  assert.deepEqual([drafts.text("A2"), saved("TOP")], ["/queue /secret TOP", []]);
+  type("/plain TOP");
+  assert.deepEqual(saved("TOP"), [KEY("B")]);
+});
+
+test("a private command's text never moves under another's: it is dropped, with a notice; its images go along", () => {
+  const { drafts, type, attach, switchTo, log, chipNames } = setup({ shown: "A", commands: SECRET });
+  type("/secret TOP");
+  attach("a.png");
+  switchTo("B");
+  type("mine");
+  log.length = 0;
+  assert.equal(drafts.move("A", "B"), "lost");
+  assert.deepEqual([drafts.text("A"), drafts.text("B"), chipNames(), saved("TOP")], ["", "mine", ["a.png"], []]);
+  assert.match(log.find(([name]) => name === "say")[1], /isn't kept/);
+});
+
+test("a name read later: the saved copy goes, the box keeps the text; the name holds in a session without it", () => {
+  const h = setup({ shown: "A" });
+  h.type("/secret TOP");
+  h.switchTo("B");
+  h.type("/plain TOP");
+  assert.deepEqual(saved("TOP").sort(), [KEY("A"), KEY("B")]);
+  h.read(SECRET);
+  assert.deepEqual(saved("TOP"), [KEY("B")]);
+  h.read([]);
+  h.switchTo("A");
+  assert.equal(h.promptEl.value, "/secret TOP");
+  h.type("/secret TOP2");
+  assert.deepEqual(saved("TOP2"), []);
+});
+
+test("a copy an older page saved goes at its first read", (t) => {
+  wipe();
+  localStorage.setItem(KEY("A"), "/callback TOP");
+  localStorage.setItem(START, "/callback TOP");
+  document.body.dataset.privateCommands = "/callback";
+  t.after(() => { delete document.body.dataset.privateCommands; });
+  const { switchTo } = setup({ shown: "", keep: true });
+  switchTo("A");
+  assert.deepEqual(saved("TOP"), []);
 });

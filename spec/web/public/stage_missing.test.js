@@ -54,7 +54,7 @@ function pageFor(win = { innerHeight: 800 }) {
       mergeTurnTiming: () => true, applySessionPayload() {}, turnEndStatus() {}, replaceSelectedCard() {},
     },
     later: {
-      drafts: () => ({ show() {} }),
+      drafts: () => ({ show() {}, commandsRead() {} }),
       followContinuedDrafts() {},
       handlers: () => page.handlers, composer: () => ({ newVisit() {}, decideVisit: () => false }),
       ownerVerify: () => ({ renderSaved() {}, clear() {} }), commandList: () => ({ close() {} }),

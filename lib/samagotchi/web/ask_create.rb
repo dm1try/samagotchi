@@ -124,7 +124,7 @@ module Samagotchi
         return [nil, nil] if session_id && Session.exist?(session_id, state_dir: default_state_dir)
 
         ids = session_id ? { session_id: session_id, create_notice_result: true } : {}
-        session = @manager.spawn_session(prompt: nil, preview: prompt.strip, client_id: body["client_id"] || ClientId::WEB_CREATE,
+        session = @manager.spawn_session(prompt: nil, preview: preview_line(prompt), client_id: body["client_id"] || ClientId::WEB_CREATE,
                                          state_dir: @state_dir, **folder, **ids)
         [session, nil]
       rescue ModelProfile::MissingModel => e

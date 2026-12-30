@@ -114,6 +114,13 @@ test("a running bubble isn't kept across a re-read (the read draws it), and a /h
   assert.deepEqual([...history.children], [saved, help]);
 });
 
+test("the page's words on a `!cmd` that failed to go stay over a re-read: no message has them", () => {
+  const page = livePage();
+  page.bubbles.addCommandBubble({ label: null, line: "!a", text: "Can't tell", failed: true, notice: true });
+  page.bubbles.addCommandBubble({ label: null, line: "!a", text: "exit: 1", failed: true });
+  assert.deepEqual(keptCommandBubbles(page.historyEl, "s1").map(({ el }) => el.querySelector(".command-output").textContent), ["Can't tell"]);
+});
+
 const { createCommandStopper } = await import("../../../lib/samagotchi/web/public/command_stop.js");
 
 test("only a running bubble has the Stop, gone with its output", async () => {
