@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.228.0] - 2026-12-30
+
 ### Added
 
 - Bundles on demand: list bundles in config.yml under `bundle: {on_demand: [btw]}` and new sessions start without them, so their tools, prompt texts, commands, memories and buttons take no room. `/bundle NAME` loads one in a session, for good; `/bundle` lists what is out; `chi --bundle NAME` starts a session with it, and so does `--set NAME.KEY=VALUE`. The command of a bundle that is out answers how to load it, and nothing goes to the model. A delegate child whose toolkit comes from such a bundle gets the bundle with it. Sessions you have keep every bundle. Guards, mcp, participants and bundles without a plugin always load ([docs/configuration.md](docs/configuration.md#bundles-on-demand)).
@@ -16,6 +18,8 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - known-names 0.2.5 no longer blocks the folder name of another existing git worktree (`app-fix-b` seen from `app-fix-a`); in a worktree, the main checkout's name is protected too.
+
+Update with `chi update` (cost-cap 0.3.2, known-names 0.2.5, loop-guard 0.4.4, slow-commands 0.2.10, work-cap 0.1.6).
 
 ## [0.227.0] - 2026-12-29
 
@@ -8315,7 +8319,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.227.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.228.0...HEAD
+[0.228.0]: https://github.com/dm1try/samagotchi/compare/v0.227.0...v0.228.0
 [0.227.0]: https://github.com/dm1try/samagotchi/compare/v0.226.0...v0.227.0
 [0.226.0]: https://github.com/dm1try/samagotchi/compare/v0.225.0...v0.226.0
 [0.225.0]: https://github.com/dm1try/samagotchi/compare/v0.224.0...v0.225.0

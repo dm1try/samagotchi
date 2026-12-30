@@ -168,8 +168,8 @@ module Samagotchi
       "panels" => "0.204.0",
       "panels.view" => "0.206.0",
       "command" => "0.225.0",
-      "message_actions" => "0.225.0"
-      # Unreleased: "guard".
+      "message_actions" => "0.225.0",
+      "guard" => "0.228.0"
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →
