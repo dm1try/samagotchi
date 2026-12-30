@@ -18,11 +18,12 @@ function failure(code, message = "boom", body = null) {
 }
 
 // +sendTurn+ / +createIdleSession+: the data.js stand-ins (each call logged).
+// +opened(id)+: what select waits for, the page on the session already.
 // The composer as app.js passes it (drafts.js' calls, by the draft's key;
 // each logged in +drafts+).
 function harness({ open = "s1", text = "hello", chips = [], state = {}, running = false, pendingPick = null,
                    verify = null, revise = null, messageActions = null, toolkitPicked = false, sendTurn = async () => ({ enqueued_id: "e1" }),
-                   createIdleSession = async () => ({ id: "new1" }), commands = true,
+                   createIdleSession = async () => ({ id: "new1" }), commands = true, opened = async () => {},
                    readStats = async () => ({ text: "turns:            2" }) } = {}) {
   // world.state reads the page's session store; setting it is a session
   // switch (forgetSession's replaceCurrent).
@@ -124,7 +125,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     bubbleById: () => null,
     addCommandBubble: (view) => log.push(["commandBubble", view]),
     addCreatedSession: (created) => log.push(`created ${created.id}`),
-    select: async (id) => { log.push(`select ${id}`); seq.push(`select ${id}`); world.selected = id; world.state = { owner: null, commands: [] }; },
+    select: async (id) => { log.push(`select ${id}`); seq.push(`select ${id}`); world.selected = id; world.state = { owner: null, commands: [] }; await opened(id); },
     showNotice: (text) => log.push(["notice", text]),
     followWokenWorker: () => log.push("follow"),
     refreshHistory: () => log.push("refreshHistory"),
@@ -661,4 +662,102 @@ test("a line chi web took is told of once its draft is empty: into the open sess
   const refused = harness({ text: "hello", sendTurn: async () => { throw new Error("no"); } });
   await refused.send();
   assert.deepEqual(refused.taken, []);
+});
+
+// ── Enter pressed again while a send waits ───────────────────────────────
+
+const later = () => { let go; const wait = new Promise((resolve) => { go = resolve; }); return { wait, go }; };
+const ticks = () => new Promise((resolve) => setImmediate(resolve));
+const names = (calls) => calls.map(([what, to]) => (what === "create" ? what : `${what} ${to}`));
+
+test("the start page: Enter again while the create waits, or while the page opens the session, makes one session and one turn", async () => {
+  const create = later();
+  const open = later();
+  const h = harness({ open: null, createIdleSession: async () => { await create.wait; return { id: "new1" }; }, opened: () => open.wait });
+  const first = h.send();
+  await h.send();
+  assert.deepEqual(names(h.calls), ["create"]);
+  create.go();
+  await ticks();
+  assert.equal(h.world.selected, "new1");
+  assert.equal(h.promptEl.value, "hello", "the new session's box still holds the line");
+  await h.send();
+  assert.deepEqual(names(h.calls), ["create"], "Enter in the new session while it opens");
+  open.go();
+  await first;
+  assert.deepEqual(names(h.calls), ["create", "turn new1"]);
+});
+
+test("the start page: a command as the first line, Enter again while the session opens: it runs once", async () => {
+  const open = later();
+  const h = harness({ open: null, text: "!ls", opened: () => open.wait });
+  const first = h.send();
+  await ticks();
+  await h.send();
+  open.go();
+  await first;
+  assert.deepEqual(h.log.filter(([what]) => what === "command"), [["command", "!ls"]]);
+});
+
+test("the start page: Enter twice while a link's pick is in flight makes one session", async () => {
+  const pick = later();
+  const h = harness({ open: null, pendingPick: pick.wait });
+  const sends = [h.send(), h.send()];
+  pick.go(true);
+  await Promise.all(sends);
+  assert.deepEqual(names(h.calls), ["create", "turn new1"]);
+});
+
+test("the start page sends again after a refused create, a failed open, an empty line and its own reply", async () => {
+  let refuse = true;
+  const refused = harness({ open: null, createIdleSession: async () => { if (refuse) throw new Error("no room"); return { id: "new1" }; } });
+  await refused.send();
+  refuse = false;
+  await refused.send();
+  assert.deepEqual(names(refused.calls), ["create", "create", "turn new1"]);
+
+  let broken = true;
+  const failed = harness({ open: null, opened: async () => { if (broken) throw new Error("no page"); } });
+  await failed.send();
+  broken = false;
+  assert.equal(failed.promptEl.value, "hello", "the line is the new session's draft");
+  await failed.send();
+  assert.deepEqual(names(failed.calls), ["create", "turn new1"]);
+
+  const typed = harness({ open: null, text: "  " });
+  await typed.send();
+  typed.promptEl.value = "/help";
+  await typed.send();
+  typed.promptEl.value = "hello";
+  await typed.send();
+  assert.deepEqual(names(typed.calls), ["create", "turn new1"]);
+});
+
+test("while a create waits, a line in an open session goes; the create's end leaves a terminal's session without a Send", async () => {
+  const create = later();
+  const h = harness({ open: null, createIdleSession: async () => { await create.wait; throw new Error("no room"); } });
+  const first = h.send();
+  h.world.selected = "s2";
+  h.promptEl.value = "for s2";
+  await h.send();
+  assert.deepEqual(names(h.calls), ["create", "turn s2"]);
+  h.world.state = { owner: "tui", commands: [] };
+  create.go();
+  await first;
+  assert.equal(h.button.disabled, true);
+});
+
+test("a line in flight in one session stays guarded after a send in another", async () => {
+  const slow = later();
+  const h = harness({ sendTurn: async (id) => { if (id === "s1") await slow.wait; return { enqueued_id: `e-${id}` }; } });
+  const first = h.send();
+  h.world.selected = "s2";
+  h.promptEl.value = "for s2";
+  await h.send();
+  h.world.selected = "s1";
+  assert.equal(h.promptEl.value, "hello");
+  await h.send();
+  assert.deepEqual(names(h.calls), ["turn s1", "turn s2"]);
+  slow.go();
+  await first;
 });

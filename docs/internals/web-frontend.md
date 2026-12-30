@@ -1396,6 +1396,11 @@ Chips live in memory only. While a line is in flight (`sending(key, line)` at th
 is over or failed), the saved copy is `composerAfterAck` of it: a reload or an iOS kill right after Send doesn't bring
 the line back to send again.
 
+**One send of a line at a time**: `send_turn.js` holds each line it sends (`inFlight`, `{to, line}` per session) until
+its answer, so Enter pressed again does nothing. The start page's send holds the page (`starting`) from before the
+pick's await until the create answers, then the line in the new session, before the draft moves there and the page
+opens it.
+
 **Async writers use the key they started in**: `send_turn.js` (`key` at the send's entry, before the pick's await; on
 a create's success `move("", s.id)` and `key = s.id` before `await select(s.id)`; the ack's text and chips, a command
 ack's clear, the reply's clear, an early restore's refill: all to that key, open or not; `openForVisit`, the Verify and

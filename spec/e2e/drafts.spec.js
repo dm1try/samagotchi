@@ -84,6 +84,22 @@ test("drafts are per session window: each its own text and images, + new its own
   await expect(prompt).toHaveValue(filled);
 });
 
+test("Enter twice on the start page makes one session, and its message runs once", async ({ page, script }) => {
+  script("plain");
+  const posted = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && /\/api\/sessions(\/[0-9a-f-]+\/turn)?$/.test(req.url())) posted.push(req.url().split("/").pop());
+  });
+  const prompt = page.locator("#prompt");
+  await prompt.fill("Say pong once");
+  await prompt.press("Enter");
+  await prompt.press("Enter");
+  await expect(page).toHaveURL(/#\/s\/[0-9a-f-]+$/);
+  await turnEnded(page, 1);
+  await expect(page.locator(`${H} .bubble.user`)).toHaveCount(1);
+  expect(posted).toEqual(["sessions", "turn"]);
+});
+
 test("an answer after a switch writes the draft it was sent from: A empties at its ack, B keeps what was typed meanwhile", async ({ page, script }) => {
   script("plain");
   const a = await newSession(page, "Say pong");
