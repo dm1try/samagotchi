@@ -16,8 +16,8 @@ module Samagotchi
     # thread may ask (#asking).
     ASKING = :samagotchi_cache_confirm_asking
 
-    # What a confirm asks, per kind of change: its title (a format with the
-    # change's subject, %<subject>s) and the button that applies it. A
+    # What a confirm asks, per kind of change: its title (%<subject>s is the
+    # change's subject) and the button that applies it. A
     # plugin's (ctx.cache_confirm) is generic.
     KINDS = {
       model: { title: "Switch to %<subject>s?", button: "Switch model" },
@@ -106,6 +106,8 @@ module Samagotchi
 
       apply_line = apply || "#{line.to_s.strip} --yes"
       words = KINDS.fetch(kind, KINDS[:plugin])
+      # Not format: Ruby 3.3 warns under -w when the title names no subject.
+      title = words[:title].sub("%<subject>s") { subject.to_s }
       cache_notes = []
       if cache_ask
         reader = kind == :model && subject ? subject.to_s : "the model"
@@ -117,11 +119,11 @@ module Samagotchi
       end
       if extra_notes.empty?
         Confirm.new(line: apply_line, text: [*cache_notes, "#{NOTHING_YET.delete_suffix(".")}: send `#{apply_line}` to apply."].join("\n"),
-                    title: format(words[:title], subject: subject.to_s), body: [*cache_notes, NOTHING_YET].join(" "),
+                    title: title, body: [*cache_notes, NOTHING_YET].join(" "),
                     button: words[:button])
       else
         Confirm.new(line: apply_line, text: [*extra_notes, *cache_notes, "#{NOTHING_YET.delete_suffix(".")}: send `#{apply_line}` to apply."].join("\n"),
-                    title: format(words[:title], subject: subject.to_s), body: [*extra_notes, *cache_notes, NOTHING_YET].join("\n"),
+                    title: title, body: [*extra_notes, *cache_notes, NOTHING_YET].join("\n"),
                     button: words[:button])
       end
     end
