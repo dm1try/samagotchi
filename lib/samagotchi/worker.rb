@@ -90,7 +90,7 @@ module Samagotchi
   # This file keeps the loop, the wiring and the prompt turns. Twelve
   # concerns are parts, lib/samagotchi/worker/<concern>.rb holding
   # Worker::<Concern>Part, included here (they share Worker's ivars):
-  # LeavePart (exit and leave), WakeTurnsPart (the turns nobody typed),
+  # LeavePart (exit, leave and teardown), WakeTurnsPart (the turns nobody typed),
   # StartupPart (the start-up settle), SignalGracePart (a signal's grace),
   # ScratchPart (a scratch worker whose terminal left), ChildSidePart (a
   # delegate child's rings, Verify fresh verdicts), CommandQueuePart
@@ -707,48 +707,6 @@ module Samagotchi
       # A delegate's parent hears of it (best effort).
       ChildRing.ring(@session, why: "crash", state_dir: @state_dir) if @session
       :crashed
-    end
-
-    # Worker.teardown_leave_wait, for the parts (LeavePart#stop_bridge_after).
-    def teardown_leave_wait = self.class.teardown_leave_wait
-
-    # The anytime commands finish and the plugins' services stop (a
-    # server process), whatever the way out; the Bridge last, so a
-    # command's command_ran still reaches its UI on a crash. A
-    # step-limit question stays in the file (a save here would write
-    # over a stop's status): with no live worker the lists don't read
-    # it as waiting, and the next worker drops it (drop_dead_question).
-    # The context poller first: a command it runs goes before the Engine.
-    # Before the Engine's shutdown, with the event log held, the lock is
-    # marked leaving and the Bridge's intake closes (#close_intake_leaving,
-    # after a leave's only the lock's budget grows): no request starts an anytime command or a
-    # private run (or an init task) after Engine#shutdown took the threads
-    # it joins, a command queued meanwhile is dropped with the others, and
-    # a client that finds the port shut reads Leaving, never Live. A raise
-    # there is logged: the shutdown and the Bridge's stop still run.
-    def teardown
-      @scratch_watch&.kill
-      @config_restart_unsubscribe&.call
-      @context_poller&.stop
-      close_intake_for_teardown
-      drop_queued_commands
-      @task_wakes&.mark_work
-      @engine&.shutdown
-      @bridge&.stop
-      # The process exits next: a parent wake it rang for (a crash's
-      # ring comes just above) must spawn the parent's worker first.
-      ChildRing.await_wakes
-      BackgroundThread.log_left(:worker)
-    end
-
-    # A start that raised before the Engine was built has no event log: the
-    # lock is marked all the same (no Bridge, no request to hold off).
-    def close_intake_for_teardown
-      return close_intake_leaving(wait: teardown_leave_wait) unless @event_log
-
-      @event_log.synchronize { close_intake_leaving(wait: teardown_leave_wait) }
-    rescue StandardError => e
-      Log.warn(:worker, "close_intake_failed", error: e.class.name, msg: e.message)
     end
 
     def build_engine
