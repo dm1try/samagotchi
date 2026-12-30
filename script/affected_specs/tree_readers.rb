@@ -12,13 +12,20 @@ module AffectedSpecs
   #   ("{lib,script,bin,spec}") or a name bound in the file to a repo path
   #   (`lib = File.expand_path("../lib", __dir__)`, `let(:root) { File.expand_path… }`); a name bound to anything
   #   else (a tmp dir) is no repo read;
+  # - a one-star glob under the shipped bundles' folder: a literal
+  #   "../../lib/samagotchi/bundles/*/manifest.yml", or a join on a name bound
+  #   as above, or on SourceNormalizer's or the test kit's SHIPPED_DIR
+  #   (`File.join(…::SHIPPED_DIR, "*", "manifest.yml")`), but in a spec that
+  #   stubs that constant (its bundles are its own);
   # - a literal naming one doc, "docs/hooks.md", on a line that reads or
   #   joins it.
   # Specs that read the tree another way (a scan script, a child Ruby's
-  # $LOADED_FEATURES: class_cycle_spec, sandbox_spec, core_without_web_spec)
-  # are not found here; their rules stand on their own.
+  # $LOADED_FEATURES, Dir.children: class_cycle_spec, sandbox_spec,
+  # core_without_web_spec, shipped_profiles_spec) are not found here; their
+  # rules stand on their own.
   class TreeReaders
     TOP = %w[lib docs spec script bin].freeze
+    BUNDLES = "lib/samagotchi/bundles"
     # A Read: the spec, the folder (or doc) it reads, and the probe: a path
     # under it that a rule's match glob must cover.
     Read = Data.define(:spec, :tree, :probe)
@@ -26,6 +33,8 @@ module AffectedSpecs
     LITERAL = /"([^"\n]*)"/
     BINDING = /(?:let\(:(\w+)\)\s*\{\s*|\b(@?\w+)\s*=\s*)(?:Pathname\.new\()?File\.expand_path\(\s*"([^"]*)",\s*__dir__\s*\)/
     JOIN_STAR = /(?:File|\w+)\.join\(\s*([^()]*?),\s*"\*\*"\s*,\s*"([^"]*)"/
+    JOIN = /\.join\(\s*(?:\w+::)*(@?\w+)((?:\s*,\s*"[^"]*")+)/
+    SHIPPED_STUB = /stub_const\(\s*"[\w:]*SHIPPED_DIR"/
     DOC = %r{\A(?:\.\./)*docs/[\w./-]+\.md\z}
     DOC_LINE = /File\.(?:read|expand_path|join)|\.join\(/
 
@@ -38,7 +47,7 @@ module AffectedSpecs
     def reads
       @specs.flat_map do |spec|
         text = File.read(File.join(@root, spec))
-        next [] unless text.include?("**") || text.include?("docs/")
+        next [] unless text.match?(%r{\*|docs/})
 
         self.class.reads_in(spec, text)
       end
@@ -49,8 +58,9 @@ module AffectedSpecs
       dir = File.dirname(spec)
       lines = text.lines.reject { |line| line.match?(/\A\s*#/) }
       bound = lines.join.scan(BINDING).to_h { |let, name, rel| [let || name, resolve(dir, rel)] }
+      bound["SHIPPED_DIR"] = BUNDLES unless text.match?(SHIPPED_STUB)
       found = lines.flat_map do |line|
-        literal_reads(dir, line) + join_reads(dir, line, bound)
+        literal_reads(dir, line) + join_reads(dir, line, bound) + bundle_join_reads(line, bound)
       end
       found.compact.uniq.map { |tree, probe| Read.new(spec: spec, tree: tree, probe: probe) }
     end
@@ -59,6 +69,8 @@ module AffectedSpecs
       line.scan(LITERAL).flatten.flat_map do |literal|
         if literal.include?("**")
           glob_read(dir, literal)
+        elsif literal.include?("*")
+          bundles_read(repo_path(dir, literal))
         elsif literal.match?(DOC) && line.match?(DOC_LINE)
           path = repo_path(dir, literal)
           [[path, path]]
@@ -82,6 +94,23 @@ module AffectedSpecs
 
         expand_braces(joined).map { |prefix| tree_probe(prefix, tail) }
       end
+    end
+
+    def self.bundle_join_reads(line, bound)
+      line.scan(JOIN).flat_map do |first, rest|
+        next [] unless (base = bound[first])
+
+        bundles_read([base, *rest.scan(LITERAL).flatten].reject(&:empty?).join("/"))
+      end
+    end
+
+    # "lib/samagotchi/bundles/*/manifest.yml" ->
+    # ["lib/samagotchi/bundles", "lib/samagotchi/bundles/x/manifest.yml"];
+    # nothing for a glob in one bundle: a change there picks its own specs.
+    def self.bundles_read(path)
+      return [] unless path&.start_with?("#{BUNDLES}/*")
+
+      [[BUNDLES, path.gsub(/\*+/, "x")]]
     end
 
     # "lib/samagotchi/**/*.rb" -> ["lib/samagotchi", "lib/samagotchi/probe.rb"]
