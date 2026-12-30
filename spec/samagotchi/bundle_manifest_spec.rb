@@ -622,7 +622,7 @@ RSpec.describe Samagotchi::BundleManifest do
       it "is set by the shipped bundles that guard a session" do
         shipped = Dir[File.expand_path("../../lib/samagotchi/bundles/*/manifest.yml", __dir__)]
         guards = shipped.map { |path| described_class.new(path: path) }.select(&:guard).map(&:name).sort
-        expect(guards).to eq(%w[cost-cap loop-guard slow-commands work-cap])
+        expect(guards).to eq(%w[cost-cap known-names loop-guard slow-commands work-cap])
       end
     end
 
