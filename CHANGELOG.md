@@ -24,6 +24,8 @@ and commands may change between minor versions. How releases are made:
 - In chi web, pressing Enter twice on the start page no longer makes two sessions that both run the message.
 - In chi web, a new session that takes a while to start no longer pulls you out of the session you opened meanwhile. Your first message still goes to the new session, and a notice with **Open** says so. The text you typed in the open session stays there.
 - In chi web, reloading the page while a message or a command waits for its worker no longer puts the line back into the box as if it had not been sent, where a second Enter ran it twice. ↑ in that session brings the line back if you need it, also when it never reached chi.
+- In chi web, text typed while a new session starts for a command (`!ls` on the start page) is no longer erased when the command is taken.
+- In chi web, a second, different message sent on the start page while the first one's session is still being made is no longer ignored without a word: a short notice says that it was not sent, and it stays in the box.
 
 ## [0.228.0] - 2026-12-30
 

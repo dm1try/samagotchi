@@ -1414,7 +1414,8 @@ not brought back.
 **One send of a line at a time**: `send_turn.js` holds each line it sends (`inFlight`, `{to, line}` per session) until
 its answer, so Enter pressed again does nothing. The start page's send holds the page (`starting`) from before the
 pick's await until the create answers, then the line in the new session, before the draft moves there and the page
-opens it.
+opens it. Another text sent there meanwhile isn't sent: a toast says so, and it stays in the box. A command is handed to
+`composer.js` with the text it was typed as, so what is typed while its session is made stays too.
 
 **A line whose session isn't on view** (another one opened while the create, the open or a pick was awaited): the page
 opens the new session only from the start page, else it stays where it is. `deliver` then draws no echo and takes

@@ -61,6 +61,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   // The toasts' buttons, and the session each command went to.
   const actions = [];
   const commandsTo = [];
+  const typedLines = [];
   const bubbles = [];
   const historyEl = document.createElement("div");
   const button = { disabled: false };
@@ -137,14 +138,14 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     leaveGoneSession: (id, why) => log.push(`gone ${id} ${why}`),
     // +commands+ false: a viewer without session commands (viewer.js), as app.js passes it.
     sent: (id) => taken.push(`${id}, ${realDrafts.has(id) ? "with a draft" : "no draft"}`),
-    runCommand: commands ? (command, id) => { commandsTo.push(id); log.push(["command", command]); } : null,
+    runCommand: commands ? (command, id, line) => { commandsTo.push(id); typedLines.push(line); log.push(["command", command]); } : null,
     toast: (text, action, options) => { actions.push(action); toasts.push({ text, options }); },
     alert: (text) => log.push(["alert", text]),
   });
   // The keys the drafts were written by (setText, putChips, clear, move).
   const writes = () => drafts.filter(([op]) => !["text", "chips", "sending", "settle"].includes(op));
   return { send: sendTurnApi.send, world, log, calls, toasts, bubbles, promptEl, button, sentIds, earlyRestores,
-           win, actions, commandsTo, arm: (next) => { ({ verify, revise } = next); }, store,
+           win, actions, commandsTo, typedLines, arm: (next) => { ({ verify, revise } = next); }, store,
            cleared: () => cleared, verify: () => verify, revise: () => revise, drafts, writes, realDrafts, seq, taken };
 }
 
@@ -712,6 +713,48 @@ test("the start page: Enter twice while a link's pick is in flight makes one ses
   pick.go(true);
   await Promise.all(sends);
   assert.deepEqual(names(h.calls), ["create", "turn new1"]);
+});
+
+test("the start page: another message while the first one's session is made is not sent, and a toast says so; the same text says nothing", async () => {
+  const create = later();
+  const h = harness({ open: null, createIdleSession: async () => { await create.wait; return { id: "new1" }; } });
+  const first = h.send();
+  await ticks();
+  await h.send();
+  h.promptEl.value = " ";
+  await h.send();
+  assert.deepEqual(h.toasts, [], "the same line, an empty box");
+  h.promptEl.value = "a second message";
+  await h.send();
+  assert.deepEqual(h.toasts.map((t) => t.text), ["Your first message is still starting its session. This one was not sent; it stays in the box."]);
+  create.go();
+  await first;
+  assert.deepEqual(names(h.calls), ["create", "turn new1"]);
+  assert.equal(h.calls[1][2], "hello");
+  assert.equal(h.promptEl.value, "a second message");
+});
+
+test("the start page: text changed while a link's pick is awaited is the text that goes, so a second Enter says nothing", async () => {
+  const pick = later();
+  const h = harness({ open: null, pendingPick: pick.wait });
+  const first = h.send();
+  h.promptEl.value = "changed";
+  await h.send();
+  pick.go(true);
+  await first;
+  assert.deepEqual([h.toasts, h.calls.at(-1)[2]], [[], "changed"]);
+});
+
+test("a command is handed on with the text it was typed as, not what the box holds once its session is there", async () => {
+  const create = later();
+  const h = harness({ open: null, text: "!ls ", createIdleSession: async () => { await create.wait; return { id: "new1" }; } });
+  const first = h.send();
+  await ticks();
+  h.promptEl.value = "typed meanwhile";
+  create.go();
+  await first;
+  assert.deepEqual([h.log.filter(([what]) => what === "command"), h.typedLines], [[["command", "!ls"]], ["!ls"]]);
+  assert.equal(h.realDrafts.text("new1"), "typed meanwhile");
 });
 
 test("the start page sends again after a refused create, a failed open, an empty line and its own reply", async () => {

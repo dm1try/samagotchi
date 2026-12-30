@@ -237,6 +237,22 @@ test("send: the draft's text is in flight until the answer, as a message's is; a
   assert.deepEqual(failed.inFlight.at(-1), ["settle", "s1", "/model x", cut]);
 });
 
+// A new session's create may take seconds: the box can hold other text by then.
+test("send: text typed before the command went is kept; the line as typed, white space around it, is cleared", async () => {
+  const boxAt = async (text, typed) => {
+    let box = text;
+    const settled = [];
+    await createComposerCommands({
+      session: () => "s1", clientId: "c1", sendCommand: async () => {},
+      followWokenWorker: () => {}, refreshHistory: () => {}, failed: () => {}, failedElsewhere: () => {}, ownedByTui: () => {},
+      composer: { busy: () => {}, done: () => {}, sending: (_, line) => settled.push(line), settle: (_, line) => settled.push(line), text: () => box, clear: () => { box = ""; } },
+    }).send("!ls", "s1", typed);
+    return [box, settled];
+  };
+  assert.deepEqual(await boxAt("typed meanwhile", "!ls"), ["typed meanwhile", ["!ls", "!ls"]]);
+  assert.deepEqual(await boxAt("/queue !ls \n", "/queue !ls"), ["", ["/queue !ls", "/queue !ls"]]);
+});
+
 test("send: a session a terminal holds marks the owner, no bubble", async () => {
   const { calls, commands } = harness({ fail: Object.assign(new Error("tui"), { code: "owned_by_tui" }) });
   await commands.send("!ls");
