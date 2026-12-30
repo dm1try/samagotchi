@@ -53,6 +53,7 @@ module Samagotchi
           pages: manifest.pages, panels: manifest.panels,
           command: manifest.command, guard: manifest.guard,
           message_actions: manifest.message_actions, message_actions_left_out: manifest.message_actions_left_out,
+          start_commands: manifest.start_commands,
           session_settings: manifest.session_settings, session_setting_types: manifest.session_setting_types,
           settings: manifest.settings, setting_types: manifest.setting_types
         )

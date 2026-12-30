@@ -452,6 +452,7 @@ RSpec.describe Samagotchi::BundleManifest do
         "command" => "draw.rb",
         "guard" => true,
         "message_actions" => [],
+        "start_commands" => {},
         "session_settings" => ["cap"],
         "settings" => ["greeting"]
       })
@@ -596,6 +597,34 @@ RSpec.describe Samagotchi::BundleManifest do
       it "names its floor once released (an Unreleased comment until then)" do
         since = described_class::SINCE
         expect(manifest({ "message_actions" => [aside] }).floor_keys).to eq(since.slice("message_actions"))
+      end
+    end
+
+    describe "start_commands:" do
+      let(:cap) { { "/cap" => "cap this session's cost: /cap 5" } }
+
+      it "reads each command with its line, none when absent, and writes them back" do
+        expect(manifest({ "start_commands" => cap }).start_commands).to eq(cap)
+        expect(manifest({}).start_commands).to eq({})
+        Dir.mktmpdir do |dir|
+          described_class.write(dir: dir, name: "b", version: "1.0.0", files: {}, start_commands: cap)
+          expect(described_class.read(dir: dir).start_commands).to eq(cap)
+        end
+      end
+
+      it "refuses a bad one, and reads it tolerantly as none with its problem" do
+        { ["/cap"] => /must be a mapping/, { "cap" => "x" } => /"cap" isn't a command's name/, { "/cap 5" => "x" } => /isn't a command's name/,
+          { "/cap" => nil } => %r{/cap: must be one line}, { "/cap" => "a\nb" } => /one line/, { "/cap" => "x" * 121 } => /at most 120/,
+          %w[/a /b /c /d].to_h { |name| [name, "x"] } => /lists 4 commands, at most 3/ }.each do |bad, why|
+          expect { manifest({ "start_commands" => bad }) }.to raise_error(described_class::ValidationError, why)
+        end
+        kept, problems = described_class.tolerant(path: write_manifest({ "start_commands" => ["/cap"], "needs" => ["gh"] }))
+        expect(kept).to have_attributes(start_commands: {}, needs: [an_instance_of(Hash)])
+        expect(problems.keys).to eq(["start_commands"])
+      end
+
+      it "names its floor once released (an Unreleased comment until then)" do
+        expect(manifest({ "start_commands" => cap }).floor_keys).to eq(described_class::SINCE.slice("start_commands"))
       end
     end
 

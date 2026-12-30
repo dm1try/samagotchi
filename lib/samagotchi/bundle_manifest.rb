@@ -79,6 +79,10 @@ module Samagotchi
   #       on: answer         #   with no plugin loaded (MessageActions;
   #       label: Ask aside   #   docs/plugins.md, Message actions)
   #       command: /btw about {turn}
+  #   start_commands:        # optional, experimental — the bundle's commands
+  #     /cap: "cap the cost: /cap 5"   #   chi web offers on its start page,
+  #                          #   each with one line that ends in an example;
+  #                          #   served with no plugin loaded
   #   session_settings: [cap] # optional — the settings a session may set
   #                          #   (chi --set cost-cap.cap=3), read by the
   #                          #   plugin from ctx.settings at call time;
@@ -138,7 +142,7 @@ module Samagotchi
     # here is one this chi ignores: #unknown_keys, which `chi bundle check`
     # and the Installer say.
     KEYS = %w[name version scope description files hooks trust_level plugin requires_chi requires_chi_next needs
-              scripts context_providers context_group block_renderers pages panels message_actions includes session_settings settings
+              scripts context_providers context_group block_renderers pages panels message_actions start_commands includes session_settings settings
               command guard].freeze
 
     # The first chi release that reads each manifest key or shape (from git:
@@ -170,6 +174,7 @@ module Samagotchi
       "command" => "0.225.0",
       "message_actions" => "0.225.0",
       "guard" => "0.228.0"
+      # Unreleased: "start_commands".
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →
@@ -177,7 +182,7 @@ module Samagotchi
     # message_actions_left_out: the entries of message_actions: this chi
     # can't draw (Array<MessageActions::LeftOut>).
     attr_reader :name, :version, :scope, :description, :files, :file_descriptions, :trust_level, :plugin, :requires_chi, :needs, :includes,
-                :scripts, :context_providers, :context_group, :block_renderers, :pages, :panels, :message_actions, :message_actions_left_out, :session_settings, :session_setting_types, :settings, :setting_types, :unknown_keys
+                :scripts, :context_providers, :context_group, :block_renderers, :pages, :panels, :message_actions, :message_actions_left_out, :start_commands, :session_settings, :session_setting_types, :settings, :setting_types, :unknown_keys
 
     # The scripts/ file `chi bundle run` runs, nil without one.
     attr_reader :command
@@ -220,6 +225,7 @@ module Samagotchi
       @command = parse_command(raw["command"])
       @guard = parse_guard(raw["guard"])
       @message_actions, @message_actions_left_out = parse_message_actions(raw["message_actions"])
+      @start_commands = parse_start_commands(raw["start_commands"])
       @includes = parse_includes(raw["includes"])
       @session_settings = self.class.parse_session_settings(raw["session_settings"])
       @session_setting_types = self.class.parse_session_setting_types(raw["session_settings"])
@@ -252,7 +258,7 @@ module Samagotchi
     #   name, version (never checked: identity is the record's), scope;
     #   files and their descriptions, scripts, plugin (hooks: is ignored,
     #   HooksRetired); needs, context_providers, context_group; block_renderers, pages and command
-    #   (against +fallback_scripts+ when scripts: failed); panels; message_actions; includes (after
+    #   (against +fallback_scripts+ when scripts: failed); panels; message_actions; start_commands; includes (after
     #   what its check reads); session_settings with its types, settings
     #   with theirs (one raw value each, so one problem); requires_chi,
     #   trust_level, description. Then unknown_keys.
@@ -362,6 +368,7 @@ module Samagotchi
       found["command"] = SINCE["command"] if @command && SINCE.key?("command")
       found["guard"] = SINCE["guard"] if @guard && SINCE.key?("guard")
       found["message_actions"] = SINCE["message_actions"] if !@message_actions.empty? && SINCE.key?("message_actions")
+      found["start_commands"] = SINCE["start_commands"] if !@start_commands.empty? && SINCE.key?("start_commands")
       found["plugin.required"] = SINCE["plugin.required"] if @plugin&.dig(:required) && SINCE.key?("plugin.required")
       found["plugin.parts"] = SINCE["plugin.parts"] if @plugin&.dig(:parts) && SINCE.key?("plugin.parts")
       found["session_settings"] = SINCE["session_settings"] unless @session_settings.empty?
@@ -377,7 +384,7 @@ module Samagotchi
     def self.write(dir:, name:, version:, files:, scope: nil, description: "", trust_level: nil,
                    plugin: nil, requires_chi: nil, needs: nil, scripts: {}, context_providers: [], context_group: nil, block_renderers: [], file_descriptions: {},
                    session_settings: [], session_setting_types: {}, settings: nil, setting_types: {}, pages: [], panels: [],
-                   command: nil, guard: false, message_actions: [], message_actions_left_out: [])
+                   command: nil, guard: false, message_actions: [], message_actions_left_out: [], start_commands: {})
       FileUtils.mkdir_p(dir)
       manifest = {
         "name" => name,
@@ -411,10 +418,17 @@ module Samagotchi
       # An entry this chi leaves out is written as it was.
       actions = message_actions.map(&:to_h) + message_actions_left_out.map(&:entry)
       manifest["message_actions"] = actions unless actions.empty?
+      manifest["start_commands"] = start_commands.to_h unless start_commands.empty?
       manifest["session_settings"] = session_settings_entry(session_settings, session_setting_types) unless Array(session_settings).empty?
       manifest["settings"] = session_settings_entry(settings, setting_types) unless settings.nil?
       File.write(File.join(dir, "manifest.yml"), YAML.dump(manifest))
     end
+
+    # A start_commands: key (Plugin::Api::COMMAND_NAME's rule), how many a
+    # bundle may name and how long each one's line may be.
+    START_COMMAND = %r{\A/[a-z][a-z0-9_-]{0,31}\z}
+    MAX_START_COMMANDS = 3
+    MAX_START_WORDS = 120
 
     # A setting key a session may set (SessionConfig::KEY).
     SESSION_SETTING = /\A[A-Za-z0-9_][A-Za-z0-9_-]*\z/
@@ -542,6 +556,7 @@ module Samagotchi
       @command = tolerate(problems, "command", nil) { parse_command(raw["command"], script_names) }
       @guard = tolerate(problems, "guard", true) { parse_guard(raw["guard"]) }
       @message_actions, @message_actions_left_out = tolerate(problems, "message_actions", [[], []]) { parse_message_actions(raw["message_actions"]) }
+      @start_commands = tolerate(problems, "start_commands", {}) { parse_start_commands(raw["start_commands"]) }
       @includes = tolerate(problems, "includes", []) { parse_includes(raw["includes"]) }
       @session_settings, @session_setting_types = tolerate(problems, "session_settings", [[], {}]) do
         [self.class.parse_session_settings(raw["session_settings"]), self.class.parse_session_setting_types(raw["session_settings"])]
@@ -814,6 +829,24 @@ module Samagotchi
       [parsed.actions, parsed.left_out]
     rescue MessageActions::Invalid => e
       raise ValidationError, e.message
+    end
+
+    # start_commands: → {"/cap" => "cap this session's cost: /cap 5"}, in
+    # the manifest's order; {} when absent.
+    # @raise [ValidationError]
+    def parse_start_commands(raw)
+      return {} if raw.nil?
+      raise ValidationError, "start_commands: must be a mapping of /name to one line of words" unless raw.is_a?(Hash)
+      raise ValidationError, "start_commands: lists #{raw.size} commands, at most #{MAX_START_COMMANDS}" if raw.size > MAX_START_COMMANDS
+
+      raw.to_h do |name, words|
+        raise ValidationError, "start_commands: #{name.inspect} isn't a command's name (/name)" unless name.is_a?(String) && name.match?(START_COMMAND)
+        unless words.is_a?(String) && !words.strip.empty? && words.length <= MAX_START_WORDS && !words.match?(/[[:cntrl:]]/)
+          raise ValidationError, "start_commands: #{name}: must be one line of at most #{MAX_START_WORDS} characters, not #{words.inspect}"
+        end
+
+        [name, words.strip]
+      end
     end
 
     # includes: → the names in order, duplicates dropped; [] when absent.

@@ -554,6 +554,7 @@ manifest.scope
 manifest.scripts
 manifest.session_settings
 manifest.settings
+manifest.start_commands experimental
 manifest.trust_level
 manifest.version
 message.content

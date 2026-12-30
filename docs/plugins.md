@@ -2447,6 +2447,27 @@ message_actions:
   `bundle.command("/btw about t1\nwhy?")` runs one's line on the messages of `bundle.set(messages: [...])`.
 - An older chi ignores the key (`unknown-key`); the release that reads it is its `requires_chi` floor.
 
+## Start commands
+
+**Experimental**: later chi may add to it. chi web's start page has no session, so it doesn't know a bundle's
+commands. `start_commands:` in the manifest names the ones it offers there while you type `/`:
+
+```yaml
+# the cost-cap bundle's manifest.yml
+start_commands:
+  "/cap": "cap this session's cost: /cap 5"
+```
+
+- The rule for one: with words after it, it sets up the session or starts its work, and the start page has no control
+  for it. A pick writes `/cap ` into the message box; the user types the rest, and Enter makes the session and runs the
+  command there.
+- The key is the command's name, the value its line in the list: one line, at most 120 characters. End it with an example
+  that starts with the name (`/cap 5`): the page shows it when the name is sent with nothing after it.
+- At most 3 per bundle. A wrong value is a manifest error. `chi bundle check` reports a command the bundle doesn't
+  register, or a private one, as an error; its row for a good one is `start-command … /cap: cap this session's cost: /cap 5`.
+- Not offered: a bundle that `bundle.on_demand` leaves out of new sessions, and one of chi's own command names.
+- An older chi ignores the key (`unknown-key`), so a bundle needs no higher `requires_chi` for it.
+
 ## Stable for bundles
 
 Bundles normally use only `chi.*` and `ctx`; the constants, helpers and manifest
@@ -2529,7 +2550,7 @@ that calls it, or for a real external bundle that does. No method on the chance 
    and [bundles.md](bundles.md) document them — `name`, `version`, `scope`, `description`, `files`, `hooks`,
    `trust_level`, `plugin`, `requires_chi`, `requires_chi_next` (shipped bundles only: the release tooling
    reads it, chi doesn't), `needs`, `scripts`, `context_providers`, `context_group`, `block_renderers`, `pages`, `panels`
-   (**experimental**: [Panels](#panels)), `message_actions` (**experimental**: [Message actions](#message-actions)), `includes`, `session_settings`, `settings`,
+   (**experimental**: [Panels](#panels)), `message_actions` (**experimental**: [Message actions](#message-actions)), `start_commands` (**experimental**: [Start commands](#start-commands)), `includes`, `session_settings`, `settings`,
    `command` (**experimental**, with its `runtime` and `args`: [A terminal command](#a-terminal-command)). Those are `BundleManifest::KEYS`; `BundleManifest::SINCE` is the chi release each
    key or shape first worked in, and the docs don't copy it — the code is its truth.
    - A key keeps its meaning. A new key gets a `SINCE` entry and a CHANGELOG line, and an older chi says

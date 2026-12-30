@@ -149,6 +149,20 @@ RSpec.describe Samagotchi::BundleCommand::Check do
     )
   end
 
+  it "start-command: a command the start page offers is this bundle's own and public" do
+    edit("manifest.yml") { |text| "#{text}start_commands: {/greet: 'greet someone: /greet Alex', /nope: nothing}\n" }
+    line = File.readlines(manifest).index { |l| l.start_with?("start_commands:") } + 1
+    nope = "error start-command manifest.yml:#{line}: start_commands: /nope: this bundle doesn't register it (fix: chi.command \"/nope\", …, not private)"
+    expect(check.grep(/start-command/)).to contain_exactly("info start-command manifest.yml:#{line}: /greet: greet someone: /greet Alex", nope)
+    expect(@status).to eq(1)
+
+    edit("plugin.rb") { |text| text.sub('chi.command("/greet", "greets")', 'chi.command("/greet", "greets", private: true)') }
+    refresh!
+    out.truncate(0)
+    out.rewind
+    expect(check.grep(/start-command/).first).to include("start_commands: /greet: it is private (a session's first line is public)")
+  end
+
   def with_button(command, extra = "")
     edit("manifest.yml") do |text|
       text + <<~YAML

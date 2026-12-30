@@ -60,7 +60,7 @@ module ApiSurface
 
   # What starts so may change in any release (docs/plugins.md says so).
   EXPERIMENTAL = ["chi.audience", "command.", "ctx.http", "ctx.messages(through:)", "ctx.panels", "ctx.secrets", "manifest.command", "manifest.message_actions",
-                  "manifest.panels", "page.runtime.follow_ups", "page.runtime.guard_blocks", "page.runtime.turn_excerpts", "page.runtime.turns",
+                  "manifest.panels", "manifest.start_commands", "page.runtime.follow_ups", "page.runtime.guard_blocks", "page.runtime.turn_excerpts", "page.runtime.turns",
                   "name Samagotchi::Plugin::Http",
                   "name Samagotchi::Plugin::Secrets", "name Samagotchi::Testing"].freeze
 
