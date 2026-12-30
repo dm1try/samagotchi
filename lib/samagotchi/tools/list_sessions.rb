@@ -72,10 +72,22 @@ module Samagotchi
         waiting = SessionInbox.waiting_inputs(Session.session_dir(row.id, state_dir: peers.state_dir || Session.default_state_dir))
         return "" if waiting.empty?
 
-        quoted = waiting.last(WAITING_SHOWN).map { |input| input[:prompt].split.join(" ")[0, WAITING_CUT].inspect }
+        quoted = waiting.last(WAITING_SHOWN).map { |input| waiting_quote(input[:prompt]).inspect }
         "  #{waiting.size} waiting: #{quoted.join(", ")}"
       end
       private_class_method :waiting_words
+
+      # One waiting message on one line. A line that starts with "/" by its
+      # first word only: it may be a private command (/callback's one-time
+      # code, a bundle's own, which can't be told from here), and this text
+      # goes to another session's model.
+      def self.waiting_quote(prompt)
+        words = prompt.split
+        return "#{words.first} …" if words.first.start_with?("/") && words.size > 1
+
+        words.join(" ")[0, WAITING_CUT]
+      end
+      private_class_method :waiting_quote
 
       # The asking session's file, nil when it is not saved yet.
       def self.own_session(peers)

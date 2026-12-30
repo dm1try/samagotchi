@@ -70,6 +70,22 @@ RSpec.describe "peer tools" do
       expect(line.chomp).to end_with(%("the old prompt"  4 waiting: "second", "check the parser", "#{"x" * 120}"))
     end
 
+    # The words after a command may be private: they never go to another
+    # session's model.
+    it "shows a waiting line that starts with / by its first word only" do
+      me
+      busy = make(cwd: "/work/busy", prompt: "the old prompt", owner: "worker")
+      dir = Samagotchi::Session.session_dir(busy.id, state_dir: tmpdir)
+      ["/callback s3cret-code", " \n/cut /callback\ts3cret-code", "/compact"].each do |prompt|
+        Samagotchi::SessionInbox.write_input(dir, prompt: prompt, client_id: "cli:send", enqueued_id: SecureRandom.uuid)
+      end
+
+      out = described_class.call("", peers: peers)
+
+      expect(out).to include(%(3 waiting: "/callback …", "/cut …", "/compact"))
+      expect(out).not_to include("s3cret")
+    end
+
     it "marks a broken session damaged, not live or idle: a note can't reach it" do
       me
       broken = make(cwd: "/work/broken", prompt: "lost", owner: "worker")
