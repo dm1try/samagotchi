@@ -502,6 +502,12 @@ test("an ack naming a command: the echo goes, the composer is cleared, no prompt
   assert.deepEqual(h.log, ["follow", "focus"]);
 });
 
+test("an ack naming a command keeps the text typed since the send", async () => {
+  const h = harness({ text: "/newer thing", sendTurn: async () => { h.promptEl.value = "typed since"; return { command_id: "c1" }; } });
+  await h.send();
+  assert.equal(h.promptEl.value, "typed since");
+});
+
 test("errors: a terminal took the session; elsewhere it is a toast", async () => {
   const h = harness({ sendTurn: async () => { throw failure("owned_by_tui"); } });
   h.earlyRestores.set("old", {});
