@@ -15,6 +15,7 @@ require_relative "objectives"
 require_relative "session"
 require_relative "session_inbox"
 require_relative "steer"
+require_relative "turn_checkpoint"
 require_relative "turn_origin"
 require_relative "participants"
 require_relative "plugin/reload_words"
@@ -414,7 +415,7 @@ module Samagotchi
       begin
         input = SessionInbox.read_input(claimed_file)
         enqueued_id = input.origin.enqueued_id
-        if SessionInbox.input_taken?(@session_dir, @session, enqueued_id) || !@turn_state.claim_enqueued_id(enqueued_id)
+        if removed?(enqueued_id) || SessionInbox.input_taken?(@session_dir, @session, enqueued_id) || !@turn_state.claim_enqueued_id(enqueued_id)
           Log.info(:worker, "duplicate_input_dropped", enqueued_id: enqueued_id)
           return
         end
@@ -455,17 +456,27 @@ module Samagotchi
 
     private
 
+    # Whether its sender took the message +id+ back (×): of two files with one
+    # id (a retry's) that removes one. With the event log held, as the removal
+    # is: one that loses its file to a turn's claim takes its tombstone back.
+    def removed?(id) = @event_log.synchronize { SessionInbox.removed?(@session_dir, id) }
+
     # The message this worker crashes on, back in input/ for the next start
     # (SessionInbox.put_back). Not one whose work began (#turn_began!, a
     # command), one put back before (it would crash each worker), or a
     # schedule's (its next firing sends it again, and skips a session with a
-    # prompt queued). One that can't be moved stays claimed (LeftInputs).
+    # prompt queued): it is dropped, and a settled record ends its wait. One
+    # that can't be moved stays claimed (LeftInputs).
     # @param origin [TurnOrigin, nil] nil: the file couldn't be read
     # @return [Boolean] whether its file stays
     def keep_crashed(claimed_file, origin)
       return false if @work_began
 
       kept = !ClientId.schedule?(origin&.client_id) && SessionInbox.put_back(claimed_file)
+      unless kept
+        TurnCheckpoint.record_refused(@session_dir, origin&.enqueued_id, reason: TurnCheckpoint::WORKER_CRASHED,
+                                                                         author: origin&.participant_author)
+      end
       Log.info(:worker, "crashed_input", fate: kept ? :kept : :dropped, enqueued_id: origin&.enqueued_id)
       kept
     rescue StandardError => e

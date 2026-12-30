@@ -564,9 +564,12 @@ RSpec.describe Samagotchi::WorkerInbound do
         # Queued: it runs a turn of its own, which a wait can name.
         expect(Samagotchi::SessionInbox.read_input(file)).to eq(before.with(delivery: "queue"))
         expect(File.mtime(file)).to eq(Time.at(1000))
+        expect(Samagotchi::TurnCheckpoint.settled_turn(session_dir, "e1")).to be_nil
         allow(Samagotchi::Log).to receive(:info)
         expect(crash(file)).to be(false)
         expect(Samagotchi::Log).to have_received(:info).with(:worker, "crashed_input", fate: :dropped, enqueued_id: "e1")
+        expect(Samagotchi::TurnCheckpoint.settled_turn(session_dir, "e1"))
+          .to have_attributes(outcome: "canceled", cancel_reason: "worker_crashed", author: "p:abc")
       end
 
       it "puts back a delegate's follow-up and an agent's message, not a schedule's" do
@@ -579,9 +582,6 @@ RSpec.describe Samagotchi::WorkerInbound do
         expect(crash(write("next"))).to be(true)
       end
 
-      it "drops a command, whose own end is told" do
-        allow(queued).to receive(:<<).and_raise("no Bridge")
-        file = write("/model x", client_id: "web:1")
       it "puts it back after an error that is no StandardError too" do
         [NotImplementedError, SystemStackError, NoMemoryError].each do |error|
           file = write("hello")
@@ -598,6 +598,9 @@ RSpec.describe Samagotchi::WorkerInbound do
         expect(File.exist?("#{file}.processing")).to be(true)
       end
 
+      it "drops a command, whose own end is told" do
+        allow(queued).to receive(:<<).and_raise("no Bridge")
+        file = write("/model x", client_id: "web:1")
         expect { inbound.take_input(file) { nil } }.to raise_error("no Bridge")
         expect(Dir.children(File.join(session_dir, "input"))).to be_empty
       end
@@ -635,6 +638,28 @@ RSpec.describe Samagotchi::WorkerInbound do
 
       expect(yielded).to eq(["first"])
       expect(Samagotchi::SessionInbox.find_new_input_files(session_dir)).to be_empty
+    end
+
+    # Two files of one id (a retried ask_session's): × took one.
+    it "drops a second copy of a message that was taken back" do
+      copies = [1, 2].map { |at| write("same", enqueued_id: "e1", delivery: "queue", now: Time.at(at)) }
+      expect(Samagotchi::SessionInbox.take_queued_input(session_dir, "e1").first).to eq(:removed)
+
+      expect { |b| inbound.take_input(copies.last, &b) }.not_to yield_control
+      expect(File.exist?(copies.last)).to be(false)
+    end
+
+    # A removal that loses its file to this claim takes its tombstone back.
+    it "looks for a removal only once it is settled" do
+      file = write("mine", enqueued_id: "e1", delivery: "queue")
+      tombstone = File.join(session_dir, "input", "removed", "e1")
+      FileUtils.mkdir_p(File.dirname(tombstone))
+      FileUtils.touch(tombstone)
+      allow(engine.event_log).to receive(:synchronize).and_wrap_original do |original, &block|
+        FileUtils.rm_f(tombstone)
+        original.call(&block)
+      end
+      expect { |b| inbound.take_input(file, &b) }.to yield_control
     end
 
     it "drops a fallback file already run by a previous worker" do

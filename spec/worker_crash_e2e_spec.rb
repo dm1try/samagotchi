@@ -99,6 +99,13 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
   end
 
   def waiting_texts = waiting_inputs.sort.map { |file| Samagotchi::SessionInbox.read_input(file).prompt }
+  # A wait for a dropped message ends, and says why.
+  def expect_dropped(id)
+    result = wait_for_turn(id)
+    expect(result).to have_attributes(status: :no_reply, outcome: "canceled", cancel_reason: "worker_crashed", message_kept: nil)
+    expect(Samagotchi::ParentReport.detail(result, session_id: @session.id)).to start_with("the message was dropped")
+  end
+
 
   # How often the model was asked with +text+ as the last message.
   def asked(text) = server.requests.count { |r| r.path == FakeProviderServer::CHAT_PATH && r.json["messages"].last["content"].to_s.include?(text) }
@@ -283,7 +290,7 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
       expect_crashed(1)
       manager.resume_session(@session.id)
       expect_crashed(2)
-      expect(wait_for_first).to have_attributes(status: :error, text: "planted crash", message_kept: nil)
+      expect_dropped(@session.first_turn_id)
       say("second")
       expect_conversation("second", "PONG")
       expect(asked("first")).to eq(0)
@@ -354,7 +361,7 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
       Samagotchi::SessionInbox.write_input(session_dir, prompt: "behind it", client_id: "cli:send")
       manager.resume_session(@session.id)
       expect_crashed(2)
-      expect(wait_for_turn(id)).to have_attributes(kept.merge(message_kept: nil))
+      expect_dropped(id)
       expect(waiting_texts).to eq(["behind it"])
       expect(records.select { |r| r.event == "crashed_input" }.map { |r| r.fields.slice("fate", "enqueued_id") })
         .to eq([{ "fate" => "kept", "enqueued_id" => id }, { "fate" => "dropped", "enqueued_id" => id }])
