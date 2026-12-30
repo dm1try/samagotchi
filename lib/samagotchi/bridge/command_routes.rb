@@ -6,6 +6,7 @@ require_relative "../log"
 require_relative "../queued_command"
 require_relative "../session_command_catalog"
 require_relative "../session_inbox"
+require_relative "private_commands"
 
 module Samagotchi
   class Bridge

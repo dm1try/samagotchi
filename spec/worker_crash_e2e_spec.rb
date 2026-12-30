@@ -2,6 +2,7 @@
 
 require "tmpdir"
 require "samagotchi/log_line"
+require "samagotchi/parent_report"
 require "samagotchi/reply_wait"
 require "samagotchi/schedules"
 require "samagotchi/session_manager"
