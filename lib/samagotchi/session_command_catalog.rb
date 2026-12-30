@@ -283,6 +283,26 @@ module Samagotchi
     # @return [Array<String>] names, each once
     def self.private_names = builtin_registry.entries.select(&:private_args).map(&:name).uniq
 
+    # The built-ins chi web's start page offers as a session's first line,
+    # each with its words, which end in an example. The rule: with words after
+    # it, it sets up the session or starts its work, and the start page has
+    # no control for it (as it has for /model, /thinking, /toolkit).
+    # @param out [Array<String>] the bundles a new session starts without
+    #   (SessionBundles#out): /bundle only with one
+    # @return [Hash{String => String}] name => words
+    def self.start_commands(out = [])
+      commands = { OBJECTIVES_COMMAND => "set this session's goals: #{OBJECTIVES_COMMAND} set fix the login | add a test",
+                   TITLE_COMMAND => "name this session: #{TITLE_COMMAND} Login fixes" }
+      return commands if out.empty?
+
+      commands.merge(BUNDLE_COMMAND => "load a bundle new sessions start without: #{BUNDLE_COMMAND} #{out.first}")
+    end
+
+    # The names of the slash commands every session has, for a page with no
+    # session (a fallback only answers for a bundle that is missing).
+    # @return [Array<String>] each once, sorted
+    def self.session_names = builtin_registry.entries.select { |entry| entry.slash? && !entry.fallback }.map(&:name).uniq.sort
+
     # The UI-only built-in command +text+ is a line of (/stats, /exit, …), or
     # nil: neither a worker nor a one-shot run (chi send, chi -p
     # --non-interactive) runs it, so they refuse it rather than send it to

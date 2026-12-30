@@ -121,9 +121,10 @@ test("the start page makes a session for a message, with the text routed again i
   assert.deepEqual(routeComposerLine("/cut hi", onStart({ running: true })), { create: true, send: "hi", delivery: null });
 });
 
-test("the start page answers its own commands and typos without a session", () => {
+test("the start page answers its own commands and any lone /word without a session", () => {
   assert.deepEqual(routeComposerLine("/stats", onStart()), { reply: webLocalReply("/stats"), line: "/stats" });
-  assert.match(routeComposerLine("/modle", onStart()).reply, /^Unknown command \/modle\./);
+  assert.match(routeComposerLine("/mcp", onStart()).reply, /^No session is open, so chi can't tell whether \/mcp is a command\./);
+  assert.deepEqual(routeComposerLine("/cap 5", onStart()), { create: true, send: "/cap 5", delivery: null });
   assert.deepEqual(routeComposerLine("/stats", onStart({ images: 2 })), { create: true, send: "/stats", delivery: null });
 });
 
@@ -283,7 +284,7 @@ test("send: a failed command's bubble says what became of its line", async () =>
     await commands.send("!ls");
     return calls.find(([name]) => name === "failed" || name === "elsewhere")[2];
   };
-  const down = { fail: Object.assign(new Error("ran? (sent again, it won't run twice)"), { status: 504 }) };
+  const down = { fail: Object.assign(new Error("ran? (sent again unchanged, it won't run twice)"), { status: 504 }) };
   assert.match(await words("alone", down), /won't run twice/);
   assert.match(await words("under", down), /with the text that was there\. chi may already have it/);
   assert.match(await words("under", { ...down, switchTo: "s2" }), /chi may already have it/);

@@ -305,12 +305,23 @@ test("the start page: a refused kit is said in the 🧰 list when one was picked
 });
 
 test("the start page's own reply is a notice; nothing is made or sent", async () => {
-  assert.ok(routeComposerLine("/help", { session: false }).reply);
   const h = harness({ open: null, text: "/help" });
   await h.send();
   assert.equal(h.calls.length, 0);
-  assert.equal(h.log[0][0], "notice");
+  assert.deepEqual(h.log[0], ["notice", routeComposerLine("/help", { session: false }).reply]);
   assert.equal(h.cleared(), 1);
+});
+
+test("the start page: an offered command sent alone stays in the box with a space, for its words", async () => {
+  document.body.dataset.startCommands = JSON.stringify([{ name: "/cap", description: "cap it: /cap 5" }]);
+  try {
+    const h = harness({ open: null, text: "/cap " });
+    await h.send();
+    assert.deepEqual([h.calls, h.log[0], h.cleared()], [[], ["notice", "/cap needs something after it here: /cap 5"], 0]);
+    assert.equal(h.promptEl.value, "/cap ");
+  } finally {
+    delete document.body.dataset.startCommands;
+  }
 });
 
 // In a session the page's own reply (a terminal's /archive, /exit; a typo's
@@ -1028,7 +1039,7 @@ test("a failed line under what was typed meanwhile: the notice says chi may have
     await h.send();
     return [h.promptEl.value, h.toasts.at(-1).text];
   };
-  const down = Object.assign(new Error("no word yet (sent again, it won't run twice)"), { status: 504 });
+  const down = Object.assign(new Error("no word yet (sent again unchanged, it won't run twice)"), { status: 504 });
   assert.deepEqual(await typedOver(down), ["since\nhello",
     "Your message is back in its draft, with the text that was there. chi may already have it: check the session before you send it"]);
   assert.deepEqual(await typedOver(Object.assign(new Error("bad line"), { status: 400 })), ["since\nhello", "Can't send: bad line"]);

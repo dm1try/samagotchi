@@ -80,6 +80,7 @@ require_relative "message_display"
 require_relative "plugin_chip_rows"
 require_relative "plugin_panel_rows"
 require_relative "message_action_rows"
+require_relative "start_commands"
 require_relative "session_show"
 require_relative "session_create"
 require_relative "ask_create"
@@ -1723,6 +1724,7 @@ module Samagotchi
         attrs.merge!(stage_collapsed_data)
         attrs.merge!(annotate_presets_data)
         attrs.merge!(private_commands_data)
+        attrs.merge!(StartCommands.body_attributes)
         # Who looks and what they may do (Viewer; viewer.js reads it at boot).
         attrs.merge!(Viewer.for(principal(req)).body_attributes)
         dir, = scope_dir(req.GET["dir"])

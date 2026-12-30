@@ -1,6 +1,6 @@
 ---
 name: work-cap
-version: 0.1.6
+version: 0.2.0
 scope: system
 description: "A per-session work cap (tool calls, active minutes) across turns: at a cap the turn pauses on Continue (another cap's worth) / Stop with the session's totals, a warning at 80% goes to the user only; /workcap shows or sets it"
 trust_level: reviewed
@@ -16,3 +16,6 @@ requires_chi: ">= 0.144.0"
 session_settings: {tool_calls: number, minutes: number}
 # config.yml bundles: work-cap: (another key warns; an older chi ignores this)
 settings: [child, default, warn_at, ignore_tools]
+# what chi web's start page offers of the bundle (an older chi ignores this)
+start_commands:
+  "/workcap": "cap tool calls or minutes: /workcap 90m"

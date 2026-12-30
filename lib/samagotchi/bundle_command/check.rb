@@ -519,6 +519,7 @@ module Samagotchi
         registered.commands.each { |command| add(:info, :registered, plugin, "command #{command.name}") }
         check_views(manifest, registered.commands)
         check_message_actions(manifest, registered.commands)
+        check_start_commands(manifest, registered.commands)
         registered.tools.each { |name| add(:info, :registered, plugin, "tool #{name}") }
         registered.hooks.each do |event, hooks|
           hooks.each do |hook|
@@ -557,6 +558,21 @@ module Samagotchi
 
           add(:error, :"message-action", "manifest.yml", "button #{action.name}: command #{problem}", line: line,
                                                                                                   fix: "chi.command \"#{name}\", …, anytime: true, with no params:")
+        end
+      end
+
+      # A command the start page offers is sent as a session's first line:
+      # this bundle's own, and public.
+      def check_start_commands(manifest, commands)
+        line = manifest_line("start_commands")
+        manifest.start_commands.each do |name, words|
+          command = commands.find { |c| c.name == name }
+          problem = if command.nil? then "this bundle doesn't register it"
+                    elsif command.private_command then "it is private (a session's first line is public)"
+                    end
+          next add(:info, :"start-command", "manifest.yml", "#{name}: #{words}", line: line) unless problem
+
+          add(:error, :"start-command", "manifest.yml", "start_commands: #{name}: #{problem}", line: line, fix: "chi.command \"#{name}\", …, not private")
         end
       end
 

@@ -196,6 +196,15 @@ The objectives' strip keeps the list in its own closure (`objectives_strip.js`, 
 The start page's own choices (the model, the ⚙ panel, the 🧰 list) live in `start_page.js`'s closure, never in
 `store.current`. A fresh chain link's picker reads both.
 
+**The start page's commands** (`start_commands.js`, from the owner's `<body>` data: `Web::StartCommands`, no request).
+With no session `store.current.commands` is empty, so the page has its own two lists. `core`, the names of chi's own commands,
+only words the answer to a lone `/word`. `offered` is the `/` list there: the few good as a first line. The rule for one: with
+words after it, it sets up the session or starts its work, and the start page has no control for it (so no `/model`,
+`/thinking`, `/toolkit`; typed, they work). Core's are `SessionCommandCatalog.start_commands`, a bundle's its manifest's
+`start_commands:` ([plugins.md](../plugins.md#start-commands)). A pick, and Enter on a full name, writes `/cap ` and waits for
+the words. A lone `/word` makes no session: `commands.js startPageReplyOrHint` says what it needs, that it runs in a session,
+or that the page can't tell; an offered one stays in the box as `/cap ` (`offeredDraft`). Never hand `offered` to `routeComposerLine` as `commands`: a lone known word would make a session.
+
 **The model picker's three uses** (`model_picker.js`, one instance in `start_page.js`): the start page's (`#modelPick`,
 the new session's model), a fresh chain link's (`#modelPick` in the session, `model_switch.js freshLinkPick`;
 on a phone `body.fresh-link` puts the controls in a row under the text, and its toggle fits the box again), and any
@@ -1423,7 +1432,8 @@ line out (`composerAfterAck`). `settle(key, line, error)` ends it:
   Safari before it, after `beforeunload`): all stays, for the next load.
 
 The id is dropped by an edit, a move to another draft (`move`, `handOver`, `follow`) and other things sent with the
-same text (images, Verify, Revise). Lines are never matched by their words: the same ones typed again are a new line. A command
+same text (images, Verify, Revise): the same words with changed images are a new message, so a notice may promise "won't run
+twice" only for a line sent again unchanged. Lines are never matched by their words: the same ones typed again are a new line. A command
 whose words stay out of sight is never written down, nor its id saved after a refusal, nor any `/` line of a session whose
 commands the page hasn't read (`private_line.js privateLine`, by its name: chi's own
 from `<body data-private-commands>`, `SessionCommandCatalog.private_names`; a bundle's by `private` in the session's commands).

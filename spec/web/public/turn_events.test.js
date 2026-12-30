@@ -355,18 +355,24 @@ test("startPageReply: a first message the page answers itself makes no session; 
   assert.equal(startPageReply("/stats", { images: 1 }), null);
 });
 
-// 2.29: the message the start page answers itself, or the hint a typo of a
-// command gets — either way the page says it without a session.
+// 2.29: the message the start page answers itself, or a lone command word:
+// either way the page says it without a session, and never "unknown".
 test("startPageReplyOrHint: a first message that makes no session", () => {
-  const commands = [{ name: "/model" }];
-  assert.equal(startPageReplyOrHint("/stats", { commands }), STATS_REPLY);
-  assert.match(startPageReplyOrHint(" /exit ", { commands }), /^\/exit: /);
-  assert.match(startPageReplyOrHint("/modle", { commands }), /^Unknown command \/modle\. Did you mean \/model\?/);
-  assert.equal(startPageReplyOrHint("/model x", { commands }), null);
-  assert.equal(startPageReplyOrHint("hello", { commands }), null);
+  const known = { core: ["/edits", "/exit", "/help", "/model", "/title"],
+                  offered: [{ name: "/cap", description: "cap this session's cost: /cap 5", source: "cost-cap" }, { name: "/title", description: "name it", source: "core" }] };
+  const said = (text) => startPageReplyOrHint(text, { known });
+  assert.equal(said("/stats"), STATS_REPLY);
+  assert.match(said(" /exit "), /^\/exit: /);
+  assert.equal(said("/cap "), "/cap needs something after it here: /cap 5");
+  assert.equal(said("/title"), "/title needs something after it here: name it", "offered wins over core's; no example: its words");
+  assert.equal(said("/help"), "/help runs in a session: send a first message, then type it there");
+  assert.equal(said("/mcp"), "No session is open, so chi can't tell whether /mcp is a command. Send a first message, then type it there");
+  assert.equal(said("/modle"), "No session is open, so chi can't tell whether /modle is a command. Did you mean /model? Send a first message, then type it there");
+  assert.doesNotMatch(said("/hxyp"), /Did you mean/, "two letters off");
+  for (const text of ["/cap 5", "/model x", "/mcp list", "/usr/bin/env", "!ls", "hello", ""]) assert.equal(said(text), null, text);
   // With an image it is a message: the session is made and the image is sent.
-  assert.equal(startPageReplyOrHint("/stats", { commands, images: 1 }), null);
-  assert.equal(startPageReplyOrHint("/modle", { commands, images: 1 }), null);
+  assert.equal(startPageReplyOrHint("/stats", { known, images: 1 }), null);
+  assert.equal(startPageReplyOrHint("/cap", { known, images: 1 }), null);
 });
 
 test("webLocalReply: /stats, /recap and /detach, terminal commands the worker doesn't take, get a page reply", () => {

@@ -94,7 +94,7 @@ RSpec.describe Samagotchi::Web::App, "a command while its worker starts or leave
   # reached it: only a command nobody can send twice is told as not run.
   it "doesn't say that a command with the page's id was not run: late, timed out, dropped or failed there" do
     sent = { line: "/model x", client_id: "web:1", send_id: SecureRandom.uuid }
-    unknown = "it isn't known whether the command ran (sent again, it won't run twice)"
+    unknown = "it isn't known whether the command ran (sent again unchanged, it won't run twice)"
     worker_holds_the_lock
     app(bridge_wait_timeout: 0.05)
     expect(post("command", sent))
