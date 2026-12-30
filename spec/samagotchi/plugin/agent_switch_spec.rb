@@ -755,6 +755,32 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
     expect([described_class::RIGHTS, described_class::AGENT_RIGHTS]).to all(include("start its services and setup tasks"))
   end
 
+  describe "the card for a bundle out of the session" do
+    let(:sentence) { "It stays in this session, after a restart too." }
+
+    it "says the bundle stays in this session, after a restart too" do
+      install("probe", version("one"))
+      engine = Samagotchi::Engine.new(client: client, bundles: Samagotchi::SessionBundles.new(["probe"]))
+      answers << :allow
+      seat(engine).call(bundle: "probe")
+
+      expect(asked.last.reason).to include(sentence)
+    end
+
+    it "does not add the sentence to any other card" do
+      install("probe", version("one"))
+      engine = build_engine
+      install("later", version("later"))
+      answers << :allow
+      seat(engine).call(bundle: "later")
+      expect(asked.last.reason).not_to include(sentence)
+
+      answers << :allow
+      seat(engine).call(bundle: "trial", from: folder("trial", version("trial")))
+      expect(asked.last.reason).not_to include(sentence)
+    end
+  end
+
   describe "the cache cost sentence on the card" do
     def reader(history: true, tokens: 182_000, cached: 176_000, price: nil)
       -> { { history: history, tokens: tokens, cached: cached, price: price } }

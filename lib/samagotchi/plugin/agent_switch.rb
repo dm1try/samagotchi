@@ -297,6 +297,7 @@ module Samagotchi
         parts = ["#{head}: the files the manifest lists: #{files}", helper_words(version[:helpers]), now]
         parts << data_words(name) if standing.nil?
         text = "#{parts.compact.join("; ")}."
+        text = "#{text} It stays in this session, after a restart too." if line.form == :installed && @runtime.left_out?(name)
         # One read of the facts (a local), not a call per use: the card must
         # show one story.
         sentence = cost_sentence

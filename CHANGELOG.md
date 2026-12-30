@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- For a bundle that was out of the session, the agent's `plugin_reload` card says it stays in this session, after a restart too.
+
 ## [0.228.0] - 2026-12-30
 
 ### Added
