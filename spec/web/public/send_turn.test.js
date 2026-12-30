@@ -34,14 +34,14 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   // swaps them as forgetSession does.
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const key = localStorage.key(i);
-    if (key === "chi_start_draft" || key?.startsWith("chi_composer_draft:")) localStorage.removeItem(key);
+    if (key === "chi_start_draft" || /^chi_(composer_draft|draft_id|unanswered):/.test(key)) localStorage.removeItem(key);
   }
   const promptEl = document.createElement("textarea");
   let mountChips = [];
   const mount = { chips: () => mountChips, setChips: (list) => { mountChips = list; } };
   let selected = open;
   const win = new EventTarget();
-  const realDrafts = createDrafts({ promptEl, view: mount, shownKey: () => selected ?? "", leaving: watchLeaving(win), setTimer: () => {} });
+  const realDrafts = createDrafts({ promptEl, view: mount, shownKey: () => selected ?? "", leaving: watchLeaving(win) });
   realDrafts.show(open ?? "");
   promptEl.value = text;
   mountChips = chips;
@@ -55,6 +55,8 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   };
   const log = [];
   const calls = [];
+  // Each turn's send_id, left out of +calls+ (random).
+  const sendIds = [];
   // The lines chi web took, as the page's away list is told of them.
   const taken = [];
   const toasts = [];
@@ -86,7 +88,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     putChips: (key, list) => { drafts.push(["putChips", key, list.map((c) => c.name)]); realDrafts.putChips(key, list); },
     clear: (key) => { drafts.push(["clear", key]); cleared += 1; realDrafts.clear(key); },
     move: (from, to) => { drafts.push(["move", from, to]); seq.push(`move ${from} → ${to}`); realDrafts.move(from, to); },
-    sending: (key, line, opts) => { drafts.push(["sending", key, line]); realDrafts.sending(key, line, opts); },
+    sending: (key, line, opts) => { drafts.push(["sending", key, line]); return realDrafts.sending(key, line, opts); },
     settle: (key, line, error) => { drafts.push(["settle", key, line]); realDrafts.settle(key, line, error); },
   };
   const sendTurnApi = createSendTurn({
@@ -99,7 +101,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     api: {
       createIdleSession: async (opts) => { calls.push(["create", opts]); return createIdleSession(opts); },
       uploadImage: async (id, _file, name) => { calls.push(["upload", id, name]); await uploading(); return { file: `${name}.png` }; },
-      sendTurn: async (...args) => { calls.push(["turn", ...args]); return sendTurn(...args); },
+      sendTurn: async (...args) => { const [id, prompt, { sendId, ...opts }] = args; sendIds.push(sendId); calls.push(["turn", id, prompt, opts]); return sendTurn(...args); },
       getStats: async (id) => { calls.push(["stats", id]); return readStats(id); },
     },
     verify: () => verify,
@@ -135,6 +137,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     showNotice: (text) => log.push(["notice", text]),
     followWokenWorker: () => log.push("follow"),
     refreshHistory: () => log.push("refreshHistory"),
+    resync: async () => log.push("resync"),
     leaveGoneSession: (id, why) => log.push(`gone ${id} ${why}`),
     // +commands+ false: a viewer without session commands (viewer.js), as app.js passes it.
     sent: (id) => taken.push(`${id}, ${realDrafts.has(id) ? "with a draft" : "no draft"}`),
@@ -144,7 +147,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   });
   // The keys the drafts were written by (setText, putChips, clear, move).
   const writes = () => drafts.filter(([op]) => !["text", "chips", "sending", "settle"].includes(op));
-  return { send: sendTurnApi.send, world, log, calls, toasts, bubbles, promptEl, button, sentIds, earlyRestores,
+  return { send: sendTurnApi.send, world, log, calls, sendIds, toasts, bubbles, promptEl, button, sentIds, earlyRestores,
            win, actions, commandsTo, typedLines, arm: (next) => { ({ verify, revise } = next); }, store,
            cleared: () => cleared, verify: () => verify, revise: () => revise, drafts, writes, realDrafts, seq, taken };
 }
@@ -896,14 +899,76 @@ test("a switch while a link's pick is in flight: a command goes to the session i
 
 const savedDraft = (id) => localStorage.getItem(`chi_composer_draft:${id}`);
 
-test("a reload while the send waits: the browser cuts it, and the line isn't saved as unsent; shown again, the page has it back", async () => {
+const unanswered = () => Object.keys(localStorage).filter((key) => key.startsWith("chi_unanswered:")).map((key) => JSON.parse(localStorage.getItem(key)));
+
+test("a reload while the send waits: the browser cuts it, and the line is kept to be sent again, not as a draft", async () => {
   let h;
   h = harness({ sendTurn: async () => { h.win.dispatchEvent(new Event("pagehide")); throw new TypeError("Failed to fetch"); } });
   h.realDrafts.syncFromView();
   await h.send();
   assert.ok(savedDraft("s1") === null, "the next load's box is empty");
+  const [{ at: _at, ...entry }] = unanswered();
+  assert.deepEqual(entry, { id: h.sendIds[0], session: "s1", who: "owner", kind: "turn", send: "hello", line: "hello",
+                            request: { images: [], history: true, delivery: null } });
   h.win.dispatchEvent(new Event("pageshow"));
-  assert.deepEqual([h.promptEl.value, savedDraft("s1")], ["hello", "hello"], "back from the bfcache: the draft is saved as before");
+  assert.equal(h.promptEl.value, "hello", "back from the bfcache: still in the box");
+  await h.send();
+  assert.equal(h.sendIds[1], h.sendIds[0], "Enter there is the same send");
+});
+
+test("a send with no answer on a page that stays, and a 503: Enter again has the same id; an edit, an answer: a new one", async () => {
+  const answers = [() => { throw new TypeError("Failed to fetch"); }, () => { throw Object.assign(failure("not_live"), { status: 503 }); }, () => ({ enqueued_id: "e1" })];
+  const h = harness({ sendTurn: async () => answers.shift()() });
+  await h.send();
+  await h.send();
+  assert.equal(unanswered().length, 0, "the line is the draft's");
+  h.promptEl.value = "hello ";
+  h.realDrafts.syncFromView();
+  await h.send();
+  assert.equal(new Set(h.sendIds).size, 1);
+  answers.push(() => ({ enqueued_id: "e2" }), () => { throw failure("boom"); }, () => ({ enqueued_id: "e3" }));
+  h.realDrafts.setText("s1", "hello");
+  await h.send();
+  h.realDrafts.setText("s1", "hello again");
+  await h.send();
+  h.realDrafts.setText("s1", "hello again!");
+  h.realDrafts.setText("s1", "hello again");
+  await h.send();
+  assert.equal(new Set(h.sendIds).size, 4, "typed again, the same words are a new line");
+});
+
+test("chi had the line already: the echo goes, the box empties, the session is read again", async () => {
+  for (const state of ["queued", "running", "done"]) {
+    const h = harness({ sendTurn: async () => ({ enqueued_id: "e1", known: true, state }) });
+    await h.send();
+    assert.ok(!h.bubbles[0].el.isConnected && !h.bubbles[0].el.parentElement, state);
+    assert.deepEqual([h.promptEl.value, h.log.includes("resync"), h.log.includes("follow")], ["", true, false], state);
+    assert.ok(h.sentIds.has("e1"));
+  }
+});
+
+test("chi had it and it didn't get through (taken back, failed): the text and what is armed stay, said, for a new id", async () => {
+  for (const [state, words] of [["removed", /taken back/], ["failed", /had it already and it failed/]]) {
+    const anchor = { turn_id: "t", quote: "q" };
+    const h = harness({ verify: anchor, sendTurn: async () => ({ enqueued_id: "e1", known: true, state }) });
+    await h.send();
+    assert.deepEqual([h.promptEl.value, h.verify()], ["hello", anchor]);
+    assert.match(h.toasts[0].text, words);
+    assert.equal(h.historyEl?.children?.length ?? 0, 0);
+    await h.send();
+    assert.notEqual(h.sendIds[0], h.sendIds[1]);
+  }
+});
+
+test("another Verify or Revise with the same text is another line", async () => {
+  const h = harness({ sendTurn: async () => { throw failure("boom"); } });
+  await h.send();
+  h.arm({ verify: { turn_id: "t", quote: "q" }, revise: null });
+  await h.send();
+  await h.send();
+  h.arm({ verify: null, revise: { turn_id: "t", label: "L" } });
+  await h.send();
+  assert.deepEqual([h.sendIds[1] === h.sendIds[2], new Set(h.sendIds).size], [true, 3]);
 });
 
 test("the server's own refusal as the page goes is a failed send: the line is the draft", async () => {

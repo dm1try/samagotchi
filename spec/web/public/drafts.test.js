@@ -5,14 +5,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDrafts } from "../../../lib/samagotchi/web/public/drafts.js";
 import { watchLeaving } from "../../../lib/samagotchi/web/public/page_leaving.js";
-import { withSent } from "../../../lib/samagotchi/web/public/sent_lines.js";
+import { unanswered } from "../../../lib/samagotchi/web/public/unanswered.js";
 
 const KEY = (id) => `chi_composer_draft:${id}`;
 const START = "chi_start_draft";
 function wipe() {
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const key = localStorage.key(i);
-    if (key === START || key?.startsWith("chi_composer_draft:") || key?.startsWith("chi_sent_lines:")) localStorage.removeItem(key);
+    if (key === START || /^chi_(composer_draft|draft_id|unanswered):/.test(key)) localStorage.removeItem(key);
   }
 }
 
@@ -37,11 +37,9 @@ function setup({ shown = "s1", text = "", show = true, keep = false, commands = 
   };
   let key = shown;
   const win = new EventTarget();
-  // The page's clock: wait() is CUT_WAIT_MS gone by.
-  const timers = [];
-  const wait = () => timers.splice(0).forEach((fn) => fn());
+  const armed = [];
   const drafts = createDrafts({
-    promptEl, view, fit: () => log.push("fit"), shownKey: () => key, revoke: (src) => revoked.push(src), leaving: watchLeaving(win), setTimer: (fn) => timers.push(fn), commands: () => commands,
+    promptEl, view, fit: () => log.push("fit"), shownKey: () => key, revoke: (src) => revoked.push(src), leaving: watchLeaving(win), rearm: (what) => armed.push(what), commands: () => commands,
     reveal: { openForVisit: () => log.push("openForVisit"), focusPrompt: () => log.push("focusPrompt") },
   });
   if (show) drafts.show(shown);
@@ -53,7 +51,7 @@ function setup({ shown = "s1", text = "", show = true, keep = false, commands = 
   const type = (value) => { promptEl.value = value; drafts.syncFromView(); };
   // The user adding an image (the mount pushes onto its list in place).
   const attach = (name) => { const chip = { name, file: {}, src: `blob:${name}` }; list.push(chip); return chip; };
-  return { win, wait, drafts, promptEl, log, view, revoked, switchTo, type, attach, chipNames: () => list.map((c) => c.name) };
+  return { win, armed, drafts, promptEl, log, view, revoked, switchTo, type, attach, chipNames: () => list.map((c) => c.name) };
 }
 
 test("setText writes the box and fits it; reveal, focus and the caret at the end on demand", () => {
@@ -245,88 +243,181 @@ test("a line in flight: the saved copy leaves it out, text typed since stays; se
 
 const CUT = new TypeError("Failed to fetch");
 
-test("a send cut by the page's end isn't saved as unsent, in either browser's order, and ↑ offers it; back again, the draft is as before", () => {
-  const cut = "cut";
-  for (const order of [["beforeunload", cut, "pagehide"], ["beforeunload", "pagehide", cut], ["pagehide", cut]]) {
-    const { drafts, type, win, wait } = setup({ shown: "A" });
+const PAGE_ENDS = [["beforeunload", "cut", "pagehide"], ["beforeunload", "pagehide", "cut"], ["pagehide", "cut"]];
+
+test("a send cut by the page's end, in either browser's order: written down with its id, out of the saved copy", () => {
+  for (const order of PAGE_ENDS) {
+    const { drafts, type, win } = setup({ shown: "A" });
     type("send me");
-    drafts.sending("A", "send me");
+    const id = drafts.sending("A", "send me");
     for (const step of order) {
-      if (step === cut) { drafts.settle("A", "send me", CUT); drafts.settle("A", "send me", CUT); } else win.dispatchEvent(new Event(step));
+      if (step === "cut") { drafts.settle("A", "send me", CUT); drafts.settle("A", "send me", CUT); } else win.dispatchEvent(new Event(step));
     }
-    wait();
     assert.ok(localStorage.getItem(KEY("A")) === null, `${order}: the next load's box is empty`);
-    assert.deepEqual(withSent("A", ["old"]), ["old", "send me"], "it finds the line with ↑");
+    assert.deepEqual(unanswered().map((e) => [e.id, e.session, e.kind, e.send, e.line]), [[id, "A", "turn", "send me", "send me"]]);
 
     win.dispatchEvent(new Event("pageshow"));
-    assert.equal(localStorage.getItem(KEY("A")), "send me");
     type("send me!");
     assert.equal(localStorage.getItem(KEY("A")), "send me!");
-    assert.deepEqual(withSent("A", ["old"]), ["old"]);
+    assert.deepEqual(unanswered(), [], "edited on a page that stayed: the person has it");
   }
 });
 
-test("a send that failed on a page that stays (chi web down, no network) is the saved draft at once, also for a reload right after", () => {
+test("a send that failed on a page that stays is the saved draft at once, its id beside it: a reload's Enter is the same send", () => {
+  const { drafts, type } = setup({ shown: "A" });
+  type("send me");
+  const id = drafts.sending("A", "send me");
+  assert.equal(unanswered().length, 1);
+  drafts.settle("A", "send me", CUT);
+  assert.deepEqual([localStorage.getItem(KEY("A")), unanswered()], ["send me", []]);
+  const next = setup({ shown: "A", keep: true });
+  assert.equal(next.drafts.sending("A", "send me"), id);
+  next.drafts.settle("A", "send me");
+  assert.notEqual(next.drafts.sending("A", "send me"), id, "answered: the same words are a new line");
+});
+
+test("the id goes with an edit, a move and another text to send; a refusal as another line's gives a new one", () => {
+  const refusal = Object.assign(new Error("no"), { status: 409 });
+  const failedOnce = (error = refusal) => {
+    const h = setup({ shown: "A" });
+    h.type("line");
+    const id = h.drafts.sending("A", "line");
+    h.drafts.settle("A", "line", error);
+    return { ...h, id };
+  };
+  const same = failedOnce();
+  assert.equal(same.drafts.sending("A", "line"), same.id);
+  const edited = failedOnce();
+  edited.type("line 2");
+  edited.type("line");
+  assert.notEqual(edited.drafts.sending("A", "line"), edited.id);
+  const moved = failedOnce();
+  moved.drafts.move("A", "B");
+  assert.notEqual(moved.drafts.sending("B", "line"), moved.id);
+  const command = failedOnce();
+  assert.notEqual(command.drafts.sending("A", "line", { send: "other" }), command.id);
+  const conflict = failedOnce(Object.assign(new Error("no"), { status: 409, code: "enqueued_id_conflict" }));
+  assert.notEqual(conflict.drafts.sending("A", "line"), conflict.id);
+});
+
+test("edited while it is on its way: its answer or a cut still finds it; the box keeps what was typed", () => {
   const { drafts, type, win } = setup({ shown: "A" });
-  type("send me");
-  drafts.sending("A", "send me");
-  drafts.settle("A", "send me", CUT);
-  assert.equal(localStorage.getItem(KEY("A")), "send me");
-  win.dispatchEvent(new Event("beforeunload"));
+  type("one");
+  drafts.sending("A", "one");
+  type("one two");
+  assert.equal(unanswered().length, 1);
   win.dispatchEvent(new Event("pagehide"));
-  assert.equal(localStorage.getItem(KEY("A")), "send me", "the next load has it");
-  assert.deepEqual(withSent("A", []), []);
+  drafts.settle("A", "one", CUT);
+  assert.deepEqual([unanswered().length, localStorage.getItem(KEY("A"))], [1, "one two"]);
 });
 
-test("a send cut as the page was asked to go, but stayed (a leave called off, a download): saved a moment later; a refusal at once", () => {
-  const { drafts, type, win, wait } = setup({ shown: "A" });
-  type("send me");
-  drafts.sending("A", "send me");
-  win.dispatchEvent(new Event("beforeunload"));
-  drafts.settle("A", "send me", CUT);
-  assert.ok(localStorage.getItem(KEY("A")) === null);
-  wait();
-  assert.equal(localStorage.getItem(KEY("A")), "send me");
-
-  drafts.sending("A", "send me");
-  drafts.settle("A", "send me", Object.assign(new Error("no"), { status: 409 }));
-  assert.equal(localStorage.getItem(KEY("A")), "send me");
-});
-
-test("a cut send tried again is in flight again: the first one's wait doesn't settle it; its draft moved, it is saved there", () => {
-  const { drafts, type, win, wait } = setup({ shown: "A" });
-  type("send me");
-  drafts.sending("A", "send me");
-  win.dispatchEvent(new Event("beforeunload"));
-  drafts.settle("A", "send me", CUT);
-  drafts.sending("A", "send me");
-  wait();
-  assert.ok(localStorage.getItem(KEY("A")) === null, "a reload now brings back no line on its way");
-  drafts.settle("A", "send me", CUT);
-  drafts.move("A", "B");
-  assert.equal(localStorage.getItem(KEY("B")), "send me");
-});
-
-test("another session's day-old line goes from the browser as the page loads", () => {
-  localStorage.setItem("chi_sent_lines:gone", JSON.stringify([{ line: "old", at: Date.now() - 25 * 3600 * 1000 }]));
-  setup({ shown: "A", keep: true });
-  assert.ok(localStorage.getItem("chi_sent_lines:gone") === null);
-});
-
-test("a private command's line in flight isn't kept for ↑", (t) => {
+test("a private command's line is never written down, nor saved while it is on its way", (t) => {
   document.body.dataset.privateCommands = "/callback";
   t.after(() => { delete document.body.dataset.privateCommands; });
-  const { drafts } = setup({ shown: "A", commands: [{ name: "/secret", private: true }] });
-  for (const line of ["/callback http://x?code=1", "/secret word"]) {
+  const { drafts, type } = setup({ shown: "A", commands: [{ name: "/secret", private: true }] });
+  for (const line of ["/callback http://x?code=1", "/secret word", "/queue /secret word"]) {
+    type(line);
     drafts.sending("A", line);
-    assert.ok(localStorage.getItem("chi_sent_lines:A") === null, line);
+    assert.deepEqual([unanswered(), localStorage.getItem(KEY("A"))], [[], null], line);
+    drafts.settle("A", line);
   }
 });
 
-test("the placeholders of images alone aren't kept for ↑", () => {
-  const { drafts } = setup({ shown: "A" });
-  drafts.sending("A", "[image: a.png]", { typed: false });
-  assert.deepEqual(withSent("A", []), []);
+test("a private command's line leaves no saved id: refused, saved again, sent by a button, or its session's commands not read yet", (t) => {
+  document.body.dataset.privateCommands = "/callback";
+  t.after(() => { delete document.body.dataset.privateCommands; });
+  const known = [{ name: "/secret", private: true }];
+  const refused = Object.assign(new Error("no"), { status: 400 });
+  const leaks = () => Object.entries({ ...localStorage }).filter(([key, value]) => key !== KEY("A") && value.includes("TOP")).map(([key]) => key);
+  for (const [line, send, commands] of [["/callback TOP", "/callback TOP", known], ["/secret TOP", "/secret TOP", known],
+    ["TOP", "/secret TOP", known], ["/secret TOP", "/secret TOP", []], ["/secret TOP", "/secret TOP", null]]) {
+    localStorage.clear();
+    const { drafts, type } = setup({ shown: "A", commands });
+    type(line);
+    const id = drafts.sending("A", line, { kind: "command", send });
+    assert.deepEqual(leaks(), [], `${send}: on its way`);
+    drafts.settle("A", line, refused);
+    assert.deepEqual(leaks(), [], `${send}: refused`);
+    drafts.syncFromView();
+    assert.deepEqual(leaks(), [], `${send}: saved again`);
+    assert.equal(drafts.sending("A", line, { kind: "command", send }), id, "on this page Enter is still the same send");
+  }
+});
+
+test("a line the browser can't write down stays in the saved copy", (t) => {
+  const { drafts, type } = setup({ shown: "A" });
+  type("big");
+  const store = globalThis.localStorage;
+  t.after(() => { globalThis.localStorage = store; });
+  globalThis.localStorage = new Proxy(store, { get: (target, name) => (name === "setItem"
+    ? (key, value) => { if (key.startsWith("chi_unanswered:")) throw new Error("quota"); target.setItem(key, value); }
+    : typeof target[name] === "function" ? target[name].bind(target) : target[name]) });
+  drafts.sending("A", "big");
+  assert.equal(localStorage.getItem(KEY("A")), "big");
+});
+
+test("giveBack: into an empty draft with its id and what was armed; under a typed text as a new line", () => {
+  const verify = { turn_id: "t1", quote: "q" };
+  const revise = { turn_id: "t2", label: "L" };
+  const h = setup({ shown: "A" });
+  h.type("check");
+  h.drafts.sending("A", "check", { request: { verify }, revise: null });
+  h.win.dispatchEvent(new Event("pagehide"));
+  h.drafts.settle("A", "check", CUT);
+  const [entry] = unanswered();
+  const next = setup({ shown: "A", keep: true });
+  next.drafts.giveBack("A", entry);
+  assert.deepEqual([next.promptEl.value, next.armed, unanswered()], ["check", [{ verify, revise: null }], []]);
+  assert.equal(next.drafts.sending("A", "check", { request: { verify } }), entry.id);
+  next.drafts.settle("A", "check", CUT);
+  // A reload: armed again as its draft shows, once.
+  const third = setup({ shown: "B", keep: true });
+  assert.deepEqual(third.armed, []);
+  third.switchTo("A");
+  third.switchTo("B");
+  third.switchTo("A");
+  assert.deepEqual(third.armed, [{ verify, revise: null }]);
+
+  const typed = setup({ shown: "A", text: "mine" });
+  typed.drafts.giveBack("A", { ...entry, request: { revises: { turn_id: "t2" }, revise } });
+  assert.deepEqual([typed.promptEl.value, typed.armed], ["mine\ncheck", []]);
+  const renewed = setup({ shown: "A" });
+  renewed.drafts.giveBack("A", entry, [], { renew: true });
+  assert.notEqual(renewed.drafts.sending("A", "check", { request: { verify } }), entry.id);
+  const gone = setup({ shown: "" });
+  gone.drafts.giveBack("", entry);
+  assert.deepEqual([gone.promptEl.value, gone.armed], ["check", []]);
+});
+
+test("waiting: while a line is on its way, also another tab's; not once it failed, nor a cut one after a minute", (t) => {
+  const { drafts, type, win } = setup({ shown: "A" });
+  assert.equal(drafts.waiting("A"), false);
+  type("x");
+  drafts.sending("A", "x");
+  assert.deepEqual([drafts.waiting("A"), drafts.waiting("B")], [true, false]);
+  const two = setup({ shown: "B", keep: true });
+  assert.equal(two.drafts.waiting("A"), true);
+  drafts.settle("A", "x", CUT);
+  assert.equal(drafts.waiting("A"), false);
+  drafts.sending("A", "x");
+  win.dispatchEvent(new Event("pagehide"));
+  drafts.settle("A", "x", CUT);
+  assert.equal(drafts.waiting("A"), true);
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 61_000);
+  assert.equal(drafts.waiting("A"), false);
+});
+
+test("follow leaves a line on its way in the session it was sent to", () => {
+  const { drafts, type, switchTo } = setup({ shown: "A" });
+  type("x");
+  drafts.sending("A", "x");
+  switchTo("B");
+  drafts.follow("A", "A2");
+  assert.deepEqual([drafts.text("A"), drafts.text("A2")], ["x", ""]);
+  drafts.settle("A", "x", CUT);
+  drafts.follow("A", "A2");
+  assert.equal(drafts.text("A2"), "x");
 });
 
 test("putBack: into an empty draft only: on view it opens and takes the focus, else it is stored", () => {

@@ -3,6 +3,7 @@
 require_relative "../command_intake"
 require_relative "../delivery"
 require_relative "../image_store"
+require_relative "../known_input"
 require_relative "../log"
 require_relative "../participant_messages"
 require_relative "../participants"
@@ -22,6 +23,11 @@ module Samagotchi
     # #command_registry, #session_dir, #queue_command_request, BAD_DEADLINE,
     # @accumulator, @event_log, @turn_state, @steer_cut, @engine, @on_command,
     # @on_input, @post_turn_mutex, @enqueued_requests, @session_id).
+    #
+    # An +enqueued_id+ this session had before (a line sent again: #known_input,
+    # KnownInput) queues and announces nothing: 202 with the first ack, known:
+    # true and what became of it (state), or 409 enqueued_id_conflict when it was
+    # another text's. A command (#queue_command_request) the same.
     module TurnRoutes
       private
 
@@ -106,18 +112,19 @@ module Samagotchi
         # and before CommandIntake.allowed?, nothing written or announced.
         return private_refused(prompt.to_s, "turn") if command_registry.private_command?(prompt.to_s)
 
+        enqueued_id = fetched(parsed, "enqueued_id")
+        enqueued_id = SessionInbox.new_enqueued_id unless SessionInbox.valid_enqueued_id?(enqueued_id)
         if images.empty? && @on_command && command_registry.command?(prompt.to_s)
           if CommandIntake.refused?(prompt, client_id) # an agent's ! line too: before allowed? would queue it
             Log.warn(:bridge, "shell_line_refused", client_id: client_id)
             return [{}, 403, { error: CommandIntake::REFUSED_ERROR, detail: CommandIntake::REFUSED }]
           elsif CommandIntake.allowed?(client_id)
-            return queue_command_request(sid, prompt.to_s.strip, client_id: client_id, deadline: deadline, author: author)
+            return queue_command_request(sid, prompt.to_s.strip, client_id: client_id, deadline: deadline, author: author,
+                                                                     enqueued_id: enqueued_id)
           end
         end
         return CommandIntake.private_args_refused(command_registry.command_name(prompt.to_s)) if command_registry.private_args?(prompt.to_s)
 
-        enqueued_id = fetched(parsed, "enqueued_id")
-        enqueued_id = SessionInbox.new_enqueued_id unless SessionInbox.valid_enqueued_id?(enqueued_id)
         enqueue_post_turn(sid: sid, prompt: prompt, client_id: client_id, no_interrupt: no_interrupt, author: author,
                           anchors: anchors, images: images, delivery: delivery, deadline: deadline, pending_limit: pending_limit,
                           enqueued_id: enqueued_id)
@@ -125,6 +132,8 @@ module Samagotchi
 
       def enqueue_post_turn(sid:, prompt:, client_id:, no_interrupt:, author:, anchors:, images:, delivery:, deadline:,
                             pending_limit:, enqueued_id:)
+        digest = KnownInput.digest(prompt, images: images, anchors: anchors)
+        known = nil
         # Before it is queued: a drain after this may have taken it (#cut_for_steer).
         @post_turn_mutex.synchronize do
           epoch = @steer_cut.input_epoch
@@ -138,15 +147,11 @@ module Samagotchi
           enqueued = @event_log.synchronize do
             raise IntakeClosed if stopped?
 
-            existing = @enqueued_requests[enqueued_id]
-            if existing
-              next(existing[:prompt] == prompt.to_s ? :duplicate : :conflict)
-            end
-            next :duplicate if @turn_state.enqueued_id?(enqueued_id)
+            next :known if (known = known_input(enqueued_id))
             next :expired if expired?("turn_expired", deadline, sid: sid, client_id: client_id)
             next :too_many if pending_limit && pending_turns(author) >= pending_limit
-            next :duplicate unless @turn_state.reserve_enqueued_id(enqueued_id)
 
+            @turn_state.reserve_enqueued_id(enqueued_id)
             # Input goes into a running turn only of its own author: the
             # owner's never into a participant's turn (a steer, a cut), a
             # participant's only into their own; else it queues behind it as
@@ -167,15 +172,7 @@ module Samagotchi
             @on_input&.call
             true
           end
-          if enqueued == :duplicate
-            ack = @enqueued_requests.dig(enqueued_id, :ack) ||
-                  { status: "accepted", enqueued_id: enqueued_id, session_id: @session_id }
-            return [{}, 202, ack]
-          end
-          if enqueued == :conflict
-            return [{}, 409, { error: "enqueued_id_conflict",
-                               detail: "enqueued_id was already accepted for a different prompt" }]
-          end
+          return known_reply(enqueued_id, known, digest) if enqueued == :known
           return deadline_passed("turn") if enqueued == :expired
           return [{}, 429, { error: "too_many_turns", detail: ParticipantMessages::TOO_MANY_TURNS }] if enqueued == :too_many
           return [{}, 500, { error: "enqueue_failed", detail: "could not write turn input" }] unless enqueued
@@ -193,13 +190,31 @@ module Samagotchi
           ack = { status: "accepted", enqueued_id: enqueued_id, session_id: @session_id, delivery: ack_delivery }
           ack[:cut] = cut.to_s if cut
           ack[:cut_after] = @engine.steer_cut_after if cut == :waits
-          remember_enqueued_request(enqueued_id, prompt, ack)
+          remember_enqueued_request(enqueued_id, digest, ack)
           [{}, 202, ack]
         end
       end
 
-      def remember_enqueued_request(id, prompt, ack)
-        @enqueued_requests[id] = { prompt: prompt.to_s, ack: ack }
+      # What this session has of +id+: this worker's memory, then its files.
+      # Read with the event log held, as an input is queued.
+      # @return [KnownInput::Known, nil]
+      def known_input(id)
+        held = @turn_state.enqueued_state(id)
+        known = KnownInput.find(session_dir, id, session: @engine.session, live: true, held: held)
+        first = @enqueued_requests[id]
+        known && first ? known.with(digest: first[:digest]) : known
+      end
+
+      def known_reply(id, known, digest)
+        return [{}, 409, KnownInput::CONFLICT] if known.other?(digest)
+
+        ack = @enqueued_requests.dig(id, :ack) || { status: "accepted", enqueued_id: id, session_id: @session_id }
+        [{}, 202, ack.merge(known.to_wire)]
+      end
+
+      def remember_enqueued_request(id, digest, ack)
+        @enqueued_requests[id] = { digest: digest, ack: ack }
+        @enqueued_request_order.delete(id)
         @enqueued_request_order << id
         @enqueued_requests.delete(@enqueued_request_order.shift) while @enqueued_requests.size > TurnState::ENQUEUED_ID_HISTORY
       end

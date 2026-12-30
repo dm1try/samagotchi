@@ -27,6 +27,7 @@ require_relative "turn_checkpoint"
 require_relative "reply_for"
 require_relative "continue_offer"
 require_relative "iteration_limit"
+require_relative "known_input"
 require_relative "session_commands"
 require_relative "model_profile"
 require_relative "child_reports"
@@ -841,7 +842,8 @@ module Samagotchi
       # header line (Steer::OPENER_HEADERS); the driver's and the owner's
       # keep their bytes.
       source = visitor ? { opener_source: origin.client_id } : {}
-      run_engine_turn(prompt.text, origin: origin, max_iterations: max_iterations(prompt.no_interrupt),
+      run_engine_turn(prompt.text, taken: KnownInput.digest(prompt.text, images: prompt.images, anchors: prompt.anchors),
+                                   origin: origin, max_iterations: max_iterations(prompt.no_interrupt),
                                    images: prompt.images, **source, **prompt.anchors.kwargs) do |result, error|
         if error
           # The Engine announced :turn_failed (with the error's one line).
@@ -871,9 +873,11 @@ module Samagotchi
     # A failure before the Engine's turn began (this save, say) goes to the
     # block too: the session idle again, its :turn_failed announced
     # (Engine#fail_turn_not_begun, no :turn_started before it) and logged.
+    # @param taken [String, nil] its input's digest: once the turn is saved,
+    #   that input never runs again (KnownInput)
     # @yieldparam result [Object, nil] Engine#run_turn's, nil on a failure
     # @yieldparam error [StandardError, nil]
-    def run_engine_turn(prompt, **turn_args)
+    def run_engine_turn(prompt, taken: nil, **turn_args)
       # Every kind of turn merges steering (a reminder turn too, which may be
       # a fresh worker's first), so the list is this turn's from the start.
       @merged_this_turn = []
@@ -903,6 +907,7 @@ module Samagotchi
         # status, its rings and every save from here on say so.
         @session.parent_id = Session.parent_override(@session_id, state_dir: @state_dir) || @session.parent_id
         save_session
+        KnownInput.mark_taken(@session_dir, origin.enqueued_id, kind: KnownInput::TURN, digest: taken) if taken
         result = @engine.run_turn(@session, prompt, pending_input: pending_input_drain, input_waiting: method(:input_waiting?),
                                                     **turn_args)
       rescue StandardError => e
@@ -969,6 +974,7 @@ module Samagotchi
         next if @turn_flow.prompt_turn_failed(error: error) == :kept
 
         prompts.each do |prompt, origin, images, anchors|
+          KnownInput.mark_restored(@session_dir, origin.enqueued_id)
           restored = { type: :prompt_restored, prompt: prompt, origin: origin.wire }
           restored[:images] = images unless Array(images).empty?
           restored.merge!(anchors.to_h) if anchors

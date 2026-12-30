@@ -62,8 +62,6 @@ module Samagotchi
 
       def drop_enqueued_id(id) = @turn_state.drop_enqueued_id(id)
 
-      def enqueued_id?(id) = @turn_state.enqueued_id?(id)
-
       # The working set's :working_set_updated, announced between turns
       # (after a command changed what the next request sends), when it
       # differs from the last one emitted (#emit_working_set). Under the

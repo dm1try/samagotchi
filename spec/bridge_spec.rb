@@ -783,7 +783,7 @@ RSpec.describe Samagotchi::Bridge do
 
       expect([first_status, second_status]).to eq([202, 202])
       expect(first).to include("delivery" => "cut", "cut" => "waits", "cut_after" => 60)
-      expect(second).to eq(first)
+      expect(second).to eq(first.merge("known" => true, "state" => "queued"))
       expect(Dir.glob(File.join(Samagotchi::Session.session_dir(@session.id, state_dir: state_dir), "input", "*.json")).size).to eq(1)
       expect(seen.map { |event| event[:enqueued_id] }).to eq([id])
     end
@@ -796,7 +796,7 @@ RSpec.describe Samagotchi::Bridge do
       status, body = post_turn(JSON.generate(session_id: @session.id, prompt: "different", enqueued_id: id))
 
       expect([status, body]).to eq([409, { "error" => "enqueued_id_conflict",
-                                           "detail" => "enqueued_id was already accepted for a different prompt" }])
+                                           "detail" => "this message's id was already used for a different one, so it was not sent" }])
       expect(Dir.glob(File.join(Samagotchi::Session.session_dir(@session.id, state_dir: state_dir), "input", "*.json")).size).to eq(1)
     end
 

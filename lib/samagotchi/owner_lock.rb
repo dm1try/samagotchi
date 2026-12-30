@@ -149,14 +149,15 @@ module Samagotchi
     # @return [Owner, nil] while held, nil when free
     def self.owner(session_dir)
       File.open(path(session_dir), File::RDONLY) do |file|
-        if file.flock(File::LOCK_SH | File::LOCK_NB)
-          file.flock(File::LOCK_UN)
-          return nil
-        end
-        # A new owner truncates, then writes: retry briefly rather than
-        # report an owner of unknown kind.
+        # An empty record: a new owner that hasn't written its own yet, or one
+        # that lets go (#release). Retry briefly, the lock first each time,
+        # rather than report an owner of unknown kind, or one of a free lock.
         data = {}
         OWNER_READ_ATTEMPTS.times do
+          if file.flock(File::LOCK_SH | File::LOCK_NB)
+            file.flock(File::LOCK_UN)
+            return nil
+          end
           data = parse(File.read(file.path))
           break unless data.empty?
 
@@ -253,10 +254,17 @@ module Samagotchi
     end
     private :write_record
 
-    # Release the lock (process exit releases it too).
+    # Release the lock (process exit releases it too). Emptied first: the
+    # next owner has the lock a moment before it writes its record, and until
+    # then a reader (.owner) would take this one's, leaving_at and all, for its.
     def release
       return if @file.closed?
 
+      begin
+        @file.truncate(0)
+      rescue SystemCallError
+        nil # the lock goes all the same
+      end
       @file.flock(File::LOCK_UN)
       @file.close
     end

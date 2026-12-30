@@ -138,7 +138,7 @@ RSpec.describe Samagotchi::TurnState do
       state.claim_enqueued_id("running")
       ids.drop(2).each { |id| state.reserve_enqueued_id(id) }
 
-      expect(ids.select { |id| state.enqueued_id?(id) }).to eq(ids)
+      expect(ids.select { |id| state.enqueued_state(id) }).to eq(ids)
     end
 
     it "keeps only recent ended ids while retaining active ids" do
@@ -150,9 +150,9 @@ RSpec.describe Samagotchi::TurnState do
         state.finish_enqueued_id(id)
       end
 
-      expect(state.enqueued_id?("e1")).to be(false)
-      expect(state.enqueued_id?("e257")).to be(true)
-      expect(state.enqueued_id?("active")).to be(true)
+      expect(state.enqueued_state("e1")).to be_nil
+      expect(state.enqueued_state("e257")).to eq(:ended)
+      expect(state.enqueued_state("active")).not_to be_nil
     end
   end
 

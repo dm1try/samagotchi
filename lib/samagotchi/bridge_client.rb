@@ -237,9 +237,12 @@ module Samagotchi
     # @param values [Hash, nil] its fields by name (+line+ the name alone)
     # @param web [Hash, nil] chi web's facts for its link (AskerLink#to_wire)
     # @param wake [Boolean] false: a look (chi web's wake: false), not a client's activity
+    # @param enqueued_id [String, nil] the sender's id for the line: sent
+    #   again with it, the command runs once (KnownInput)
     # @return [Response]
-    def post_command(line:, client_id: nil, card: false, held: false, values: nil, web: nil, wake: true)
+    def post_command(line:, client_id: nil, card: false, held: false, values: nil, web: nil, wake: true, enqueued_id: nil)
       payload = { line: line, client_id: client_id, deadline: deadline }
+      payload[:enqueued_id] = enqueued_id if enqueued_id
       payload[:card] = true if card
       payload[:held] = true if held
       payload[:values] = values unless values.nil?

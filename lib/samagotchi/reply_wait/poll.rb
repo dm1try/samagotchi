@@ -48,6 +48,8 @@ module Samagotchi
         # runs next.
         @running_look = nil
         @gone_since = nil
+        # KnownInput's record of the turn, once a look found it.
+        @taken = nil
         # Whether the session shows an error from before the wait
         # (#old_error?); nil before the first look.
         @old_error = nil
@@ -74,6 +76,10 @@ module Samagotchi
       # One poll: the input file, then the session as loaded now.
       # @return [Result, nil]
       def look
+        # First: a drain claims the input, then writes its merge record, then
+        # this one. So with it here the two looks below find what it became:
+        # read after them, a merge in between would pass for a turn that ended.
+        @taken ||= taken_record
         look_at_input
         # Before the load: the turn it names began before what the load sees.
         merge = merge_record
@@ -90,6 +96,8 @@ module Samagotchi
           ended_before_reply(session) || ended_before_turn(session) || turn_end(session) || owner_gone(session) ||
           message_waiting || timed_out
       end
+
+      def taken_record = @turn && KnownInput.record(@session_dir, @turn)&.then { |record| record if record.turn? }
 
       def look_at_input
         return unless @turn && !@claimed
@@ -152,6 +160,7 @@ module Samagotchi
       def follow_into(session, merge)
         @turn = merge.into
         @own_turn_input = true
+        @taken = nil
         note_own_running(session)
         @merged_at = merge.at unless @seen_own
       end
@@ -317,6 +326,11 @@ module Samagotchi
         # died), or it ended with no reply and a next turn ran and ended
         # between two looks. Waiting on would sit through those turns.
         return Result.new(status: :no_reply, session: session) if @seen_own && ReplyWait.past_own?(session, @turn, @own_base)
+        # Its turn was saved before this look's load, and neither runs nor is
+        # the last one: it ended with no reply and another turn ran since.
+        if @taken && session.last_turn&.enqueued_id != @turn && !own_running?(session)
+          return Result.new(status: :no_reply, outcome: ("failed" if @taken.restored), session: session)
+        end
         return Result.new(status: :no_reply, session: session) if @merged_at && ReplyWait.ended_after?(session, @merged_at)
 
         nil

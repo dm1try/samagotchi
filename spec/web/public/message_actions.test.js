@@ -32,12 +32,13 @@ function harness({ current = {}, text = "why?", chips = [], sendCommand = async 
   const texts = { s1: text };
   const log = [];
   const calls = [];
+  const sent = [];
   const button = { disabled: false };
   const actions = createMessageActions({
     chipEl, historyEl, store, clientId: "web:t",
     composer: {
       button, text: (id) => texts[id] ?? "", chips: () => chips, setText: (id, value) => { texts[id] = value; },
-      sending: (id, line) => log.push(`sending ${id} ${line}`), settle: (id) => log.push(`settle ${id}`), focus: () => log.push("focus"),
+      sending: (id, line, what) => { log.push(`sending ${id} ${line}`); sent.push(what); return "id-1"; }, settle: (id) => log.push(`settle ${id}`), focus: () => log.push("focus"),
     },
     sendCommand: async (...args) => { calls.push(args); return sendCommand(...args); },
     onArm: () => log.push("onArm"), onChange: () => log.push("change"), toEnd: () => log.push("toEnd"),
@@ -46,7 +47,7 @@ function harness({ current = {}, text = "why?", chips = [], sendCommand = async 
   });
   actions.show("s1");
   actions.read({ message_actions: [ASIDE] });
-  return { actions, chipEl, historyEl, store, texts, log, calls, button, toasts: () => log.filter((l) => l.startsWith("toast ")) };
+  return { actions, chipEl, historyEl, store, texts, log, calls, sent, button, toasts: () => log.filter((l) => l.startsWith("toast ")) };
 }
 
 const buttonOf = (h, turn = "t1", answer = "The first line") => markupOf(h.actions.buttons(turn, answer));
@@ -122,7 +123,8 @@ test("send: the line with card: true; the box and the chip go once it was taken,
   const sending = h.actions.send();
   h.actions.send();
   assert.equal(h.calls.length, 1, "a second Enter doesn't send again");
-  assert.deepEqual(h.calls[0], ["s1", "/btw about t1\n/model x", { clientId: "web:t", card: true }]);
+  assert.deepEqual(h.calls[0], ["s1", "/btw about t1\n/model x", { clientId: "web:t", card: true, sendId: "id-1" }]);
+  assert.deepEqual(h.sent[0], { kind: "command", send: "/btw about t1\n/model x", request: { card: true } });
   assert.ok(h.log.includes("toEnd"));
   assert.ok(h.actions.armed(), "until the answer");
   h.texts.s1 = "typed since";
@@ -150,6 +152,33 @@ test("send: a switch while it waits clears that session's own, not the open one'
   assert.ok(!h.log.includes("follow"));
   h.actions.show("s1");
   assert.ok(h.actions.armed() === null);
+});
+
+test("chi had the line already: taken, it lets go as ever; one that didn't get through keeps the text and the chip", async () => {
+  const ran = harness({ sendCommand: async () => ({ known: true, state: "done", outcome: "completed" }) });
+  ran.actions.arm(ASIDE.key, "t1", "a");
+  await ran.actions.send();
+  assert.deepEqual([ran.actions.armed(), ran.texts.s1, ran.toasts()], [null, "", ["toast Ask aside already ran"]]);
+  const cut = harness({ sendCommand: async () => ({ known: true, state: "unknown", command_id: "c1" }) });
+  cut.actions.arm(ASIDE.key, "t1", "a");
+  await cut.actions.send();
+  assert.equal(cut.texts.s1, "why?");
+  assert.ok(cut.actions.armed());
+  assert.match(cut.toasts()[0], /can't say how it ended/);
+});
+
+test("resent: the button a line of an earlier page was armed with lets go, on view or not; another one stays", () => {
+  const first = harness();
+  first.actions.arm(ASIDE.key, "t1", "a");
+  const h = harness({ fresh: false });
+  h.actions.resent("s1", "/btw about t9\nwhy?");
+  assert.ok(h.actions.armed());
+  h.actions.resent("s1", "/btw about t1\nwhy?");
+  assert.ok(h.actions.armed() === null);
+  assert.ok(localStorage.getItem("chi_message_action:s1") === null);
+  localStorage.setItem("chi_message_action:s2", JSON.stringify({ key: ASIDE.key, turn_id: "t1", label: "Ask aside" }));
+  h.actions.resent("s2", "/btw about t1\nwhy?");
+  assert.ok(localStorage.getItem("chi_message_action:s2") === null);
 });
 
 test("a failed send keeps the text and the chip, and says why", async () => {

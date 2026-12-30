@@ -1781,8 +1781,8 @@ module Samagotchi
       # no presets, not the default.
       def annotate_presets_data = { "annotate-presets" => @annotate_presets }
 
-      # The commands whose words #record_history leaves out: the page keeps
-      # no line of them for its ↑ either (sent_lines.js). The owner's page
+      # The commands whose words #record_history leaves out: the page writes
+      # none of their lines down either (private_line.js). The owner's page
       # only: a participant's sends no command.
       def private_commands_data = { "private-commands" => SessionCommandCatalog.private_names.join(" ") }
 

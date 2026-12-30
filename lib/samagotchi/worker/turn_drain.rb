@@ -2,6 +2,7 @@
 
 require "fileutils"
 
+require_relative "../known_input"
 require_relative "../log"
 require_relative "../session_inbox"
 require_relative "../steer"
@@ -75,6 +76,9 @@ module Samagotchi
           # inference: ReplyWait::Poll#follow_merge), and last its file goes:
           # a kill before that leaves the next worker something to log.
           ids.each { |id| SessionInbox.mark_merged(@session_dir, id, into: @turn_enqueued_id) }
+          merged.each do |prompt, origin|
+            KnownInput.mark_taken(@session_dir, origin.enqueued_id, kind: KnownInput::TURN, digest: KnownInput.digest(prompt))
+          end
           unless lines.empty?
             @event_log.announce(type: :input_merged, count: lines.size,
                                 origins: (merged.map(&:last) + reports.map(&:origin)).filter_map(&:wire))

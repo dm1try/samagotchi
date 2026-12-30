@@ -2,6 +2,7 @@
 
 require_relative "../client_id"
 require_relative "../command_intake"
+require_relative "../known_input"
 require_relative "../log"
 require_relative "../message_time"
 require_relative "../session_commands"
@@ -295,11 +296,19 @@ module Samagotchi
       def yours?(command) = ClientId.owner?(command.client_id)
 
       # The block's Result for +command+; one that raised, or found no
-      # command for the line, is an error Result saying so.
+      # command for the line, is an error Result saying so. Its id is written
+      # down before it runs (KnownInput): a worker that dies in it must not
+      # have the next one run it again.
       # @return [SessionCommands::Result]
       def command_result(command)
         return shell_refused(command) if CommandIntake.refused?(command.line, command.client_id)
 
+        if command.enqueued_id
+          @turn_state.note_command_id(command.enqueued_id, :running)
+          # Private arguments (/callback's code) leave no trace on disk.
+          digest = KnownInput.digest(command.line) unless command.private_args
+          KnownInput.mark_taken(@session_dir, command.enqueued_id, kind: KnownInput::COMMAND, digest: digest)
+        end
         yield || SessionCommands::Result.new(status: :error, output: "not a session command", changed: [])
       rescue StandardError => e
         SessionCommands::Result.new(status: :error, output: "#{command.line.split.first}: #{e.message}", changed: [])
@@ -445,6 +454,7 @@ module Samagotchi
       #   line that applies it (the TUI's prefill, the web's Apply button)
       def announce_command(command, status:, output:, changed:, anytime: false, confirm: nil)
         TurnCheckpoint.record_command_outcome(@session_dir, command.enqueued_id, status: status)
+        @turn_state.note_command_id(command.enqueued_id, KnownInput::NOT_RUN.include?(status) ? nil : :ended) if command.enqueued_id
         # Any bytes (a !cmd's): one that JSON can't take would end every stream
         # that reaches this event, for as long as the ring holds it.
         text = output.to_s.scrub("?")

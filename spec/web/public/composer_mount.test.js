@@ -206,32 +206,6 @@ test("resetHistory ends browsing: ↓ after it is the browser's, ↑ starts over
   assert.equal(prompt.value, "second");
 });
 
-test("↑ has the open session's own lines, also when the history came before a switch or answers after it", async () => {
-  let session = "A";
-  const waiting = [];
-  const { composer, prompt, key } = setup({ hooks: {
-    loadHistory: () => new Promise((resolve) => waiting.push(resolve)),
-    sessionLines: (list) => [...list, `${session}'s line`],
-  } });
-  prompt.dispatchEvent(new window.Event("focus"));
-  key("ArrowUp");
-  assert.equal(prompt.value, "", "nothing before the first answer");
-  session = "B";
-  composer.resetHistory();
-  waiting[0](["shared"]);
-  await tick();
-  key("ArrowUp");
-  assert.equal(prompt.value, "B's line", "asked in A, answered in B");
-  key("ArrowUp");
-  assert.equal(prompt.value, "shared");
-
-  session = "A";
-  prompt.value = "";
-  composer.resetHistory();
-  key("ArrowUp");
-  assert.equal(prompt.value, "A's line", "the copy B had, no new answer");
-});
-
 test("no history hook: ↑ is the browser's", () => {
   const { prompt, key } = setup({ hooks: { loadHistory: null } });
   prompt.dispatchEvent(new window.Event("focus"));
