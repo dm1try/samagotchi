@@ -691,6 +691,19 @@ test("a private line that failed: back into an empty box, never under other text
   assert.equal(promptEl.value, "since");
 });
 
+test("a /line sent before its session's commands were read: private until they are, then by their names", () => {
+  const under = (line, list) => {
+    const h = setup({ shown: "A" });
+    h.type(line);
+    h.drafts.sending("A", line);
+    h.type("since");
+    h.read(list);
+    return h.drafts.settle("A", line, DOWN);
+  };
+  const names = [{ name: "/model" }, { name: "/secret", private: true }];
+  assert.deepEqual([under("/model x", []), under("/model x", names), under("/secret x", names)], ["lost", "under", "lost"]);
+});
+
 test("an answer that it didn't get through, and an upload that failed, bring the line back too", () => {
   const { drafts, type, promptEl } = setup({ shown: "A" });
   type("line");
