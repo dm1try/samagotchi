@@ -330,7 +330,7 @@ module Samagotchi
       def owner_gone(session)
         return nil unless @owner_grace
 
-        if @live.owner?
+        if @live.owner? || @live.starting?
           @gone_since = nil
         elsif ReplyWait.monotonic - (@gone_since ||= ReplyWait.monotonic) > @owner_grace
           return Result.new(status: :worker_gone, session: session)

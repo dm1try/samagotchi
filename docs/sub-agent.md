@@ -266,9 +266,11 @@ answers from any local process.
   (`chi send --wait -m "…" ID`); a wait ends with `worker_gone` (exit 1).
 - `worker_gone` follows one rule everywhere (`ReplyWait::GONE_AFTER`): no
   worker has owned the session for 5 s while the wait runs (it died without
-  marking the session). A worker chi just started is awaited first (`chi send
-  --new`, a `delegate` child), so a slow boot isn't read as a death; a
-  delegate child whose worker never starts is reported `worker_gone` ("its
+  marking the session), and none is being started. A worker that takes long to
+  start isn't gone: the wait goes on, and your message runs once it is up. A
+  start that died is told after those 5 s, one that isn't up after 30 to 60 s
+  too (your message still runs if it does come up). A `delegate` child is awaited
+  first: one whose worker never starts is reported `worker_gone` ("its
   worker did not start") once the boot limit (30 s) passes. That await is
   part of the `delegate` call's wait: the call's `timeout` bounds it (the
   child then reads `running`) and the parent's Stop ends it.

@@ -21,6 +21,7 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - In chi web, a command (or an edit of what the model is sent) to a session whose worker starts slowly now waits up to 10 s for it instead of 5. If the worker is still starting or stopping then, the answer says so, and that the command was not run, instead of "no live worker". Enter pressed again while a command waits doesn't run it twice.
+- `chi send --wait` (and a delegate's wait) no longer says "the worker is gone" after 5 s for a worker that is still starting: it waits on, for up to about a minute, and gives the answer. An agent that believed it sent the same work twice. A worker that died is told as gone as before.
 
 ## [0.228.0] - 2026-12-30
 

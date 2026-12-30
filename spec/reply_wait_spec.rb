@@ -1268,6 +1268,36 @@ RSpec.describe Samagotchi::ReplyWait do
     expect(looks).to be >= 5
   end
 
+  it "reports no worker gone while one is being started, and one whose start died" do
+    starter = spawn("sleep", "60")
+    Samagotchi::StartingMarker.mark(session.id, state_dir: tmpdir, pid: starter)
+    expect(wait(owner_grace: 0.1, timeout: 0.6).status).to eq(:timeout)
+
+    Process.kill("KILL", starter)
+    Process.wait(starter)
+    expect(wait(owner_grace: 0.1).status).to eq(:worker_gone)
+  end
+
+  it "counts the grace from the start's end, not from the wait's" do
+    fresh = true
+    allow(Samagotchi::StartingMarker).to receive(:fresh?) { fresh }
+    ended = nil
+    # sleep-ok: the start takes longer than the grace
+    later(0.5) do
+      fresh = false
+      ended = described_class.monotonic
+    end
+    expect(wait(owner_grace: 0.3, timeout: 10).status).to eq(:worker_gone)
+    expect(described_class.monotonic - ended).to be >= 0.25
+  end
+
+  it "reads the starting marker only with no owner (it looks at every poll)" do
+    own_by_worker
+    allow(Samagotchi::StartingMarker).to receive(:fresh?).and_call_original
+    expect(wait(owner_grace: 0.1, timeout: 0.3).status).to eq(:timeout)
+    expect(Samagotchi::StartingMarker).not_to have_received(:fresh?)
+  end
+
   it "raises for a missing session" do
     expect { described_class.call("nope", state_dir: tmpdir, cursor: nil) }.to raise_error(ArgumentError)
   end

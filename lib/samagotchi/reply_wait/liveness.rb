@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../session"
+require_relative "../starting_marker"
 require_relative "../worker_link"
 
 module Samagotchi
@@ -10,7 +11,8 @@ module Samagotchi
     # #owner? (any kind, a one-turn chi run's too: its turn is alive) for
     # whether the worker is gone, #worker_owned? (a worker's lock) for
     # whether a question waits for an answer (a one-turn run's is answered
-    # there; a dead worker's waits for no one).
+    # there; a dead worker's waits for no one). With no owner, #starting?
+    # tells a worker on its way from a gone one.
     class Liveness
       def initialize(id, state_dir:)
         @id = id
@@ -26,6 +28,10 @@ module Samagotchi
       end
 
       def owner? = !owner.nil?
+
+      # A worker is being started and doesn't hold the lock yet. Reads the
+      # marker's file, so ask only with no owner.
+      def starting? = StartingMarker.fresh?(@id, state_dir: @state_dir)
 
       def worker_owned?
         return @worker_owned if defined?(@worker_owned)
