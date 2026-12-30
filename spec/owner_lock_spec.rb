@@ -40,6 +40,31 @@ RSpec.describe Samagotchi::OwnerLock do
     expect(described_class.owner(dir)).to be_nil
   end
 
+  # The reader found it held; the holder empties the record and lets go before
+  # the reader reads it.
+  it "reports no owner when the holder lets go between the look at the lock and the read of its record" do
+    lock = described_class.acquire(dir, kind: "migrating")
+    reads = 0
+    allow(File).to receive(:read).and_wrap_original do |original, path, *args|
+      lock.release if path.to_s == described_class.path(dir) && (reads += 1) == 1
+      original.call(path, *args)
+    end
+
+    expect(described_class.owner(dir)).to be_nil
+    expect(reads).to eq(1)
+  end
+
+  it "lets go of the lock when its record can't be emptied" do
+    lock = described_class.acquire(dir, kind: "worker")
+    file = lock.instance_variable_get(:@file)
+    allow(file).to receive(:truncate).and_raise(Errno::ENOSPC)
+
+    lock.release
+
+    expect(file).to be_closed
+    expect(described_class.owner(dir)).to be_nil
+  end
+
   it "reports no owner when there is no lock file" do
     expect(described_class.owner(dir)).to be_nil
   end
