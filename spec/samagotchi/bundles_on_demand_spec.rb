@@ -15,8 +15,10 @@ require "samagotchi/session_bundles"
 require "samagotchi/session_commands"
 require "samagotchi/session_manager"
 require "samagotchi/terminal_ui"
+require "samagotchi/terminal_ui/attached_loop"
 require "samagotchi/tools/delegate"
 require "samagotchi/worker"
+require_relative "../support/recording_surface"
 
 # Bundles on demand in a real Engine: what config.yml's bundle.on_demand
 # leaves out of a session, and what /bundle NAME brings in for good.
@@ -263,12 +265,40 @@ RSpec.describe "Bundles on demand" do
       ["/notes", "/notes what was said?"].each do |line|
         expect(engine.command_registry.command?(line)).to be(true), line
         reply = run(engine, line)
-        expect(reply.output).to eq("/notes: the bundle notes is out of this session: /bundle notes loads it")
+        expect(reply.output).to eq("/notes: the bundle notes is out of this session: /bundle notes loads it. Nothing was sent.")
         expect(reply.status).to eq(:error)
       end
       expect(engine.command_registry.completions(:attached)).not_to include("/notes")
       expect(engine.command_registry.unknown_command_hint("/nots"))
         .to end_with("/help lists the commands. Out of this session: notes (/bundle NAME loads one).")
+    end
+
+    it "offers the load with its command's answer, in full and without the words after it; the offered line loads it" do
+      engine = engine_for(new_session)
+      reply = run(engine, "/notes hunter2")
+      expect(reply.confirm.to_h).to eq(
+        line: "/bundle notes", text: reply.output, title: "Load notes?", button: "Load",
+        body: "The bundle notes is out of this session: /bundle notes loads it, for the rest of the session. Nothing was sent."
+      )
+      expect(reply.to_h.inspect).not_to include("hunter2")
+      expect(run(engine, reply.confirm.line).status).to eq(:ok)
+      expect(run(engine, "/notes x")).to have_attributes(output: "notes ran x", confirm: nil)
+    end
+
+    it "puts the offered line in the input of the terminal that typed the command, no other's" do
+      reply = run(engine_for(new_session), "/notes what?")
+      event = JSON.parse(JSON.generate(type: :command_ran, command_id: "c1", client_id: "tui:1", line: "/notes", status: "error", anytime: true,
+                                       output: reply.output, changed: [], confirm: reply.confirm.to_h))
+      prefilled = %w[tui:1 tui:2].map do |client_id|
+        reader = double("reader", prefill: true)
+        loop = Samagotchi::TerminalUI::AttachedLoop.new(client: instance_double(Samagotchi::BridgeClient, session_id: "s-1"),
+                                                        screen: RecordingSurface.new(columns: 80), client_id: client_id)
+        loop.instance_variable_set(:@reader, reader)
+        loop.handle_event(event)
+        reader
+      end
+      expect(prefilled.first).to have_received(:prefill).once.with("/bundle notes")
+      expect(prefilled.last).not_to have_received(:prefill)
     end
 
     it "stays a stand-in in the terminal's copy of the list, and in the list of a session with no worker" do

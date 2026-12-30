@@ -263,7 +263,10 @@ doubt a bundle loads). `InstalledBundles.standings` stays whole: installed is no
   (`Plugin::Reload`'s `memory_texts:`), so it asks and the prompt is rebuilt; an index line alone waits for the next build.
 - The stand-ins: `SessionCommandCatalog.register_out_bundles` registers a fallback with `Commands::Registry::Entry#out`
   for the bundle's name and its buttons' commands, before the plugins load. `Registry#listing` has them (`out`), no
-  completion and no `/help` does. Their words stay out of sight (`private_args`), as the bundle's own command may want.
+  completion and no `/help` does. Their reply carries a `CacheConfirm::Confirm` whose line is `/bundle NAME`
+  (`.load_offer`): the page's Load button and the terminal's prefill, sent as the person's own line, so the load still
+  asks about the prompt cache. Every sender's `command_ran` has it; only the tab or terminal that typed the
+  line uses it. Their words stay out of sight (`private_args`), as the bundle's own command may want.
 - A toolkit: `spawn_session`'s `kit_bundles:` brings in the bundles the session's kit comes from, whether the kit was
   named or is config's. Only a delegate's parent knows them (`ToolkitBinding#kit_bundles`, its loaded plugins' kits). Any
   other new session on an out bundle's kit runs on `full`, with a warning that names the out bundles (`SessionBundles#hint`).

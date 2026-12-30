@@ -2053,12 +2053,21 @@ nothing listed every bundle loads, as always. An open page shows the bundle's pa
 To have one in a session:
 
 - `/bundle NAME` in the session loads it, from the next turn on; `/bundle` alone lists what is out. Its command says
-  so too: `/btw what was that?` answers `/btw: the bundle btw is out of this session: /bundle btw loads it`, and the
-  question goes to nobody. When the bundle adds a tool or a prompt text, chi asks first, because the prompt cache
-  restarts once (as for `/reload`, see [Session commands](cli.md#session-commands)). Only you load one, at a terminal
-  or a web tab; an agent can ask you with its `plugin_reload` tool.
+  so too: `/btw what was that?` answers `/btw: the bundle btw is out of this session: /bundle btw loads it. Nothing was
+  sent.` In chi web that answer has a **Load** button; in a terminal `/bundle btw` is put into the input, ready for
+  Enter. Your question goes to nobody, now or after the load: type it again. When the bundle adds a tool or a prompt
+  text, chi asks first, because the prompt cache restarts once (as for `/reload`, see
+  [Session commands](cli.md#session-commands)). Only you load one, at a terminal or a web tab; an agent can ask you
+  with its `plugin_reload` tool.
 - `chi --bundle NAME` starts a new session with it (repeatable, a comma list too; `chi send --new`, one-turn runs,
   `chi --remote` and `POST /api/sessions`' `bundles` take it as well). `--set NAME.KEY=VALUE` brings its bundle in too.
+
+A script of yours loads one through chi web with `POST /api/sessions/ID/command` and `{"line": "/bundle NAME"}`, which
+starts the session's worker when none runs. It answers `202` with a `command_id`: the line is taken, not done yet, and
+waits for a running turn's end. The result is the `command_ran` event with that `command_id` on
+`GET /api/sessions/ID/stream`. Its `confirm`, if there is one, is the question about the prompt cache: nothing is loaded
+until you post `confirm.line` the same way. Or read `GET /api/sessions/ID/context`: `out_bundles` no longer has the
+name once it is loaded.
 
 A loaded bundle stays for the rest of the session, after a worker restart too. There is no way to take it out again:
 start a new session.

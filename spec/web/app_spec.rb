@@ -5602,7 +5602,7 @@ RSpec.describe Samagotchi::Web::App do
     it "names a command that gives no client_id web:unnamed, as the turn route does" do
       server, thread, received = serve_bridge_once("202 Accepted", '{"status":"accepted","command_id":"c1","session_id":"s1"}')
 
-      status, = command(app_with_bridge(server.local_address.ip_port), '{"line":"/model x"}')
+      status, = command(app_with_bridge(server.local_address.ip_port), '{"line":"/bundle btw"}')
       join!(thread, "the fake Bridge")
       server.close
 

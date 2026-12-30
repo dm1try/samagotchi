@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- The command of a bundle that is out of the session (`/btw …` with btw in `bundle.on_demand`) now offers to load it: a **Load** button in chi web, `/bundle NAME` ready in the terminal's input. What you typed after the command is not sent, and the answer says so ([docs/configuration.md](docs/configuration.md#bundles-on-demand)).
+
 ## [0.228.0] - 2026-12-30
 
 ### Added
