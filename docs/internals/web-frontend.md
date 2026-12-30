@@ -1401,8 +1401,14 @@ its answer, so Enter pressed again does nothing. The start page's send holds the
 pick's await until the create answers, then the line in the new session, before the draft moves there and the page
 opens it.
 
+**A line whose session isn't on view** (another one opened while the create, the open or a pick was awaited): the page
+opens the new session only from the start page, else it stays where it is. `deliver` then draws no echo and takes
+nothing of the session on view (its running turn, Verify, Revise, button, focus); a start page's line goes as a turn
+without a route (the server runs one that is a command), and a toast with Open says where it went, or that it failed
+and is that session's draft.
+
 **Async writers use the key they started in**: `send_turn.js` (`key` at the send's entry, before the pick's await; on
-a create's success `move("", s.id)` and `key = s.id` before `await select(s.id)`; the ack's text and chips, a command
+a create's success `move("", s.id)` before `await select(s.id)`; the ack's text and chips, a command
 ack's clear, the reply's clear, an early restore's refill: all to that key, open or not; `openForVisit`, the Verify and
 Revise restores stay gated on the key being on view), `composer.js createComposerCommands` (the equality clear by the
 session's id), `unqueue.js` (`putBackTo(text, id)`: into the draft of the session it was queued in when that is empty,

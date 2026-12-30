@@ -162,7 +162,7 @@ function harness({ session = "s1", fail = null, switchTo = undefined, draft = un
       // The draft by the key the command went from (drafts.js): logged.
       text: (id) => { read.push(id); return text; },
       clear: (id) => calls.push(["clear", id]),
-      done: () => calls.push(["done"]),
+      done: (here) => calls.push(here ? ["done"] : ["done", "elsewhere"]),
     },
   };
   return { calls, read, commands: createComposerCommands(deps) };
@@ -251,8 +251,14 @@ test("send: a switch mid-send clears the composer but follows no worker", async 
   await commands.send("/model x");
   assert.deepEqual(read, ["s1", "s1"], "the draft it was sent from, before and after the answer");
   assert.deepEqual(calls, [
-    ["busy"], ["send", "s1", "/model x", { clientId: "c1" }], ["clear", "s1"], ["refresh"], ["done"],
+    ["busy"], ["send", "s1", "/model x", { clientId: "c1" }], ["clear", "s1"], ["refresh"], ["done", "elsewhere"],
   ]);
+});
+
+test("send: a command whose session was left before it went goes there; the open one's button and focus stay", async () => {
+  const { calls, commands } = harness({ session: "s2" });
+  await commands.send("/model x", "s1");
+  assert.deepEqual(calls, [["send", "s1", "/model x", { clientId: "c1" }], ["clear", "s1"], ["refresh"], ["done", "elsewhere"]]);
 });
 
 // Each session has its own draft (drafts.js): the one the command went
@@ -287,7 +293,7 @@ test("send: after a switch, a refusal or a terminal's hold is said elsewhere, no
   assert.deepEqual(tui.calls.map((c) => c[0]), ["busy", "send", "elsewhere", "done"]);
   const bad = harness({ switchTo: "s2", fail: new Error("nope") });
   await bad.commands.send("/model x");
-  assert.deepEqual(bad.calls.slice(1), [["send", "s1", "/model x", { clientId: "c1" }], ["elsewhere", "/model x", "nope", "s1"], ["done"]]);
+  assert.deepEqual(bad.calls.slice(1), [["send", "s1", "/model x", { clientId: "c1" }], ["elsewhere", "/model x", "nope", "s1"], ["done", "elsewhere"]]);
 });
 
 test("run: after a switch, no follow; a failure is said elsewhere", async () => {

@@ -56,6 +56,9 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   // The lines chi web took, as the page's away list is told of them.
   const taken = [];
   const toasts = [];
+  // The toasts' buttons, and the session each command went to.
+  const actions = [];
+  const commandsTo = [];
   const bubbles = [];
   const historyEl = document.createElement("div");
   const button = { disabled: false };
@@ -97,10 +100,10 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
       getStats: async (id) => { calls.push(["stats", id]); return readStats(id); },
     },
     verify: () => verify,
-    clearVerify: () => { verify = null; },
+    clearVerify: (anchor) => { if (verify === anchor) verify = null; },
     restoreVerify: (anchor) => { verify = anchor; },
     revise: () => revise,
-    clearRevise: () => { revise = null; },
+    clearRevise: (anchor) => { if (revise === anchor) revise = null; },
     restoreRevise: (anchor) => { revise = anchor; },
     messageActions,
     dir: "/proj",
@@ -132,13 +135,14 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     leaveGoneSession: (id, why) => log.push(`gone ${id} ${why}`),
     // +commands+ false: a viewer without session commands (viewer.js), as app.js passes it.
     sent: (id) => taken.push(`${id}, ${realDrafts.has(id) ? "with a draft" : "no draft"}`),
-    runCommand: commands ? (command) => log.push(["command", command]) : null,
-    toast: (text, action, options) => toasts.push({ text, options }),
+    runCommand: commands ? (command, id) => { commandsTo.push(id); log.push(["command", command]); } : null,
+    toast: (text, action, options) => { actions.push(action); toasts.push({ text, options }); },
     alert: (text) => log.push(["alert", text]),
   });
   // The keys the drafts were written by (setText, putChips, clear, move).
   const writes = () => drafts.filter(([op]) => !["text", "chips", "sending", "settle"].includes(op));
   return { send: sendTurnApi.send, world, log, calls, toasts, bubbles, promptEl, button, sentIds, earlyRestores,
+           actions, commandsTo, arm: (next) => { ({ verify, revise } = next); }, store,
            cleared: () => cleared, verify: () => verify, revise: () => revise, drafts, writes, realDrafts, seq, taken };
 }
 
@@ -760,4 +764,85 @@ test("a line in flight in one session stays guarded after a send in another", as
   assert.deepEqual(names(h.calls), ["turn s1", "turn s2"]);
   slow.go();
   await first;
+});
+
+// ── The page went elsewhere before the line did ──────────────────────────
+
+// The start page's send whose create answers with s2 on view, a draft typed there.
+async function leftBehind(opts = {}) {
+  const create = later();
+  const h = harness({ open: null, createIdleSession: async () => { await create.wait; return { id: "new1" }; }, ...opts });
+  const sending = h.send();
+  h.world.selected = "s2";
+  h.world.state = { owner: "worker", commands: [{ name: "/model" }], firstPreview: null };
+  h.promptEl.value = "typed in s2";
+  h.realDrafts.syncFromView();
+  h.arm({ verify: { turn_id: "t2", quote: "q" }, revise: { turn_id: "t2", label: "x" } });
+  create.go();
+  await sending;
+  return h;
+}
+
+test("another session opened while the create waits: the line goes to the new one, the page stays, a toast opens it", async () => {
+  const h = await leftBehind({ running: true, chips: [{ name: "a", file: {} }] });
+  assert.equal(h.world.selected, "s2", "no jump");
+  assert.deepEqual(names(h.calls), ["create", "upload new1", "turn new1"]);
+  assert.deepEqual(h.calls[2].slice(2), ["hello", { clientId: "web:t1", images: [{ file: "a.png", name: "a" }], history: true, delivery: null }],
+    "nothing of s2 goes along: its Verify, its Revise, its running turn's delivery");
+  assert.deepEqual([h.promptEl.value, h.realDrafts.text("new1"), h.realDrafts.text("")], ["typed in s2", "", ""]);
+  assert.deepEqual([h.bubbles.length, h.store.current.firstPreview], [0, null], "no bubble in s2, its name its own");
+  assert.deepEqual([h.verify().turn_id, h.revise().turn_id], ["t2", "t2"], "what is armed in s2 stays");
+  assert.ok(!h.log.includes("focus") && !h.log.includes("follow"));
+  assert.deepEqual(h.toasts.map((t) => t.text), ["Sent to the new session new1"]);
+  assert.equal(h.actions[0].label, "Open");
+  h.actions[0].run();
+  assert.equal(h.world.selected, "new1");
+});
+
+test("another session opened while the new one opens: the same, the line stays with the new one", async () => {
+  let h;
+  h = harness({ open: null, opened: async () => { h.world.selected = "s2"; h.promptEl.value = "typed in s2"; } });
+  await h.send();
+  assert.deepEqual(names(h.calls), ["create", "turn new1"]);
+  assert.deepEqual([h.bubbles.length, h.promptEl.value, h.toasts.length], [0, "typed in s2", 1]);
+});
+
+test("a command as the first line, the page elsewhere: it goes to the new session as a turn, the server runs it", async () => {
+  for (const text of ["/model qwen", "!ls"]) {
+    const h = await leftBehind({ text, sendTurn: async () => ({ command_id: "c1" }) });
+    assert.deepEqual(h.calls.slice(1).map((c) => c.slice(0, 3)), [["turn", "new1", text]]);
+    assert.deepEqual([h.commandsTo, h.realDrafts.text("new1"), h.promptEl.value], [[], "", "typed in s2"], text);
+    assert.deepEqual(h.taken, ["new1, no draft"]);
+  }
+});
+
+test("a send that fails with its session not on view: the line is that session's draft, a toast says so and opens it", async () => {
+  const h = await leftBehind({ sendTurn: async () => { throw failure("boom", "server down"); } });
+  assert.deepEqual([h.realDrafts.text("new1"), h.promptEl.value], ["hello", "typed in s2"]);
+  assert.deepEqual(h.toasts, [{ text: "Can't send to new1: server down (your message is in its draft)", options: { sticky: true } }]);
+  assert.equal(h.actions[0].label, "Open");
+  assert.equal(h.world.state.owner, "worker");
+});
+
+test("a switch during the image upload: the turn carries what was armed where it was sent, not the other session's", async () => {
+  const own = { turn_id: "t1", quote: "mine" };
+  const h = harness({ chips: [{ name: "a", file: {} }], verify: own });
+  const sending = h.send();
+  h.world.selected = "s2";
+  h.arm({ verify: { turn_id: "t2", quote: "other" }, revise: { turn_id: "t2", label: "x" } });
+  await sending;
+  const [, to, , opts] = h.calls.find(([what]) => what === "turn");
+  assert.deepEqual([to, opts.verify, opts.revises], ["s1", own, undefined]);
+  assert.equal(h.verify().turn_id, "t2");
+});
+
+test("a switch while a link's pick is in flight: a command goes to the session it was typed in, by that one's list", async () => {
+  const pick = later();
+  const h = harness({ text: "/recap off", state: { commands: [{ name: "/recap" }] }, pendingPick: pick.wait });
+  const sending = h.send();
+  h.world.selected = "s2";
+  h.world.state = { owner: "worker", commands: [] };
+  pick.go(true);
+  await sending;
+  assert.deepEqual([h.commandsTo, h.calls], [["s1"], []]);
 });
