@@ -405,13 +405,14 @@ worker:)` from a wake's or worker read's `worker`): `post_turn` (`no_interrupt`,
 `answer`, `dismiss_question`, `dequeue`, `cancel`, `request_exit`, `request_recap`, `stats`, `children_counts`,
 `turn_records`, `follow`, `open_stream`, `session_id`, `worker_key`, `port` (nil). One-shots go through
 `Remote#route_request` (the server check, the auth and missing-route mapping), a new connection each, with a 45 s
-read timeout (chi web's 30 s Bridge read plus its wait for a waking Bridge; 75 s for answer and dismiss, which chi web
-sends twice on a 408; 5 s, `JOIN_READ_TIMEOUT`, for the join's reads: the children counts and a turn's records, L9). Every reply goes through **one status mapper**,
+read timeout (chi web's 30 s Bridge read plus its wait of up to 10 s for a waking Bridge; 75 s for answer and
+dismiss, which chi web sends twice on a 408; 5 s, `JOIN_READ_TIMEOUT`, for the join's reads: the children counts and
+a turn's records, L9). Every reply goes through **one status mapper**,
 `WebBridgeClient::Mapping.response(route, reply, …)`:
 
 | chi web's answer | What the loop gets |
 |---|---|
-| 503 `not_live`, 404 `not_found` | raises `Unreachable` (< `IOError`): "no live worker for session ID on NAME" (`WorkerLink.not_live` plus " on NAME", in `WebBridgeClient::Mapping.response`) |
+| 503 `not_live`, 404 `not_found` | raises `Unreachable` (< `IOError`): "no live worker for session ID on NAME" (`WorkerLink.not_live` plus " on NAME", in `WebBridgeClient::Mapping.response`); chi web's own words when it says that the worker is still starting or stopping (`App#worker_late`) |
 | 502 `bridge_secret` (stream) | `Refused(:bridge_secret)`; `EventStream` ends with `stream_closed bridge_secret` |
 | 504 (any) | `Response(408, {error: deadline_passed})`: the loop's late line |
 | 501 with `command` (`/command`) | `Response(400, {error: unknown_command, command})`: the loop names the command |

@@ -146,6 +146,10 @@ module Samagotchi
     module_function
 
     def not_live(session_id) = "no live worker for session #{session_id}"
+    # A worker that is there but can't be asked yet, or any more (chi web's
+    # answer to a command it didn't pass on).
+    def still_starting(session_id) = "the worker for session #{session_id} is still starting"
+    def still_stopping(session_id) = "the worker for session #{session_id} is still stopping"
     def unanswered(session_id) = "the worker for session #{session_id} didn't answer"
     # A worker chi started that never came up within its wait (chi send
     # --new's, a delegate child's).

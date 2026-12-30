@@ -20,6 +20,7 @@ require_relative "../question_asked"
 require_relative "../project_init"
 require_relative "../bridge_client"
 require_relative "../worker_link"
+require_relative "../starting_marker"
 require_relative "../bridge/bounded_queue"
 require_relative "../bridge/card_store"
 require_relative "../session"
@@ -1274,8 +1275,10 @@ module Samagotchi
       # reads as "session not running"), and only no live bridge, a refused
       # connection or one that says it isn't this session's → 503 not_live.
       # @param request [#call] sends with the client, answers its Response
-      def relay(id, client, request, what:, cant:)
-        return not_live(id) unless client
+      # @param woken [Boolean] the route started the worker and waited for it:
+      #   without a client the answer says why (#worker_late)
+      def relay(id, client, request, what:, cant:, woken: false)
+        return woken ? worker_late(id, what) : not_live(id) unless client
 
         reply = request.call(client)
         # Not the route's own 403 (a parent's option refused): the worker
@@ -1303,6 +1306,26 @@ module Samagotchi
         error_response(503, "not_live", WorkerLink.not_live(id))
       end
 
+      # The worker a request started (or found leaving) couldn't take it in
+      # time, and nothing queued it: 503 not_live as every relay without a
+      # worker, its detail saying that +what+ didn't happen and whether the
+      # worker still comes.
+      def worker_late(id, what)
+        link = worker_link(id)
+        return not_live(id) if link.is_a?(WorkerLink::Skew) || (link.worker_owned? && link.owner&.deleting?)
+
+        if link.is_a?(WorkerLink::Starting) && link.stuck
+          error_response(503, "not_live", "#{what}: #{format(LaunchMode::BRIDGE_LATE, id)}")
+        elsif link.is_a?(WorkerLink::Leaving)
+          error_response(503, "not_live", "#{what}, try again in a moment: #{WorkerLink.still_stopping(id)}")
+        # A worker just spawned has no lock yet: its marker says it comes.
+        elsif link.worker_owned? || StartingMarker.fresh?(id, state_dir: default_state_dir)
+          error_response(503, "not_live", "#{what}, try again in a moment: #{WorkerLink.still_starting(id)}")
+        else
+          not_live(id)
+        end
+      end
+
       # A live worker refused or failed the request (a 500 in its handler, a
       # status this route doesn't know): 502, with its detail when it sent
       # one. 503 would have the page say the session isn't running, which is
@@ -1325,7 +1348,10 @@ module Samagotchi
         error_response(504, "worker_timeout", "the session's worker did not answer, so #{what}")
       end
 
-      # The session's Bridge, waiting briefly (5 s, or +within+ an ask's left) for one a resume just spawned.
+      # The session's Bridge, waiting for one a resume just spawned: briefly
+      # (5 s) for a message, which goes to the input file after that; a
+      # command or an edit, which nothing queues, waits the whole
+      # @bridge_wait_timeout (+within+).
       # @return [BridgeClient, nil]
       def live_bridge_client(id, within: 5.0)
         link = worker_link(id)

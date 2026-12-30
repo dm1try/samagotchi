@@ -179,7 +179,8 @@ module Samagotchi
 
       # A session command typed in the composer (/model, /models, !rollback,
       # !cmd, /continue): the worker runs it (woken as for a turn) and every
-      # UI gets its :command_ran. Needs the worker's Bridge.
+      # UI gets its :command_ran. Needs the worker's Bridge: nothing queues a
+      # command, so one whose worker isn't up in time is refused (App#worker_late).
       # held: true asks for a private command's answer in this reply (200
       # {status, output, field, reply}, 409 private_busy, 504
       # command_timeout), with values: its fields by name; chi web adds its
@@ -211,8 +212,8 @@ module Samagotchi
           client.post_command(line: line, client_id: client_id, card: body["card"] == true, held: held,
                               values: body["values"], web: (held_web(req) if held), wake: wake)
         end
-        client = wake ? live_bridge_client(id) : bridge_client(id)
-        relay(id, client, request, what: "the command was not run", cant: "run commands") do |reply|
+        client = wake ? live_bridge_client(id, within: @bridge_wait_timeout.to_f) : bridge_client(id)
+        relay(id, client, request, what: "the command was not run", cant: "run commands", woken: wake) do |reply|
           next held_reply(line, reply) if held && HELD_STATUSES.include?(reply.status)
 
           case reply.status
