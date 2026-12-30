@@ -889,9 +889,10 @@ module Samagotchi
       @turn_author = origin.participant_author
       restores = @turn_flow.restores
       begin
-        # An error from here on ends this turn as failed: the first prompt's
-        # is recorded, and a crash later doesn't queue it again (#crashed).
-        @inbound.initial_prompt_over! if @initial_turn
+        # An error from here on ends this turn as failed: it is recorded, and
+        # a crash later doesn't bring its message back (WorkerInbound#take_input,
+        # #crashed).
+        @inbound.turn_began!(first: @initial_turn)
         peer_turn_started(turn_args[:id])
         @checkpoint.begin_turn(prompt: prompt, turn_id: turn_args[:id], enqueued_id: origin.enqueued_id, author: turn_author_fields(origin),
                                source: turn_args[:opener_source], client_id: origin.client_id,

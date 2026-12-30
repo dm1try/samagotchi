@@ -63,10 +63,11 @@ module Samagotchi
     #   written, so an owner's file is as it always was
     # @param anchors [TurnAnchors, Hash, nil] a Verify turn's claim, a Revise
     #   turn's draft (TurnAnchors#to_file's keys; none: none written)
+    # @param retried [Boolean] its worker crashed on it already (.put_back)
     # @param now [Time] the time the file is named by (a spec's clock)
     # @return [String, false] the input file's path, or false
     def self.write_input(session_dir, prompt:, client_id: nil, enqueued_id: nil, no_interrupt: false, images: [],
-                         delivery: nil, author: nil, anchors: nil, now: Time.now)
+                         delivery: nil, author: nil, anchors: nil, retried: false, now: Time.now)
       images = Array(images)
       input_dir = File.join(session_dir, INPUT_DIR)
       FileUtils.mkdir_p(input_dir)
@@ -76,7 +77,7 @@ module Samagotchi
                  "no_interrupt" => (no_interrupt ? true : nil),
                  "delivery" => (Delivery.queue?(delivery) ? Delivery::QUEUE : nil),
                  "images" => (images.empty? ? nil : images.map { |image| image.transform_keys(&:to_s) }),
-                 "author" => author }.compact
+                 "author" => author, RETRIED => (retried ? true : nil) }.compact
       record.merge!(TurnAnchors.from(anchors).to_file) if anchors
       AtomicFile.write(path, JSON.generate(record))
       path
@@ -467,6 +468,32 @@ module Samagotchi
       processing_path
     rescue Errno::ENOENT, Errno::EACCES
       nil
+    end
+
+    # An input file's key: its worker crashed before the message's work began,
+    # so the next try is its last.
+    RETRIED = "retried"
+
+    # Puts a claimed input file back to wait for the session's next start, once:
+    # under its name, so it keeps its place, and with its mtime, when it was
+    # sent (LeftInputs::RUN_MAX_AGE). As a queued message: it was to run a turn
+    # of its own, and a wait can name that (ReplyWait.known_turn?). One that
+    # can't be marked (a full disk) goes back as it is: it isn't lost for that.
+    # @return [Boolean] false for one put back before: nothing is done
+    # @raise [SystemCallError] it can't be read or renamed, and stays claimed
+    def self.put_back(claimed_file)
+      data = JSON.parse(File.read(claimed_file).force_encoding(Encoding::UTF_8))
+      return false if data[RETRIED]
+
+      begin
+        sent_at = File.mtime(claimed_file)
+        AtomicFile.write(claimed_file, JSON.generate(data.merge("delivery" => Delivery::QUEUE, RETRIED => true)))
+        File.utime(sent_at, sent_at, claimed_file)
+      rescue SystemCallError => e
+        Log.warn(:worker, "input_not_marked", error: e.class.name, msg: e.message)
+      end
+      File.rename(claimed_file, claimed_file.delete_suffix(".processing"))
+      true
     end
 
     # Where a removed queued input leaves its tombstone: input/removed/<id>,

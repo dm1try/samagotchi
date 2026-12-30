@@ -450,7 +450,10 @@ module Samagotchi
     # worker may not say).
     def canceled_line(result)
       # A turn its worker died in, settled by the next (TurnCheckpoint.settle).
-      return "the turn was canceled: its worker exited mid-turn" if result.cancel_reason == "worker_stopped"
+      return "the turn was canceled: its worker exited mid-turn" if result.cancel_reason == TurnCheckpoint::WORKER_STOPPED
+      if result.cancel_reason == TurnCheckpoint::WORKER_CRASHED
+        return "the message was dropped: the session's worker crashed on it before its turn began; no turn ran for it"
+      end
 
       by = result.stopped_by.to_s
       by.empty? ? "the turn was canceled" : "the turn was canceled: stopped by #{by}"

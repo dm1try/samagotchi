@@ -106,6 +106,8 @@ class LogWitness
       # What a killed worker had claimed: its next one says it is in the cut
       # turn, or shows it; one it queued again has its turn's start to come.
       when "left_input" then close(@messages, :message_taken, fields["enqueued_id"]) if %w[merged shown].include?(fields["fate"])
+      # The message a worker crashed on: one it kept has its turn to come.
+      when "crashed_input" then close(@messages, :message_taken, fields["enqueued_id"]) if fields["fate"] == "dropped"
       when "save_shape" then saved(record, fields)
       end
     end
