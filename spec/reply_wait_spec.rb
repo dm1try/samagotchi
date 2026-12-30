@@ -175,6 +175,35 @@ RSpec.describe Samagotchi::ReplyWait do
     expect(wait.status).to eq(:stopped)
   end
 
+  it "says of a failed worker whether the awaited message still waits, as it is after the error" do
+    dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
+    set(status: "error", last_prompt: "boom")
+    expect(wait(turn: "x1").message_kept).to be_nil
+
+    file = Samagotchi::SessionInbox.write_input(dir, prompt: "hi", enqueued_id: "x1")
+    expect(wait(turn: "x1")).to have_attributes(status: :error, text: "boom", message_kept: true)
+    expect(wait(turn: "x2").message_kept).to be_nil
+    expect(wait.message_kept).to be_nil
+
+    Samagotchi::SessionInbox.claim_input_file(file)
+    expect(wait(turn: "x1").message_kept).to be_nil
+  end
+
+  # The worker queues its first prompt, then marks the session: a wait that
+  # looked at the inbox before both reads it again.
+  it "reads the kept message after the error, not from before it" do
+    dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
+    allow(Samagotchi::Session).to receive(:load).and_wrap_original do |original, *args, **kwargs|
+      unless @crashed
+        @crashed = true
+        Samagotchi::SessionInbox.write_input(dir, prompt: "hi", enqueued_id: "x1")
+        set(status: "error", last_prompt: "boom")
+      end
+      original.call(*args, **kwargs)
+    end
+    expect(wait(turn: "x1")).to have_attributes(status: :error, message_kept: true)
+  end
+
   it "stops when cancelled" do
     flag = [false]
     later { flag[0] = true }

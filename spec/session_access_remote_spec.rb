@@ -722,6 +722,16 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
         .with(session.id, state_dir: anything, wait: Samagotchi::SessionManager::STOP_WAIT)
     end
 
+    it "says through chi web that a crashed worker's message is kept, and nothing when it isn't" do
+      session = make(status: "error")
+      expect(remote.wait_reply(session.id, cursor: nil, baseline: nil, timeout: 5, turn: "t1"))
+        .to have_attributes(status: :error, message_kept: nil)
+
+      Samagotchi::SessionInbox.write_input(Samagotchi::Session.session_dir(session.id, state_dir: tmpdir), prompt: "hi", enqueued_id: "t1")
+      expect(remote.wait_reply(session.id, cursor: nil, baseline: nil, timeout: 5, turn: "t1"))
+        .to have_attributes(status: :error, message_kept: true)
+    end
+
     it "shows a session as the commands read it: the file's status, folder, owner and pending question" do
       session = make(owner: "worker", status: "running")
       session.pending_question = Samagotchi::PendingQuestion.new(id: "q1", question: "Go?", options: %w[Yes No])

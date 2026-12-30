@@ -186,7 +186,9 @@ module Samagotchi
         when :worker_gone then "Error: session #{short}: its worker is gone; ask again to start a fresh one"
         when :stopped then "Error: session #{short} was stopped"
         when :canceled then "Error: the wait was stopped (this turn was canceled)"
-        else "Error: session #{short}: #{result.status} #{result.text}".strip
+        else
+          kept = "; #{ParentReport::MESSAGE_KEPT}" if result.message_kept
+          "Error: session #{short}: #{result.status} #{result.text}".strip + kept.to_s
         end
       end
 

@@ -178,10 +178,17 @@ module Samagotchi
 
       def status_end(session)
         case session.status
-        when Session::STATUS_ERROR then Result.new(status: :error, text: session.last_prompt.to_s.strip, session: session)
+        when Session::STATUS_ERROR then Result.new(status: :error, text: session.last_prompt.to_s.strip, session: session,
+                                                   message_kept: (true if message_kept?))
         when Session::STATUS_STOPPED then Result.new(status: :stopped, session: session)
         end
       end
+
+      # Whether the awaited message waits in input/ now. Read here, after the
+      # load that saw the error: a crashing worker queues its first prompt
+      # before it marks the session (Worker#crashed), and #look_at_input's
+      # read is from before the load.
+      def message_kept? = !SessionInbox.waiting_input(@session_dir, @turn).nil?
 
       # Only a question a live worker holds waits for an answer (the lists'
       # rule): one a dead worker left waits for no one, and a one-turn chi run's is

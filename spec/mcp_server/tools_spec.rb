@@ -155,6 +155,20 @@ RSpec.describe Samagotchi::McpServer::Tools do
       expect(text(result)).to eq("the turn failed: the model is down")
     end
 
+    it "says of a crashed worker's message that it is kept, only when it is" do
+      session = make
+      worker
+      results = [true, nil].map { |kept| Samagotchi::ReplyWait::Result.new(status: :error, text: "boom", message_kept: kept) }
+      allow(access).to receive(:wait_reply).and_return(*results)
+
+      kept = call("chi_ask", session: session.id, prompt: "hi")
+      expect(text(kept)).to eq("the worker failed: boom; the message is kept and runs at the session's next start, so don't send it again")
+      expect(kept["structuredContent"]).to include("message_kept" => true)
+      dropped = call("chi_ask", session: session.id, prompt: "hi")
+      expect(text(dropped)).to eq("the worker failed: boom")
+      expect(dropped["structuredContent"]).not_to have_key("message_kept")
+    end
+
     it "refuses a shell line and a session command other than /continue; nothing is sent" do
       session = make
       worker

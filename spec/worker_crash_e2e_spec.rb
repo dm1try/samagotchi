@@ -2,6 +2,7 @@
 
 require "tmpdir"
 require "samagotchi/log_line"
+require "samagotchi/reply_wait"
 require "samagotchi/session_manager"
 require "samagotchi/worker_link"
 require "support/fake_provider_server"
@@ -78,6 +79,11 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
     spoil_workers(count, "RAISE_AT=#{at}")
     server.answer("PONG")
     start
+  end
+
+  def wait_for_first
+    Samagotchi::ReplyWait.call(@session.id, state_dir: Samagotchi::Session.default_state_dir, cursor: nil, timeout: 30,
+                                            poll_interval: 0.01, turn: @session.first_turn_id, queued: true)
   end
 
   # How often the model was asked with +text+ as the last message.
@@ -247,6 +253,8 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
     it "runs once at the next start when its turn had not begun, before what was sent since",
        proves: %i[turn_ends message_taken] do
       start_and_crash_at(between)
+      # A wait that runs as the worker crashes (chi send --new --wait).
+      expect(wait_for_first).to have_attributes(status: :error, text: "planted crash", message_kept: true)
       expect_crashed(1)
       expect(asked("first")).to eq(0)
       say("second")
@@ -260,6 +268,7 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
       expect_crashed(1)
       manager.resume_session(@session.id)
       expect_crashed(2)
+      expect(wait_for_first).to have_attributes(status: :error, text: "planted crash", message_kept: nil)
       say("second")
       expect_conversation("second", "PONG")
       expect(asked("first")).to eq(0)

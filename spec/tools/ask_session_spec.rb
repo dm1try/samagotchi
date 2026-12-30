@@ -134,6 +134,16 @@ RSpec.describe Samagotchi::Tools::AskSession do
                                          "Tell your user; it waits in chi web (or chi --attach #{asked.id[0, 8]})")
   end
 
+  it "says of a crashed worker's question that it is kept, only when it is" do
+    asked = make
+    worker
+    results = [true, nil].map { |kept| Samagotchi::ReplyWait::Result.new(status: :error, text: "boom", message_kept: kept) }
+    allow(access).to receive(:wait_reply).and_return(*results)
+    expect(ask(session: asked.id)).to eq("Error: session #{asked.id[0, 8]}: error boom; the message is kept and runs at the " \
+                                         "session's next start, so don't send it again")
+    expect(ask(session: asked.id)).to eq("Error: session #{asked.id[0, 8]}: error boom")
+  end
+
   it "refuses before sending: no session, itself, a link continued into it, a command line, a question too big" do
     worker
     expect(ask(session: nil)).to start_with("Error: give the session to ask")

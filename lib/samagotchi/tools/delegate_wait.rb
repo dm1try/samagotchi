@@ -248,7 +248,8 @@ module Samagotchi
         when :done
           reply_result(child_id, status, wait.text)
         when :error
-          result(child_id, status, "the child's worker failed: #{wait.text}; its session shows what happened")
+          result(child_id, status, "the child's worker failed: #{wait.text}; " \
+                                   "#{"#{ParentReport.kept_line(child_id)}; " if wait.message_kept}its session shows what happened")
         when :stopped
           result(child_id, status, "the child was stopped (chi sessions stop); delegate with session: #{child_id} starts it again with a message")
         when :waiting_for_answer

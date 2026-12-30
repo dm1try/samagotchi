@@ -51,7 +51,9 @@ module Samagotchi
         when :timeout then result("#{RUNNING}\ntoken: #{token}", { status: "running", **base, token: token })
         when :waiting_for_answer then question(result.question, session_id: session_id, strategy: strategy, extra: extra)
         when :no_reply then error(no_reply(result, strategy), **base, outcome: result.outcome)
-        when :error then error("the worker failed: #{result.text}", **base)
+        when :error
+          kept = "; #{ParentReport::MESSAGE_KEPT}" if result.message_kept
+          error("the worker failed: #{result.text}#{kept}", **base, **ParentReport.stop_facts(result))
         when :worker_gone then error("the worker is gone; ask again to start a fresh one", **base)
         when :stopped then error("the session was stopped", **base)
         when :canceled then error("the wait was cut short (chi is stopping); call chi_wait again", **base, token: token)

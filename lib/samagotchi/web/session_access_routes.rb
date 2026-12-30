@@ -227,7 +227,8 @@ module Samagotchi
       # whatever wakes a worker), timeout (seconds, capped); a 0.165
       # client's running_look is ignored. 200: the ReplyWait::Result's
       # fields (status: done, waiting_for_answer, no_reply, error, stopped,
-      # timeout or worker_gone; text, file, question, outcome, …; never the
+      # timeout or worker_gone; text, file, question, outcome, …; message_kept
+      # only when true; never the
       # Session) and parent_strategy, what a parent may pick on the
       # session's questions here (ParentReport.strategy_for). A timeout
       # status: ask again. 503 server_stopping when chi web stops mid-wait.
@@ -286,6 +287,8 @@ module Samagotchi
       def wait_result_json(result, strategy, reply_for: nil)
         json = { status: result.status.to_s }
         RESULT_FIELDS.each { |key| json[key] = result[key] }
+        # Only when it is: the answer's other keys are pinned for thin clients.
+        json[:message_kept] = true if result.message_kept
         json[:text] = json[:text]&.dup&.force_encoding(Encoding::UTF_8)&.scrub
         json[:text] = PlainReply.strip(json[:text]) if reply_for&.plain?
         json[:question] = question_json(result.question, reply_for)

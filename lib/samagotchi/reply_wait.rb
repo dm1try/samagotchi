@@ -72,8 +72,12 @@ module Samagotchi
     # @!attribute origin [String, nil] "command" for a :no_reply that a
     #   file-delivered session command settled (no turn ran:
     #   TurnCheckpoint.record_command_outcome); nil otherwise
+    # @!attribute message_kept [Boolean, nil] true for an :error whose
+    #   awaited message (turn:) still waits in input/: the session's next
+    #   start runs it (WorkerInbound.requeue_initial_prompt, or a message no
+    #   worker had taken), so sending it again would run it twice
     Result = Struct.new(:status, :text, :file, :question, :outcome, :limit, :error_kind, :retryable, :cancel_reason,
-                        :stopped_by, :kept_steps, :session, :turn_id, :origin, keyword_init: true)
+                        :stopped_by, :kept_steps, :session, :turn_id, :origin, :message_kept, keyword_init: true)
 
     # A turn a wait with no turn: saw running with its checkpoint mark:
     # last_turn's ended_at then and the names of the input files claimed

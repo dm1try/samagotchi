@@ -22,7 +22,7 @@ and commands may change between minor versions. How releases are made:
 
 - In chi web, a command (or an edit of what the model is sent) to a session whose worker starts slowly now waits up to 10 s for it instead of 5. If the worker is still starting or stopping then, the answer says so, and that the command was not run, instead of "no live worker". Enter pressed again while a command waits doesn't run it twice.
 - `chi send --wait` (and a delegate's wait) no longer says "the worker is gone" after 5 s for a worker that is still starting: it waits on, for up to about a minute, and gives the answer. An agent that believed it sent the same work twice. A worker that died is told as gone as before.
-- A new session's first message is no longer lost when its worker crashes after taking it but before its turn began: the next start runs it. It gets one more try: if that worker crashes on it too, it is dropped. A message whose turn had begun is not run again.
+- A new session's first message is no longer lost when its worker crashes after taking it but before its turn began: the next start runs it. It gets one more try: if that worker crashes on it too, it is dropped. A message whose turn had begun is not run again. When the message is kept, `chi send --wait`, a delegate's result, `ask_session` and the MCP server say so (`message_kept: true` in JSON), that it must not be sent again, and `chi send --wait` which commands start it and wait for its answer.
 
 ## [0.228.0] - 2026-12-30
 

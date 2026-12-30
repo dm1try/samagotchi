@@ -39,6 +39,10 @@ module Samagotchi
     # for): what chi web's participant wait says, and how it reads here.
     WAITING_FOR_OWNER = "waiting for the session's owner"
 
+    # Said after a worker's failure when the message waited for is still
+    # there (Result#message_kept), by every surface that reports the wait.
+    MESSAGE_KEPT = "the message is kept and runs at the session's next start, so don't send it again"
+
     module_function
 
     # @param result [ReplyWait::Result]
@@ -132,12 +136,14 @@ module Samagotchi
 
     # Why a failed or canceled turn stopped, as far as last_turn knows
     # (ReplyWait::Result): error_kind and retryable, cancel_reason and
-    # stopped_by; absent when unknown.
+    # stopped_by; absent when unknown. A failed worker's: message_kept, only
+    # when it is.
     # @return [Hash]
     def stop_facts(result)
       case status(result)
       when "failed" then { error_kind: result.error_kind, retryable: result.retryable, kept_steps: result.kept_steps }.compact
       when "canceled" then { cancel_reason: result.cancel_reason, stopped_by: result.stopped_by }.compact
+      when "error" then { message_kept: result.message_kept }.compact
       # The refusal's code: revoked, cap_reached or unavailable.
       when "refused" then { cancel_reason: result.cancel_reason }
       else {}
@@ -335,7 +341,9 @@ module Samagotchi
           "waiting for an answer: #{first_line(q[:text])}; open it: #{via.open_it(session_id)}"
         end
       when :no_reply then "#{no_reply_line(result, session_id, strategy: strategy, via: via)}; #{shows} shows it"
-      when :error then "the worker failed: #{result.text}; #{shows} shows what happened"
+      when :error
+        "the worker failed: #{result.text}; #{"#{kept_line(session_id, turn_id || result.turn_id, via: via)}; " if result.message_kept}" \
+          "#{shows} shows what happened"
       when :worker_gone then "the worker is gone; #{shows} shows what happened"
       when :stopped then "the session was stopped (chi sessions stop)"
       when :waiting_for_owner
@@ -345,6 +353,13 @@ module Samagotchi
         hint = still_running_hint(session_id, turn_id || result.turn_id, via: via)
         timeout ? "still running after #{format("%g", timeout)} s: #{hint}" : "still running: #{hint}"
       end
+    end
+
+    # MESSAGE_KEPT with the commands: the start, which adds no message, and
+    # the wait for its answer when the +turn+'s id is known.
+    def kept_line(session_id, turn = nil, via: ChiInvocation::HERE)
+      waits = "; then #{via.command("send --wait --turn #{turn} #{session_id}")} waits for its answer" unless turn.to_s.empty?
+      "#{MESSAGE_KEPT}: #{via.resume(session_id)} starts it#{waits}"
     end
 
     # What a wait that left the turn running (a --timeout, a Ctrl-C) offers

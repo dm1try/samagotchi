@@ -1364,6 +1364,14 @@ RSpec.describe "delegate tools" do
       expect(wait).to include("status: stopped\nthe child was stopped (chi sessions stop)")
     end
 
+    it "says that a crashed child's task is kept for its next start" do
+      result = Samagotchi::ReplyWait::Result.new(status: :error, text: "boom", message_kept: true)
+      expect(described_class.finish(result, child.id, timeout: 5)).to eq(
+        "session: #{child.id}\nstatus: error\nthe child's worker failed: boom; the message is kept and runs at the session's " \
+        "next start, so don't send it again: chi --resume #{child.id} starts it; its session shows what happened"
+      )
+    end
+
     it "times out with the attach hint while the child still runs" do
       child
       expect(wait(timeout: 0)).to eq("session: #{child.id}\nstatus: running\nno reply yet after 0 s; the child keeps running. " \
