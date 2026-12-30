@@ -25,7 +25,7 @@ function failure(code, message = "boom", body = null) {
 function harness({ open = "s1", text = "hello", chips = [], state = {}, running = false, pendingPick = null,
                    verify = null, revise = null, messageActions = null, toolkitPicked = false, sendTurn = async () => ({ enqueued_id: "e1" }),
                    createIdleSession = async () => ({ id: "new1" }), commands = true, opened = async () => {}, uploading = async () => {},
-                   readStats = async () => ({ text: "turns:            2" }) } = {}) {
+                   readStats = async () => ({ text: "turns:            2" }), leaveHistory = () => null } = {}) {
   // world.state reads the page's session store; setting it is a session
   // switch (forgetSession's replaceCurrent).
   const store = createSessionStore({ initial: { owner: "worker", commands: [], firstPreview: "first", ...state } });
@@ -38,7 +38,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   }
   const promptEl = document.createElement("textarea");
   let mountChips = [];
-  const mount = { chips: () => mountChips, setChips: (list) => { mountChips = list; } };
+  const mount = { leaveHistory: () => leaveHistory(), chips: () => mountChips, setChips: (list) => { mountChips = list; } };
   let selected = open;
   const win = new EventTarget();
   const realDrafts = createDrafts({ promptEl, view: mount, shownKey: () => selected ?? "", leaving: watchLeaving(win) });
@@ -90,7 +90,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     move: (from, to) => { drafts.push(["move", from, to]); seq.push(`move ${from} → ${to}`); realDrafts.move(from, to); },
     sending: (key, line, opts) => { drafts.push(["sending", key, line]); return realDrafts.sending(key, line, opts); },
     settle: (key, line, ...rest) => { drafts.push(["settle", key, line]); return realDrafts.settle(key, line, ...rest); },
-    hidden: (line) => realDrafts.hidden(line),
+    hidden: (line) => realDrafts.hidden(line), ownText: (key) => realDrafts.ownText(key),
     uploading: (...args) => realDrafts.uploading(...args),
   };
   const sendTurnApi = createSendTurn({
@@ -483,6 +483,18 @@ test("a turn restored before its ack: its line back in the composer, which opens
   assert.equal(h.promptEl.value, "hello");
   assert.ok(h.log.includes("openForVisit"));
   assert.equal(h.earlyRestores.size, 0);
+});
+
+test("a turn restored before its ack while an older prompt is on view: its line goes under the person's own draft", async () => {
+  let own = null;
+  const h = harness({ text: "hello", leaveHistory: () => own, sendTurn: async () => {
+    h.earlyRestores.set("e1", { prompt: "hello", origin: { client_id: "web:t1", enqueued_id: "e1" } });
+    h.promptEl.value = "old prompt";
+    own = "my draft";
+    return { enqueued_id: "e1" };
+  } });
+  await h.send();
+  assert.equal(h.promptEl.value, "my draft\nhello");
 });
 
 test("a Verify turn restored before its ack: its claim is armed again with its line", async () => {
@@ -1041,5 +1053,5 @@ test("a session deleted while its line waits: the start page's draft has the lin
   const h = harness({ text: "hello", sendTurn: async () => { h.realDrafts.move("s1", ""); h.world.selected = null; throw gone; } });
   await h.send();
   assert.equal(h.promptEl.value, "hello");
-  assert.match(h.toasts.at(-1).text, /your message is in the new-session draft/);
+  assert.match(h.toasts.at(-1).text, /^Session s1 is gone\. Your message moved with its draft$/);
 });

@@ -85,3 +85,13 @@ test("new entries while browsing keep the place when the shown entry is still th
   assert.deepEqual(h.down(at("two")), { value: "three", caret: 5 });
   assert.deepEqual(h.down(at("three")), { value: "draft", caret: 5 });
 });
+
+test("leave ends browsing and answers the draft it began with; null for the person's own text", () => {
+  const h = withEntries(["one", "two"]);
+  assert.equal(h.leave("draft"), null);
+  h.up(at("draft"));
+  assert.equal(h.leave("two"), "draft");
+  assert.equal(h.down(at("two")), null);
+  h.up(at("draft"));
+  assert.equal(h.leave("two edited"), null);
+});

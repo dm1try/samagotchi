@@ -287,6 +287,8 @@ test("send: a failed command's bubble says what became of its line", async () =>
   assert.match(await words("alone", down), /won't run twice/);
   assert.match(await words("under", down), /with the text that was there\. chi may already have it/);
   assert.match(await words("under", { ...down, switchTo: "s2" }), /chi may already have it/);
+  assert.match(await words("held", down), /still in its draft, with what was typed since\. chi may already have it/);
+  assert.match(await words("taken", down), /^Another tab dealt with your message: check the session/);
   assert.match(await words("lost", { fail: Object.assign(new Error("Refused."), { status: 400 }) }), /^Refused\. The line isn't kept/);
   assert.match(await words("lost", { ack: { known: true, state: "failed" } }), /it failed\. The line isn't kept/);
   assert.equal(await words("under", { fail: Object.assign(new Error("Refused."), { status: 400 }) }), "Refused.");

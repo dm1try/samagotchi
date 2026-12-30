@@ -219,6 +219,23 @@ test("typed over a line on its way, and its send fails: both texts are in the bo
   await expect(prompt).toHaveValue("typed sinXce\nthe first line");
   await page.reload();
   await expect(prompt).toHaveValue("typed sinXce\nthe first line");
+  await page.unroute("**/turn");
+
+  // With an older prompt on view (↑), it goes under the person's own draft; undo takes it out again.
+  let release2;
+  const held2 = new Promise((resolve) => { release2 = resolve; });
+  const failed2 = await nthTurnPost(page, 1, async (route) => { await held2; await route.abort(); });
+  await prompt.fill("another line");
+  await prompt.press("Enter");
+  await expect(page.locator(".bubble.user.queued")).toHaveCount(1);
+  await prompt.fill("my own draft");
+  await prompt.press("ArrowUp");
+  await expect(prompt).toHaveValue("Say pong");
+  release2();
+  await failed2.reached;
+  await expect(prompt).toHaveValue("my own draft\nanother line");
+  await prompt.press("ControlOrMeta+z");
+  await expect(prompt).toHaveValue("my own draft");
 });
 
 // Holds continue →'s POST /api/sessions (a create is a POST there too: only the continue's).

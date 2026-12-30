@@ -45,6 +45,10 @@ function setup({ shown = "s1", text = "", show = true, keep = false, commands = 
   if (show) drafts.show(shown);
   if (text) drafts.setText(shown, text);
   log.length = 0;
+  // The person looks at an older prompt (↑): +own+ is what ↓ would bring back.
+  let own = null;
+  view.leaveHistory = () => { const was = own; own = null; return was; };
+  const browse = (prompt) => { own = promptEl.value; drafts.setText(key, prompt); };
   // A switch as select / clearSelection make it: the key, then forgetSession's show.
   const switchTo = (next) => { key = next; drafts.show(next); };
   // The user typing into the box (its input event).
@@ -53,7 +57,7 @@ function setup({ shown = "s1", text = "", show = true, keep = false, commands = 
   const read = (list) => { commands = list; drafts.commandsRead(); };
   // The user adding an image (the mount pushes onto its list in place).
   const attach = (name) => { const chip = { name, file: {}, src: `blob:${name}` }; list.push(chip); return chip; };
-  return { win, armed, drafts, promptEl, log, view, revoked, switchTo, type, read, attach, chipNames: () => list.map((c) => c.name) };
+  return { win, armed, drafts, promptEl, log, view, revoked, switchTo, type, browse, read, attach, chipNames: () => list.map((c) => c.name) };
 }
 
 test("setText writes the box and fits it; reveal, focus and the caret at the end on demand", () => {
@@ -574,7 +578,7 @@ test("a failed line whose box holds other text goes under it, as a new line for 
   assert.notEqual(drafts.sending("A", "two words\none"), id);
 });
 
-test("held already: words of its own in the text; a line that is only part of another word goes back", () => {
+test("held already: the text begins with the line, or has it on lines of its own; elsewhere in a sentence it goes back", () => {
   const box = (line, now) => {
     const { drafts, type, promptEl } = setup({ shown: "A" });
     type(line);
@@ -582,8 +586,9 @@ test("held already: words of its own in the text; a line that is only part of an
     type(now);
     return [drafts.settle("A", line, DOWN), promptEl.value];
   };
-  assert.deepEqual(box("fix it", "fix it please"), ["under", "fix it please"]);
-  assert.deepEqual(box("ok", "look at this, ok?"), ["under", "look at this, ok?"]);
+  assert.deepEqual(box("fix it", "fix it please"), ["held", "fix it please"]);
+  assert.deepEqual(box("fix it", "first this\n  fix it\nthen that"), ["held", "first this\n  fix it\nthen that"]);
+  assert.deepEqual(box("yes", "next: say yes to the other one"), ["under", "next: say yes to the other one\nyes"]);
   assert.deepEqual(box("ok", "look at this"), ["under", "look at this\nok"]);
   assert.deepEqual(box("да", "дай"), ["under", "дай\nда"]);
   assert.deepEqual(box("one", "one"), ["alone", "one"]);
@@ -615,7 +620,7 @@ test("images alone that failed bring no placeholder text", () => {
   assert.equal(drafts.settle("A", "[Image #1]", DOWN), "alone");
   drafts.sending("A", "[Image #1]", { typed: false });
   type("since");
-  assert.equal(drafts.settle("A", "[Image #1]", DOWN), "under");
+  assert.equal(drafts.settle("A", "[Image #1]", DOWN), "held");
   assert.equal(promptEl.value, "since");
 });
 
@@ -636,8 +641,58 @@ test("a failed line waits while the box is another line on its way: that one's a
   answered.drafts.settle("A", "second");
   assert.deepEqual([answered.promptEl.value, unanswered()], ["first", []]);
   const both = start();
-  assert.equal(both.drafts.settle("A", "second", DOWN), "under");
+  assert.equal(both.drafts.settle("A", "second", DOWN), "held");
   assert.deepEqual([both.promptEl.value, unanswered()], ["second\nfirst", []]);
+  // Typed and sent again meanwhile: that send, which nothing brings back.
+  const again = start();
+  const first = unanswered().find((e) => e.line === "first").id;
+  again.type("first");
+  assert.equal(again.drafts.sending("A", "first"), first);
+  again.drafts.clear("A");
+  again.drafts.settle("A", "first");
+  again.drafts.settle("A", "second");
+  assert.deepEqual([again.promptEl.value, unanswered(), again.drafts.waiting("A")], ["", [], false]);
+});
+
+test("the lines of a session whose draft moved end up in that draft, once, also when they fail without its 404", () => {
+  const { drafts, type, switchTo, promptEl } = setup({ shown: "A" });
+  for (const line of ["first", "second", "third"]) {
+    type(line);
+    drafts.sending("A", line);
+  }
+  type("typed since");
+  drafts.settle("A", "first", DOWN);
+  type("third");
+  assert.equal(drafts.settle("A", "second", DOWN), "later");
+  drafts.move("A", "");
+  switchTo("");
+  assert.equal(promptEl.value, "third\nsecond");
+  assert.equal(drafts.settle("A", "third", DOWN), "carried");
+  assert.deepEqual([promptEl.value, drafts.has("A"), unanswered()], ["third\nsecond", false, []]);
+});
+
+test("an older prompt on view (↑) isn't the draft: a failed line, a given back one, a move and a switch keep the person's own", () => {
+  const h = setup({ shown: "A" });
+  h.type("line");
+  h.drafts.sending("A", "line");
+  h.type("a long draft");
+  h.browse("old prompt");
+  assert.equal(h.drafts.settle("A", "line", DOWN), "under");
+  assert.equal(h.promptEl.value, "a long draft\nline");
+  h.browse("old prompt");
+  h.drafts.giveBack("A", { id: "x", session: "A", send: "cut", line: "cut" });
+  assert.equal(h.promptEl.value, "a long draft\nline\ncut");
+  h.browse("old prompt");
+  h.drafts.move("A", "B");
+  assert.equal(h.drafts.text("B"), "a long draft\nline\ncut");
+  h.type("mine");
+  h.browse("old prompt");
+  h.switchTo("B");
+  assert.deepEqual([h.drafts.text("A"), localStorage.getItem(KEY("A"))], ["mine", "mine"]);
+  h.type("");
+  h.browse("picked prompt");
+  h.drafts.move("B", "C");
+  assert.equal(h.drafts.text("C"), "picked prompt", "with no text of their own, what they picked is it");
 });
 
 test("a line that moved with its draft doesn't come back where it was; one typed over goes along once", () => {
@@ -654,7 +709,7 @@ test("a line that moved with its draft doesn't come back where it was; one typed
   over.drafts.sending("A", "line");
   over.type("other");
   over.drafts.move("A", "");
-  assert.equal(over.drafts.settle("A", "line", gone), "alone");
+  assert.equal(over.drafts.settle("A", "line", gone), "carried");
   over.drafts.move("A", "");
   assert.deepEqual([over.drafts.text("A"), over.drafts.text("")], ["", "other\nline"]);
 });
