@@ -698,7 +698,10 @@ module Samagotchi
     def crashed(error)
       # Its stderr is /dev/null: the log is the only trace of why.
       Log.exception(:worker, "crashed", error)
-      WorkerInbound.requeue_initial_prompt(@session, @session_dir) if @session && !@inbound&.initial_prompt_taken?
+      # Not for a session deleted under it: the write would make its folder again.
+      if @session && !@inbound&.initial_prompt_over? && Session.exist?(@session_id, state_dir: @state_dir)
+        WorkerInbound.requeue_initial_prompt(@session, @session_dir)
+      end
       Session.mark_error(@session_id, reason: error.message, state_dir: @state_dir)
       # A delegate's parent hears of it (best effort).
       ChildRing.ring(@session, why: "crash", state_dir: @state_dir) if @session
@@ -886,6 +889,9 @@ module Samagotchi
       @turn_author = origin.participant_author
       restores = @turn_flow.restores
       begin
+        # An error from here on ends this turn as failed: the first prompt's
+        # is recorded, and a crash later doesn't queue it again (#crashed).
+        @inbound.initial_prompt_over! if @initial_turn
         peer_turn_started(turn_args[:id])
         @checkpoint.begin_turn(prompt: prompt, turn_id: turn_args[:id], enqueued_id: origin.enqueued_id, author: turn_author_fields(origin),
                                source: turn_args[:opener_source], client_id: origin.client_id,

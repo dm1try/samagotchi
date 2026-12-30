@@ -60,7 +60,7 @@ module SessionLifecycleWriterCalls
       "lib/samagotchi/bridge/turn_routes.rb#enqueue_turn" =>
         "worker-side: the worker's own Bridge writes its own session's input (an attached TUI's turn, the input fallback).",
       "lib/samagotchi/worker_inbound.rb#requeue_initial_prompt" =>
-        "worker-side: a worker that crashed as it started, still under its owner lock, queues the first prompt it never took."
+        "worker-side: a worker that crashed before its first prompt's turn began, still under its owner lock, queues that prompt."
     },
     "SessionInbox.write_note" => {
       "lib/samagotchi/note_delivery.rb#deliver" =>

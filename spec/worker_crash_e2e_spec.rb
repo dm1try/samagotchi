@@ -73,12 +73,25 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
     end
   end
 
+  # Starts the session with +count+ workers that crash as +at+ begins.
+  def start_and_crash_at(at, count: 1)
+    spoil_workers(count, "RAISE_AT=#{at}")
+    server.answer("PONG")
+    start
+  end
+
+  # How often the model was asked with +text+ as the last message.
+  def asked(text) = server.requests.count { |r| r.path == FakeProviderServer::CHAT_PATH && r.json["messages"].last["content"].to_s.include?(text) }
+
   # +count+ workers crashed by now, none runs, and the session shows why.
-  def expect_crashed(count)
+  # +messages+: the user's and the model's in the conversation.
+  def expect_crashed(count, messages: [])
     wait_for("#{count} crashed workers", timeout: 30) { records.count { |r| r.event == "crashed" } == count }
     wait_for("the worker to be gone", timeout: 30) { manager.session_owner(@session.id).nil? }
     session = Samagotchi::Session.load(@session.id)
-    expect(session).to have_attributes(status: "error", last_prompt: "planted crash", messages: [])
+    expect(session).to have_attributes(status: "error", last_prompt: "planted crash")
+    spoken = session.messages.select { |message| %w[user model].include?(message[:role]) }
+    expect(spoken.map { |message| message[:content] }).to eq(messages)
     expect(Samagotchi::SessionRow.summary_text(session)).to eq("planted crash")
   end
 
@@ -118,6 +131,8 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
     killed << pid
   end
 
+  def session_dir = Samagotchi::Session.session_dir(@session.id)
+  def waiting_inputs = Samagotchi::SessionInbox.find_new_input_files(session_dir)
   def records = File.open(log) { |io| Samagotchi::LogLine.each_record(io).to_a }
 
   def wait_for_record(event)
@@ -224,12 +239,60 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
     expect_conversation("first", "PONG", "second", "PONG")
   end
 
-  it "never runs a first prompt again whose own turn crashed the worker", proves: %i[turn_ends message_taken] do
-    spoil_workers(1, "RAISE_AT=Samagotchi::Worker::SendersPart#run_initial_prompt@1")
-    server.answer("PONG")
-    start
-    expect_crashed(1)
+  # A first prompt runs at most once, wherever its worker crashed. Before the
+  # taking: the example above.
+  describe "a first prompt whose worker crashed after taking it" do
+    let(:between) { "Samagotchi::Worker::SendersPart#user_input@1" }
+
+    it "runs once at the next start when its turn had not begun, before what was sent since",
+       proves: %i[turn_ends message_taken] do
+      start_and_crash_at(between)
+      expect_crashed(1)
+      expect(asked("first")).to eq(0)
+      say("second")
+      expect_conversation("first", "PONG", "second", "PONG")
+      expect(asked("first")).to eq(1)
+      expect(Samagotchi::SessionInbox.reply_for(session_dir, @session.first_turn_id)).to be_a(String)
+    end
+
+    it "is dropped when its next worker crashes on it too", proves: %i[message_taken] do
+      start_and_crash_at(between, count: 2)
+      expect_crashed(1)
+      manager.resume_session(@session.id)
+      expect_crashed(2)
+      say("second")
+      expect_conversation("second", "PONG")
+      expect(asked("first")).to eq(0)
+    end
+
+    it "never runs again when its turn was over", proves: %i[turn_ends message_taken] do
+      start_and_crash_at("Samagotchi::Worker::ChildSidePart#settle_child_reports@1")
+      expect_crashed(1, messages: %w[first PONG])
+      say("second")
+      expect_conversation("first", "PONG", "second", "PONG")
+      expect(asked("first")).to eq(1)
+    end
+
+    # The failed turn is rolled back: only its note is in the conversation.
+    it "never runs again when its turn had failed", proves: %i[turn_ends message_taken] do
+      server.enqueue(FakeProviderServer::CHAT_PATH, status: 400, json: { error: { message: "bad" } })
+      start_and_crash_at("Samagotchi::Worker::ChildSidePart#settle_child_reports@1")
+      expect_crashed(1)
+      expect(waiting_inputs).to be_empty
+      say("second")
+      expect_conversation(/the previous turn failed/, "second", "PONG")
+      expect(asked("first")).to eq(1)
+    end
+  end
+
+  # From its first line on an error is the turn's: recorded as failed, no crash.
+  it "ends a first prompt's turn that fails as it begins, and never runs it again", proves: %i[message_taken one_worker] do
+    start_and_crash_at("Samagotchi::Worker::MailPart#peer_turn_started@1")
+    eventually(timeout: 30) { expect(Samagotchi::Session.load(@session.id).last_turn).to have_attributes(outcome: "failed") }
+    manager.restart_session(@session.id, wait: 30)
     say("second")
-    expect_conversation("second", "PONG")
+    expect_conversation(/the previous turn failed/, "second", "PONG")
+    expect(asked("first")).to eq(0)
+    expect(records.map(&:event)).not_to include("crashed")
   end
 end

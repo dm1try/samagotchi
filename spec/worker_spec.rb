@@ -403,6 +403,35 @@ RSpec.describe Samagotchi::Worker do
       expect(turns).to be_empty
     end
 
+    # Refused, then its worker crashed before the prompt left the file: it
+    # is queued again, and dropped by the refusal's record.
+    it "never runs a refused first prompt whose worker crashed right after the refusal" do
+      allow_any_instance_of(Samagotchi::WorkerWakes).to receive(:spent?).and_return(true)
+      session.messages = []
+      session.last_prompt = "from codex"
+      session.first_turn_client_id = "agent:codex"
+      session.first_turn_id = "f1"
+      session.status = Samagotchi::Session::STATUS_RUNNING
+      session.save(state_dir: tmpdir)
+      crashes = [1]
+      allow_any_instance_of(Samagotchi::WorkerInbound).to receive(:forget_initial_prompt).and_wrap_original do |original|
+        raise "boom" if crashes.pop
+
+        original.call
+      end
+
+      start_worker(poll_interval: 0.02)
+      expect(join!(@thread, "the worker").value).to eq(:crashed)
+      waiting = Samagotchi::SessionInbox.find_new_input_files(session_dir)
+      expect(waiting.size).to eq(1)
+
+      allow_any_instance_of(Samagotchi::WorkerWakes).to receive(:spent?).and_return(false)
+      start_worker(poll_interval: 0.02)
+      wait_for("the refused prompt to go") { Samagotchi::SessionInbox.find_new_input_files(session_dir).empty? }
+      loop_rounds
+      expect(turns).to be_empty
+    end
+
     it "prunes week-old removed and settled tombstones as it starts, keeping newer ones" do
       dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
       old_time = Time.now - Samagotchi::SessionInbox::TOMBSTONE_MAX_AGE - 60
@@ -1095,6 +1124,39 @@ RSpec.describe Samagotchi::Worker do
                                    idle_exit_minutes: 0, poll_interval: 5)
       expect(worker.run).to eq(:crashed)
       expect(engine).to have_received(:shutdown)
+    end
+
+    # From its turn's first line the turn's checkpoint has the prompt: queued
+    # again too, it would be in the conversation twice.
+    it "queues no first prompt again whose turn had begun, though nothing of it is in the conversation" do
+      session.messages = []
+      session.last_prompt = "first"
+      session.first_turn_id = "f1"
+      session.status = Samagotchi::Session::STATUS_RUNNING
+      session.save(state_dir: tmpdir)
+      allow(engine).to receive(:run_turn).and_raise("no turn")
+      allow(engine).to receive(:fail_turn_not_begun).and_raise("boom")
+      worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                   idle_exit_minutes: 0, poll_interval: 5)
+
+      expect(worker.run).to eq(:crashed)
+      expect(Samagotchi::SessionInbox.find_new_input_files(session_dir)).to be_empty
+      expect(Samagotchi::Session.load(session.id, state_dir: tmpdir)).to have_attributes(status: "error", last_prompt: "boom")
+    end
+
+    it "makes no folder again for a session deleted under it, its first prompt still waiting" do
+      session.messages = []
+      session.last_prompt = "first"
+      session.status = Samagotchi::Session::STATUS_RUNNING
+      session.save(state_dir: tmpdir)
+      worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                   idle_exit_minutes: 0, poll_interval: 5)
+      allow(worker).to receive(:run_loop) do
+        FileUtils.rm_rf([session_dir, Samagotchi::Session.session_file(session.id, state_dir: tmpdir)])
+        raise "boom"
+      end
+      expect { worker.run }.to raise_error(Samagotchi::Session::NotFound)
+      expect(Dir.exist?(File.join(session_dir, "input"))).to be(false)
     end
 
     # A signal while the worker starts is no crash: the loop's first look
