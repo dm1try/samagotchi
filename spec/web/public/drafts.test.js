@@ -323,6 +323,27 @@ test("a private command's line is never written down, nor saved while it is on i
   }
 });
 
+test("a private command's line leaves no saved id: refused, saved again, sent by a button, or its session's commands not read yet", (t) => {
+  document.body.dataset.privateCommands = "/callback";
+  t.after(() => { delete document.body.dataset.privateCommands; });
+  const known = [{ name: "/secret", private: true }];
+  const refused = Object.assign(new Error("no"), { status: 400 });
+  const leaks = () => Object.entries({ ...localStorage }).filter(([key, value]) => key !== KEY("A") && value.includes("TOP")).map(([key]) => key);
+  for (const [line, send, commands] of [["/callback TOP", "/callback TOP", known], ["/secret TOP", "/secret TOP", known],
+    ["TOP", "/secret TOP", known], ["/secret TOP", "/secret TOP", []], ["/secret TOP", "/secret TOP", null]]) {
+    localStorage.clear();
+    const { drafts, type } = setup({ shown: "A", commands });
+    type(line);
+    const id = drafts.sending("A", line, { kind: "command", send });
+    assert.deepEqual(leaks(), [], `${send}: on its way`);
+    drafts.settle("A", line, refused);
+    assert.deepEqual(leaks(), [], `${send}: refused`);
+    drafts.syncFromView();
+    assert.deepEqual(leaks(), [], `${send}: saved again`);
+    assert.equal(drafts.sending("A", line, { kind: "command", send }), id, "on this page Enter is still the same send");
+  }
+});
+
 test("a line the browser can't write down stays in the saved copy", (t) => {
   const { drafts, type } = setup({ shown: "A" });
   type("big");

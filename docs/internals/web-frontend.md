@@ -1409,18 +1409,19 @@ line out (`composerAfterAck`). `settle(key, line, error)` ends it:
 
 The id is dropped by an edit, a move to another draft (`move`, `handOver`, `follow`) and other things sent with the
 same text (images, Verify, Revise). Lines are never matched by their words: the same ones typed again are a new line. A command
-whose words stay out of sight is never written down (`private_line.js privateLine`, by its name: chi's own
+whose words stay out of sight is never written down, nor its id saved after a refusal, nor any `/` line of a session whose
+commands the page hasn't read (`private_line.js privateLine`, by its name: chi's own
 from `<body data-private-commands>`, `SessionCommandCatalog.private_names`; a bundle's by `private` in the session's commands).
 
 As a page loads, `resend.js` takes the entries, once the open session is read: one under a minute old is sent again
 as it was, with its id and `resend: true` (chi web starts no stopped or archived session for it), into its own session,
-without moving the page. An older or a refused one goes back into its session's draft (`drafts.giveBack`: under what is typed there; its
-images and what was armed too), a gone session's into the start page's. Two tabs may send the same entry: the id
+without moving the page. An older or a refused one goes back into its session's draft (`drafts.giveBack`: under what is typed there, and then
+without its id, so the notice says that chi may have it already; its images and what was armed too), a gone session's into the start page's. Two tabs may send the same entry: the id
 makes that harmless, and an entry that is gone gives nothing back. The owner's page and a participant's in one browser leave each other's (`who`).
 
 An answer with `known: true` (`known_send.js`) means chi had the line already: `queued`, `running`, `done` empty the
 box and `resync()` draws it where the session has it (a finished command that isn't in the conversation: a bubble
-"already ran"); `removed`, `failed`, `unknown` keep the text, say why, and the next Enter is a new send.
+"already ran"); a resend's `waits_in` (it waits in a `stopped` or an `archived` session) is said in a notice; `removed`, `failed`, `unknown` keep the text, say why, and the next Enter is a new send.
 
 Continue → waits for such a line (`drafts.waiting(id)`: in flight in this tab, or an entry under a minute old): a toast, nothing done.
 
