@@ -1112,7 +1112,9 @@ RSpec.describe Samagotchi::Schedules do
       end
     end
 
+    # A message waits, and another start is on its way: the tick makes none.
     def busy(dir, id)
+      allow(Samagotchi::SessionManager).to receive(:start_for_inbox).and_return(:starting)
       Samagotchi::SessionInbox.write_input(Samagotchi::Session.session_dir(id, state_dir: dir), prompt: "wait for me")
     end
 
@@ -1246,7 +1248,9 @@ RSpec.describe Samagotchi::Schedules do
       FileUtils.rm_rf(Samagotchi::Session.session_dir(id, state_dir: dir))
     end
 
+    # A message waits, and another start is on its way: the tick makes none.
     def busy(dir, id)
+      allow(Samagotchi::SessionManager).to receive(:start_for_inbox).and_return(:starting)
       Samagotchi::SessionInbox.write_input(Samagotchi::Session.session_dir(id, state_dir: dir), prompt: "wait for me")
     end
 
@@ -1422,7 +1426,9 @@ RSpec.describe Samagotchi::Schedules do
       FileUtils.rm_rf(Samagotchi::Session.session_dir(id, state_dir: dir))
     end
 
+    # A message waits, and another start is on its way: the tick makes none.
     def busy(dir, id)
+      allow(Samagotchi::SessionManager).to receive(:start_for_inbox).and_return(:starting)
       Samagotchi::SessionInbox.write_input(Samagotchi::Session.session_dir(id, state_dir: dir), prompt: "wait for me")
     end
 
@@ -2712,6 +2718,84 @@ RSpec.describe Samagotchi::Schedules do
         expect(schedules.lookup(entry.id).skips).to eq(1)
         lock.release
       end
+    end
+  end
+
+  # A message its crashed worker kept (WorkerInbound#take_input). Real workers:
+  # worker_crash_e2e_spec.
+  describe "a message that waits in a session with no worker" do
+    let(:root) { Dir.mktmpdir("schedules-waiting") }
+    let(:dir) { File.join(root, "sessions") }
+    let(:anchor) { session(dir, status: "error").id }
+    let(:input) { File.join(Samagotchi::Session.session_dir(anchor, state_dir: dir), "input") }
+    let(:schedules) { store(dir, now: Time.now - 3600) }
+    let(:started) { [described_class::BusyPart::STARTED_WORDS, "started_for_waiting"] }
+    let(:plain) { ["a prompt is queued for it", nil] }
+    let(:starts) { [] }
+
+    before do
+      allow(Samagotchi::SessionManager).to receive(:start_for_inbox) { |id, event:, **| (starts << [id, event]) && :woken }
+      Samagotchi::SessionInbox.write_input(File.dirname(input), prompt: "kept")
+    end
+
+    after { FileUtils.rm_rf(root) }
+
+    def add(mode = "same", **) = schedules.add(target: anchor, prompt: "Audit", recurrence: every("1m"), mode: mode, **)
+
+    # A skip's words and code, as its row keeps them.
+    def tick
+      schedules.tick(now: Time.now)
+      schedules.entries(include_disabled: true).first.history.last.then { |row| [row[:detail], row[:code]] }
+    end
+
+    %w[same chain].each do |mode|
+      it "starts it and skips once in #{mode} mode, and says so" do
+        entry = add(mode)
+        expect(tick).to eq(started)
+        expect(starts).to eq([[anchor, :schedule_woke_session]])
+        expect(schedules.lookup(entry.id)).to have_attributes(skips: 1, last_result: "skipped", enabled: true)
+      end
+    end
+
+    it "starts it again only when that worker took something, or the owner enabled the schedule again" do
+      entry = add
+      File.utime(Time.now - 60, Time.now - 60, input)
+      expect([tick, tick, starts.size]).to eq([started, plain, 1])
+
+      File.utime(Time.now + 60, Time.now + 60, input)
+      expect([tick, starts.size]).to eq([started, 2])
+
+      File.utime(Time.now - 60, Time.now - 60, input)
+      expect(tick).to eq(plain)
+      schedules.disable(entry.id)
+      schedules.enable(entry.id)
+      expect([tick, starts.size]).to eq([started, 3])
+    end
+
+    it "starts nothing on a dry run, for one a worker holds behind a Continue offer, or in a stopped session" do
+      add
+      expect(schedules.tick(dry_run: true, now: Time.now).outcomes.first.detail).to eq("a prompt is queued for it")
+
+      lock = Samagotchi::OwnerLock.acquire(File.dirname(input), kind: "worker")
+      Samagotchi::WorkerSidecar.new(port: 9, session_id: anchor, pid: Process.pid, features: [Samagotchi::WorkerLink::ACTIVITY_FEATURE])
+                               .write(File.dirname(input))
+      client = instance_double(Samagotchi::BridgeClient, get: [200, { input_pending: false, awaiting_continue: true }])
+      allow(Samagotchi::BridgeClient).to receive(:new).and_return(client)
+      expect(tick).to eq(["its step-limit question waits for an answer", nil])
+      lock.release
+
+      Samagotchi::Session.mark_stopped(anchor, state_dir: dir)
+      expect(tick.last).to eq("stopped")
+      expect(starts).to be_empty
+    end
+
+    it "keeps the plain words when the start fails, and run-now starts it too" do
+      entry = add
+      allow(Samagotchi::SessionManager).to receive(:start_for_inbox).and_raise(Errno::ENOSPC)
+      expect(tick).to eq(plain)
+
+      allow(Samagotchi::SessionManager).to receive(:start_for_inbox).and_return(:woken)
+      expect(schedules.run_now(entry.id)).to have_attributes(status: "skipped", detail: started.first, code: started.last)
     end
   end
 

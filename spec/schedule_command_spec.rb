@@ -670,12 +670,13 @@ RSpec.describe Samagotchi::ScheduleCommand do
       id = session
       FileUtils.mkdir_p(File.join(@dir, id, "input"))
       File.write(File.join(@dir, id, "input", "queued.json"), JSON.generate({ "prompt" => "someone typed here" }))
+      allow(Samagotchi::SessionManager).to receive(:start_for_inbox).and_return(:woken)
       entry = schedules.add(target: id, prompt: "Audit", recurrence: every)
       due
 
       status, printed, error = run("tick")
       expect(status).to eq(0), error
-      expect(printed).to eq("#{entry.id}  skipped  a prompt is queued for it\n")
+      expect(printed).to eq("#{entry.id}  skipped  a message waited in it, so the session was started to run it first\n")
 
       stored = schedules.lookup(entry.id)
       expect([stored.skips, stored.next_due, stored.last_result]).to eq([1, entry.next_due, "skipped"])

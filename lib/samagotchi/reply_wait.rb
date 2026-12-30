@@ -180,11 +180,11 @@ module Samagotchi
     def turn_ended_since?(session, baseline) = baseline ? baseline.turn_ended_since?(session) : false
 
     # Whether the message of +turn+ still waits for a worker, now that none
-    # runs: its input file (a crashed worker's first prompt too:
-    # WorkerInbound.requeue_initial_prompt), or a new session's first prompt
-    # no worker took, which has no file. Not told: a message whose worker
-    # was killed between its claim and its turn (LeftInputs decides that at
-    # the next start).
+    # runs: its input file (also one a crashed worker put back,
+    # WorkerInbound#take_input and .requeue_initial_prompt), or a new
+    # session's first prompt no worker took, which has no file. Not told: a
+    # message whose worker was killed between its claim and its turn
+    # (LeftInputs decides that at the next start).
     # @param session [Session] as loaded now
     # @return [true, nil] Result#message_kept
     def message_kept(session, turn, session_dir:)

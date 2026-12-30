@@ -71,6 +71,9 @@ module Samagotchi
     # outside the *.json glob like SessionInbox's removed tombstones.
     SETTLED_DIR = "settled"
     WORKER_STOPPED = "worker_stopped"
+    # A message dropped as its worker crashed on it before its turn began
+    # (WorkerInbound#keep_crashed): no turn ran, none will.
+    WORKER_CRASHED = "worker_crashed"
 
     # The terminal outcome recorded for +enqueued_id+.
     # @return [LastTurn, nil] nil when no settle recorded one
@@ -137,8 +140,9 @@ module Samagotchi
     end
 
     # A participant's queued turn the worker refused (WorkerParticipantGate#refuse:
-    # +reason+ revoked, cap_reached or unavailable) ends its sender's wait: no turn ran,
-    # canceled for that reason (ParentReport reads it as refused). Its
+    # +reason+ revoked, cap_reached or unavailable), or a message it dropped
+    # (WORKER_CRASHED), ends its sender's wait: no turn ran,
+    # canceled for that reason (ParentReport reads a refusal's as refused). Its
     # +author+ (the participant's "p:<id>") says whose wait it is to a chi
     # web restarted since (ParticipantAccess#turn_author).
     def self.record_refused(session_dir, enqueued_id, reason:, author: nil)

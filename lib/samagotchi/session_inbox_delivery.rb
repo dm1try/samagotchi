@@ -334,7 +334,8 @@ module Samagotchi
     # InboxDelivery.deliver and InboxDelivery.wake.
     module Dispatch
       # What a start each kind makes is logged as (SessionManager.start_for_inbox).
-      START_EVENTS = { ring: :delegate_woke_parent, push: :context_woke_session, peer: :peer_woke_session }.freeze
+      START_EVENTS = { ring: :delegate_woke_parent, push: :context_woke_session, peer: :peer_woke_session,
+                       schedule: :schedule_woke_session }.freeze
 
       module_function
 
