@@ -158,6 +158,17 @@ RSpec.describe Samagotchi::OwnerLock do
       lock.release
     end
 
+    it "is not read as the next owner's before that one wrote its record" do
+      lock = described_class.acquire(dir, kind: "worker")
+      lock.mark_leaving(wait: 30)
+      lock.release
+
+      File.open(described_class.path(dir), File::RDWR) do |file| # the next owner, as .acquire has it first
+        file.flock(File::LOCK_EX)
+        expect(described_class.owner(dir)).to have_attributes(pid: nil, leaving?: false)
+      end
+    end
+
     it "waits for the release, saying so once" do
       lock = described_class.acquire(dir, kind: "worker")
       lock.mark_leaving(wait: 30)

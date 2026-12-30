@@ -253,10 +253,13 @@ module Samagotchi
     end
     private :write_record
 
-    # Release the lock (process exit releases it too).
+    # Release the lock (process exit releases it too). Emptied first: the
+    # next owner has the lock a moment before it writes its record, and until
+    # then a reader (.owner) would take this one's, leaving_at and all, for its.
     def release
       return if @file.closed?
 
+      @file.truncate(0)
       @file.flock(File::LOCK_UN)
       @file.close
     end
