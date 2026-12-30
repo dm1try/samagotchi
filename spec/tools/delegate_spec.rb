@@ -264,6 +264,27 @@ RSpec.describe "delegate tools" do
       end
     end
 
+    describe "bundles of its own (bundles:)" do
+      it "hands the delegate call's own bundles argument to the new session (the built-in's dispatch)" do
+        allow(Samagotchi::SessionBundles).to receive(:check!)
+        allow(Samagotchi::SessionManager).to receive(:spawn_session).and_call_original
+        call = { content: "build it", bundles: "notes, btw", wait: "false" }
+        out = Samagotchi::Tools::Builtins::HANDLERS.fetch("delegate").call(call, tool_kctx(worker_peers))
+        expect(out).to start_with("session: ")
+        expect(Samagotchi::SessionManager).to have_received(:spawn_session).with(hash_including(bundles: %w[notes btw]))
+      end
+
+      it "refuses bundles with session, but not a blank one: a follow-up keeps the child's bundles" do
+        child = make(parent_id: parent.id)
+        allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_call_original
+        expect(described_class.call("more", session: child.id, bundles: "notes", wait: false, peers: worker_peers))
+          .to eq("Error: bundles starts a new child; a follow-up keeps the child's bundles")
+        expect(Samagotchi::SessionManager).not_to have_received(:deliver_turn)
+        expect(described_class.call("more", session: child.id, bundles: " , ", wait: false, peers: worker_peers))
+          .to start_with("session: #{child.id}")
+      end
+    end
+
     it "refuses a model whose host isn't configured, creating nothing" do
       out = described_class.call("quick look", model: "nosuch:org/model", wait: "false", peers: peers)
 

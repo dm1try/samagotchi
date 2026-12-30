@@ -243,6 +243,80 @@ RSpec.describe "Bundles on demand" do
     end
   end
 
+  describe "bundles a delegate call names (bundles:)" do
+    before do
+      shipped("coordinator")
+      %w[notes wiki].each { |name| install(name, command_plugin(name)) }
+      on_demand("coordinator", "notes", "wiki")
+      allow(Process).to receive_messages(spawn: 12_345, detach: nil)
+    end
+
+    let(:parent_engine) { engine_for(new_session) }
+
+    def delegate(engine = parent_engine, **given)
+      Samagotchi::Tools::Delegate.call("build it", wait: false, peers: Samagotchi::Engine::PeerView.new(engine), **given)
+    end
+
+    def child_of(out) = Samagotchi::Session.load(out[/^session: (\S+)/, 1] || raise(out), state_dir: state_dir)
+
+    def session_count = Dir.glob(File.join(state_dir, "*.json")).size
+
+    it "are in the child, off its saved list and loaded by its Engine; the parent keeps its own list" do
+      out = delegate(bundles: " notes, wiki ")
+      expect(out).to start_with("session: ")
+      child = child_of(out)
+      expect(child.bundles_out).to eq(["coordinator"])
+      built = engine_for(child)
+      expect(run(built, "/notes x").output).to eq("notes ran x")
+      expect(built.session_bundles.out).to eq(["coordinator"])
+      expect(reread(parent_engine.session).bundles_out).to eq(%w[coordinator notes wiki])
+
+      expect(child_of(delegate(bundles: ["notes"])).bundles_out).to eq(%w[coordinator wiki])
+      expect(child_of(delegate(bundles: " ")).bundles_out).to eq(%w[coordinator notes wiki])
+    end
+
+    it "come beside the toolkit's own when the parent has the toolkit's bundle" do
+      expect(run(parent_engine, "/bundle coordinator").status).to eq(:ok)
+      child = child_of(delegate(toolkit: "coding", bundles: "coordinator,notes"))
+      expect(child.bundles_out).to eq(["wiki"])
+      expect(child_of(delegate(toolkit: "coding", bundles: "notes")).bundles_out).to eq(["wiki"])
+      expect(engine_for(child).resolved_toolkit(child)).to have_attributes(name: "coding", fallback: nil)
+    end
+
+    it "don't make the toolkit of a bundle that is out of the parent known: refused, saying why, and no child starts" do
+      parent_engine
+      expect { @out = delegate(toolkit: "coding", bundles: "coordinator") }.not_to(change { session_count })
+      expect(@out).to match(/\AError: no toolkit named coding \(toolkits: .*\)\. A toolkit of a bundle that is out of this session \(coordinator\) can't be named here\z/)
+      run(parent_engine, "/bundle coordinator")
+      expect(delegate(toolkit: "nope", bundles: "coordinator")).to match(/\AError: no toolkit named nope \(toolkits: [^)]*\)\z/)
+    end
+
+    it "start no child when one isn't installed" do
+      parent_engine
+      expect { @out = delegate(bundles: "notes, ../wiki") }.not_to(change { session_count })
+      expect(@out).to eq("Error: no bundle named ../wiki is installed")
+      expect(delegate(bundles: "nope")).to eq("Error: no bundle named nope is installed")
+    end
+
+    it "say nothing about one that is in anyway: config lists nothing, or it has no plugin" do
+      shipped("guardrails")
+      expect(delegate(bundles: "guardrails")).to start_with("session: ")
+      config({})
+      out = delegate(bundles: "notes")
+      expect(out).to start_with("session: ")
+      expect(child_of(out).bundles_out).to be_nil.or eq([])
+    end
+
+    it "give a warning for one chi won't load; the child still starts" do
+      standing = Samagotchi::InstalledBundles.standing("notes")
+      plugin = Samagotchi::InstalledBundles::Dir.new(name: "notes").plugin_files(standing.record).first.last
+      File.write(plugin, "# changed\n", mode: "a")
+      out = delegate(bundles: "notes,wiki")
+      expect(out).to match(/\AWarning: the child starts without the bundle notes: bundle notes's .* differs from the installed one \(reinstall the bundle\)\nsession: /)
+      expect(run(engine_for(child_of(out)), "/wiki x").output).to eq("wiki ran x")
+    end
+  end
+
   describe "an out bundle" do
     before do
       install("notes", command_plugin("notes"), memories: { "notes_how.md" => "how to take notes\n" })
