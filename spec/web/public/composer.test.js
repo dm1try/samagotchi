@@ -140,6 +140,7 @@ test("routeSessionLine routes the created session's line by its commands", () =>
 function harness({ session = "s1", fail = null, switchTo = undefined, draft = undefined, sent = false } = {}) {
   const calls = [];
   const read = [];
+  const inFlight = [];
   let open = session;
   let text = "/model x";
   const deps = {
@@ -162,10 +163,12 @@ function harness({ session = "s1", fail = null, switchTo = undefined, draft = un
       // The draft by the key the command went from (drafts.js): logged.
       text: (id) => { read.push(id); return text; },
       clear: (id) => calls.push(["clear", id]),
+      sending: (id, line) => inFlight.push(["sending", id, line]),
+      settle: (id, line, error = null) => inFlight.push(["settle", id, line, error]),
       done: (here) => calls.push(here ? ["done"] : ["done", "elsewhere"]),
     },
   };
-  return { calls, read, commands: createComposerCommands(deps) };
+  return { calls, read, inFlight, commands: createComposerCommands(deps) };
 }
 
 test("send: a typed command goes out, the composer clears, the page follows the worker", async () => {
@@ -200,7 +203,7 @@ test("send: the same line again while it is in flight goes once; another line or
     session: () => open, clientId: "c1",
     sendCommand: (id, line) => new Promise((resolve, reject) => { sent.push({ to: `${id} ${line}`, resolve, reject }); }),
     followWokenWorker: () => {}, refreshHistory: () => {}, failed: () => {}, failedElsewhere: () => {}, ownedByTui: () => {},
-    composer: { busy: () => {}, done: () => {}, text: () => "", clear: () => {} },
+    composer: { busy: () => {}, done: () => {}, sending: () => {}, settle: () => {}, text: () => "", clear: () => {} },
   });
   const went = () => sent.map(({ to }) => to);
   const first = commands.send("!ls");
@@ -221,6 +224,17 @@ test("send: the same line again while it is in flight goes once; another line or
   assert.equal(sent.length, 5, "after a refusal");
   for (const { resolve } of sent) resolve();
   await Promise.all([other, elsewhere, retry]);
+});
+
+test("send: the draft's text is in flight until the answer, as a message's is; a failure is handed on", async () => {
+  const taken = harness();
+  // /queue !ls: the command is a part of what was typed.
+  await taken.commands.send("x");
+  assert.deepEqual(taken.inFlight, [["sending", "s1", "/model x"], ["settle", "s1", "/model x", null]]);
+  const cut = new TypeError("Failed to fetch");
+  const failed = harness({ fail: cut });
+  await failed.commands.send("/model x");
+  assert.deepEqual(failed.inFlight.at(-1), ["settle", "s1", "/model x", cut]);
 });
 
 test("send: a session a terminal holds marks the owner, no bubble", async () => {
@@ -272,7 +286,7 @@ test("send: a switch mid-send clears the draft it went from by its id; the draft
     session: () => open, clientId: "c1",
     sendCommand: async () => { open = "s2"; drafts.set("s2", "a draft in s2"); },
     followWokenWorker: () => calls.push("follow"), refreshHistory: () => {}, failed: () => {}, failedElsewhere: () => {}, ownedByTui: () => {},
-    composer: { busy: () => {}, done: () => {}, text: (id) => drafts.get(id), clear: (id) => { calls.push(["clear", id]); drafts.set(id, ""); } },
+    composer: { busy: () => {}, done: () => {}, sending: () => {}, settle: () => {}, text: (id) => drafts.get(id), clear: (id) => { calls.push(["clear", id]); drafts.set(id, ""); } },
   });
   await commands.send("/model x");
   assert.deepEqual(calls, [["clear", "s1"]]);
@@ -281,7 +295,7 @@ test("send: a switch mid-send clears the draft it went from by its id; the draft
   const typed = createComposerCommands({
     session: () => "s1", clientId: "c1", sendCommand: async () => { drafts.set("s1", "/model x and more"); },
     followWokenWorker: () => {}, refreshHistory: () => {}, failed: () => {}, failedElsewhere: () => {}, ownedByTui: () => {},
-    composer: { busy: () => {}, done: () => {}, text: (id) => drafts.get(id), clear: (id) => { calls.push(["clear", id]); drafts.set(id, ""); } },
+    composer: { busy: () => {}, done: () => {}, sending: () => {}, settle: () => {}, text: (id) => drafts.get(id), clear: (id) => { calls.push(["clear", id]); drafts.set(id, ""); } },
   });
   await typed.send("/model x");
   assert.equal(drafts.get("s1"), "/model x and more", "text typed since keeps the draft");

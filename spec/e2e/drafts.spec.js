@@ -135,6 +135,39 @@ test("an answer after a switch writes the draft it was sent from: A empties at i
   await expect(prompt).toHaveValue("");
 });
 
+// The page's POST is held as a slowly starting worker holds it; chi web, which goes on
+// with it after the page's end, is the test sending the same body once the page is back.
+test("a reload while a sent message waits: the box is empty, ↑ has the line, and it runs once", async ({ page, script }) => {
+  script("plain");
+  await newSession(page, "Say pong");
+  const prompt = page.locator("#prompt");
+  let posted;
+  const reached = new Promise((resolve) => { posted = resolve; });
+  await page.route("**/turn", (route) => posted(route.request()));
+  await prompt.fill("sent before the reload");
+  await prompt.press("Enter");
+  const request = await reached;
+
+  await page.reload();
+  await expect(page.locator("#history .bubble.user").first()).toBeVisible();
+  await expect(prompt).toHaveValue("");
+  await prompt.blur();
+  const history = page.waitForResponse((res) => res.url().endsWith("/api/history"));
+  await prompt.focus();
+  await (await history).finished();
+  await expect(async () => {
+    await prompt.press("ArrowUp");
+    await expect(prompt).toHaveValue("sent before the reload", { timeout: 200 });
+  }).toPass();
+  await prompt.press("ArrowDown");
+  await expect(prompt).toHaveValue("");
+
+  expect((await page.request.post(request.url(), { data: request.postDataJSON() })).status()).toBe(202);
+  await turnEnded(page, 2);
+  await expect(page.locator(`${H} .bubble.user`).filter({ hasText: "sent before the reload" })).toHaveCount(1);
+  await expect(prompt).toHaveValue("");
+});
+
 // Holds continue →'s POST /api/sessions (a create is a POST there too: only the continue's).
 async function holdContinue(page) {
   let release;

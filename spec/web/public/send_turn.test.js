@@ -11,6 +11,7 @@ import { routeComposerLine } from "../../../lib/samagotchi/web/public/composer.j
 import { createSessionStore } from "../../../lib/samagotchi/web/public/session_store.js";
 import { sendTurn as sendTurnRequest } from "../../../lib/samagotchi/web/public/data.js";
 import { createDrafts } from "../../../lib/samagotchi/web/public/drafts.js";
+import { watchLeaving } from "../../../lib/samagotchi/web/public/page_leaving.js";
 
 
 function failure(code, message = "boom", body = null) {
@@ -23,7 +24,7 @@ function failure(code, message = "boom", body = null) {
 // each logged in +drafts+).
 function harness({ open = "s1", text = "hello", chips = [], state = {}, running = false, pendingPick = null,
                    verify = null, revise = null, messageActions = null, toolkitPicked = false, sendTurn = async () => ({ enqueued_id: "e1" }),
-                   createIdleSession = async () => ({ id: "new1" }), commands = true, opened = async () => {},
+                   createIdleSession = async () => ({ id: "new1" }), commands = true, opened = async () => {}, uploading = async () => {},
                    readStats = async () => ({ text: "turns:            2" }) } = {}) {
   // world.state reads the page's session store; setting it is a session
   // switch (forgetSession's replaceCurrent).
@@ -39,7 +40,8 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   let mountChips = [];
   const mount = { chips: () => mountChips, setChips: (list) => { mountChips = list; } };
   let selected = open;
-  const realDrafts = createDrafts({ promptEl, view: mount, shownKey: () => selected ?? "" });
+  const win = new EventTarget();
+  const realDrafts = createDrafts({ promptEl, view: mount, shownKey: () => selected ?? "", leaving: watchLeaving(win), setTimer: () => {} });
   realDrafts.show(open ?? "");
   promptEl.value = text;
   mountChips = chips;
@@ -83,8 +85,8 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     putChips: (key, list) => { drafts.push(["putChips", key, list.map((c) => c.name)]); realDrafts.putChips(key, list); },
     clear: (key) => { drafts.push(["clear", key]); cleared += 1; realDrafts.clear(key); },
     move: (from, to) => { drafts.push(["move", from, to]); seq.push(`move ${from} → ${to}`); realDrafts.move(from, to); },
-    sending: (key, line) => { drafts.push(["sending", key, line]); realDrafts.sending(key, line); },
-    settle: (key, line) => { drafts.push(["settle", key, line]); realDrafts.settle(key, line); },
+    sending: (key, line, opts) => { drafts.push(["sending", key, line]); realDrafts.sending(key, line, opts); },
+    settle: (key, line, error) => { drafts.push(["settle", key, line]); realDrafts.settle(key, line, error); },
   };
   const sendTurnApi = createSendTurn({
     session: () => world.selected,
@@ -95,7 +97,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     earlyRestores,
     api: {
       createIdleSession: async (opts) => { calls.push(["create", opts]); return createIdleSession(opts); },
-      uploadImage: async (id, _file, name) => { calls.push(["upload", id, name]); return { file: `${name}.png` }; },
+      uploadImage: async (id, _file, name) => { calls.push(["upload", id, name]); await uploading(); return { file: `${name}.png` }; },
       sendTurn: async (...args) => { calls.push(["turn", ...args]); return sendTurn(...args); },
       getStats: async (id) => { calls.push(["stats", id]); return readStats(id); },
     },
@@ -142,7 +144,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   // The keys the drafts were written by (setText, putChips, clear, move).
   const writes = () => drafts.filter(([op]) => !["text", "chips", "sending", "settle"].includes(op));
   return { send: sendTurnApi.send, world, log, calls, toasts, bubbles, promptEl, button, sentIds, earlyRestores,
-           actions, commandsTo, arm: (next) => { ({ verify, revise } = next); }, store,
+           win, actions, commandsTo, arm: (next) => { ({ verify, revise } = next); }, store,
            cleared: () => cleared, verify: () => verify, revise: () => revise, drafts, writes, realDrafts, seq, taken };
 }
 
@@ -449,7 +451,7 @@ test("the line in flight: the saved copy leaves it out until the ack; a failure 
   await h.send();
   assert.ok(savedMidSend === null, "a reload right after Send brings back no line already sent");
   assert.ok(localStorage.getItem("chi_composer_draft:s1") === null);
-  const failing = harness({ sendTurn: async () => { throw new Error("down"); } });
+  const failing = harness({ sendTurn: async () => { throw failure("busy"); } });
   failing.realDrafts.syncFromView();
   await failing.send();
   assert.equal(localStorage.getItem("chi_composer_draft:s1"), "hello", "the line not sent is the saved draft again");
@@ -845,4 +847,37 @@ test("a switch while a link's pick is in flight: a command goes to the session i
   pick.go(true);
   await sending;
   assert.deepEqual([h.commandsTo, h.calls], [["s1"], []]);
+});
+
+// ── The page ends while a send waits ─────────────────────────────────────
+
+const savedDraft = (id) => localStorage.getItem(`chi_composer_draft:${id}`);
+
+test("a reload while the send waits: the browser cuts it, and the line isn't saved as unsent; shown again, the page has it back", async () => {
+  let h;
+  h = harness({ sendTurn: async () => { h.win.dispatchEvent(new Event("pagehide")); throw new TypeError("Failed to fetch"); } });
+  h.realDrafts.syncFromView();
+  await h.send();
+  assert.ok(savedDraft("s1") === null, "the next load's box is empty");
+  h.win.dispatchEvent(new Event("pageshow"));
+  assert.deepEqual([h.promptEl.value, savedDraft("s1")], ["hello", "hello"], "back from the bfcache: the draft is saved as before");
+});
+
+test("the server's own refusal as the page goes is a failed send: the line is the draft", async () => {
+  let h;
+  h = harness({ sendTurn: async () => { h.win.dispatchEvent(new Event("pagehide")); throw failure("boom"); } });
+  await h.send();
+  assert.equal(savedDraft("s1"), "hello");
+});
+
+test("the page ends while an image uploads: the turn was never sent, so the line stays the draft", async () => {
+  const upload = later();
+  const h = harness({ chips: [{ name: "a", file: {} }], uploading: () => upload.wait });
+  h.realDrafts.syncFromView();
+  const sending = h.send();
+  await ticks();
+  assert.equal(savedDraft("s1"), "hello");
+  upload.go();
+  await sending;
+  assert.ok(savedDraft("s1") === null);
 });

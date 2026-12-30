@@ -23,6 +23,7 @@ and commands may change between minor versions. How releases are made:
 - In chi web, a command (or an edit of what the model is sent) to a session whose worker starts slowly now waits up to 10 s for it instead of 5. If the worker is still starting or stopping then, the answer says so, and that the command was not run, instead of "no live worker". Enter pressed again while a command waits doesn't run it twice.
 - In chi web, pressing Enter twice on the start page no longer makes two sessions that both run the message.
 - In chi web, a new session that takes a while to start no longer pulls you out of the session you opened meanwhile. Your first message still goes to the new session, and a notice with **Open** says so. The text you typed in the open session stays there.
+- In chi web, reloading the page while a message or a command waits for its worker no longer puts the line back into the box as if it had not been sent, where a second Enter ran it twice. ↑ in that session brings the line back if you need it, also when it never reached chi.
 
 ## [0.228.0] - 2026-12-30
 

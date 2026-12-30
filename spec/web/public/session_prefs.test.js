@@ -23,7 +23,7 @@ function clean(t) {
 }
 
 test("the keys: the view settings, the composer's draft and its armed button, and the conversation's view, each as <key>:<session>", () => {
-  assert.deepEqual(PREF_KEYS, ["chi_stage_collapsed", "chi_composer_floor", "chi_composer_collapsed", "chi_working_set_collapsed", "chi_ws_sections_folded", "chi_composer_draft", "chi_llm_view", "chi_message_action"]);
+  assert.deepEqual(PREF_KEYS, ["chi_stage_collapsed", "chi_composer_floor", "chi_composer_collapsed", "chi_working_set_collapsed", "chi_ws_sections_folded", "chi_composer_draft", "chi_llm_view", "chi_message_action", "chi_sent_lines"]);
   assert.equal(prefKey(STAGE_FOLD, "s1"), "chi_stage_collapsed:s1");
   assert.ok(prefKey(STAGE_FOLD, null) === null);
 });
