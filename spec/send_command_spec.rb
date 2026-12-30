@@ -640,7 +640,13 @@ RSpec.describe Samagotchi::SendCommand do
       allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_raise(Errno::EACCES, "input")
 
       expect(run("-m", "x", a.id)).to eq(1)
-      expect(out.string).to eq("#{short(a)}  failed: Permission denied - input\n")
+      reason = "Permission denied - input"
+      # Remotely chi web's request failed at a point nobody here knows.
+      if backend == :remote
+        reason = "chi web on studio did not confirm the message, so it isn't known whether it arrived; " \
+                 "check the session before you send it again (HTTP 500: #{reason})"
+      end
+      expect(out.string).to eq("#{short(a)}  failed: #{reason}\n")
     end
 
     it "says a message the worker didn't answer for was not sent" do

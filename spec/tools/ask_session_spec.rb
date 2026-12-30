@@ -70,7 +70,7 @@ RSpec.describe Samagotchi::Tools::AskSession do
     worker(result: Samagotchi::SessionManager::DeliverResult.new(status: :timeout, ack: Samagotchi::SessionManager::Arrival.unknown_ack))
 
     expect(ask(session: asked.id)).to eq("Error: session #{asked.id[0, 8]}: failed: #{Samagotchi::SessionManager::Arrival.unknown_words} " \
-                                         "(list_sessions shows whether it runs and its last prompt)")
+                                         "(list_sessions shows whether it runs, the messages that wait there and its last prompt)")
   end
 
   # A worker that answers each question under the id it was sent with.

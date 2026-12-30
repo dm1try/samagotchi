@@ -1164,7 +1164,7 @@ RSpec.describe "delegate tools" do
         allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(Samagotchi::SessionManager::DeliverResult.new(status: :timeout, via: :bridge, ack: Samagotchi::SessionManager::Arrival.unknown_ack))
         expect(described_class.call("x", session: child.id, peers: peers))
           .to eq("Error: session #{child.id[0, 8]} failed: the session's worker did not confirm the message, so it isn't known whether it arrived; " \
-                 "check the session before you send it again (list_sessions shows whether it runs and its last prompt)")
+                 "check the session before you send it again (list_sessions shows whether it runs, the messages that wait there and its last prompt)")
         allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(Samagotchi::SessionManager::DeliverResult.new(status: :failed))
         expect(described_class.call("x", session: child.id, peers: peers)).to eq("Error: the message to session #{child.id[0, 8]} could not be written")
         allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_raise(Samagotchi::SessionManager::OwnedByTUI.new(child.id))

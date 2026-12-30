@@ -272,8 +272,9 @@ module Samagotchi
         body[:delivery] = delivery if delivery
         reply = request(:post, "#{session_path(id)}/turn", body: body)
         ack = reply.json.is_a?(Hash) ? reply.json : {}
-        # Not chi web's own error (a proxy's): the turn may be in.
-        return SessionManager::DeliverResult.lost(name, "HTTP #{reply.status}") if reply.status >= 500 && !ack["error"]
+        if reply.status >= 500 && !ack["arrival"] && SessionManager::Arrival.unknown?(reply)
+          return SessionManager::DeliverResult.lost(name, ["HTTP #{reply.status}", ack["detail"]].compact.join(": "))
+        end
 
         case reply.status
         when 202

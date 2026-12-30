@@ -19,7 +19,7 @@ module Samagotchi
       TOO_LARGE = "the message is too large for the session's worker, so it was not sent"
       NOT_SAVED = "the session's worker could not save the message, so it was not sent; send it again"
       # How an agent with the list_sessions tool checks (Tools::ListSessions).
-      LIST_SESSIONS = "list_sessions shows whether it runs and its last prompt"
+      LIST_SESSIONS = "list_sessions shows whether it runs, the messages that wait there and its last prompt"
       # The errors of a 5xx whose sender knows the message didn't go in: the
       # Bridge's failed write, chi web's own answers.
       NOT_TAKEN = %w[enqueue_failed worker_timeout server_stopping].freeze

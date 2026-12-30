@@ -55,6 +55,21 @@ RSpec.describe "peer tools" do
       expect(bar_line[/"(x+…)"/, 1].length).to eq(120)
     end
 
+    # A message in an input file is in, though the last prompt is still the
+    # old one: an agent that isn't sure looks here before it sends again.
+    it "shows the messages that wait in a session, the newest three quoted" do
+      me
+      busy = make(cwd: "/work/busy", prompt: "the old prompt", owner: "worker")
+      dir = Samagotchi::Session.session_dir(busy.id, state_dir: tmpdir)
+      ["first", "second", "check\nthe  parser", "x" * 300].each do |prompt|
+        Samagotchi::SessionInbox.write_input(dir, prompt: prompt, client_id: "delegate:1", enqueued_id: SecureRandom.uuid)
+      end
+
+      line = described_class.call("", peers: peers).lines.find { |l| l.start_with?(busy.id[0, 8]) }
+
+      expect(line.chomp).to end_with(%("the old prompt"  4 waiting: "second", "check the parser", "#{"x" * 120}"))
+    end
+
     it "marks a broken session damaged, not live or idle: a note can't reach it" do
       me
       broken = make(cwd: "/work/broken", prompt: "lost", owner: "worker")
