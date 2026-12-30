@@ -245,15 +245,17 @@ test("a line in flight: the saved copy leaves it out, text typed since stays; se
 
 const CUT = new TypeError("Failed to fetch");
 
-test("a send cut by the page's end isn't saved as unsent, whichever comes first, and ↑ offers it; back again, the draft is as before", () => {
-  for (const cutFirst of [true, false]) {
+test("a send cut by the page's end isn't saved as unsent, in either browser's order, and ↑ offers it; back again, the draft is as before", () => {
+  const cut = "cut";
+  for (const order of [["beforeunload", cut, "pagehide"], ["beforeunload", "pagehide", cut], ["pagehide", cut]]) {
     const { drafts, type, win, wait } = setup({ shown: "A" });
     type("send me");
     drafts.sending("A", "send me");
-    const steps = [() => { drafts.settle("A", "send me", CUT); drafts.settle("A", "send me", CUT); }, () => win.dispatchEvent(new Event("pagehide"))];
-    for (const step of cutFirst ? steps : steps.reverse()) step();
+    for (const step of order) {
+      if (step === cut) { drafts.settle("A", "send me", CUT); drafts.settle("A", "send me", CUT); } else win.dispatchEvent(new Event(step));
+    }
     wait();
-    assert.ok(localStorage.getItem(KEY("A")) === null, "the next load's box is empty");
+    assert.ok(localStorage.getItem(KEY("A")) === null, `${order}: the next load's box is empty`);
     assert.deepEqual(withSent("A", ["old"]), ["old", "send me"], "it finds the line with ↑");
 
     win.dispatchEvent(new Event("pageshow"));
@@ -264,7 +266,19 @@ test("a send cut by the page's end isn't saved as unsent, whichever comes first,
   }
 });
 
-test("a send with no answer on a page that stays (chi web down, a leave called off) is the saved draft a moment later; a refusal at once", () => {
+test("a send that failed on a page that stays (chi web down, no network) is the saved draft at once, also for a reload right after", () => {
+  const { drafts, type, win } = setup({ shown: "A" });
+  type("send me");
+  drafts.sending("A", "send me");
+  drafts.settle("A", "send me", CUT);
+  assert.equal(localStorage.getItem(KEY("A")), "send me");
+  win.dispatchEvent(new Event("beforeunload"));
+  win.dispatchEvent(new Event("pagehide"));
+  assert.equal(localStorage.getItem(KEY("A")), "send me", "the next load has it");
+  assert.deepEqual(withSent("A", []), []);
+});
+
+test("a send cut as the page was asked to go, but stayed (a leave called off, a download): saved a moment later; a refusal at once", () => {
   const { drafts, type, win, wait } = setup({ shown: "A" });
   type("send me");
   drafts.sending("A", "send me");
@@ -280,9 +294,10 @@ test("a send with no answer on a page that stays (chi web down, a leave called o
 });
 
 test("a cut send tried again is in flight again: the first one's wait doesn't settle it; its draft moved, it is saved there", () => {
-  const { drafts, type, wait } = setup({ shown: "A" });
+  const { drafts, type, win, wait } = setup({ shown: "A" });
   type("send me");
   drafts.sending("A", "send me");
+  win.dispatchEvent(new Event("beforeunload"));
   drafts.settle("A", "send me", CUT);
   drafts.sending("A", "send me");
   wait();

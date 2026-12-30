@@ -1396,9 +1396,12 @@ Chips live in memory only. While a line (a message, a typed command, a bundle bu
 before its POST, after its images went up; `settle(key, line, error)` when it is over or failed), the saved copy is
 `composerAfterAck` of it: a reload or an iOS kill right after Send doesn't bring the line back to send again.
 **The page's end cuts the POST**, chi web goes on with it, and the page sees an error with no HTTP status. Chromium
-rejects it after `pagehide`, Safari before it (as the next page is asked for), so `settle` with such an error waits
-`CUT_WAIT_MS` (5 s) and does nothing if the page went (`page_leaving.js now()`, never `beforeunload`: a download fires
-it too); back from the bfcache it settles at once. An answer from the server always settles at once.
+rejects it after `pagehide`, Safari before it (as the next page is asked for, after `beforeunload`). So `settle` with
+such an error, while the page is going or was asked to in the last 5 s (`page_leaving.js soon()`), waits `CUT_WAIT_MS`
+(5 s) and does nothing if the page went (`now()`: `beforeunload` alone is a download's or a called-off leave's too);
+back from the bfcache it settles at once. Everything else settles at once: an answer from the server, and a send that
+failed on a page that stays (chi web down, no network), so a reload right after it still has the text. A browser that
+sends no `beforeunload` and cuts the request before `pagehide` would save the line as unsent.
 **↑ has the line then** (`sent_lines.js`, `chi_sent_lines:<session>`): the prompt history has only what a worker took,
 so a line on its way is kept per session from `sending` to `settle`, and `withSentLines` puts what an earlier page left
 into that session's ↑ list, for a day or until the history has it.

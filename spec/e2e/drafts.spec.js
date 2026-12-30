@@ -168,6 +168,19 @@ test("a reload while a sent message waits: the box is empty, ↑ has the line, a
   await expect(prompt).toHaveValue("");
 });
 
+test("a reload right after a send that failed (no network) still has the text in the box", async ({ page, script }) => {
+  script("plain");
+  await newSession(page, "Say pong");
+  const prompt = page.locator("#prompt");
+  await page.route("**/turn", (route) => route.abort());
+  await prompt.fill("never sent");
+  await prompt.press("Enter");
+  await expect(page.locator("#toast")).toContainText("Can't send");
+  await page.reload();
+  await expect(page.locator("#history .bubble.user").first()).toBeVisible();
+  await expect(prompt).toHaveValue("never sent");
+});
+
 // Holds continue →'s POST /api/sessions (a create is a POST there too: only the continue's).
 async function holdContinue(page) {
   let release;
