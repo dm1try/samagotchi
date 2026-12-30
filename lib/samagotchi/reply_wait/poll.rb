@@ -48,6 +48,8 @@ module Samagotchi
         # runs next.
         @running_look = nil
         @gone_since = nil
+        # KnownInput's record of the turn, once a look found it.
+        @taken = nil
         # Whether the session shows an error from before the wait
         # (#old_error?); nil before the first look.
         @old_error = nil
@@ -77,6 +79,7 @@ module Samagotchi
         look_at_input
         # Before the load: the turn it names began before what the load sees.
         merge = merge_record
+        @taken = (KnownInput.record(@session_dir, @turn) if @turn && !@taken)&.then { |record| record if record.turn? } || @taken
         session = Session.load(@id, state_dir: @state_dir)
         # Who runs it, read once for this look's checks.
         @live = Liveness.new(@id, state_dir: @state_dir)
@@ -152,6 +155,7 @@ module Samagotchi
       def follow_into(session, merge)
         @turn = merge.into
         @own_turn_input = true
+        @taken = nil
         note_own_running(session)
         @merged_at = merge.at unless @seen_own
       end
@@ -317,6 +321,11 @@ module Samagotchi
         # died), or it ended with no reply and a next turn ran and ended
         # between two looks. Waiting on would sit through those turns.
         return Result.new(status: :no_reply, session: session) if @seen_own && ReplyWait.past_own?(session, @turn, @own_base)
+        # Its turn was saved before this look's load, and neither runs nor is
+        # the last one: it ended with no reply and another turn ran since.
+        if @taken && session.last_turn&.enqueued_id != @turn && !own_running?(session)
+          return Result.new(status: :no_reply, outcome: ("failed" if @taken.restored), session: session)
+        end
         return Result.new(status: :no_reply, session: session) if @merged_at && ReplyWait.ended_after?(session, @merged_at)
 
         nil

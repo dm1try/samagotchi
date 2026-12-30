@@ -219,7 +219,8 @@ module Samagotchi
     # as its own turn, the last one to have ended, one that ended with its
     # reply file (SessionInbox.input_taken?'s evidence) or was settled, or
     # an input a turn's drain merged (its merge record: the wait follows it
-    # to that turn).
+    # to that turn), or one whose turn left only KnownInput's record (it ended
+    # with no reply, and another turn ran since).
     def known_turn?(session, session_dir:, turn:)
       id = turn.to_s
       return false if id.empty?
@@ -227,7 +228,7 @@ module Samagotchi
       running = session.status == Session::STATUS_RUNNING && session.interrupted_turn&.enqueued_id == id
       queued = SessionInbox.waiting_input(session_dir, id) == :turn_end
       running || queued || ended_turn?(session, session_dir: session_dir, turn: id) ||
-        !SessionInbox.merged_into(session_dir, id).nil?
+        !SessionInbox.merged_into(session_dir, id).nil? || (KnownInput.record(session_dir, id)&.turn? || false)
     end
 
     # Whether +turn+ has ended: the last one to have ended, one with its

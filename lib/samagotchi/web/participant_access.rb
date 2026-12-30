@@ -328,14 +328,23 @@ module Samagotchi
       # theirs or a model without vision (ParticipantImages#
       # participant_images_refusal) and their turn limit (429
       # too_many_turns, the Bridge counts).
+      # A line of theirs the session has already (send_id: #sent_input_id) is
+      # answered before the caps and limits: it asks for nothing new.
       # Every answer is audited (turn: accepted or refused, why).
       def handle_participant_turn(req, id, body)
         grant = principal(req).grant
         prompt = body["prompt"].to_s
         return error_response(400, "missing_fields", "prompt is required") if prompt.strip.empty?
 
+        enqueued_id = sent_input_id(req, body)
+        return bad_send_id if enqueued_id == :bad
+
         anchors = TurnAnchors.from_turn_route(body)
         revises = anchors.revises&.turn_id
+        if (known = known_participant_turn(grant, id, enqueued_id, prompt, images: body["images"], anchors: anchors))
+          return participant_turn_result(grant, prompt, known, revises: revises, record: false)
+        end
+
         reason = participant_audience_refusal(req, id) || participant_turn_refusal(grant, prompt, body) ||
                  participant_revise_refusal(grant, id, anchors)
         return participant_turn_refused(grant, prompt, *reason, revises: revises) if reason
@@ -350,12 +359,24 @@ module Samagotchi
                                                  **(images.empty? ? {} : { images: images }),
                                                  anchors: anchors,
                                                  pending_limit: grant.queue_limit + 1,
+                                                 **sent_by_page(enqueued_id, body),
                                                  state_dir: @state_dir, manager: @manager,
                                                  bridge: -> { live_bridge_client(id) })
         participant_turn_result(grant, prompt, result, images: images.empty? ? nil : images.size, revises: revises,
-                                                       record: body["history"] != false)
+                                                       record: body["history"] != false && !result.known?)
       rescue SessionManager::OwnedByTUI => e
         owned_by_tui(e)
+      end
+
+      # What the session has of their line +enqueued_id+ (SessionManager.
+      # known_delivery), from its files alone; nil: it is new.
+      def known_participant_turn(grant, id, enqueued_id, prompt, images:, anchors:)
+        return nil unless enqueued_id
+
+        SessionManager.known_delivery(id, enqueued_id: enqueued_id, last: true,
+                                          digest: KnownInput.digest(prompt, images: images, anchors: anchors),
+                                          policy: SessionManager.send_policy(ClientId.participant(grant.id)),
+                                          state_dir: @state_dir, manager: @manager)
       end
 
       # [503, no_audience, …] while nothing could take a participant's turn

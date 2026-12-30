@@ -113,7 +113,7 @@ RSpec.describe Samagotchi::Web::App, "request body caps" do
     end
 
     it "takes an owner's 2 MB prompt to delivery, and refuses 16 MB + 1 by its Content-Length" do
-      result = Struct.new(:status, :ack, :via).new(:accepted, {}, :bridge)
+      result = Samagotchi::SessionManager::DeliverResult.new(status: :accepted, ack: {}, via: :bridge)
       allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(result)
       allow(app).to receive_messages(turn_refusal: nil, record_history: nil)
 

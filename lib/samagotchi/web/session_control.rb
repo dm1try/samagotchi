@@ -5,6 +5,7 @@ require_relative "../client_id"
 require_relative "../command_intake"
 require_relative "../delivery"
 require_relative "../image_store"
+require_relative "../known_input"
 require_relative "../plugin/reply"
 require_relative "../private_run"
 require_relative "../prompt_history"
@@ -12,10 +13,12 @@ require_relative "../reply_for"
 require_relative "../schedules"
 require_relative "../session"
 require_relative "../session_command_catalog"
+require_relative "../session_inbox"
 require_relative "../session_lifecycle"
 require_relative "../session_manager"
 require_relative "../session_paths"
 require_relative "../worker_link"
+require_relative "../worker_presence"
 require_relative "qr"
 require_relative "request_body"
 
@@ -186,12 +189,24 @@ module Samagotchi
       # command_timeout), with values: its fields by name; chi web adds its
       # own web: facts (#held_web), never the body's. wake: false starts no
       # worker and waits for none (#unwoken_refusal).
+      # send_id: the page's id for the line (#sent_input_id): sent again with
+      # it, the command runs once, and one the session knows wakes nothing.
+      # resend: the page sends it by itself (after a reload): never to a
+      # stopped or archived session.
       def handle_command(req, id)
         body = parse_json(request_body(req))
         return error_response(400, "invalid_json", "invalid JSON body") unless body.is_a?(Hash)
 
         line = body["line"].to_s.strip
         return error_response(400, "missing_fields", "line is required") if line.empty?
+
+        enqueued_id = sent_input_id(req, body)
+        return bad_send_id if enqueued_id == :bad
+
+        policy = SessionManager.send_policy(owner_sender(body), resend: body["resend"] == true)
+        known = enqueued_id && SessionManager.known_delivery(id, enqueued_id: enqueued_id, digest: KnownInput.digest(line),
+                                                                 policy: policy, state_dir: @state_dir, manager: @manager)
+        return known.accepted? ? json_response(202, known.ack) : refused_delivery(known) if known
 
         # An archived session's command is refused before anything is woken:
         # the archive is its owner's, not the page's.
@@ -200,6 +215,13 @@ module Samagotchi
         end
 
         wake = body["wake"] != false
+        # What a command from this sender may wake, as a turn's (deliver_turn):
+        # a resend never undoes the owner's stop.
+        if body["resend"] == true
+          presence = WorkerPresence.read(id, state_dir: default_state_dir, owner: -> { session_owner(id) })
+          return json_response(409, SessionManager::DeliverResult::STOPPED) if policy.decide(presence) == :stopped
+        end
+
         if wake
           @manager.resume_session(id, state_dir: @state_dir)
         elsif (refused = unwoken_refusal(id))
@@ -210,7 +232,8 @@ module Samagotchi
         held = body["held"] == true
         request = lambda do |client|
           client.post_command(line: line, client_id: client_id, card: body["card"] == true, held: held,
-                              values: body["values"], web: (held_web(req) if held), wake: wake)
+                              values: body["values"], web: (held_web(req) if held), wake: wake,
+                              enqueued_id: (enqueued_id unless held))
         end
         client = wake ? live_bridge_client(id, within: @bridge_wait_timeout.to_f) : bridge_client(id)
         relay(id, client, request, what: WorkerLink::COMMAND_NOT_RUN, cant: "run commands", woken: wake) do |reply|
@@ -218,8 +241,10 @@ module Samagotchi
 
           case reply.status
           when 202
-            record_history(body, line) if PromptHistory.shell_line?(line)
-            json_response(202, reply.json || { status: "accepted" })
+            answer = reply.json || { status: "accepted" }
+            record_history(body, line) if PromptHistory.shell_line?(line) && !answer["known"]
+            json_response(202, answer)
+          when 409 then json_response(409, reply.json) if reply.json&.dig("error") == KnownInput::CONFLICT["error"]
           when 400
             # One of this chi's own commands the worker doesn't know: it runs an
             # older chi. command: which one, so a remote TUI names it as its
@@ -233,6 +258,20 @@ module Samagotchi
       rescue SessionManager::OwnedByTUI => e
         owned_by_tui(e)
       end
+
+      # The input id of a line the page named (send_id, a UUID of its own):
+      # nil without one, :bad for one that is no UUID (dropped in silence, a
+      # repeat would run twice). The sender is part of it, so a participant
+      # can't name the owner's line.
+      def sent_input_id(req, body)
+        given = body["send_id"]
+        return nil if given.nil?
+        return :bad unless SessionInbox.valid_enqueued_id?(given)
+
+        SessionInbox.enqueued_id_for("page:#{principal(req).author || "owner"}:#{given.downcase}")
+      end
+
+      def bad_send_id = error_response(400, "bad_send_id", "send_id must be a UUID")
 
       # A held command's answer and its own refusals, as they are (a public
       # command's keep relay's mapping); 0: the worker left (a restart, a
@@ -363,21 +402,31 @@ module Samagotchi
         # anchors: a Verify turn's claim, a Revise turn's draft (TurnAnchors).
         # follow: a chi --remote send to the head its resolve?head=1 named
         # (the page never sends it: a person on that page means that session).
+        # send_id, resend: as a command's (#handle_command).
+        enqueued_id = sent_input_id(req, body)
+        return bad_send_id if enqueued_id == :bad
+
         result = SessionManager.deliver_turn(id, prompt: prompt.to_s, client_id: client_id, images: images,
                                                  delivery: delivery, no_interrupt: body["no_interrupt"] == true,
                                                  author: principal(req).author,
                                                  anchors: TurnAnchors.from_turn_route(body),
                                                  follow: body["follow"] == true,
+                                                 **sent_by_page(enqueued_id, body),
                                                  state_dir: @state_dir, manager: @manager,
                                                  bridge: -> { live_bridge_client(id) })
         return refused_delivery(result) unless result.status == :accepted
 
-        record_history(body, prompt)
+        record_history(body, prompt) unless result.known?
         # via: bridge or file (the worker was gone: its input file), which
         # names the turn a remote chi send --wait follows (ReplyWait::Target).
         json_response(202, result.ack.merge("via" => result.via.to_s))
       rescue SessionManager::OwnedByTUI => e
         owned_by_tui(e)
+      end
+
+      # deliver_turn's keywords for a line the page named; none without an id.
+      def sent_by_page(enqueued_id, body)
+        { enqueued_id: enqueued_id, resend: (true if body["resend"] == true) }.compact
       end
 
       # A delivery that did not go in (POST …/turn's, POST …/ask's): the

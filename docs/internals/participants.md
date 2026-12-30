@@ -300,7 +300,8 @@ worker (`WorkerParticipantGate#refusal`: anything but `:pair` → `revoked`) and
   pair turns like anyone's.
 
 A participant's `POST /api/sessions/:id/turn` (`ParticipantAccess#handle_participant_turn`) takes only the body's
-`prompt`, `delivery` and `images` (refs to their own uploads). Three layers keep it out of anyone else's turn, inside its mode's boundary: it goes into a
+`prompt`, `delivery`, `images` (refs to their own uploads) and `send_id` (their page's id for the line: sent again it
+is answered `known` before the caps below, and runs nothing). Three layers keep it out of anyone else's turn, inside its mode's boundary: it goes into a
 running turn only when that turn is theirs (at its next step, as the owner's message does), else it runs as a turn
 of its own after it.
 

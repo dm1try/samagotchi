@@ -39,15 +39,16 @@ module Samagotchi
     end
 
     # Reserve an id for a Bridge-enqueued input. False means this id was
-    # already accepted in this worker.
-    def reserve_enqueued_id(id)
+    # already accepted in this worker. +held+: a command's, which waits in
+    # the worker's memory: no input file of that id may be claimed.
+    def reserve_enqueued_id(id, held: false)
       id = id.to_s
       return false if id.empty?
 
       @lock.synchronize do
         next false if @enqueued_ids.key?(id)
 
-        remember_enqueued_id(id, :queued)
+        remember_enqueued_id(id, held ? :held : :queued)
         true
       end
     end
@@ -105,9 +106,26 @@ module Samagotchi
       end
     end
 
-    def enqueued_id?(id)
+    # What this worker knows of an id: :queued (an input file), :held (a
+    # command that waits in memory), :running, :ended, nil for one it never saw.
+    # @return [Symbol, nil]
+    def enqueued_state(id) = @lock.synchronize { @enqueued_ids[id.to_s] }
+
+    # A command's id as it goes: :held (one that came in an input file, whose
+    # claim ended), :running, :ended, or nil: it didn't run, so the same id may
+    # come again.
+    def note_command_id(id, state)
       id = id.to_s
-      !id.empty? && @lock.synchronize { @enqueued_ids.key?(id) }
+      return if id.empty?
+
+      @lock.synchronize do
+        @enqueued_order.delete(id) if state.nil? || !@enqueued_ids.key?(id)
+        next @enqueued_ids.delete(id) if state.nil?
+        next remember_enqueued_id(id, state) unless @enqueued_ids.key?(id)
+
+        @enqueued_ids[id] = state
+        prune_enqueued_ids
+      end
     end
 
     # ── Activity clock ──────────────────────────────────────────────────

@@ -4,6 +4,7 @@ require_relative "../turn_anchors"
 require_relative "../archive_store"
 require_relative "../client_id"
 require_relative "../degrade"
+require_relative "../known_input"
 require_relative "../delivery"
 require_relative "../log"
 require_relative "../session"
@@ -86,6 +87,10 @@ module Samagotchi
       # (DeliverResult::STOPPED / ARCHIVED: only a person's message does).
       def wake_refused? = DeliverResult::WAKE_REFUSALS.include?(error)
 
+      # The id was taken before (KnownInput): nothing went in now. ack's state
+      # says what became of it.
+      def known? = ack["known"] == true
+
       # A stopped session's refusal (DeliverResult::STOPPED): only ever a
       # non-owner's, since the owner's message un-stops it. chi send adds
       # how its user starts it again (ChiInvocation#start_stopped).
@@ -131,8 +136,9 @@ module Samagotchi
     # back (SessionInbox.withdraw), never accepted and then removed.
     DeliverResult::DELETING = { "error" => "session_deleting", "detail" => "the session is being deleted" }.freeze
 
-    # The unclaimed input files +author+ wrote.
-    PARTICIPANT_QUEUE_LOCK = "participants.lock"
+    # The lock of an input file written only after a look at the others: a
+    # participant's (their limit), one with the sender's own id (KnownInput).
+    INPUT_FILE_LOCK = "participants.lock"
 
     # Delivery: a user message into a session, the way a UI sends one (its
     # Bridge, else the input file). Calls SpawnPart's resume_session and the
@@ -203,7 +209,11 @@ module Samagotchi
       #   the session's sidecar, waiting TURN_BRIDGE_WAIT for a new worker's
       # @param enqueued_id [String, nil] the turn's id, the caller's (an ask's
       #   request_id: SessionInbox.enqueued_id_for), so a retry with the same
-      #   one is the Bridge's duplicate and the file's one claim; nil mints one
+      #   one is the Bridge's duplicate and the file's one claim; nil mints one.
+      #   One the session had before (#known_delivery) sends nothing: :accepted,
+      #   #known?, or :refused 409 enqueued_id_conflict for another text's
+      # @param resend [Boolean] a page sends it again by itself, no person did
+      #   now: it neither un-stops nor un-archives (the :automatic row)
       # @return [DeliverResult] :accepted (via the Bridge or a file),
       #   :refused when the Bridge refused the request (any 4xx with an
       #   error: bad images, a delivery it doesn't run) or a queue would reach
@@ -214,16 +224,18 @@ module Samagotchi
       # @raise [ArgumentError] no such session, or no client_id
       def deliver_turn(session_id, prompt:, client_id:, images: [], delivery: nil, no_interrupt: false,
                        author: nil, pending_limit: nil, anchors: nil, follow: false, state_dir: nil, manager: self,
-                       bridge: nil, enqueued_id: nil)
+                       bridge: nil, enqueued_id: nil, resend: false)
         raise ArgumentError, "deliver_turn needs the sender's client_id" if client_id.to_s.empty?
 
+        # A minted id is new: nothing to look up.
+        digest = KnownInput.digest(prompt, images: images, anchors: anchors) if enqueued_id
         enqueued_id ||= SessionInbox.new_enqueued_id
-        policy = InboxDelivery::WakePolicy.for_sender(client_id)
+        policy = send_policy(client_id, resend: resend)
         try_delivery = lambda do
           deliver_turn_now(session_id, prompt: prompt, client_id: client_id, images: images, delivery: delivery,
                                        no_interrupt: no_interrupt, author: author, pending_limit: pending_limit,
                                        anchors: anchors, state_dir: state_dir, manager: manager, bridge: bridge,
-                                       enqueued_id: enqueued_id)
+                                       enqueued_id: enqueued_id, digest: digest, policy: policy)
         end
         follow_guard(session_id, state_dir, follow, policy) do
           result = try_delivery.call
@@ -236,6 +248,39 @@ module Samagotchi
           end
           worker_held_refusal(session_id, outcome, policy)
         end
+      end
+
+      # The answer for an input the session has already (KnownInput.find), read
+      # before anything is woken or written; nil: send it. One that still waits
+      # as a file with no worker wakes one, as its first delivery did. While a
+      # worker runs the session its Bridge answers (it knows what is only in
+      # memory), but for the look right before a file is written (+last+).
+      # @return [DeliverResult, nil]
+      def known_delivery(session_id, enqueued_id:, digest:, policy:, state_dir: nil, manager: self, last: false)
+        dir = Session.session_dir(session_id, state_dir: state_dir || Session.default_state_dir)
+        live = delivery_presence(manager, session_id, state_dir).owned?
+        return nil if live && !last
+
+        known = KnownInput.find(dir, enqueued_id, session: marks_of(session_id, state_dir), live: live) or return nil
+        return DeliverResult.new(status: :refused, code: 409, ack: KnownInput::CONFLICT) if known.other?(digest)
+
+        refused = start_for_send(manager, session_id, state_dir, policy, before: true) if known.queued? && !live
+        refused || DeliverResult.new(status: :accepted, via: :file,
+                                     ack: { "status" => "accepted", "enqueued_id" => enqueued_id,
+                                            "session_id" => session_id, **known.to_wire })
+      end
+
+      # The wake row of a sender's turn or command: its own, or for a page's
+      # own resend the one that never undoes a stop or an archive.
+      def send_policy(client_id, resend: false)
+        resend ? InboxDelivery::WakePolicy.for(:automatic) : InboxDelivery::WakePolicy.for_sender(client_id)
+      end
+
+      # The session's last turn and running mark, without its messages.
+      private def marks_of(session_id, state_dir)
+        Session.load(session_id, state_dir: state_dir || Session.default_state_dir, messages: false)
+      rescue ArgumentError, SystemCallError
+        nil
       end
 
       # Wait once for a worker that held a participant's delivery back. A
@@ -305,19 +350,22 @@ module Samagotchi
       end
 
       private def deliver_turn_now(session_id, prompt:, client_id:, images:, delivery:, no_interrupt:, author:,
-                                   pending_limit:, anchors:, state_dir:, manager:, bridge:, enqueued_id: nil)
+                                   pending_limit:, anchors:, state_dir:, manager:, bridge:, enqueued_id:, digest:, policy:)
         anchors = TurnAnchors.from(anchors)
         session_dir = Session.session_dir(session_id, state_dir: state_dir || Session.default_state_dir)
         bridge ||= lambda do
           link = WorkerLink.await(session_id, session_dir: session_dir, timeout: TURN_BRIDGE_WAIT)
           link.live? ? link.client(session_id) : nil
         end
+        look = { enqueued_id: enqueued_id, digest: digest, policy: policy, state_dir: state_dir, manager: manager }
+        known = known_delivery(session_id, **look) if digest
+        return known if known
+
         # Its refusals (no session, a one-turn run's, a scratch one) are
         # resume_session's to raise, in their one wording.
-        refused = start_for_send(manager, session_id, state_dir, client_id, before: true)
+        refused = start_for_send(manager, session_id, state_dir, policy, before: true)
         return refused if refused
 
-        enqueued_id ||= SessionInbox.new_enqueued_id
         never_reached = true
         if (client = bridge.call)
           never_reached = false
@@ -405,7 +453,12 @@ module Samagotchi
         input[:no_interrupt] = true if no_interrupt
         input[:author] = author if author
         input[:anchors] = anchors unless anchors.empty?
-        path = participant_queue_lock(session_dir, author && pending_limit) do
+        path = input_file_lock(session_dir, digest || (author && pending_limit)) do
+          # The same line, sent again while this one waited for the worker: one
+          # of the two writes the file.
+          known = known_delivery(session_id, **look, last: true) if digest
+          next known if known
+
           # No worker: the participant's waiting files are all their turns,
           # counted and written under one lock (the Bridge counts under its).
           next :too_many if author && pending_limit && pending_files(session_dir, author) >= pending_limit
@@ -416,6 +469,7 @@ module Samagotchi
           return DeliverResult.new(status: :refused, code: 429,
                                    ack: { "error" => "too_many_turns", "detail" => ParticipantMessages::TOO_MANY_TURNS })
         end
+        return path if path.is_a?(DeliverResult)
         return DeliverResult.new(status: :failed) unless path
 
         # A TUI that took the session between the resume and the write never
@@ -423,7 +477,7 @@ module Samagotchi
         # A worker that idle-exited since the resume never reads it either:
         # wake a new one. (The exiting worker also looks for input it left;
         # one the first resume spawned that is still starting is left be.)
-        refused = start_for_send(manager, session_id, state_dir, client_id, before: false, written: path) do
+        refused = start_for_send(manager, session_id, state_dir, policy, before: false, written: path) do
           FileUtils.rm_f(path) if path.is_a?(String)
           raise OwnedByTUI, session_id
         end
@@ -436,7 +490,7 @@ module Samagotchi
       end
 
       # deliver_turn's two liveness checks, on the sender's row of the session
-      # inbox (InboxDelivery::WakePolicy.for_sender: a person's send un-stops
+      # inbox (+policy+, #send_policy: a person's send un-stops
       # and starts an archived link; an unattended sender's does neither,
       # and +before+ the write it gets DeliverResult::STOPPED / ARCHIVED,
       # nothing written; after it, a stop or archive that landed since wins
@@ -460,9 +514,8 @@ module Samagotchi
       # path: a stand-in manager's write makes none).
       # @return [DeliverResult, nil] the refusal of a wake the sender may not
       #   make (+before+ only) or of a session being deleted, else nil
-      private def start_for_send(manager, session_id, state_dir, client_id, before:, written: nil)
+      private def start_for_send(manager, session_id, state_dir, policy, before:, written: nil)
         presence = delivery_presence(manager, session_id, state_dir)
-        policy = InboxDelivery::WakePolicy.for_sender(client_id)
         outcome = policy.decide(presence)
         yield if outcome == :owned && block_given?
         if outcome == :deleting || (outcome == :gone && !before)
@@ -498,13 +551,13 @@ module Samagotchi
       # found), not a second read of bridge.json.
       private def worker_has?(client, feature) = client.features.include?(feature)
 
-      # The block under the session's participant queue lock (a file lock:
+      # The block under the session's input file lock (a file lock:
       # chi web's threads, and another chi web), when +locked+; else as is.
-      private def participant_queue_lock(session_dir, locked)
+      private def input_file_lock(session_dir, locked)
         return yield unless locked
 
         FileUtils.mkdir_p(session_dir)
-        File.open(File.join(session_dir, PARTICIPANT_QUEUE_LOCK), File::RDWR | File::CREAT, 0o600) do |lock|
+        File.open(File.join(session_dir, INPUT_FILE_LOCK), File::RDWR | File::CREAT, 0o600) do |lock|
           lock.flock(File::LOCK_EX)
           yield
         end

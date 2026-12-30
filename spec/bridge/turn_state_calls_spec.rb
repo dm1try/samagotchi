@@ -16,14 +16,15 @@ module HostTurnStateCalls
   HOST_GLOBS = %w[bridge.rb bridge/*.rb worker.rb worker_*.rb worker/*.rb continue_offer.rb idle_*.rb relay_*.rb].freeze
 
   ALLOWED = {
-    "lib/samagotchi/bridge.rb" => %i[running? controller cancel!],
-    "lib/samagotchi/bridge/turn_routes.rb" => %i[enqueued_id? reserve_enqueued_id forget_enqueued_id drop_enqueued_id],
+    "lib/samagotchi/bridge.rb" => %i[running? controller cancel! note_command_id],
+    "lib/samagotchi/bridge/command_routes.rb" => %i[reserve_enqueued_id],
+    "lib/samagotchi/bridge/turn_routes.rb" => %i[enqueued_state reserve_enqueued_id forget_enqueued_id drop_enqueued_id],
     # last_context: a reader (the offer turn's origin, #continue_client).
     "lib/samagotchi/continue_offer.rb" => %i[record_activity last_context],
     "lib/samagotchi/idle_recap.rb" => %i[running? activity_seq last_activity_at],
     "lib/samagotchi/idle_reminders.rb" => %i[running? last_activity_at],
     "lib/samagotchi/worker.rb" => %i[running?],
-    "lib/samagotchi/worker/command_queue.rb" => %i[running?],
+    "lib/samagotchi/worker/command_queue.rb" => %i[running? note_command_id],
     "lib/samagotchi/worker/scratch.rb" => %i[running? cancel!],
     "lib/samagotchi/worker/signal_grace.rb" => %i[running? cancel!],
     "lib/samagotchi/worker/turn_drain.rb" => %i[claim_enqueued_id finish_enqueued_id],

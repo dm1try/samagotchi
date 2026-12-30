@@ -22,6 +22,7 @@ module Samagotchi
   # The one delivery path (session_inbox_delivery.rb), loaded on first use:
   # the bundle test kit's load budget stays as it was.
   autoload :InboxDelivery, File.expand_path("session_inbox_delivery", __dir__)
+  autoload :KnownInput, File.expand_path("known_input", __dir__)
 
   # A session directory's file inbox and outbox (see SessionManager for the
   # layout): input/ holds one JSON file per queued turn, notes/ the context
@@ -291,18 +292,20 @@ module Samagotchi
     end
 
     # Evidence that a prior worker took this input: a saved or interrupted
-    # turn, its reply, or a mid-turn merge record. A restarted worker's
-    # in-memory id ledger cannot cover these deliveries.
+    # turn, its reply, a mid-turn merge record or KnownInput's own. A
+    # restarted worker's in-memory id ledger cannot cover these deliveries.
+    # Not a command that was dropped before it ran.
     def self.input_taken?(session_dir, session, enqueued_id)
       id = enqueued_id.to_s
       return false if id.empty?
-      return true if [session.last_turn&.enqueued_id, session.interrupted_turn&.enqueued_id].include?(id)
+      return true if session && [session.last_turn&.enqueued_id, session.interrupted_turn&.enqueued_id].include?(id)
       return true if reply_for(session_dir, id)
 
       require_relative "turn_checkpoint"
-      return true if TurnCheckpoint.settled_turn(session_dir, id)
+      settled = TurnCheckpoint.settled_turn(session_dir, id)
+      return !KnownInput.dropped_command?(settled) if settled
 
-      !merged_into(session_dir, id).nil?
+      !merged_into(session_dir, id).nil? || !KnownInput.record(session_dir, id).nil?
     end
 
     # The output files' text, oldest first; with +since_time+ only files

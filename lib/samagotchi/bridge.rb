@@ -19,6 +19,7 @@ require_relative "bridge/accept_loop"
 require_relative "bridge/block_fix_route"
 require_relative "bridge/bounded_queue"
 require_relative "bridge/card_store"
+require_relative "bridge/command_routes"
 require_relative "bridge/edits_route"
 require_relative "bridge/event_id"
 require_relative "bridge/file_observers"
@@ -83,6 +84,7 @@ module Samagotchi
     include AudienceRoutes
     include AcceptLoop
     include BlockFixRoute
+    include CommandRoutes
     include EditsRoute
     include HttpIO
     include PluginsRoute
@@ -560,7 +562,11 @@ module Samagotchi
                              .with(enqueued_id: enqueued_id)
       return refuse_queued(command, line, private_command) if private_command || refused
 
-      @event_log.synchronize { queue_command_locked(command, after_file: after_file) }
+      @event_log.synchronize do
+        # Its input file goes now; until it runs only this memory has it.
+        @turn_state.note_command_id(enqueued_id, :held)
+        queue_command_locked(command, after_file: after_file)
+      end
       command.command_id
     end
 
@@ -850,88 +856,6 @@ module Samagotchi
     rescue StandardError => e
       Log.exception(:bridge, "handler_failed", e)
       [{}, 500, { error: "bridge_error", detail: e.message }]
-    end
-
-    # Queue a session command (/model, /models, !rollback, !cmd, /continue)
-    # for the worker loop, which runs it between turns and announces
-    # :command_ran (busy while a turn runs). Answers at once: the queueing
-    # and its :command_queued are one step of the event log, so the
-    # :command_ran always comes after. Only the syntax is checked here. A
-    # past +deadline+ (see #handle_post_turn), checked with the event log
-    # held: 408 deadline_passed, not run. Every command is checked, the
-    # read-only ones (/models) too: its client said it didn't run.
-    # Returns [headers, status, body].
-    def handle_command(session_id, body)
-      return [{}, 501, { error: "commands_unavailable" }] unless @on_command
-
-      parsed = parse_json(body)
-      return [{ "Allow" => "POST" }, 400, { error: "invalid_json" }] unless parsed.is_a?(Hash)
-
-      line = fetched(parsed, "line").to_s.strip
-      # The Engine's own commands: the built-ins and its plugins' (a card's
-      # action is a plugin command line).
-      unless command_registry.command?(line)
-        known = command_registry.entries.reject { |entry| entry.local || entry.fallback }.map { |entry| SessionCommandCatalog.display_name(entry) }.sort
-        detail = "not a session command: #{line[0, 80]} (known: #{known.join(", ")}; /help lists them)"
-        return [{ "Allow" => "POST" }, 400, { error: "unknown_command", detail: detail }]
-      end
-
-      client_id = fetched(parsed, "client_id")
-      return UNNAMED_COMMAND_REPLY if client_id.to_s.strip.empty?
-
-      # As for a command sent as a message (CommandIntake: refused? first, then allowed?).
-      if CommandIntake.refused?(line, client_id) || !CommandIntake.allowed?(client_id)
-        Log.warn(:bridge, "command_refused", client_id: client_id)
-        return [{}, 403, { error: CommandIntake::REFUSED_ERROR, detail: CommandIntake.refusal(line) }]
-      end
-
-      deadline = fetched(parsed, "deadline")
-      return BAD_DEADLINE unless deadline_valid?(deadline)
-
-      if command_registry.private_command?(line)
-        return run_held_command(session_id, line, parsed, client_id: client_id, deadline: deadline) if fetched(parsed, "held") == true
-
-        return private_refused(line, "command")
-      end
-      return VALUES_REFUSED unless fetched(parsed, "values").nil?
-
-      queue_command_request(session_id, line, client_id: client_id, deadline: deadline, card: fetched(parsed, "card") == true)
-    end
-
-    # Queues +line+ (a session command) for the worker and announces its
-    # :command_queued, unless +deadline+ has passed. Returns [headers,
-    # status, body]: 202 with its command_id, or 408. +author+: a POST
-    # /turn's (a /word sent as a message).
-    def queue_command_request(session_id, line, client_id:, deadline: nil, card: false, author: nil)
-      # A card's action: the UIs leave its line out (the card is the echo). Hidden args: /callback's, /edits apply's.
-      command = QueuedCommand.mint(line, client_id: client_id, card: card, author: author, private_args: command_registry.private_args?(line))
-      queued = @event_log.synchronize do
-        raise IntakeClosed if stopped?
-        next false if expired?("command_expired", deadline, sid: session_id, client_id: command.client_id)
-
-        queue_command_locked(command)
-        true
-      end
-      return deadline_passed("command") unless queued
-
-      [{}, 202, { status: "accepted", command_id: command.command_id, session_id: @session_id }]
-    end
-
-    # With the event log held. +on_command+ answers what it did with the
-    # line (Commands::Registry::MID_TURN).
-    def queue_command_locked(command, after_file: nil)
-      policy = after_file ? @on_command.call(command, after_file: after_file) : @on_command.call(command)
-      # An anytime command runs now, beside a turn (D8): the UIs show its
-      # line here, so the cards it shows come after it. A queued one runs
-      # when the turn ends: the UIs show it waiting until it starts or its
-      # command_ran. So does one sent idle while a shell command runs.
-      marks = case policy
-              when :anytime then { anytime: true }
-              when :queue then { waits: "turn_end" }
-              when :loop then @accumulator.running_command ? { waits: "command_end" } : {}
-              else {}
-              end
-      @event_log.announce(type: :command_queued, **command.event_fields, **marks)
     end
 
     # A client asks the worker to exit now (`/exit` in the attached TUI), or
