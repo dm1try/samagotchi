@@ -247,6 +247,30 @@ RSpec.describe "a line sent again with its id" do
     idle(3)
   end
 
+  it "says that a message waits in a stopped or an archived session when the page sends it again, and starts nothing" do
+    server.enqueue_chat("part", finish_reason: nil, hold: true)
+    turn("holds", id: SecureRandom.uuid)
+    wait_for("the model to be answering", timeout: 30) { server.holding == 1 }
+    turn("line Q", delivery: "queue")
+    manager.stop_session(@session.id, wait: 30)
+    server.release
+    expect(turn("line Q", delivery: "queue", resend: true)).to known("queued", "waits_in" => "stopped")
+    # In the moment its worker still leaves, too.
+    lock = Samagotchi::OwnerLock.acquire(session_dir, kind: "worker")
+    lock.mark_leaving(wait: 5)
+    expect(turn("line Q", delivery: "queue", resend: true)).to known("queued", "waits_in" => "stopped")
+    lock.release
+    Samagotchi::Session.clear_stopped(@session.id)
+    Samagotchi::ArchiveStore.archive(@session.id, state_dir: Samagotchi::Session.default_state_dir)
+    expect(turn("line Q", delivery: "queue", resend: true)).to known("queued", "waits_in" => "archived")
+    expect([manager.session_owner(@session.id), asked("line Q")]).to eq([nil, 0])
+    # The person's own Enter starts it, and the message runs once.
+    answer = turn("line Q", delivery: "queue")
+    expect(answer).to known("queued")
+    expect(answer.last).not_to include("waits_in")
+    wait_for("the queued message's turn", timeout: 30) { asked("line Q") == 1 && session.status == "idle" }
+  end
+
   it "takes one of two deliveries that wait for the same slow worker, and leaves no row" do
     manager.stop_session(@session.id, wait: 30)
     allow(Samagotchi::WorkerLink).to receive(:await).and_wrap_original do |original, *args, **options|

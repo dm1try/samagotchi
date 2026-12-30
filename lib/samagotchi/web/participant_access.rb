@@ -341,7 +341,8 @@ module Samagotchi
 
         anchors = TurnAnchors.from_turn_route(body)
         revises = anchors.revises&.turn_id
-        if (known = known_participant_turn(grant, id, enqueued_id, prompt, images: body["images"], anchors: anchors))
+        if (known = known_participant_turn(grant, id, enqueued_id, prompt, images: body["images"], anchors: anchors,
+                                                                               resend: body["resend"] == true))
           return participant_turn_result(grant, prompt, known, revises: revises, record: false)
         end
 
@@ -370,10 +371,10 @@ module Samagotchi
 
       # What the session has of their line +enqueued_id+ (SessionManager.
       # known_delivery), from its files alone; nil: it is new.
-      def known_participant_turn(grant, id, enqueued_id, prompt, images:, anchors:)
+      def known_participant_turn(grant, id, enqueued_id, prompt, images:, anchors:, resend:)
         return nil unless enqueued_id
 
-        SessionManager.known_delivery(id, enqueued_id: enqueued_id, last: true,
+        SessionManager.known_delivery(id, enqueued_id: enqueued_id, last: true, resend: resend,
                                           digest: KnownInput.digest(prompt, images: images, anchors: anchors),
                                           policy: SessionManager.send_policy(ClientId.participant(grant.id)),
                                           state_dir: @state_dir, manager: @manager)

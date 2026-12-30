@@ -203,9 +203,10 @@ module Samagotchi
         enqueued_id = sent_input_id(req, body)
         return bad_send_id if enqueued_id == :bad
 
-        policy = SessionManager.send_policy(owner_sender(body), resend: body["resend"] == true)
+        resend = body["resend"] == true
+        policy = SessionManager.send_policy(owner_sender(body), resend: resend)
         known = enqueued_id && SessionManager.known_delivery(id, enqueued_id: enqueued_id, digest: KnownInput.digest(line),
-                                                                 policy: policy, state_dir: @state_dir, manager: @manager)
+                                                                 policy: policy, resend: resend, state_dir: @state_dir, manager: @manager)
         return known.accepted? ? json_response(202, known.ack) : refused_delivery(known) if known
 
         # An archived session's command is refused before anything is woken:
@@ -217,7 +218,7 @@ module Samagotchi
         wake = body["wake"] != false
         # What a command from this sender may wake, as a turn's (deliver_turn):
         # a resend never undoes the owner's stop.
-        if body["resend"] == true
+        if resend
           presence = WorkerPresence.read(id, state_dir: default_state_dir, owner: -> { session_owner(id) })
           return json_response(409, SessionManager::DeliverResult::STOPPED) if policy.decide(presence) == :stopped
         end

@@ -235,7 +235,7 @@ module Samagotchi
           deliver_turn_now(session_id, prompt: prompt, client_id: client_id, images: images, delivery: delivery,
                                        no_interrupt: no_interrupt, author: author, pending_limit: pending_limit,
                                        anchors: anchors, state_dir: state_dir, manager: manager, bridge: bridge,
-                                       enqueued_id: enqueued_id, digest: digest, policy: policy)
+                                       enqueued_id: enqueued_id, digest: digest, policy: policy, resend: resend)
         end
         follow_guard(session_id, state_dir, follow, policy) do
           result = try_delivery.call
@@ -255,19 +255,24 @@ module Samagotchi
       # as a file with no worker wakes one, as its first delivery did. While a
       # worker runs the session its Bridge answers (it knows what is only in
       # memory), but for the look right before a file is written (+last+).
+      # A page's own +resend+ of one that waits in a stopped or an archived
+      # session wakes nothing, and isn't refused either (the page would take the
+      # line back, and an edited one would run beside it): waits_in says where.
       # @return [DeliverResult, nil]
-      def known_delivery(session_id, enqueued_id:, digest:, policy:, state_dir: nil, manager: self, last: false)
+      def known_delivery(session_id, enqueued_id:, digest:, policy:, state_dir: nil, manager: self, last: false, resend: false)
         dir = Session.session_dir(session_id, state_dir: state_dir || Session.default_state_dir)
-        live = delivery_presence(manager, session_id, state_dir).owned?
+        presence = delivery_presence(manager, session_id, state_dir)
+        live = presence.owned?
         return nil if live && !last
 
         known = KnownInput.find(dir, enqueued_id, session: marks_of(session_id, state_dir), live: live) or return nil
         return DeliverResult.new(status: :refused, code: 409, ack: KnownInput::CONFLICT) if known.other?(digest)
 
-        refused = start_for_send(manager, session_id, state_dir, policy, before: true) if known.queued? && !live
+        waits_in = (presence.stop_marked? && "stopped") || (presence.archived? && "archived") || nil if resend && known.queued?
+        refused = start_for_send(manager, session_id, state_dir, policy, before: true) if known.queued? && !live && !waits_in
         refused || DeliverResult.new(status: :accepted, via: :file,
                                      ack: { "status" => "accepted", "enqueued_id" => enqueued_id,
-                                            "session_id" => session_id, **known.to_wire })
+                                            "session_id" => session_id, **known.to_wire, "waits_in" => waits_in }.compact)
       end
 
       # The wake row of a sender's turn or command: its own, or for a page's
@@ -350,14 +355,15 @@ module Samagotchi
       end
 
       private def deliver_turn_now(session_id, prompt:, client_id:, images:, delivery:, no_interrupt:, author:,
-                                   pending_limit:, anchors:, state_dir:, manager:, bridge:, enqueued_id:, digest:, policy:)
+                                   pending_limit:, anchors:, state_dir:, manager:, bridge:, enqueued_id:, digest:, policy:,
+                                   resend:)
         anchors = TurnAnchors.from(anchors)
         session_dir = Session.session_dir(session_id, state_dir: state_dir || Session.default_state_dir)
         bridge ||= lambda do
           link = WorkerLink.await(session_id, session_dir: session_dir, timeout: TURN_BRIDGE_WAIT)
           link.live? ? link.client(session_id) : nil
         end
-        look = { enqueued_id: enqueued_id, digest: digest, policy: policy, state_dir: state_dir, manager: manager }
+        look = { enqueued_id: enqueued_id, digest: digest, policy: policy, state_dir: state_dir, manager: manager, resend: resend }
         known = known_delivery(session_id, **look) if digest
         return known if known
 

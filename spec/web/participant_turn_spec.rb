@@ -104,6 +104,17 @@ RSpec.describe Samagotchi::Web::App, "a participant's turn", :participants_insta
     expect(audit.map { |line| line["reason"] }).to eq(%w[session_stopped])
   end
 
+  it "says that their message waits in a stopped session when their page sends it again" do
+    allow(Samagotchi::SessionManager).to receive(:resume_session)
+    line = { prompt: "still there?", send_id: SecureRandom.uuid }
+    Samagotchi::SessionInbox.write_input(Samagotchi::Session.session_dir(session.id, state_dir: state_dir), prompt: line[:prompt], author: grant.author,
+                                                                                                             enqueued_id: Samagotchi::SessionInbox.enqueued_id_for("page:#{grant.author}:#{line[:send_id]}"))
+    Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
+
+    expect(turn(line.merge(resend: true))).to match([202, include("known" => true, "state" => "queued", "waits_in" => "stopped")])
+    expect(Samagotchi::SessionManager).not_to have_received(:resume_session)
+  end
+
   it "never takes reply_for from a participant's body" do
     expect(turn({ prompt: "check", reply_for: { formatting: "plain" } }).first).to eq(202)
     expect(delivered.last[:anchors]).to be_empty
