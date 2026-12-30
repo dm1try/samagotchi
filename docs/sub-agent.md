@@ -131,7 +131,7 @@ Exit codes, both commands:
 | 3 | `waiting_for_owner` | (a participant's wait, `chi --remote NAME send --wait` with their link's token) their turn waits on the session's owner: a question or an approval it raised, or the owner's step-limit Continue; wait again |
 | 4 | `running` | `--timeout` passed; the turn goes on, wait again |
 | 1 | `refused` | the queued turn was refused before it ran, no turn ran for it: `cancel_reason` `max_wakes` (an agent's message as a visitor, past `session.max_wakes`: [driver and visitor](#an-agents-messages-driver-and-visitor)), or for a participant's wait `revoked` (their link was revoked or expired), `outdated` (their link is an older chi's read-only one) or `cap_reached` (they spent their cap) |
-| 1 | `failed`, `canceled`, `limit`, `removed`, `no_answer`, `error`, `worker_gone`, `stopped` | `detail` says what happened (`limit`: the turn ran out of steps and nobody can be asked, e.g. an older worker; `chi send ID -m '/continue yes'` continues it, except under `guardrails.parent_answers: hard`, where a parent's `/continue yes` is refused as its `chi answer --option Continue` is; `removed`: the `--queue` message waited for was taken back before it ran, no turn ran for it). `failed` adds `error_kind` (the provider error's kind: `credits`, `credits_held`, `rate_limited`, `server`, `auth`, `connection`, …; `chi_error` when chi itself failed, see samagotchi.log) and `retryable` when known; `canceled` adds `cancel_reason` (`user`: a Stop in the web; `session_stopped`: a session stop, `chi sessions stop` or the web's; `worker_stopped`: the turn waited for (a `--queue` message's, a message's to an idle session, the running turn a message merged into or a plain `--wait` saw running) died with its worker (detail "its worker exited mid-turn"), settled by the next one; `hook`; `ctrl_c`; `manual`) and `stopped_by` (the hook that stopped it, e.g. `loop-guard`; `detail` names it too) when known |
+| 1 | `failed`, `canceled`, `limit`, `removed`, `no_answer`, `error`, `worker_gone`, `stopped` | `detail` says what happened (`limit`: the turn ran out of steps and nobody can be asked, e.g. an older worker; `chi send ID -m '/continue yes'` continues it, except under `guardrails.parent_answers: hard`, where a parent's `/continue yes` is refused as its `chi answer --option Continue` is; `removed`: the `--queue` message waited for was taken back before it ran, no turn ran for it). `failed` adds `error_kind` (the provider error's kind: `credits`, `credits_held`, `rate_limited`, `server`, `auth`, `connection`, …; `chi_error` when chi itself failed, see samagotchi.log) and `retryable` when known; `canceled` adds `cancel_reason` (`user`: a Stop in the web; `session_stopped`: a session stop, `chi sessions stop` or the web's; `worker_stopped`: the turn waited for (a `--queue` message's, a message's to an idle session, the running turn a message merged into or a plain `--wait` saw running) died with its worker (detail "its worker exited mid-turn"), settled by the next one; `hook`; `ctrl_c`; `manual`) and `stopped_by` (the hook that stopped it, e.g. `loop-guard`; `detail` names it too) when known; `error` and `worker_gone` add `message_kept: true` when the worker crashed or never came up and your message still waits: it runs at the session's next start, so don't send it again (`detail` has the commands that start it and wait for its answer) |
 | 2 | (no JSON) | usage error, or an option the question doesn't offer |
 | 130 | `running` | Ctrl-C; the turn goes on |
 
@@ -266,9 +266,12 @@ answers from any local process.
   (`chi send --wait -m "…" ID`); a wait ends with `worker_gone` (exit 1).
 - `worker_gone` follows one rule everywhere (`ReplyWait::GONE_AFTER`): no
   worker has owned the session for 5 s while the wait runs (it died without
-  marking the session). A worker chi just started is awaited first (`chi send
-  --new`, a `delegate` child), so a slow boot isn't read as a death; a
-  delegate child whose worker never starts is reported `worker_gone` ("its
+  marking the session), and none is being started. A worker that takes long to
+  start isn't gone: the wait goes on, and your message runs once it is up. A
+  start that died is told after those 5 s, one that isn't up after 30 to 60 s
+  too (your message still runs if it does come up). `message_kept: true` says
+  that your message still waits: don't send it again. A `delegate` child is awaited
+  first: one whose worker never starts is reported `worker_gone` ("its
   worker did not start") once the boot limit (30 s) passes. That await is
   part of the `delegate` call's wait: the call's `timeout` bounds it (the
   child then reads `running`) and the parent's Stop ends it.

@@ -248,7 +248,8 @@ module Samagotchi
         when :done
           reply_result(child_id, status, wait.text)
         when :error
-          result(child_id, status, "the child's worker failed: #{wait.text}; its session shows what happened")
+          result(child_id, status, "the child's worker failed: #{wait.text}; " \
+                                   "#{"#{ParentReport.kept_line(child_id)}; " if wait.message_kept}its session shows what happened")
         when :stopped
           result(child_id, status, "the child was stopped (chi sessions stop); delegate with session: #{child_id} starts it again with a message")
         when :waiting_for_answer
@@ -261,7 +262,8 @@ module Samagotchi
           result(child_id, status, "#{no_reply_text(wait, child_id, strategy: strategy)}; its session shows what happened")
         when :worker_gone
           gone = wait.outcome == DID_NOT_START ? WorkerLink.did_not_start : "the child's worker is gone (it stopped or crashed)"
-          result(child_id, status, "#{gone}; delegate with session: #{child_id} starts it again with a message")
+          again = wait.message_kept ? ParentReport.kept_line(child_id) : "delegate with session: #{child_id} starts it again with a message"
+          result(child_id, status, "#{gone}; #{again}")
         else
           timeout_result(child_id, timeout, reports: reports)
         end
@@ -307,9 +309,18 @@ module Samagotchi
         case boot
         when :canceled then canceled_result(child_id, reports: reports)
         when :timeout then timeout_result(child_id, timeout, reports: reports)
-        else finish(ReplyWait::Result.new(status: :worker_gone, outcome: DID_NOT_START), child_id, timeout: timeout,
-                                                                                           reports: reports)
+        else
+          finish(ReplyWait::Result.new(status: :worker_gone, outcome: DID_NOT_START, message_kept: task_kept(child_id, peers)),
+                 child_id, timeout: timeout, reports: reports)
         end
+      end
+
+      # Whether what was sent to a child with no worker still waits there
+      # (ReplyWait.message_kept): its first task or the follow-up.
+      def task_kept(child_id, peers)
+        sd = peers.state_dir || Session.default_state_dir
+        turn = DelegateCursors.get(peers.session_id, child_id, state_dir: sd).turn
+        ReplyWait.message_kept(Session.load(child_id, state_dir: sd), turn, session_dir: Session.session_dir(child_id, state_dir: sd))
       end
 
       def reply_result(child_id, status, text)

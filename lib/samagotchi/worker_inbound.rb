@@ -136,6 +136,7 @@ module Samagotchi
       # (SessionInbox.write_note), in this form.
       @started_stamp = wall_clock.call.strftime("%Y%m%d%H%M%S%9N")
       @initial_prompt_taken = false
+      @initial_prompt_over = false
       @context_wake_waiting = false
       # The link this one continues, when its notes may still come here
       # (NoteMove.adoption): one listing, at the start.
@@ -296,15 +297,8 @@ module Samagotchi
       true
     end
 
-    # spawn_session hands the first prompt over in last_prompt, but
-    # last_prompt also records every later turn's prompt (and mark_error's
-    # reason), so only a session with no conversation yet has one pending; a
-    # resumed session must not replay its last turn. A context note may
-    # have come before the first prompt ran.
-    # @param session [Session]
-    def self.initial_prompt_pending?(session)
-      session.messages.all? { |m| ContextNote.note?(m) } && !session.last_prompt.to_s.strip.empty?
-    end
+    # SessionInbox.initial_prompt_pending?.
+    def self.initial_prompt_pending?(session) = SessionInbox.initial_prompt_pending?(session)
 
     # The first prompt (.initial_prompt_pending?), taken once by this worker.
     # It stays in the file: its turn's first save puts it in the conversation,
@@ -315,14 +309,16 @@ module Samagotchi
       return nil if @initial_prompt_taken
 
       @initial_prompt_taken = true
-      return nil unless self.class.initial_prompt_pending?(@session)
+      return @session.last_prompt if self.class.initial_prompt_pending?(@session)
 
-      @session.last_prompt
+      initial_prompt_over!
+      nil
     end
 
     # The first prompt's run is over and nothing of it is in the conversation
     # (it was refused): no later worker runs it.
     def forget_initial_prompt
+      initial_prompt_over!
       return unless self.class.initial_prompt_pending?(@session)
 
       @session.last_prompt = ""
@@ -346,9 +342,11 @@ module Samagotchi
       TurnOrigin.of(client_id: client_id || ClientId::FIRST_PROMPT, enqueued_id: session.first_turn_id)
     end
 
-    # Its worker crashed before it took the first prompt (#initial_prompt_taken?):
-    # the prompt waits in input/, as a message sent since does, and the next
-    # start runs it. last_prompt then says why the worker crashed
+    # Its worker crashed before the first prompt's turn began
+    # (#initial_prompt_over?): the prompt waits in input/, as a message sent
+    # since does, and the next start runs it, once: a taken input file goes
+    # when its worker crashes (#take_input), and a refused prompt's is dropped
+    # (SessionInbox.input_taken?). last_prompt then says why the worker crashed
     # (Session.mark_error; a session already errored holds only that). Named by
     # the session's creation, so it runs before what was sent since. Not a
     # schedule's: its next firing sends it again, and skips a session with a
@@ -370,8 +368,12 @@ module Samagotchi
       Log.warn(:worker, "first_prompt_requeue_failed", error: e.class.name, msg: e.message)
     end
 
-    # Whether this worker took the first prompt (or saw there is none).
-    def initial_prompt_taken? = !!@initial_prompt_taken
+    # The first prompt must not run again: its turn began (from there on the
+    # turn's own record says how it ended, Worker#run_engine_turn), it was
+    # refused or was a command, or this worker found none.
+    def initial_prompt_over! = @initial_prompt_over = true
+
+    def initial_prompt_over? = @initial_prompt_over
 
     # The first prompt as a command (queued): the session was saved as
     # running for a turn that won't run.
@@ -379,6 +381,7 @@ module Samagotchi
     def initial_command?(prompt)
       return false unless queue_as_command(prompt, initial_origin)
 
+      initial_prompt_over!
       # A private first prompt (refused): its words leave the session's
       # preview too, so no list shows them (spawn_session saved them there).
       @session.first_preview = "" if private_line?(prompt)

@@ -175,6 +175,101 @@ RSpec.describe Samagotchi::ReplyWait do
     expect(wait.status).to eq(:stopped)
   end
 
+  it "says of a failed worker whether the awaited message still waits, as it is after the error" do
+    dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
+    set(status: "error", last_prompt: "boom")
+    expect(wait(turn: "x1").message_kept).to be_nil
+
+    file = Samagotchi::SessionInbox.write_input(dir, prompt: "hi", enqueued_id: "x1")
+    expect(wait(turn: "x1")).to have_attributes(status: :error, text: "boom", message_kept: true)
+    expect(wait(turn: "x2").message_kept).to be_nil
+    expect(wait.message_kept).to be_nil
+
+    Samagotchi::SessionInbox.claim_input_file(file)
+    expect(wait(turn: "x1").message_kept).to be_nil
+  end
+
+  it "says of a gone worker whether the message still waits: its file, or a first prompt no worker took" do
+    s = make(status: "running")
+    s.first_turn_id = "f1"
+    s.last_prompt = "first"
+    s.save(state_dir: tmpdir)
+    gone = lambda do |turn|
+      described_class.call(s.id, state_dir: tmpdir, cursor: nil, poll_interval: 0.01, timeout: 5, owner_grace: 0.05, turn: turn)
+    end
+    expect(gone.call("f1")).to have_attributes(status: :worker_gone, message_kept: true)
+    expect(gone.call("x1")).to have_attributes(status: :worker_gone, message_kept: nil)
+    Samagotchi::SessionInbox.write_input(Samagotchi::Session.session_dir(s.id, state_dir: tmpdir), prompt: "hi", enqueued_id: "x1")
+    expect(gone.call("x1").message_kept).to be(true)
+
+    s.messages = [{ role: "user", content: "first" }]
+    s.save(state_dir: tmpdir)
+    expect(gone.call("f1")).to have_attributes(status: :worker_gone, message_kept: nil)
+  end
+
+  describe "an earlier worker's error, there before the message" do
+    before { set(status: "error", last_prompt: "boom") }
+
+    def dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
+
+    # The start's marker, then the worker's lock, then (+settle+) its save.
+    def start_worker(settle: true)
+      Samagotchi::StartingMarker.mark(session.id, state_dir: tmpdir)
+      later do
+        own_by_worker
+        Samagotchi::StartingMarker.clear(session.id, state_dir: tmpdir)
+        looked(2)
+        set(status: "idle") if settle
+        looked(2)
+        yield
+      end
+    end
+
+    it "doesn't end the wait while a worker is starting, nor before it settled the error" do
+      start_worker { Samagotchi::SessionInbox.write_output(dir, "the answer", enqueued_id: "x1") }
+      expect(wait(turn: "x1")).to have_attributes(status: :done, text: "the answer")
+    end
+
+    it "ends it when the start dies" do
+      Samagotchi::StartingMarker.mark(session.id, state_dir: tmpdir)
+      later { Samagotchi::StartingMarker.clear(session.id, state_dir: tmpdir) }
+      expect(wait(turn: "x1")).to have_attributes(status: :error, text: "boom")
+    end
+
+    it "ends it at once when the new worker crashes for the same reason, settled between or not" do
+      [true, false].each do |settle|
+        # Not marked leaving yet, as when Worker#crashed rings the parent.
+        start_worker(settle: settle) { set(status: "error", last_prompt: "boom") }
+        expect(wait(turn: "x1", timeout: 5)).to have_attributes(status: :error, text: "boom")
+        threads.each(&:join)
+        locks.pop.release
+      end
+    end
+  end
+
+  it "ends on an error that came after the wait began, though a worker starts" do
+    later do
+      Samagotchi::StartingMarker.mark(session.id, state_dir: tmpdir)
+      set(status: "error", last_prompt: "boom")
+    end
+    expect(wait(turn: "x1")).to have_attributes(status: :error, text: "boom")
+  end
+
+  # The worker queues its first prompt, then marks the session: a wait that
+  # looked at the inbox before both reads it again.
+  it "reads the kept message after the error, not from before it" do
+    dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
+    allow(Samagotchi::Session).to receive(:load).and_wrap_original do |original, *args, **kwargs|
+      unless @crashed
+        @crashed = true
+        Samagotchi::SessionInbox.write_input(dir, prompt: "hi", enqueued_id: "x1")
+        set(status: "error", last_prompt: "boom")
+      end
+      original.call(*args, **kwargs)
+    end
+    expect(wait(turn: "x1")).to have_attributes(status: :error, message_kept: true)
+  end
+
   it "stops when cancelled" do
     flag = [false]
     later { flag[0] = true }
@@ -1266,6 +1361,36 @@ RSpec.describe Samagotchi::ReplyWait do
     end
     expect(wait(owner_grace: 1).text).to eq("came back")
     expect(looks).to be >= 5
+  end
+
+  it "reports no worker gone while one is being started, and one whose start died" do
+    starter = spawn("sleep", "60")
+    Samagotchi::StartingMarker.mark(session.id, state_dir: tmpdir, pid: starter)
+    expect(wait(owner_grace: 0.1, timeout: 0.6).status).to eq(:timeout)
+
+    Process.kill("KILL", starter)
+    Process.wait(starter)
+    expect(wait(owner_grace: 0.1).status).to eq(:worker_gone)
+  end
+
+  it "counts the grace from the start's end, not from the wait's" do
+    fresh = true
+    allow(Samagotchi::StartingMarker).to receive(:fresh?) { fresh }
+    ended = nil
+    # sleep-ok: the start takes longer than the grace
+    later(0.5) do
+      fresh = false
+      ended = described_class.monotonic
+    end
+    expect(wait(owner_grace: 0.3, timeout: 10).status).to eq(:worker_gone)
+    expect(described_class.monotonic - ended).to be >= 0.25
+  end
+
+  it "reads the starting marker only with no owner (it looks at every poll)" do
+    own_by_worker
+    allow(Samagotchi::StartingMarker).to receive(:fresh?).and_call_original
+    expect(wait(owner_grace: 0.1, timeout: 0.3).status).to eq(:timeout)
+    expect(Samagotchi::StartingMarker).not_to have_received(:fresh?)
   end
 
   it "raises for a missing session" do

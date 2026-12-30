@@ -933,7 +933,8 @@ module Samagotchi
                       last_turn_id: json["last_turn_id"])
       end
 
-      RESULT_FIELDS = %i[text file outcome limit error_kind retryable cancel_reason stopped_by kept_steps turn_id origin].freeze
+      RESULT_FIELDS = %i[text file outcome limit error_kind retryable cancel_reason stopped_by kept_steps turn_id origin
+                         message_kept].freeze
       private_constant :RESULT_FIELDS
 
       def result_of(json)

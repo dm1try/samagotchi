@@ -138,6 +138,23 @@ RSpec.describe Samagotchi::ParentReport do
     end
   end
 
+  it "says that a failed worker's message is kept, must not be sent again, and what starts it and waits for it" do
+    kept = Samagotchi::ReplyWait::Result.new(status: :error, text: "boom", turn_id: "t1", message_kept: true)
+    expect(json(kept)).to eq(
+      "status" => "error", "session_id" => id, "turn_id" => "t1", "message_kept" => true,
+      "detail" => "the worker failed: boom; the message is kept and runs at the session's next start, so don't send it again: " \
+                  "chi --resume #{id} starts it; then chi send --wait --turn t1 #{id} waits for its answer; " \
+                  "chi --attach #{id} shows what happened"
+    )
+    expect(described_class.exit_status(kept)).to eq(1)
+    gone = Samagotchi::ReplyWait::Result.new(status: :worker_gone, message_kept: true)
+    expect(json(gone)).to include(
+      "status" => "worker_gone", "message_kept" => true,
+      "detail" => "the worker is gone; the message is kept and runs at the session's next start, so don't send it again: " \
+                  "chi --resume #{id} starts it; chi --attach #{id} shows what happened"
+    )
+  end
+
   # A participant's queued turn the worker refused (its settled record; chi
   # web's participant wait sends the reason and no outcome): refused, exit 1.
   it "words a revoked participant turn as either end of their link (the worker's \"revoked\" is both)" do

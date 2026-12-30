@@ -22,11 +22,12 @@ module Samagotchi
   # The delegate tools and `chi send --wait` wrap it in their own words.
   module ReplyWait
     POLL_INTERVAL = 0.5
-    # The one dead-worker rule: no owner of any kind this long while
-    # waiting (a Target's owner_grace) and the worker is gone (it died
-    # before it could mark the session). A caller that just spawned or woke
-    # a worker awaits it first (Tools::Delegate.await_worker,
-    # SendCommand#deliver_new), so a booting worker isn't read as gone.
+    # The one dead-worker rule: no owner of any kind and no worker being
+    # started (StartingMarker.fresh?) this long while waiting (a Target's
+    # owner_grace), and the worker is gone (it died before it could mark
+    # the session). A start that dies ends the marker with it. One that hangs
+    # ends it too: WORKER_START_GRACE (30 s) after the starter forked the
+    # worker, StartingMarker::STALE (60 s) at the latest.
     GONE_AFTER = 5
     # A worker's sidecar feature (Bridge::FEATURES): its running turn's
     # checkpoint mark (InterruptedTurn#enqueued_id), a continue turn and a
@@ -71,8 +72,12 @@ module Samagotchi
     # @!attribute origin [String, nil] "command" for a :no_reply that a
     #   file-delivered session command settled (no turn ran:
     #   TurnCheckpoint.record_command_outcome); nil otherwise
+    # @!attribute message_kept [Boolean, nil] true for an :error or a
+    #   :worker_gone whose awaited message (turn:) still waits
+    #   (ReplyWait.message_kept): the session's next start runs it, so
+    #   sending it again would run it twice
     Result = Struct.new(:status, :text, :file, :question, :outcome, :limit, :error_kind, :retryable, :cancel_reason,
-                        :stopped_by, :kept_steps, :session, :turn_id, :origin, keyword_init: true)
+                        :stopped_by, :kept_steps, :session, :turn_id, :origin, :message_kept, keyword_init: true)
 
     # A turn a wait with no turn: saw running with its checkpoint mark:
     # last_turn's ended_at then and the names of the input files claimed
@@ -173,6 +178,21 @@ module Samagotchi
     # A session whose turn ended after the baseline was taken (Baseline#
     # turn_ended_since?); false with no baseline.
     def turn_ended_since?(session, baseline) = baseline ? baseline.turn_ended_since?(session) : false
+
+    # Whether the message of +turn+ still waits for a worker, now that none
+    # runs: its input file (a crashed worker's first prompt too:
+    # WorkerInbound.requeue_initial_prompt), or a new session's first prompt
+    # no worker took, which has no file. Not told: a message whose worker
+    # was killed between its claim and its turn (LeftInputs decides that at
+    # the next start).
+    # @param session [Session] as loaded now
+    # @return [true, nil] Result#message_kept
+    def message_kept(session, turn, session_dir:)
+      return true if SessionInbox.waiting_input(session_dir, turn)
+      return nil if turn.to_s.empty? || session.first_turn_id != turn || session.status == Session::STATUS_ERROR
+
+      true if SessionInbox.initial_prompt_pending?(session)
+    end
 
     # The turn a caller that sent nothing means (chi answer, chi send --wait
     # with no message): the one running now (its checkpoint mark's

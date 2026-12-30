@@ -1045,7 +1045,8 @@ RSpec.describe Samagotchi::SendCommand, "--wait" do
       owner[0] = nil
 
       expect(run("--new", "--wait", "-m", "x")).to eq(1)
-      expect(err.string).to end_with("chi send: the worker is gone; #{via.shows(@started.id)} shows what happened\n")
+      expect(err.string).to end_with("chi send: the worker is gone; #{Samagotchi::ParentReport.kept_line(@started.id, @started.first_turn_id, via: via)}; " \
+                                    "#{via.shows(@started.id)} shows what happened\n")
     end
 
     it "reports a failed worker and a stopped session" do

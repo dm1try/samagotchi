@@ -101,6 +101,22 @@ RSpec.describe Samagotchi::Tools::AskSession do
     expect(deliveries.size).to eq(1)
   end
 
+  # What QUESTION_KEPT promises: a question no worker took is sent again
+  # under its first id, which a worker runs once (WorkerInbound#take_input).
+  it "sends a kept question again under the same id, which wakes a worker" do
+    stub_const("Samagotchi::ReplyWait::GONE_AFTER", 0.1)
+    asked = make
+    allow(access).to receive(:deliver_turn) do |id, **options|
+      deliveries << [id, options]
+      Samagotchi::SessionInbox.write_input(dir_of(asked), prompt: options[:prompt], enqueued_id: options[:enqueued_id])
+      Samagotchi::SessionManager::DeliverResult.new(status: :accepted, via: :file, ack: { "enqueued_id" => options[:enqueued_id] })
+    end
+
+    2.times { expect(ask("Slow?", session: asked.id)).to include("its worker is gone; the question is kept") }
+    expect(deliveries.size).to eq(2)
+    expect(deliveries.map { |_id, options| options[:enqueued_id] }.uniq.size).to eq(1)
+  end
+
   it "gives a token while the turn still runs, which a second call (token only) waits on to the answer" do
     asked = make(status: "running")
     own(asked)
@@ -132,6 +148,20 @@ RSpec.describe Samagotchi::Tools::AskSession do
     allow(access).to receive(:wait_reply).and_return(Samagotchi::ReplyWait::Result.new(status: :waiting_for_answer, question: pending))
     expect(ask(session: asked.id)).to eq("Session #{asked.id[0, 8]} waits on a question for its user: not answered. " \
                                          "Tell your user; it waits in chi web (or chi --attach #{asked.id[0, 8]})")
+  end
+
+  it "says of a crashed worker's question that it is kept, only when it is" do
+    asked = make
+    worker
+    results = %i[error worker_gone].product([true, nil]).map do |status, kept|
+      Samagotchi::ReplyWait::Result.new(status: status, text: ("boom" if status == :error), message_kept: kept)
+    end
+    allow(access).to receive(:wait_reply).and_return(*results)
+    head = "Error: session #{asked.id[0, 8]}:"
+    expect(Array.new(4) { |n| ask("Question #{n}", session: asked.id) }).to eq(
+      ["#{head} error boom; #{described_class::QUESTION_KEPT}", "#{head} error boom",
+       "#{head} its worker is gone; #{described_class::QUESTION_KEPT}", "#{head} its worker is gone; ask again to start a fresh one"]
+    )
   end
 
   it "refuses before sending: no session, itself, a link continued into it, a command line, a question too big" do

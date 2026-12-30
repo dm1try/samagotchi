@@ -48,6 +48,9 @@ module Samagotchi
         # runs next.
         @running_look = nil
         @gone_since = nil
+        # Whether the session shows an error from before the wait
+        # (#old_error?); nil before the first look.
+        @old_error = nil
       end
 
       # @return [Result]
@@ -177,11 +180,30 @@ module Samagotchi
       end
 
       def status_end(session)
+        return nil if old_error?(session)
+
         case session.status
-        when Session::STATUS_ERROR then Result.new(status: :error, text: session.last_prompt.to_s.strip, session: session)
+        when Session::STATUS_ERROR then Result.new(status: :error, text: session.last_prompt.to_s.strip, session: session,
+                                                   message_kept: message_kept(session))
         when Session::STATUS_STOPPED then Result.new(status: :stopped, session: session)
         end
       end
+
+      # An earlier worker's error, there at the wait's first look, while the
+      # worker that runs the message is on its way: that one settles it once
+      # it holds the lock (StartupPart#settle_stale_status). It ends the
+      # wait if that start dies; the new worker's own crash ends it too, the
+      # same reason or not (Liveness#starting_after?).
+      def old_error?(session)
+        error = session.status == Session::STATUS_ERROR
+        @old_error = error if @old_error.nil?
+        @old_error &&= error && @live.starting_after?(session.updated_at)
+      end
+
+      # Read here, after the load that saw the end: a crashing worker queues
+      # its first prompt before it marks the session (Worker#crashed), and
+      # #look_at_input's read is from before the load.
+      def message_kept(session) = ReplyWait.message_kept(session, @turn, session_dir: @session_dir)
 
       # Only a question a live worker holds waits for an answer (the lists'
       # rule): one a dead worker left waits for no one, and a one-turn chi run's is
@@ -330,10 +352,10 @@ module Samagotchi
       def owner_gone(session)
         return nil unless @owner_grace
 
-        if @live.owner?
+        if @live.owner? || @live.starting?
           @gone_since = nil
         elsif ReplyWait.monotonic - (@gone_since ||= ReplyWait.monotonic) > @owner_grace
-          return Result.new(status: :worker_gone, session: session)
+          return Result.new(status: :worker_gone, session: session, message_kept: message_kept(session))
         end
         nil
       end

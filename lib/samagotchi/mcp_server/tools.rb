@@ -138,7 +138,8 @@ module Samagotchi
         more = @cancelled ? { cancelled: @cancelled } : {}
         result = exchange.wait(id, target, timeout: @slice, **more)
         token = SessionAccess::Exchange::Token.dump(id, target) if result.status == :timeout
-        Text.wait_result(result, session_id: id, token: token, strategy: @access.parent_strategy(id))
+        Text.wait_result(result, session_id: id, token: token, strategy: @access.parent_strategy(id),
+                                  via: @access.invocation)
       end
 
       def answer(arguments)
@@ -166,7 +167,8 @@ module Samagotchi
         else
           extra = outcome.answered_here ? {} : { answered_here: false }
           result = Text.wait_result(outcome.result, session_id: outcome.session_id, token: outcome.token,
-                                                    strategy: @access.parent_strategy(outcome.session_id), extra: extra)
+                                                    strategy: @access.parent_strategy(outcome.session_id), extra: extra,
+                                                    via: @access.invocation)
           outcome.answered_here ? result : Text.not_answered(result, question_id)
         end
       end

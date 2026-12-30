@@ -451,8 +451,8 @@ RSpec.describe "delegate tools" do
         out = described_class.call("count the specs", timeout: 5, peers: peers)
 
         child_id = (session_files - [parent.id]).first
-        expect(out).to eq("session: #{child_id}\nstatus: worker_gone\nits worker did not start; delegate with " \
-                          "session: #{child_id} starts it again with a message")
+        expect(out).to eq("session: #{child_id}\nstatus: worker_gone\nits worker did not start; the message is kept and runs at the " \
+                          "session's next start, so don't send it again: chi --resume #{child_id} starts it")
       end
 
       it "waits for a slow-booting child's worker instead of calling it gone", :real_boot do
@@ -1362,6 +1362,14 @@ RSpec.describe "delegate tools" do
 
       set_status(child, "stopped")
       expect(wait).to include("status: stopped\nthe child was stopped (chi sessions stop)")
+    end
+
+    it "says that a crashed child's task is kept for its next start" do
+      result = Samagotchi::ReplyWait::Result.new(status: :error, text: "boom", message_kept: true)
+      expect(described_class.finish(result, child.id, timeout: 5)).to eq(
+        "session: #{child.id}\nstatus: error\nthe child's worker failed: boom; the message is kept and runs at the session's " \
+        "next start, so don't send it again: chi --resume #{child.id} starts it; its session shows what happened"
+      )
     end
 
     it "times out with the attach hint while the child still runs" do

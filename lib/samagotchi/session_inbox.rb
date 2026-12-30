@@ -279,6 +279,17 @@ module Samagotchi
       Dir.children(dir).select { |f| f.end_with?(suffix) }.max
     end
 
+    # Whether a new session's first prompt, which has no input file, still
+    # waits to run. spawn_session hands it over in last_prompt, but
+    # last_prompt also records every later turn's prompt (and mark_error's
+    # reason), so only a session with no conversation yet has one pending; a
+    # resumed session must not replay its last turn. A context note may have
+    # come before the first prompt ran.
+    # @param session [Session]
+    def self.initial_prompt_pending?(session)
+      session.messages.all? { |m| ContextNote.note?(m) } && !session.last_prompt.to_s.strip.empty?
+    end
+
     # Evidence that a prior worker took this input: a saved or interrupted
     # turn, its reply, or a mid-turn merge record. A restarted worker's
     # in-memory id ledger cannot cover these deliveries.

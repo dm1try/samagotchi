@@ -64,7 +64,9 @@ RSpec.describe Samagotchi::WorkerInbound do
   let(:stopped) { [false] }
   let(:queued) { [] }
   let(:awaiting) { [false] }
-  let(:inbound) do
+  let(:inbound) { build_inbound }
+
+  def build_inbound
     described_class.new(session: session, state_dir: tmpdir, session_dir: session_dir, engine: engine, event_log: engine.event_log,
                         turn_state: turn_state, context_absorber: absorber, wakes: wakes, awaiting_continue: -> { awaiting[0] },
                         stopped: -> { stopped[0] },
@@ -250,6 +252,21 @@ RSpec.describe Samagotchi::WorkerInbound do
       expect(inbound.take_initial_prompt).to eq("count the specs")
       expect(described_class.initial_prompt_pending?(saved)).to be(true)
       expect(inbound.take_initial_prompt).to be_nil
+    end
+
+    # #crashed queues it again until then.
+    it "is over once its turn began, it was refused or there was none, not once it was taken" do
+      expect(inbound.initial_prompt_over?).to be(false)
+      session.last_prompt = "count the specs"
+      inbound.take_initial_prompt
+      expect(inbound.initial_prompt_over?).to be(false)
+      inbound.forget_initial_prompt
+      expect(inbound.initial_prompt_over?).to be(true)
+
+      none = build_inbound
+      session.last_prompt = ""
+      none.take_initial_prompt
+      expect(none.initial_prompt_over?).to be(true)
     end
 
     it "forgets a first prompt that ran nothing, and leaves a conversation's last prompt" do
