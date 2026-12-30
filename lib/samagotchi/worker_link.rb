@@ -145,6 +145,11 @@ module Samagotchi
 
     module_function
 
+    # What chi web's answer to a command that didn't go in starts with. A
+    # remote terminal says it in its own words and drops this
+    # (WebBridgeClient::Mapping).
+    COMMAND_NOT_RUN = "the command was not run"
+
     def not_live(session_id) = "no live worker for session #{session_id}"
     # A worker that is there but can't be asked yet, or any more (chi web's
     # answer to a command it didn't pass on).

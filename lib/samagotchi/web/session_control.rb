@@ -213,7 +213,7 @@ module Samagotchi
                               values: body["values"], web: (held_web(req) if held), wake: wake)
         end
         client = wake ? live_bridge_client(id, within: @bridge_wait_timeout.to_f) : bridge_client(id)
-        relay(id, client, request, what: "the command was not run", cant: "run commands", woken: wake) do |reply|
+        relay(id, client, request, what: WorkerLink::COMMAND_NOT_RUN, cant: "run commands", woken: wake) do |reply|
           next held_reply(line, reply) if held && HELD_STATUSES.include?(reply.status)
 
           case reply.status

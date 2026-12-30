@@ -1278,6 +1278,8 @@ module Samagotchi
       # @param woken [Boolean] the route started the worker and waited for it:
       #   without a client the answer says why (#worker_late)
       def relay(id, client, request, what:, cant:, woken: false)
+        # The worker may have come up just after the wait: nothing was sent yet.
+        client ||= bridge_client(id) if woken
         return woken ? worker_late(id, what) : not_live(id) unless client
 
         reply = request.call(client)
@@ -1308,22 +1310,28 @@ module Samagotchi
 
       # The worker a request started (or found leaving) couldn't take it in
       # time, and nothing queued it: 503 not_live as every relay without a
-      # worker, its detail saying that +what+ didn't happen and whether the
-      # worker still comes.
+      # worker, its detail saying that +what+ didn't happen, whether the
+      # worker still comes, and to try again unless the session was stopped
+      # meanwhile (a retry would start it again).
       def worker_late(id, what)
         link = worker_link(id)
-        return not_live(id) if link.is_a?(WorkerLink::Skew) || (link.worker_owned? && link.owner&.deleting?)
+        stopped = Session.stopped_marker?(id, state_dir: default_state_dir)
+        again = ", try again in a moment" unless stopped
+        why = if link.is_a?(WorkerLink::Leaving) then "#{again}: #{WorkerLink.still_stopping(id)}"
+              elsif stopped || !worker_coming?(id, link) then ": #{WorkerLink.not_live(id)}"
+              elsif link.is_a?(WorkerLink::Starting) && link.stuck then ": #{format(LaunchMode::BRIDGE_LATE, id)}"
+              else "#{again}: #{WorkerLink.still_starting(id)}"
+              end
+        error_response(503, "not_live", "#{what}#{why}")
+      end
 
-        if link.is_a?(WorkerLink::Starting) && link.stuck
-          error_response(503, "not_live", "#{what}: #{format(LaunchMode::BRIDGE_LATE, id)}")
-        elsif link.is_a?(WorkerLink::Leaving)
-          error_response(503, "not_live", "#{what}, try again in a moment: #{WorkerLink.still_stopping(id)}")
-        # A worker just spawned has no lock yet: its marker says it comes.
-        elsif link.worker_owned? || StartingMarker.fresh?(id, state_dir: default_state_dir)
-          error_response(503, "not_live", "#{what}, try again in a moment: #{WorkerLink.still_starting(id)}")
-        else
-          not_live(id)
-        end
+      # A worker holds the session (not a deleter, nor a newer chi's worker),
+      # or was just spawned and has no lock yet: its marker says it comes.
+      def worker_coming?(id, link)
+        return false if link.is_a?(WorkerLink::Skew)
+        return !link.owner&.deleting? if link.worker_owned?
+
+        StartingMarker.fresh?(id, state_dir: default_state_dir)
       end
 
       # A live worker refused or failed the request (a 500 in its handler, a

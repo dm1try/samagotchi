@@ -91,12 +91,15 @@ module Samagotchi
         end
 
         # A worker that left during a held wait says so (WorkerLink.unanswered),
-        # and so does one that starts or stops (App#worker_late: what didn't
-        # happen, then why); anything else is no live worker.
+        # and so does one that starts or stops (App#worker_late), without its
+        # "the command was not run": the terminal's line says so already.
+        # Anything else is no live worker.
         def unreachable_words(json, session_id)
           known = [WorkerLink.unanswered(session_id), WorkerLink.still_starting(session_id), WorkerLink.still_stopping(session_id),
                    format(LaunchMode::BRIDGE_LATE, session_id)]
-          json["detail"].to_s.end_with?(*known) ? json["detail"] : WorkerLink.not_live(session_id)
+          return WorkerLink.not_live(session_id) unless json["detail"].to_s.end_with?(*known)
+
+          json["detail"].sub(/\A#{WorkerLink::COMMAND_NOT_RUN}[,:] /o, "")
         end
 
         def bridge(status, **body) = BridgeClient::Response.new(status: status, body: JSON.generate(body.compact))

@@ -412,7 +412,7 @@ a turn's records, L9). Every reply goes through **one status mapper**,
 
 | chi web's answer | What the loop gets |
 |---|---|
-| 503 `not_live`, 404 `not_found` | raises `Unreachable` (< `IOError`): "no live worker for session ID on NAME" (`WorkerLink.not_live` plus " on NAME", in `WebBridgeClient::Mapping.response`); chi web's own words when it says that the worker is still starting or stopping (`App#worker_late`) |
+| 503 `not_live`, 404 `not_found` | raises `Unreachable` (< `IOError`): "no live worker for session ID on NAME" (`WorkerLink.not_live` plus " on NAME", in `WebBridgeClient::Mapping.response`); chi web's own words when it says that the worker is still starting or stopping (`App#worker_late`), without their "the command was not run" |
 | 502 `bridge_secret` (stream) | `Refused(:bridge_secret)`; `EventStream` ends with `stream_closed bridge_secret` |
 | 504 (any) | `Response(408, {error: deadline_passed})`: the loop's late line |
 | 501 with `command` (`/command`) | `Response(400, {error: unknown_command, command})`: the loop names the command |

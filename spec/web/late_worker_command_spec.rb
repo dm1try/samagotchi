@@ -104,7 +104,38 @@ RSpec.describe Samagotchi::Web::App, "a command while its worker starts or leave
     allow(Process).to receive(:spawn).and_return(dead)
     app(bridge_wait_timeout: 0.05)
 
-    expect(post).to eq(not_live("no live worker for session #{session.id}"))
+    expect(post).to eq(not_live("the command was not run: no live worker for session #{session.id}"))
+  end
+
+  # A Stop pressed while it waits: the starter's marker is still fresh.
+  it "invites no retry when the session was stopped during the wait" do
+    Samagotchi::StartingMarker.mark(session.id, state_dir: state_dir)
+    allow(Samagotchi::WorkerLink).to receive(:await) do
+      Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
+      none_link
+    end
+    expect(post).to eq(not_live("the command was not run: no live worker for session #{session.id}"))
+
+    Samagotchi::Session.clear_stopped(session.id, state_dir: state_dir)
+    worker_holds_the_lock
+    allow(Samagotchi::WorkerLink).to receive(:await) do
+      Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
+      @lock.mark_leaving(wait: 20)
+      Samagotchi::WorkerLink::Leaving.new(owner: nil)
+    end
+    expect(post).to eq(not_live("the command was not run: the worker for session #{session.id} is still stopping"))
+  end
+
+  it "sends to a worker that came up just after the wait" do
+    worker_holds_the_lock
+    allow(Samagotchi::WorkerLink).to receive(:await) do
+      Samagotchi::WorkerSidecar.new(port: 4100, pid: Process.pid, secret: "5e" * 32, protocol: Samagotchi::WorkerLink::PROTOCOL,
+                                    version: Samagotchi::VERSION).write(session_dir)
+      Samagotchi::WorkerLink::Starting.new(owner: nil)
+    end
+
+    expect(post.first).to eq(202)
+    expect(bridge).to have_received(:post_command).once
   end
 
   it "names chi home doctor for a worker that holds the session and never came up" do
