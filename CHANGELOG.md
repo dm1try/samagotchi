@@ -14,6 +14,10 @@ and commands may change between minor versions. How releases are made:
 - An agent can give a new delegate child bundles that `bundle.on_demand` leaves out: `delegate(task: …, bundles: "mermaid, wiki")`. The tool's text grew by one argument, so a session that declares `delegate` reads its prompt again once after the update ([docs/configuration.md](docs/configuration.md#bundles-on-demand)).
 - For a bundle that was out of the session, the agent's `plugin_reload` card says it stays in this session, after a restart too.
 
+### Changed
+
+- known-names 0.2.6 is marked as a guard: chi always loads it, also when `bundle.on_demand` lists it.
+
 ## [0.228.0] - 2026-12-30
 
 ### Added

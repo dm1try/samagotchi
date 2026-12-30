@@ -15,9 +15,9 @@ bundles:
     digest: sha256:4616f1df65e57076bec9a07470d24544e33adbba2786ea16332894598c7adede
   known-names:
     repo: https://github.com/dm1try/chi-known-names
-    tag: v0.2.5
-    commit: ecf737f47ff145717bb828c3ae26e8d6658fe630
-    digest: sha256:3d8eca1a2e6dbd5d5f7a42fe8f27d50fed42acdeef5f1fb1d1ebd4c16bfd9cdd
+    tag: v0.2.6
+    commit: fd3cc9223488526c3dc9f93a5bc3167501fa8fce
+    digest: sha256:d42f76920c0389c7646240f80a1372ab96a3d733ff6b171b18972f9b6e6b951a
   model-notes:
     repo: https://github.com/dm1try/chi-model-notes
     tag: v0.2.1
