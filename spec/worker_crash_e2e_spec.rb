@@ -22,6 +22,10 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
   let(:log) { File.join(dir, "state", "samagotchi", Samagotchi::LogPath::FILENAME) }
   let(:manager) { Samagotchi::SessionManager }
   let(:killed) { [] }
+  # One pixel.
+  let(:dot_png) do
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==".unpack1("m")
+  end
 
   around do |example|
     write_chat_host(dir, server)
@@ -48,12 +52,16 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
     expect(witness.checked.keys).to include(*example.metadata.fetch(:proves))
   end
 
-  def start
-    @session = spawn_session_for_spec(prompt: "first", working_directory: dir, model_name: "spec-model")
+  # +prompt+ nil: a session made empty, as chi web's start page does.
+  def start(prompt: "first")
+    @session = spawn_session_for_spec(prompt: prompt, working_directory: dir, model_name: "spec-model")
   end
 
-  def say(text, delivery: "queue")
-    expect(manager.deliver_turn(@session.id, prompt: text, client_id: "cli:send", delivery: delivery).status).to eq(:accepted)
+  # @return [String] the message's id
+  def say(text, delivery: "queue", client_id: "cli:send", **)
+    sent = manager.deliver_turn(@session.id, prompt: text, client_id: client_id, delivery: delivery, **)
+    expect(sent.status).to eq(:accepted)
+    sent.ack.fetch("enqueued_id")
   end
 
   # Starts the session with a worker that kills itself as +at+ begins
@@ -64,27 +72,33 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
     start
   end
 
-  # The next +count+ workers get +env+ (spec/support/kill_at.rb).
-  def spoil_workers(count, env)
+  # The next +count+ workers get +env+ (spec/support/kill_at.rb), the ones after
+  # them one of +after+ each.
+  def spoil_workers(count, env, after: [])
+    spoils = ([env] * count) + after
     allow(manager).to receive(:worker_command).and_wrap_original do |original, *args, **options|
       ruby, *rest = original.call(*args, **options)
-      next [ruby, *rest] if (count -= 1).negative?
+      next [ruby, *rest] unless (env = spoils.shift)
 
       ["/usr/bin/env", env, ruby, "-r", File.expand_path("support/kill_at.rb", __dir__), *rest]
     end
   end
 
   # Starts the session with +count+ workers that crash as +at+ begins.
-  def start_and_crash_at(at, count: 1)
+  def start_and_crash_at(at, count: 1, prompt: "first")
     spoil_workers(count, "RAISE_AT=#{at}")
     server.answer("PONG")
-    start
+    start(prompt: prompt)
   end
 
-  def wait_for_first
+  def wait_for_first = wait_for_turn(@session.first_turn_id)
+
+  def wait_for_turn(id)
     Samagotchi::ReplyWait.call(@session.id, state_dir: Samagotchi::Session.default_state_dir, cursor: nil, timeout: 30,
-                                            poll_interval: 0.01, turn: @session.first_turn_id, queued: true)
+                                            poll_interval: 0.01, turn: id, queued: true)
   end
+
+  def waiting_texts = waiting_inputs.sort.map { |file| Samagotchi::SessionInbox.read_input(file).prompt }
 
   # How often the model was asked with +text+ as the last message.
   def asked(text) = server.requests.count { |r| r.path == FakeProviderServer::CHAT_PATH && r.json["messages"].last["content"].to_s.include?(text) }
@@ -138,6 +152,7 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
   end
 
   def session_dir = Samagotchi::Session.session_dir(@session.id)
+  def worker_pids = records.select { |r| r.tag == "worker" && r.event == "start" }.map(&:pid)
   def waiting_inputs = Samagotchi::SessionInbox.find_new_input_files(session_dir)
   def records = File.open(log) { |io| Samagotchi::LogLine.each_record(io).to_a }
 
@@ -291,6 +306,90 @@ RSpec.describe "a worker that is killed, stopped or restarted in the middle of a
       say("second")
       expect_conversation(/the previous turn failed/, "second", "PONG")
       expect(asked("first")).to eq(1)
+    end
+  end
+
+  # The same rule for a message sent to a session that is there.
+  describe "a message whose worker crashed after taking it" do
+    let(:between) { "Samagotchi::Worker::SendersPart#user_input" }
+    let(:kept) { { status: :error, text: "planted crash", message_kept: true } }
+
+    # A plain message (chi send's), not a queued one: a wait can still name it.
+    it "runs once at the next start when its turn had not begun, before what was sent since",
+       proves: %i[turn_ends message_taken] do
+      start_and_crash_at("#{between}@2")
+      expect_conversation("first", "PONG")
+      id = say("second", delivery: nil)
+      expect(wait_for_turn(id)).to have_attributes(kept)
+      expect_crashed(1, messages: %w[first PONG])
+      expect(waiting_texts).to eq(["second"])
+      known = Samagotchi::ReplyWait.known_turn?(Samagotchi::Session.load(@session.id), session_dir: session_dir, turn: id)
+      expect([asked("second"), known]).to eq([0, true])
+      say("third")
+      expect_conversation("first", "PONG", "second", "PONG", "third", "PONG")
+      expect(asked("second")).to eq(1)
+      expect(wait_for_turn(id)).to have_attributes(status: :done, text: "PONG")
+    end
+
+    it "keeps the first one of a session made empty, with its image", proves: %i[turn_ends message_taken] do
+      File.binwrite(png = File.join(dir, "dot.png"), dot_png)
+      start_and_crash_at("#{between}@1", prompt: nil)
+      image = Samagotchi::ImageStore.ingest(session_dir, path: png)
+      id = say("look", client_id: "web:1", images: [{ file: image[:file], name: "dot.png" }])
+      expect(wait_for_turn(id)).to have_attributes(kept)
+      expect_crashed(1)
+      manager.resume_session(@session.id)
+      expect_conversation("look", "PONG")
+      expect(asked("look")).to eq(1)
+      saved = Samagotchi::Session.load(@session.id).messages.find { |message| message[:role] == "user" }
+      expect(saved[:images].map { |ref| ref[:file] || ref["file"] }).to eq([image[:file]])
+    end
+
+    it "is dropped when its next worker crashes on it too, and the one behind it runs at the start after",
+       proves: %i[turn_ends message_taken] do
+      start_and_crash_at("#{between}@1", count: 2, prompt: nil)
+      id = say("bad")
+      expect_crashed(1)
+      # Not #say, whose delivery starts one more worker when this one is gone.
+      Samagotchi::SessionInbox.write_input(session_dir, prompt: "behind it", client_id: "cli:send")
+      manager.resume_session(@session.id)
+      expect_crashed(2)
+      expect(wait_for_turn(id)).to have_attributes(kept.merge(message_kept: nil))
+      expect(waiting_texts).to eq(["behind it"])
+      expect(records.select { |r| r.event == "crashed_input" }.map { |r| r.fields.slice("fate", "enqueued_id") })
+        .to eq([{ "fate" => "kept", "enqueued_id" => id }, { "fate" => "dropped", "enqueued_id" => id }])
+      sleep 1 # sleep-ok: time for a third worker nobody asked for
+      expect_crashed(2)
+      manager.resume_session(@session.id)
+      expect_conversation("behind it", "PONG")
+      expect(asked("bad")).to eq(0)
+    end
+
+    it "never runs again when its turn was over", proves: %i[turn_ends message_taken] do
+      start_and_crash_at("Samagotchi::Worker::ChildSidePart#settle_child_reports@2")
+      expect_conversation("first", "PONG")
+      say("second")
+      expect_crashed(1, messages: %w[first PONG second PONG])
+      expect(waiting_inputs).to be_empty
+      say("third")
+      expect_conversation("first", "PONG", "second", "PONG", "third", "PONG")
+      expect(asked("second")).to eq(1)
+    end
+
+    # The crash puts it back, the kill leaves it claimed (LeftInputs).
+    it "still runs once when the next worker is killed there", proves: %i[turn_ends message_taken] do
+      spoil_workers(1, "RAISE_AT=#{between}@1", after: ["KILL_AT=#{between}@1"])
+      server.answer("PONG")
+      start(prompt: nil)
+      say("second")
+      expect_crashed(1)
+      pid = manager.resume_session(@session.id) && wait_for("the next worker's start", timeout: 30) { worker_pids[1] }
+      wait_for("worker #{pid} to be gone", timeout: 30) { process_gone?(pid) }
+      killed << pid
+      expect(waiting_inputs).to be_empty
+      manager.resume_session(@session.id)
+      expect_conversation("second", "PONG")
+      expect(asked("second")).to eq(1)
     end
   end
 

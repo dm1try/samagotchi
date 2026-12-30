@@ -66,7 +66,7 @@ RSpec.describe Samagotchi::WorkerInbound do
   let(:awaiting) { [false] }
   let(:inbound) { build_inbound }
 
-  def build_inbound
+  def build_inbound(turn_state: self.turn_state)
     described_class.new(session: session, state_dir: tmpdir, session_dir: session_dir, engine: engine, event_log: engine.event_log,
                         turn_state: turn_state, context_absorber: absorber, wakes: wakes, awaiting_continue: -> { awaiting[0] },
                         stopped: -> { stopped[0] },
@@ -534,14 +534,73 @@ RSpec.describe Samagotchi::WorkerInbound do
     end
 
     # A TERM past its grace is raised in the loop's thread.
-    it "keeps the claimed file when a signal ends the worker, and deletes it on any other error" do
+    it "keeps the claimed file when a signal ends the worker" do
       file = write("hello")
       expect { inbound.take_input(file) { raise SignalException, "TERM" } }.to raise_error(SignalException)
       expect(File.exist?("#{file}.processing")).to be(true)
+    end
 
-      file = write("it crashes the worker")
-      expect { inbound.take_input(file) { raise "broken" } }.to raise_error("broken")
-      expect(File.exist?("#{file}.processing")).to be(false)
+    describe "when the worker crashes on it" do
+      # Each time another worker, with a ledger of its own.
+      def crash(file, &before)
+        inbound = build_inbound(turn_state: Samagotchi::TurnState.new(clock: -> { 0.0 }))
+        expect do
+          inbound.take_input(file) do
+            before&.call(inbound)
+            raise "broken"
+          end
+        end.to raise_error("broken")
+        expect(File.exist?("#{file}.processing")).to be(false)
+        File.exist?(file)
+      end
+
+      it "puts it back once under its name, as it was sent, and drops it the next time" do
+        sent = { client_id: "web:1", enqueued_id: "e1", images: [{ file: "a.png", name: "a" }], author: "p:abc", no_interrupt: true }
+        file = write("hello", **sent)
+        File.utime(Time.at(1000), Time.at(1000), file)
+        before = Samagotchi::SessionInbox.read_input(file)
+
+        expect(crash(file)).to be(true)
+        # Queued: it runs a turn of its own, which a wait can name.
+        expect(Samagotchi::SessionInbox.read_input(file)).to eq(before.with(delivery: "queue"))
+        expect(File.mtime(file)).to eq(Time.at(1000))
+        allow(Samagotchi::Log).to receive(:info)
+        expect(crash(file)).to be(false)
+        expect(Samagotchi::Log).to have_received(:info).with(:worker, "crashed_input", fate: :dropped, enqueued_id: "e1")
+      end
+
+      it "puts back a delegate's follow-up and an agent's message, not a schedule's" do
+        senders = ["delegate:1234abcd", "agent:codex", "session:1234abcd", Samagotchi::ClientId.schedule("s1")]
+        expect(senders.map { |sender| crash(write("hello", client_id: sender)) }).to eq([true, true, true, false])
+      end
+
+      it "drops one whose turn began, and looks at each message anew" do
+        expect(crash(write("ran")) { |inbound| inbound.turn_began! }).to be(false)
+        expect(crash(write("next"))).to be(true)
+      end
+
+      it "drops a command, whose own end is told" do
+        allow(queued).to receive(:<<).and_raise("no Bridge")
+        file = write("/model x", client_id: "web:1")
+        expect { inbound.take_input(file) { nil } }.to raise_error("no Bridge")
+        expect(Dir.children(File.join(session_dir, "input"))).to be_empty
+      end
+
+      it "drops a first prompt that was queued again" do
+        session.last_prompt = "first"
+        described_class.requeue_initial_prompt(session, session_dir)
+        expect(crash(Samagotchi::SessionInbox.find_new_input_files(session_dir).first)).to be(false)
+      end
+
+      it "puts it back unmarked when the disk is full, and leaves it claimed when it can't be moved" do
+        file = write("hello")
+        allow(Samagotchi::AtomicFile).to receive(:write).and_raise(Errno::ENOSPC)
+        expect(crash(file)).to be(true)
+
+        allow(Samagotchi::SessionInbox).to receive(:put_back).and_raise(Errno::EACCES)
+        expect { inbound.take_input(file) { raise "broken" } }.to raise_error("broken")
+        expect(File.exist?("#{file}.processing")).to be(true)
+      end
     end
 
     it "yields nothing for a file another reader claimed" do

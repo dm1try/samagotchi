@@ -137,6 +137,7 @@ module Samagotchi
       @started_stamp = wall_clock.call.strftime("%Y%m%d%H%M%S%9N")
       @initial_prompt_taken = false
       @initial_prompt_over = false
+      @work_began = false
       @context_wake_waiting = false
       # The link this one continues, when its notes may still come here
       # (NoteMove.adoption): one listing, at the start.
@@ -344,12 +345,12 @@ module Samagotchi
 
     # Its worker crashed before the first prompt's turn began
     # (#initial_prompt_over?): the prompt waits in input/, as a message sent
-    # since does, and the next start runs it, once: a taken input file goes
-    # when its worker crashes (#take_input), and a refused prompt's is dropped
-    # (SessionInbox.input_taken?). last_prompt then says why the worker crashed
-    # (Session.mark_error; a session already errored holds only that). Named by
-    # the session's creation, so it runs before what was sent since. Not a
-    # schedule's: its next firing sends it again, and skips a session with a
+    # since does, and the next start runs it, once: its file is written as one
+    # already tried (#take_input drops it at the next crash), and a refused
+    # prompt's is dropped (SessionInbox.input_taken?). last_prompt then says
+    # why the worker crashed (Session.mark_error; a session already errored
+    # holds only that). Named by the session's creation, so it runs before what
+    # was sent since. Not a schedule's: its next firing sends it again, and skips a session with a
     # prompt queued.
     # @param session [Session]
     def self.requeue_initial_prompt(session, session_dir)
@@ -360,7 +361,7 @@ module Samagotchi
 
       kept = SessionInbox.write_input(session_dir, prompt: session.last_prompt, client_id: origin.client_id,
                                                    enqueued_id: origin.enqueued_id, delivery: Delivery::QUEUE,
-                                                   anchors: { verify: session.verify_fresh&.anchor },
+                                                   anchors: { verify: session.verify_fresh&.anchor }, retried: true,
                                                    now: Time.parse(session.created_at).localtime)
       Log.info(:worker, "first_prompt_requeued", kept: !!kept, enqueued_id: origin.enqueued_id)
     rescue ArgumentError => e
@@ -368,9 +369,16 @@ module Samagotchi
       Log.warn(:worker, "first_prompt_requeue_failed", error: e.class.name, msg: e.message)
     end
 
-    # The first prompt must not run again: its turn began (from there on the
-    # turn's own record says how it ended, Worker#run_engine_turn), it was
-    # refused or was a command, or this worker found none.
+    # A turn begins (Worker#run_engine_turn): from here on its own record says
+    # how it ended, and a crash doesn't bring its message back.
+    # @param first [Boolean] it is the first prompt's
+    def turn_began!(first: false)
+      @work_began = true
+      initial_prompt_over! if first
+    end
+
+    # The first prompt must not run again: its turn began (#turn_began!), it
+    # was refused or was a command, or this worker found none.
     def initial_prompt_over! = @initial_prompt_over = true
 
     def initial_prompt_over? = @initial_prompt_over
@@ -395,13 +403,14 @@ module Samagotchi
     # deleting the claimed file after. Nothing is yielded for a file
     # another reader claimed, an empty line or a command (queued). Past a
     # signal's grace (SignalGracePart) the worker ends in here: the file stays,
-    # and the next worker tells whether the message ran (LeftInputs). Any
-    # other error deletes it: a message that crashes its worker must not come
-    # back at each start.
+    # and the next worker tells whether the message ran (LeftInputs). An
+    # error is the worker's crash: a message whose work hadn't begun goes back
+    # to wait for the next start, once (#keep_crashed).
     def take_input(input_file)
       claimed_file = SessionInbox.claim_input_file(input_file)
       return unless claimed_file
 
+      @work_began = false
       begin
         input = SessionInbox.read_input(claimed_file)
         enqueued_id = input.origin.enqueued_id
@@ -428,6 +437,9 @@ module Samagotchi
       rescue SignalException
         claimed_file = nil
         raise
+      rescue StandardError
+        claimed_file = nil if keep_crashed(claimed_file, input&.origin)
+        raise
       ensure
         FileUtils.rm_f(claimed_file) if claimed_file
       end
@@ -439,6 +451,24 @@ module Samagotchi
     end
 
     private
+
+    # The message this worker crashes on, back in input/ for the next start
+    # (SessionInbox.put_back). Not one whose work began (#turn_began!, a
+    # command), one put back before (it would crash each worker), or a
+    # schedule's (its next firing sends it again, and skips a session with a
+    # prompt queued). One that can't be moved stays claimed (LeftInputs).
+    # @param origin [TurnOrigin, nil] nil: the file couldn't be read
+    # @return [Boolean] whether its file stays
+    def keep_crashed(claimed_file, origin)
+      return false if @work_began
+
+      kept = !ClientId.schedule?(origin&.client_id) && SessionInbox.put_back(claimed_file)
+      Log.info(:worker, "crashed_input", fate: kept ? :kept : :dropped, enqueued_id: origin&.enqueued_id)
+      kept
+    rescue StandardError => e
+      Log.warn(:worker, "crashed_input_failed", error: e.class.name, msg: e.message)
+      true
+    end
 
     # Whether +text+ is a line whose words stay out of sight: a private
     # command's or /callback's.
@@ -479,6 +509,7 @@ module Samagotchi
       return false unless registry.command?(text.to_s)
 
       if origin.participant?
+        @work_began = true
         Log.warn(:worker, "participant_command_refused", participant: origin.participant_author)
         Participants.log(@session.id, :refused, state_dir: @state_dir, participant: origin.participant_id,
                                                 what: "command", reason: "not_permitted")
@@ -486,6 +517,7 @@ module Samagotchi
       end
       if registry.private_command?(text.to_s) ||
          (registry.private_args?(text.to_s) && (images || !CommandIntake.allowed?(origin.client_id)))
+        @work_began = true
         @queue_command.call(text, origin.client_id, after_file, origin.enqueued_id, refused: true)
         return true
       end
@@ -494,6 +526,7 @@ module Samagotchi
       # (Worker::CommandQueue#command_result).
       return false unless CommandIntake.refused?(text, origin.client_id) || CommandIntake.allowed?(origin.client_id)
 
+      @work_began = true
       @queue_command.call(text, origin.client_id, after_file, origin.enqueued_id)
       true
     end

@@ -269,8 +269,10 @@ answers from any local process.
   marking the session), and none is being started. A worker that takes long to
   start isn't gone: the wait goes on, and your message runs once it is up. A
   start that died is told after those 5 s, one that isn't up after 30 to 60 s
-  too (your message still runs if it does come up). `message_kept: true` says
-  that your message still waits: don't send it again. A `delegate` child is awaited
+  too (your message still runs if it does come up). `message_kept: true`, there
+  with `error` too, says that your message still waits: don't send it again. It
+  runs at the session's next start (a crashed session doesn't start by itself),
+  once: one whose worker crashes on it twice is dropped. A `delegate` child is awaited
   first: one whose worker never starts is reported `worker_gone` ("its
   worker did not start") once the boot limit (30 s) passes. That await is
   part of the `delegate` call's wait: the call's `timeout` bounds it (the
