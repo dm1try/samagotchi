@@ -9,7 +9,7 @@ import { keepUnanswered, newSendId, unanswered } from "../../../lib/samagotchi/w
 
 const refusal = (code, status = 409) => Object.assign(new Error(`why ${code}`), { code, status });
 
-function setup({ open = "s1", answer = async () => ({ enqueued_id: "e1" }), who = "owner", typed = "", leaving = false } = {}) {
+function setup({ open = "s1", answer = async () => ({ enqueued_id: "e1" }), who = "owner", typed = "", leaving = false, read = async () => ({}) } = {}) {
   localStorage.clear();
   const promptEl = document.createElement("textarea");
   let chips = [];
@@ -24,7 +24,7 @@ function setup({ open = "s1", answer = async () => ({ enqueued_id: "e1" }), who 
   const sentIds = new Set();
   const send = (kind) => (id, line, opts) => { calls.push([kind, id, line, opts]); return answer(id, line); };
   const resend = createResend({
-    drafts, api: { sendTurn: send("turn"), sendCommand: send("command") }, clientId: "web:2", who, session: () => open, sentIds,
+    drafts, api: { sendTurn: send("turn"), sendCommand: send("command"), getSession: read }, clientId: "web:2", who, session: () => open, sentIds,
     leaving: { soon: () => leaving }, actions: () => ({ resent: (...args) => log.push(["resent", ...args]) }),
     addCommandBubble: ({ line, text }) => log.push(["bubble", line, text]), select: (id) => log.push(["select", id]),
     followWokenWorker: () => log.push("follow"), resync: async () => log.push("resync"), refreshHistory: () => {},
@@ -122,6 +122,20 @@ test("over a minute old: not sent, back in the draft with its id and what was ar
   await h.resend.run();
   assert.deepEqual([h.calls, h.promptEl.value, h.armed, h.log], [[], "hello", [{ verify, revise: null }], []]);
   assert.equal(h.drafts.sending("s1", "hello", { request: { verify } }), id);
+});
+
+test("over a minute old and its session deleted: in the start page's draft, said; one that can't be asked keeps its own", async () => {
+  const at = Date.now() - 61_000;
+  const h = setup({ read: async () => { throw refusal("not_found", 404); } });
+  h.entry({ session: "s2", at });
+  h.entry({ at, send: "here", line: "here" });
+  await h.resend.run();
+  assert.deepEqual([h.calls, h.drafts.text(""), h.drafts.text("s2"), h.promptEl.value, unanswered()], [[], "hello", "", "here", []]);
+  assert.deepEqual(h.log, [["toast", "Session s2 is gone; your message is in the new-session draft", null]]);
+  const off = setup({ read: async () => { throw new TypeError("Failed to fetch"); } });
+  off.entry({ session: "s2", at });
+  await off.resend.run();
+  assert.deepEqual([off.drafts.text(""), off.drafts.text("s2")], ["", "hello"]);
 });
 
 test("answered in another tab meanwhile: nothing comes back; this page ends too: the entry waits for the next one", async () => {
