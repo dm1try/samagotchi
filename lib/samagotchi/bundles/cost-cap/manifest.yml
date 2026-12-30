@@ -1,6 +1,6 @@
 ---
 name: cost-cap
-version: 0.3.2
+version: 0.4.0
 scope: system
 description: "A per-session $ cap: at the cap the turn pauses on Continue (another cap's worth) / Stop, a warning at 80% goes to the user only; /cap shows or sets it; a chip in the web's session bar shows the spend against it"
 trust_level: reviewed
@@ -17,3 +17,6 @@ requires_chi: ">= 0.196.0"
 session_settings: {cap: number}
 # config.yml bundles: cost-cap: (another key warns; an older chi ignores this)
 settings: [default, child, warn_at]
+# what chi web's start page offers of the bundle (an older chi ignores this)
+start_commands:
+  "/cap": "cap this session's cost in dollars: /cap 5"

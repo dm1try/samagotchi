@@ -1,6 +1,6 @@
 ---
 name: coordinator
-version: 0.14.1
+version: 0.15.0
 scope: system
 description: "Coordinate parallel work: the coordinator skill (split the work, one worktree and child session per task, check each report, merges under a guardrail approval (the git-merge rule) or a question, a handoff memory to resume from), /coordinate <goal>, /coordinate resume, /coordinate end and /children; the coordinator toolkit (lean + delegate, delegate_result, list_sessions, send_note, the knowledge catalog tools and the claude-peer and codex-peer send tools) and the coding toolkit for build children (child + be concise)"
 trust_level: reviewed
@@ -24,3 +24,6 @@ requires_chi: ">= 0.107.0"
 # Nor for ctx.sessions.waiting_schedules (/children stop's schedule note): on
 # an older chi the call does not exist, and the note just names no schedule;
 # the bundle guards with ctx.sessions.respond_to?.
+# what chi web's start page offers of the bundle (an older chi ignores this)
+start_commands:
+  "/coordinate": "split a goal into parallel tasks: /coordinate port the docs"
