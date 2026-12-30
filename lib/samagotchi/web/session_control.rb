@@ -436,9 +436,15 @@ module Samagotchi
       def refused_delivery(result)
         case result.status
         when :refused then json_response(result.code, result.ack)
-        when :timeout then error_response(504, "worker_timeout", result.detail)
+        when :timeout then turn_timeout_response(result)
         else error_response(500, "enqueue_failed", "could not write turn input")
         end
+      end
+
+      # 504 worker_timeout; +arrival+: "unknown" when the message may be in
+      # (SessionManager::Arrival), for a chi --remote.
+      def turn_timeout_response(result)
+        error_response(504, "worker_timeout", result.detail, **{ arrival: result.ack["arrival"] }.compact)
       end
 
       # 400 private_command for a message that is a private command core

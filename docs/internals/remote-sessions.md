@@ -414,7 +414,8 @@ a turn's records, L9). Every reply goes through **one status mapper**,
 |---|---|
 | 503 `not_live`, 404 `not_found` | raises `Unreachable` (< `IOError`): "no live worker for session ID on NAME" (`WorkerLink.not_live` plus " on NAME", in `WebBridgeClient::Mapping.response`); chi web's own words when it says that the worker is still starting or stopping (`App#worker_late`), without their "the command was not run" |
 | 502 `bridge_secret` (stream) | `Refused(:bridge_secret)`; `EventStream` ends with `stream_closed bridge_secret` |
-| 504 (any) | `Response(408, {error: deadline_passed})`: the loop's late line |
+| 504 to a turn | unchanged: the loop shows its words (`arrival: "unknown"`: the prompt may be in) |
+| any other 504 | `Response(408, {error: deadline_passed})`: the loop's late line |
 | 501 with `command` (`/command`) | `Response(400, {error: unknown_command, command})`: the loop names the command |
 | any other 501 | `Response(404, {error: not_found})`: the stale-worker line |
 | anything else | unchanged: 202 acks, 409s, a route's own 404 (`unknown_enqueued_id`), 403 `parent_answer_refused`, 502 |
@@ -541,8 +542,9 @@ the closing line reads `stopped` as `unreachable`, the words it always had.
 ## Known gaps
 
 - A prompt typed while a remote stream reconnects is usually accepted (chi web's `/turn` resumes the worker, else
-  writes an input file) where a local one fails "could not send the prompt". A POST whose reply is lost reads as
-  "could not send", yet ran: sending it again runs it twice (no idempotency key yet).
+  writes an input file) where a local one fails "could not send the prompt". A prompt whose reply is lost
+  (`RemoteUnanswered`: the request went out) reads as not known to have arrived, check the session first
+  (`SessionManager::Arrival`): sending it again may run it twice (no idempotency key yet).
 
 - Through a remote the pair scripts (`bundles/{claude,codex}-peer/scripts/pair`) detect `CHI_REMOTE` or `--remote` in
   `CHI` the way Dispatch does, and pair with no address (answers only): chi there can't reach this machine's Claude

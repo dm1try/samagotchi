@@ -133,8 +133,11 @@ that made it, so a restart alone may not be enough.
 Each call answers within **35 seconds** of its request, whatever it waits for
 (a continue in flight, a worker starting, the answer), so a proxy or a Shortcut
 with a 60 s limit is safe. A worker that hangs while it takes the message in
-is given at most 8 s past that, then the call answers 504 `worker_timeout`; the
-message was not taken. A turn still running then answers
+is given at most 8 s past that, then the call answers 504 `worker_timeout`.
+Its `detail` says what is known. With `"arrival": "unknown"` in the body the
+message may have arrived: with a `request_id`, send the same call again, it
+won't run twice; without one, look at the session first. Without that field
+the message was not sent this time. A turn still running then answers
 `"status": "timeout"` with a `"token": "w1.…"`. Send that token back until the
 status is something else:
 

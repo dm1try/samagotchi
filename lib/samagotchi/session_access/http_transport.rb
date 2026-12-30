@@ -51,7 +51,8 @@ module Samagotchi
       # @param read_timeout [Numeric, nil] this request's, instead of the
       #   transport's (a remote attach's turn, its join reads)
       # @return [Reply]
-      # @raise [RemoteFailed] it could not be asked
+      # @raise [RemoteFailed] it could not be asked (RemoteUnanswered: asked,
+      #   and no whole answer came)
       def call(method, path, query: nil, body: nil, raw: nil, content_type: nil, read_timeout: nil)
         read_timeout ||= @read_timeout
         request = build(method, path, query)
@@ -66,29 +67,39 @@ module Samagotchi
         elsif method != :get
           request["Content-Length"] = "0"
         end
-        response = http(read_timeout).request(request)
+        # Said here: a started Net::HTTP asks to keep the connection open.
+        request["Connection"] = "close"
+        connected = false
+        response = http(read_timeout).start do |connection|
+          connected = true
+          connection.request(request)
+        end
         Reply.of(response.code, response.body)
       rescue Errno::ECONNREFUSED
         failed("connection refused")
-      rescue Net::OpenTimeout, Errno::ETIMEDOUT
+      rescue Net::OpenTimeout
         failed("no answer within #{@open_timeout} s")
+      rescue Errno::ETIMEDOUT
+        failed(connected ? "the connection timed out" : "no answer within #{@open_timeout} s", connected)
       rescue Net::ReadTimeout
-        failed("it took the request but sent no answer within #{read_timeout} s")
+        failed("it took the request but sent no answer within #{read_timeout} s", connected)
       rescue Net::WriteTimeout
+        # Not all of the request went out: nothing there ran it.
         failed("it took no request within #{read_timeout} s")
       rescue Timeout::Error
-        failed("no answer in time")
+        failed("no answer in time", connected)
       rescue Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Net::ProtocolError
         # Something else listens there (an SSH banner, another server).
-        failed("it didn't answer HTTP (is it chi web's port?)")
+        failed("it didn't answer HTTP (is it chi web's port?)", connected)
       rescue SocketError => e
         failed(e.message.include?("getaddrinfo") ? "can't find host #{@uri.host}" : e.message)
       rescue Errno::EHOSTUNREACH, Errno::ENETUNREACH
-        failed("host unreachable")
+        failed("host unreachable", connected)
       rescue OpenSSL::SSL::SSLError => e
-        failed("TLS failed: #{e.message}")
+        # A failed handshake, or a connection dropped after the request.
+        failed("TLS failed: #{e.message}", connected)
       rescue IOError, SystemCallError => e
-        failed("the connection broke (#{e.class.name.split("::").last})")
+        failed("the connection broke (#{e.class.name.split("::").last})", connected)
       end
 
       private
@@ -112,7 +123,11 @@ module Samagotchi
         { get: Net::HTTP::Get, post: Net::HTTP::Post, delete: Net::HTTP::Delete }.fetch(method).new(target)
       end
 
-      def failed(reason) = raise(RemoteFailed, "#{@entry.label}: #{reason}")
+      # @param connected [Boolean] the connection was made, so the request may
+      #   have gone out
+      def failed(reason, connected = false)
+        raise(connected ? RemoteUnanswered : RemoteFailed, "#{@entry.label}: #{reason}")
+      end
     end
   end
 end

@@ -49,9 +49,10 @@ module Samagotchi
     READ_TIMEOUT = 30
     # Share of the read timeout a request's deadline allows (25 s of 30): the
     # Bridge drops a turn, command, answer, dismissal or exit it reads after the
-    # deadline, so one this client timed out on, and said did not go
-    # through, never runs when a frozen worker wakes. The rest covers the
-    # write and the reply.
+    # deadline, so one this client timed out on doesn't run minutes later,
+    # when a frozen worker wakes. The rest covers the write and the reply;
+    # when that isn't enough the turn is in though the client timed out, so
+    # a timeout never says "not sent" (SessionManager::Arrival).
     DEADLINE_SHARE = 5 / 6r
 
     # A Bridge reply: HTTP status code and raw body (nil when not read).

@@ -206,7 +206,9 @@ module Samagotchi
 
           "Error: session #{short} is busy (#{refused.busy&.error}); ask again later"
         when :unknown then "Error: #{refused.error&.message || refused.message} (list_sessions shows them)"
-        when :undelivered then "Error: session #{short}: #{refused.result.refusal_text}"
+        when :undelivered
+          how = " (#{SessionManager::Arrival::LIST_SESSIONS})" if refused.result.arrival_unknown?
+          "Error: session #{short}: #{refused.result.refusal_text}#{how}"
         when :canceled then "Error: the question was not asked (this turn was canceled)"
         else "Error: #{refused.message}"
         end

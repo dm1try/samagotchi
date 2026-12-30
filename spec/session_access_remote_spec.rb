@@ -58,6 +58,30 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
     [described_class.new(RemoteBackend.entry, transport: fake, sleeper: ->(_s) {}, **clock), calls]
   end
 
+  describe "#deliver_turn without a clear answer" do
+    def deliver(remote) = remote.deliver_turn("s-1", prompt: "x", client_id: "cli:send", images: [])
+
+    it "says it isn't known whether the message arrived: chi web's own words, a lost reply, a proxy's error" do
+      words = Samagotchi::SessionManager::Arrival.unknown_words
+      told, = scripted([504, { error: "worker_timeout", detail: words, arrival: "unknown" }])
+      lost, = scripted([200, {}], on_call: ->(path) { raise Samagotchi::SessionAccess::RemoteUnanswered, "gone" if path.end_with?("/turn") })
+      proxies = [502, 504].map { |status| scripted([status, {}]).first }
+
+      expect(deliver(told)).to have_attributes(status: :timeout, arrival_unknown?: true, detail: words)
+      expect(deliver(lost)).to have_attributes(status: :timeout, arrival_unknown?: true,
+                                               detail: end_with("check the session before you send it again (gone)"))
+      expect(proxies.map { |remote| deliver(remote) }).to all(have_attributes(status: :timeout, arrival_unknown?: true))
+    end
+
+    it "keeps chi web's words for one that surely was not sent" do
+      told, = scripted([504, { error: "worker_timeout", detail: "not sent" }])
+      failed, = scripted([500, { error: "enqueue_failed", detail: "could not write turn input" }])
+
+      expect(deliver(told)).to have_attributes(status: :timeout, arrival_unknown?: false, detail: "not sent")
+      expect(deliver(failed)).to have_attributes(status: :failed, detail: "could not write turn input")
+    end
+  end
+
   # chi sessions stop's read before the stop (GET …/holds' schedules): a
   # chi web from before the key, or a GET that fails, is no schedules and
   # never fails the stop.

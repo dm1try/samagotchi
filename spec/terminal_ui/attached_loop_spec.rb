@@ -596,8 +596,35 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
       allow(client).to receive(:post_turn).and_raise(refused)
       expect(run_with(["again", nil])).to eq(:detached)
 
-      expect(screen.lines).to include("could not send the prompt (worker not answering: no reply within 30s)",
+      expect(screen.lines).to include(Samagotchi::SessionManager::Arrival.unknown_words,
                                       "could not send the prompt (worker unreachable: connection refused)")
+      expect(screen.lines.grep(/could not send/).size).to eq(1)
+    end
+
+    # The worker closed the connection before its reply (status 0), or its
+    # route raised: the prompt may be in.
+    it "says it isn't known whether a prompt arrived that got no clear reply" do
+      replies = [[0, nil], [500, '{"error":"bridge_error","detail":"boom"}']]
+                .map { |status, body| Samagotchi::BridgeClient::Response.new(status: status, body: body) }
+      allow(client).to receive(:post_turn).and_return(*replies)
+
+      expect(run_with(["one", "two", nil])).to eq(:detached)
+
+      words = Samagotchi::SessionManager::Arrival.unknown_words
+      expect(screen.lines).to include(words, "#{words} (500 boom)")
+      expect(screen.lines.grep(/could not send/)).to be_empty
+    end
+
+    it "shows chi web's words for a prompt sent through it: unknown as they are, else as not sent" do
+      words = "chi web's words"
+      replies = [{ arrival: "unknown" }, {}].map do |more|
+        Samagotchi::BridgeClient::Response.new(status: 504, body: JSON.generate(error: "worker_timeout", detail: words, **more))
+      end
+      allow(client).to receive(:post_turn).and_return(*replies)
+
+      run_with(["one", "two", nil])
+
+      expect(screen.lines).to include(words, "could not send the prompt (504 #{words})")
     end
 
     # The Bridge read it after its deadline (a slow worker) and dropped it.

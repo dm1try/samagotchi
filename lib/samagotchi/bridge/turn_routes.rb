@@ -39,8 +39,9 @@ module Samagotchi
       # A +deadline+ (wall-clock epoch seconds; the client shares this machine's
       # clock) is when the client stops waiting (BridgeClient#post_turn): a turn
       # past it waited in the socket while this worker was frozen (a sleeping
-      # Mac, SIGSTOP) and its client has already said it was not sent, so it is
-      # dropped with 408 deadline_passed. It is checked with the event log held,
+      # Mac, SIGSTOP) and its client has given up on it, so it is dropped with
+      # 408 deadline_passed (known to be not sent; a client that read no
+      # answer says that it doesn't know: SessionManager::Arrival). It is checked with the event log held,
       # right before the write, so nothing that holds the log (an exit check)
       # can delay an accepted turn past it. No deadline (an older client): taken.
       def handle_post_turn(_session_id, body)

@@ -82,6 +82,18 @@ RSpec.describe Samagotchi::McpServer::Tools do
   end
 
   describe "chi_ask" do
+    it "names the way to check a message nobody confirmed" do
+      session = make
+      unknown = Samagotchi::SessionManager::DeliverResult.new(status: :timeout, ack: Samagotchi::SessionManager::Arrival.unknown_ack)
+      allow(access).to receive(:deliver_turn).and_return(unknown)
+
+      result = call("chi_ask", session: session.id[0, 8], prompt: "hi")
+
+      expect(result).to include("isError" => true, "structuredContent" => include("reason" => "undelivered"))
+      expect(text(result)).to end_with("check the session before you send it again (chi_sessions shows whether it runs; " \
+                                       "if it doesn't, ask your user to look)")
+    end
+
     it "answers done with the reply, sent as an agent's queued turn (agent:mcp, no name given)" do
       session = make
       worker(reply: "the answer")

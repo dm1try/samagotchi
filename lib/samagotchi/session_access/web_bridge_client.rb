@@ -12,6 +12,9 @@ require_relative "contract"
 require_relative "http_transport"
 
 module Samagotchi
+  # Loaded on first use (a turn whose answer is lost), as Remote does.
+  autoload :SessionManager, File.expand_path("../session_manager", __dir__)
+
   module SessionAccess
     # A session's worker reached through another machine's chi web, with the
     # interface the attached TUI (TerminalUI::AttachedLoop) and its
@@ -52,7 +55,8 @@ module Samagotchi
         # @param session_id [String]
         # @param remote [String] the remote's name
         # @return [BridgeClient::Response] 504 as the Bridge's 408
-        #   deadline_passed; 501 as its 404 not_found (an older worker),
+        #   deadline_passed, but a turn's as it came (its words say whether the
+        #   message may be in: SessionManager::Arrival); 501 as its 404 not_found (an older worker),
         #   and /command's for one builtin as its 400 unknown_command;
         #   the rest unchanged (202 acks, 409s, the route's own 404s,
         #   403 parent_answer_refused, 502 bridge_error)
@@ -66,6 +70,7 @@ module Samagotchi
           in [503, "not_live"] | [404, "not_found"] then raise Unreachable, "#{unreachable_words(json, session_id)} on #{remote}"
           # A held private command that didn't answer in time: as the Bridge's.
           in [504, "command_timeout"] then BridgeClient::Response.new(status: reply.status, body: reply.body)
+          in [504, _] if route == :turn then BridgeClient::Response.new(status: reply.status, body: reply.body)
           in [504, _] then bridge(408, error: "deadline_passed", detail: json["detail"])
           in [501, _] if route == :command && json["command"]
             bridge(400, error: "unknown_command", detail: json["detail"], command: json["command"])
@@ -128,13 +133,18 @@ module Samagotchi
       # machine's page's). +author+ is never sent: the remote chi web stamps
       # a turn's author from the token this client holds (Web::Principal),
       # never from the body.
-      # @return [BridgeClient::Response]
+      # @return [BridgeClient::Response] a 504 with arrival: "unknown" too when
+      #   the request went out and no answer came
       def post_turn(prompt:, client_id: nil, no_interrupt: false, images: nil, delivery: nil, author: nil)
         body = { prompt: prompt, client_id: client_id, history: false }
         body[:no_interrupt] = true if no_interrupt
         body[:images] = images if images && !images.empty?
         body[:delivery] = delivery unless delivery.nil? || Delivery.next_step?(delivery)
         post(:turn, "turn", body)
+      rescue Unreachable => e
+        raise unless e.cause.is_a?(RemoteUnanswered)
+
+        Mapping.bridge(504, **SessionManager::DeliverResult.lost(@remote.name, e.message).ack)
       end
 
       # POST …/command (+held+, +values+: a private command's, answered in

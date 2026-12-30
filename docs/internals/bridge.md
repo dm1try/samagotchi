@@ -455,7 +455,10 @@ The Bridge exposes:
   not the turn response.
   An optional `deadline` (epoch seconds; `BridgeClient` sends 5/6 of its read timeout ahead) makes
   a request read after it (a worker frozen by sleep or SIGSTOP) answer `408 deadline_passed` and
-  not run: a client that timed out has said the message was not sent. `/answer`,
+  not run, so it doesn't start minutes after its client gave up. Only that 408 means "not sent": a client
+  that read no answer (a timeout, a connection closed without a reply) doesn't know, and says so
+  (`SessionManager::Arrival`, `session_manager/arrival.rb`: the one place with the words;
+  `DeliverResult#arrival_unknown?`, `"arrival": "unknown"` in chi web's 504). `/answer`,
   `/question/dismiss`, `/command`, `/turn/dequeue` and `/exit` take the same `deadline` (a command is
   checked with the event log held, as a turn is), and the Bridge logs `turn_expired`, `answer_expired`,
   `dismiss_expired`, `command_expired`, `dequeue_expired` or `exit_expired`. The web app answers either

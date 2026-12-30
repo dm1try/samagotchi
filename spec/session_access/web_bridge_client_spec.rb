@@ -57,6 +57,18 @@ RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
                                                                     no_interrupt: true, enqueued_id: kind_of(String)))
   end
 
+  it "says it isn't known whether a turn arrived when chi web took it and never answered; a refused connection raises" do
+    allow(remote).to receive(:route_request).and_raise(Samagotchi::SessionAccess::RemoteUnanswered, "remote studio: the connection broke (EOFError)")
+    expect(client.post_turn(prompt: "go"))
+      .to have_attributes(status: 504, json: { "error" => "worker_timeout", "arrival" => "unknown",
+                                               "detail" => "chi web on studio did not confirm the message, so it isn't known whether it arrived; " \
+                                                           "check the session before you send it again (remote studio: the connection broke (EOFError))" })
+    expect { client.post_command(line: "/title x") }.to raise_error(described_class::Unreachable)
+
+    allow(remote).to receive(:route_request).and_raise(Samagotchi::SessionAccess::RemoteFailed, "remote studio: connection refused")
+    expect { client.post_turn(prompt: "go") }.to raise_error(described_class::Unreachable, "remote studio: connection refused")
+  end
+
   describe "the status mapper" do
     it "raises Unreachable for chi web's 503 not_live (no live worker) and 404 not_found (no session)" do
       allow(app).to receive_messages(live_bridge_client: nil, bridge_client: nil)
@@ -101,6 +113,16 @@ RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
       expect([late.status, late.json["error"]]).to eq([504, "command_timeout"])
       expect(bridge).to have_received(:post_command)
         .with(hash_including(line: "/pshare", held: true, values: { "name" => "Alex" }, web: hash_including(:base))).twice
+    end
+
+    it "keeps a turn's 504 with its words: not sent, or not known to have arrived" do
+      expect(bridge).to receive(:post_turn).and_return(reply(408, { error: "deadline_passed" }))
+      expect(client.post_turn(prompt: "a")).to have_attributes(status: 504, json: hash_including("detail" => Samagotchi::SessionManager::Arrival::NOT_SENT))
+
+      expect(bridge).to receive(:post_turn).and_raise(Errno::ETIMEDOUT)
+      expect(client.post_turn(prompt: "b"))
+        .to have_attributes(status: 504, json: hash_including("arrival" => "unknown",
+                                                              "detail" => Samagotchi::SessionManager::Arrival.unknown_words))
     end
 
     it "answers 504 as the Bridge's 408 deadline_passed" do
@@ -164,7 +186,8 @@ RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
       of = ->(status, body) { Samagotchi::SessionAccess::HTTPTransport::Reply.of(status, JSON.generate(body)) }
       map = ->(route, status, body) { described_class::Mapping.response(route, of.call(status, body), session_id: "s1", remote: "studio") }
 
-      expect(map.call(:turn, 504, { error: "worker_timeout" })).to have_attributes(status: 408)
+      expect(map.call(:turn, 504, { error: "worker_timeout" })).to have_attributes(status: 504)
+      expect(map.call(:command, 504, { error: "worker_timeout" })).to have_attributes(status: 408)
       expect(map.call(:command, 501, { error: "not_supported" })).to have_attributes(status: 404)
       expect(map.call(:turn, 501, { error: "not_supported", command: "/x" })).to have_attributes(status: 404)
       expect(map.call(:turn, 502, { error: "bridge_error" })).to have_attributes(status: 502)

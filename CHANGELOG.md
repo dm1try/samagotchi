@@ -36,6 +36,7 @@ and commands may change between minor versions. How releases are made:
 - In chi web, the text of a command that chi keeps out of sight (`/callback` with its one-time code, `/edits`, `/share`, `/participants`, and the private commands of bundles) is no longer saved in the browser while you type it. It stays in the box when you switch sessions, and a reload empties it.
 - In chi web, `/callback` with its code as the first message on the start page is no longer saved as the new session's preview, the text that names the session in lists.
 - In chi web, text you type while a command is on its way as a message (a command the page did not know yet) is no longer erased when the session answers.
+- chi no longer says that a message "was not sent" when it can't know. If a session's worker takes a message and gives no answer, chi web, the terminal, `chi send`, `ask_session`, a delegate's follow-up and the MCP server now say that it isn't known whether the message arrived, and what is safe: a line sent again from chi web's box doesn't run twice; from elsewhere, check the session first. An agent that believed the old words sent the same work twice.
 
 ## [0.228.0] - 2026-12-30
 
