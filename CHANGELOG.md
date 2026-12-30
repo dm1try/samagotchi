@@ -34,6 +34,7 @@ and commands may change between minor versions. How releases are made:
 - In chi web, text typed while a new session starts for a command (`!ls` on the start page) is no longer erased when the command is taken.
 - In chi web, a message or command that failed to send is no longer lost when you typed something else meanwhile: it comes back under your text, and your cursor stays where it was. The notice then says when chi may have it already. In a box you emptied it comes back alone, and Enter sends it as the same message.
 - In chi web, the text of a command that chi keeps out of sight (`/callback` with its one-time code, `/edits`, `/share`, `/participants`, and the private commands of bundles) is no longer saved in the browser while you type it. It stays in the box when you switch sessions, and a reload empties it.
+- In chi web, `/callback` with its code as the first message on the start page is no longer saved as the new session's preview, the text that names the session in lists.
 
 ## [0.228.0] - 2026-12-30
 

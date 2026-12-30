@@ -3314,11 +3314,13 @@ RSpec.describe Samagotchi::Web::App do
       app = build_app(manager: manager)
       app.call(env_for("/api/sessions", method: "POST", body: '{"idle":true,"preview":" Say pong "}'))
       app.call(env_for("/api/sessions", method: "POST", body: '{"idle":true,"preview":"  "}'))
+      app.call(env_for("/api/sessions", method: "POST", body: '{"idle":true,"preview":" /callback http://x?code=1"}'))
       app.call(env_for("/api/sessions", method: "POST", body: '{"prompt":"hi","preview":"other"}'))
 
       expect(manager.spawn_calls.map { |c| [c[:prompt], c[:extra]] }).to eq([
         [nil, { client_id: Samagotchi::ClientId::WEB_CREATE, preview: "Say pong" }],
         [nil, { client_id: Samagotchi::ClientId::WEB_CREATE }],
+        [nil, { client_id: Samagotchi::ClientId::WEB_CREATE }], # /callback's code stays out of the lists
         ["hi", { client_id: Samagotchi::ClientId::WEB_CREATE }]
       ])
     end

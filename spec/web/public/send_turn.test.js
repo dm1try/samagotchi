@@ -90,6 +90,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     move: (from, to) => { drafts.push(["move", from, to]); seq.push(`move ${from} → ${to}`); realDrafts.move(from, to); },
     sending: (key, line, opts) => { drafts.push(["sending", key, line]); return realDrafts.sending(key, line, opts); },
     settle: (key, line, ...rest) => { drafts.push(["settle", key, line]); return realDrafts.settle(key, line, ...rest); },
+    hidden: (line) => realDrafts.hidden(line),
     uploading: (...args) => realDrafts.uploading(...args),
   };
   const sendTurnApi = createSendTurn({
@@ -259,6 +260,18 @@ test("the start page: an idle session with the picked model and choices, then th
   assert.equal(h.calls[1][0], "turn");
   assert.equal(h.calls[1][1], "new1");
   assert.deepEqual(h.log.slice(0, 3), ["clearChoices", "created new1", "select new1"]);
+});
+
+test("the start page: a private command as the first line gives the new session no preview", async (t) => {
+  document.body.dataset.privateCommands = "/callback";
+  t.after(() => { delete document.body.dataset.privateCommands; });
+  const previewOf = async (text) => {
+    const h = harness({ open: null, text });
+    await h.send();
+    return [h.calls[0][0], h.calls[0][1].preview];
+  };
+  assert.deepEqual(await previewOf("/callback http://x?code=1"), ["create", undefined]);
+  assert.deepEqual(await previewOf("hello"), ["create", "hello"]);
 });
 
 test("the start page: a warning the new conversation couldn't save is a toast that stays; without one, none", async () => {

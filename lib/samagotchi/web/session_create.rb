@@ -12,6 +12,7 @@ require_relative "../session"
 require_relative "../session_bundles"
 require_relative "../session_access"
 require_relative "../session_chain"
+require_relative "../session_command_catalog"
 require_relative "../session_config"
 require_relative "../session_continue"
 require_relative "../session_manager"
@@ -70,7 +71,7 @@ module Samagotchi
         # preview: an idle session's first message, sent as its first turn
         # next; the list and the notifications name the session by it
         # until that turn is saved.
-        preview = idle ? body["preview"].to_s.strip : ""
+        preview = idle ? preview_line(body["preview"]) : ""
         folder[:preview] = preview unless preview.empty?
         begin
           session = @manager.spawn_session(prompt: idle ? nil : prompt.to_s,
@@ -182,7 +183,7 @@ module Samagotchi
                                 "bundles, settings and parent_answers; leave out #{fields.join(", ")}")
         end
 
-        preview = idle ? body["preview"].to_s.strip : ""
+        preview = idle ? preview_line(body["preview"]) : ""
         model = (body["model"] || body["model_name"]).to_s.strip
         refused = continue_refusal(given, body, idle ? body["preview"] : prompt, model: model)
         return refused if refused
@@ -203,6 +204,14 @@ module Samagotchi
                                                           opener: session.opener,
                                                           moved_context: session.moved_context&.to_h,
                                                           first_turn_id: session.first_turn_id, **create_token(session)))
+      end
+
+      # +text+ as an idle session's saved preview; "" for a command whose
+      # words stay out of sight (/callback's code). A bundle's private one
+      # is the worker's to blank (WorkerInbound#forget_private_preview).
+      def preview_line(text)
+        line = text.to_s.strip
+        SessionCommandCatalog.builtin_registry.private_args?(line) ? "" : line
       end
 
       # The previous link's parent_answers and the model the new one runs,
