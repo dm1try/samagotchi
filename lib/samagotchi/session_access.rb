@@ -26,6 +26,10 @@ module Samagotchi
     # it; a command prints it as it prints its other failures (exit 1).
     class RemoteFailed < StandardError; end
 
+    # The request went out and no whole answer came back: the remote may
+    # have done what it asked.
+    class RemoteUnanswered < RemoteFailed; end
+
     # A remote's chi web is from before the routes this command needs
     # ("remote studio runs chi 0.102.0, too old for this command through
     # --remote: update chi there (chi update)").

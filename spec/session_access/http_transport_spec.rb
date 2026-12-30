@@ -47,6 +47,16 @@ RSpec.describe Samagotchi::SessionAccess::HTTPTransport do
     end
   end
 
+  it "tells a request that went out unanswered from one that never went" do
+    unanswered = Samagotchi::SessionAccess::RemoteUnanswered
+    { Net::ReadTimeout => true, Errno::ECONNRESET => true, EOFError => true, Errno::ECONNREFUSED => false, Net::OpenTimeout => false }
+      .each do |error, went|
+        stub_request(:post, "http://192.168.1.29:4567/api/sessions/s1/turn").to_raise(error)
+        expect { transport.call(:post, "/api/sessions/s1/turn", body: {}) }
+          .to raise_error(Samagotchi::SessionAccess::RemoteFailed) { |raised| expect(raised.is_a?(unanswered)).to be(went), error.name }
+      end
+  end
+
   it "takes a request's own read timeout, and names it when it passes" do
     http = instance_double(Net::HTTP, "use_ssl=": nil, "open_timeout=": nil, "max_retries=": nil)
     allow(http).to receive(:read_timeout=)

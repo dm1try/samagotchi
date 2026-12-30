@@ -4,6 +4,7 @@ require_relative "../../client_id"
 require_relative "../../command_intake"
 require_relative "../../worker_link"
 require_relative "../../delivery"
+require_relative "../../session_manager"
 require_relative "../../private_run"
 require_relative "../../prompt_history"
 require_relative "../../turn_origin"
@@ -219,6 +220,9 @@ module Samagotchi
           own_prompt_failed
 
           json = reply.json || {}
+          # It may be in: the line never says that it wasn't sent.
+          return @screen.commit(unconfirmed_line(reply, json)) if SessionManager::Arrival.unknown?(reply)
+
           error = json["error"]
           # Read after its deadline and dropped (BridgeClient::DEADLINE_SHARE).
           return @screen.commit("could not send the prompt (#{ExitLines::LATE})") if error == "deadline_passed"
@@ -228,7 +232,19 @@ module Samagotchi
           @screen.commit("could not send the prompt (#{[reply.status, json["detail"] || error].compact.join(" ")})")
         rescue SystemCallError, IOError => e
           own_prompt_failed
+          # Through chi web a lost answer is a 504 (WebBridgeClient#post_turn).
+          return @screen.commit(SessionManager::Arrival.unknown_words) unless via.remote? || e.is_a?(Errno::ECONNREFUSED)
+
           @screen.commit("could not send the prompt (#{worker_down(e)})")
+        end
+
+        # A prompt that may be in: chi web's words, else chi's with what the
+        # reply said went wrong.
+        def unconfirmed_line(reply, json)
+          return json["detail"] if json["arrival"] && json["detail"]
+
+          why = " (#{reply.status} #{json["detail"]})" if json["detail"]
+          "#{SessionManager::Arrival.unknown_words}#{why}"
         end
 
         # Whether the input's end must wait: the -p prompt isn't sent yet, a

@@ -15,6 +15,7 @@ require_relative "../session_transition"
 require_relative "../speaker"
 require_relative "../worker_link"
 require_relative "../worker_presence"
+require_relative "arrival"
 
 module Samagotchi
   class SessionManager
@@ -25,8 +26,9 @@ module Samagotchi
 
     # What #deliver_turn did with a message.
     # +status+ :accepted; :refused (the Bridge refused it, or a queue would
-    # reach a worker that doesn't queue); :timeout (the Bridge took it and
-    # never answered); :failed (the input file couldn't be written).
+    # reach a worker that doesn't queue); :timeout (no worker took it in
+    # time, or none confirmed it: #arrival_unknown?); :failed (the input
+    # file couldn't be written).
     # +via+ :bridge (the worker's Bridge answered) or :file (the input-file
     # fallback); nil when nothing went in.
     # +ack+ the Bridge's reply body, or the file's {"status", "enqueued_id",
@@ -34,6 +36,16 @@ module Samagotchi
     # +code+ a refusal's HTTP status.
     DeliverResult = Data.define(:status, :via, :ack, :code) do
       def initialize(status:, via: nil, ack: {}, code: nil) = super(status:, via:, ack: ack || {}, code:)
+
+      # A turn posted to a remote's chi web without its answer. No id of the
+      # sender's goes with it: sending it again may run it twice.
+      # @param remote [String] the remote's name
+      # @param why [String] the transport's words, or the odd answer's status
+      # @return [DeliverResult] :timeout, #arrival_unknown?
+      def self.lost(remote, why)
+        words = Arrival.unknown_words(who: "chi web on #{remote}")
+        new(status: :timeout, ack: Arrival.unknown_ack("#{words} (#{why})"))
+      end
 
       def accepted? = status == :accepted
 
@@ -68,6 +80,10 @@ module Samagotchi
                   continued? || busy? || wake_refused? || deleting? || DeliverResult::REMOTE_REFUSALS.include?(error)
         "#{refused ? "refused" : "failed"}: #{detail || "could not queue it"}"
       end
+
+      # Whether the message may have arrived all the same (Arrival): #detail
+      # says so, and what is safe to do. A :timeout without it did not go in.
+      def arrival_unknown? = ack["arrival"] == Arrival::UNKNOWN
 
       # What the worker applied (a Bridge ack only): the delivery asked for,
       # or next_step for a --queue that found no turn running; nil from the
@@ -218,7 +234,8 @@ module Samagotchi
       #   :refused when the Bridge refused the request (any 4xx with an
       #   error: bad images, a delivery it doesn't run) or a queue would reach
       #   a worker that doesn't queue (no file then: it would steer), :timeout
-      #   when it took the request but never answered (no file then), or
+      #   when no worker took it in time or none confirmed it (no file then;
+      #   DeliverResult#arrival_unknown? tells them apart), or
       #   :failed when the input file couldn't be written
       # @raise [OwnedByTUI] a one-turn chi run owns the session
       # @raise [ArgumentError] no such session, or no client_id
@@ -373,6 +390,10 @@ module Samagotchi
         return refused if refused
 
         never_reached = true
+        reply = nil
+        # Another session's question gets a new id once its turn has ended
+        # (Tools::AskSession#request_id), so it isn't told that it is safe.
+        same_id = !digest.nil? && !ClientId.session?(client_id)
         if (client = bridge.call)
           never_reached = false
           if (missing = anchors.present.find { |anchor| !worker_has?(client, anchor.class::FEATURE) })
@@ -405,7 +426,7 @@ module Samagotchi
             ack = reply.json
             return DeliverResult.new(status: :accepted, via: :bridge, ack: ack) if reply.status == 202 && ack.is_a?(Hash)
             # Read after its deadline and dropped: a file would run it after all.
-            return turn_timeout if ack.is_a?(Hash) && ack["error"] == "deadline_passed"
+            return timed_out(Arrival::NOT_SENT) if ack.is_a?(Hash) && ack["error"] == "deadline_passed"
             # Any other 4xx with an error is a refusal (bad images, a delivery
             # it doesn't run, a client bug): a file would bypass it, and a
             # refused queue would steer. A 413 (a body over the Bridge's
@@ -418,10 +439,11 @@ module Samagotchi
             never_reached = true
             nil # no worker read the turn: a held delivery can retry it
           rescue Errno::ETIMEDOUT
-            # The Bridge drops a turn it reads after the request's deadline
-            # (BridgeClient#post_turn), so a worker that wakes later won't run
-            # it; a file would.
-            return turn_timeout
+            # No reply in time: the worker may have the turn (it read it and
+            # answered too late), or drops it when it reads it past the
+            # request's deadline (BridgeClient#post_turn). A file could run it
+            # after all, so none is written, and neither is claimed.
+            return arrival_unknown(same_id)
           rescue SystemCallError, IOError
             nil # an uncertain post: only the owner's file fallback is safe
           end
@@ -438,7 +460,7 @@ module Samagotchi
            (holder = delivery_presence(manager, session_id, state_dir)).owned? && !holder.tui_owned?
           return :held if never_reached
 
-          return turn_timeout
+          return unconfirmed_post(reply, same_id)
         end
 
         # A vouched anchor's file (an ask's reply_for: TurnAnchors::Rule) only
@@ -587,7 +609,7 @@ module Samagotchi
       private def exiting_refused
         DeliverResult.new(status: :timeout, via: :file,
                           ack: { "error" => "worker_timeout",
-                                 "detail" => "the session's worker is exiting, so the message was not sent; send it again" })
+                                 "detail" => "the session's worker is exiting, #{Arrival::NOT_THIS_TIME}; send it again" })
       end
 
       # The final refusal after the one bounded holder wait and, when safe,
@@ -604,13 +626,13 @@ module Samagotchi
         return exiting_refused if outcome.is_a?(WorkerLink::Leaving)
         return starting_refused if outcome.is_a?(WorkerLink::Starting)
 
-        turn_timeout
+        timed_out("the session's worker did not answer, #{Arrival::NOT_THIS_TIME}")
       end
 
       private def starting_refused
         DeliverResult.new(status: :timeout, via: :file,
                           ack: { "error" => "worker_timeout",
-                                 "detail" => "the session's worker is still starting, so the message was not sent; " \
+                                 "detail" => "the session's worker is still starting, #{Arrival::NOT_THIS_TIME}; " \
                                              "send it again in a moment" })
       end
 
@@ -637,7 +659,7 @@ module Samagotchi
 
         DeliverResult.new(status: :timeout, via: :file,
                           ack: { "error" => "worker_timeout",
-                                 "detail" => "the session's worker isn't up yet, so the message was not sent; send it again" })
+                                 "detail" => "the session's worker isn't up yet, #{Arrival::NOT_THIS_TIME}; send it again" })
       end
 
       private def ask_unavailable = DeliverResult.new(status: :refused, code: 409, ack: Delivery::ASK_UNAVAILABLE)
@@ -646,10 +668,23 @@ module Samagotchi
         DeliverResult.new(status: :refused, code: 409, ack: Delivery::PAIR_UNAVAILABLE)
       end
 
-      private def turn_timeout
-        DeliverResult.new(status: :timeout, via: :bridge,
-                          ack: { "error" => "worker_timeout",
-                                 "detail" => "the session's worker did not answer, so the message was not sent" })
+      # Surely not in: +detail+ says so.
+      private def timed_out(detail)
+        DeliverResult.new(status: :timeout, via: :bridge, ack: { "error" => "worker_timeout", "detail" => detail })
+      end
+
+      # Posted and not confirmed: it may be in.
+      private def arrival_unknown(same_id)
+        DeliverResult.new(status: :timeout, via: :bridge, ack: Arrival.unknown_ack(Arrival.unknown_words(same_id: same_id)))
+      end
+
+      # A post without a 202 or a refusal, and no file may carry the message
+      # (a participant's, another session's question): what +reply+ tells
+      # (nil: the connection broke).
+      private def unconfirmed_post(reply, same_id)
+        return arrival_unknown(same_id) if reply.nil? || Arrival.unknown?(reply)
+
+        timed_out(reply.status == 413 ? Arrival::TOO_LARGE : Arrival::NOT_SAVED)
       end
 
       # The session's WorkerPresence, its owner read through +manager+ (a

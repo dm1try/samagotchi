@@ -1039,6 +1039,8 @@ module Samagotchi
         # A transition held the target's lock (a continue naming its new
         # link, or another change): not now, the next tick tries again.
         classify(entry, result.continued? ? "continued" : SessionManager::DeliverResult::BUSY, result.detail)
+      elsif result.arrival_unknown?
+        Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: result.detail, entry: entry)
       else
         Outcome.new(id: entry.id, title: entry.title, status: "failed",
                     detail: "the turn was not accepted (#{result.status}: #{result.error || result.detail})", entry: entry)

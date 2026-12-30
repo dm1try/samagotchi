@@ -654,6 +654,16 @@ RSpec.describe Samagotchi::SendCommand do
       expect(out.string).to eq("#{short(a)}  failed: the session's worker did not answer, so the message was not sent\n")
     end
 
+    it "says it isn't known whether a message nobody confirmed arrived, and to check first" do
+      a = make(owner: "worker")
+      allow(Samagotchi::SessionManager).to receive(:deliver_turn)
+        .and_return(Samagotchi::SessionManager::DeliverResult.new(status: :timeout, ack: Samagotchi::SessionManager::Arrival.unknown_ack))
+
+      expect(run("-m", "x", a.id)).to eq(1)
+      expect(out.string).to eq("#{short(a)}  failed: the session's worker did not confirm the message, so it isn't known whether " \
+                               "it arrived; check the session before you send it again\n")
+    end
+
     # Another transition held the session's lock (DeliverResult#busy?): the
     # send pauses, then goes again to the same session within CONTINUING_WAIT.
     describe "to a session a transition holds" do

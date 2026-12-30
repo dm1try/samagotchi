@@ -272,11 +272,14 @@ module Samagotchi
         body[:delivery] = delivery if delivery
         reply = request(:post, "#{session_path(id)}/turn", body: body)
         ack = reply.json.is_a?(Hash) ? reply.json : {}
+        # Not chi web's own error (a proxy's): the turn may be in.
+        return SessionManager::DeliverResult.lost(name, "HTTP #{reply.status}") if reply.status >= 500 && !ack["error"]
+
         case reply.status
         when 202
           via = ack["via"] == "file" ? :file : :bridge
           SessionManager::DeliverResult.new(status: :accepted, via: via, ack: ack.except("via"))
-        when 504 then SessionManager::DeliverResult.new(status: :timeout, ack: { "detail" => ack["detail"] })
+        when 504 then SessionManager::DeliverResult.new(status: :timeout, ack: ack.slice("detail", "arrival"))
         when 409
           if ack["error"] == "owned_by_tui"
             # A chi scratch session (scratch: true; an older chi web sends none).
@@ -292,6 +295,8 @@ module Samagotchi
 
           SessionManager::DeliverResult.new(status: :failed, ack: ack)
         end
+      rescue RemoteUnanswered => e
+        SessionManager::DeliverResult.lost(name, e.message)
       end
 
       # @return [NoteDelivery::Result]

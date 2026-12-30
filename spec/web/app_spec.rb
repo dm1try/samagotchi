@@ -4237,7 +4237,13 @@ RSpec.describe Samagotchi::Web::App do
       status, _headers, body = app.call(env_for("/api/sessions/s1/turn", method: "POST", body: '{"prompt":"hi"}'))
 
       expect(status).to eq(504)
-      expect(JSON.parse(body.first)).to include("error" => "worker_timeout", "detail" => /message was not sent/)
+      expect(JSON.parse(body.first)).to include("error" => "worker_timeout", "arrival" => "unknown",
+                                                "detail" => /isn't known whether it arrived; check the session/)
+
+      # The page names its line: sent again, it is the same one.
+      named = JSON.generate(prompt: "hi", send_id: "123e4567-e89b-12d3-a456-426614174000")
+      _status, _headers, body = app.call(env_for("/api/sessions/s1/turn", method: "POST", body: named))
+      expect(JSON.parse(body.first)["detail"]).to end_with("sent again unchanged, it won't run twice")
     end
 
     it "falls back to the input file when no bridge comes up" do

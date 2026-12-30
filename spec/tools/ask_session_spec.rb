@@ -65,6 +65,14 @@ RSpec.describe Samagotchi::Tools::AskSession do
     expect(deliveries.first.last[:enqueued_id]).to match(Samagotchi::SessionInbox::ENQUEUED_ID_NAME)
   end
 
+  it "names the way to check a question nobody confirmed" do
+    asked = make
+    worker(result: Samagotchi::SessionManager::DeliverResult.new(status: :timeout, ack: Samagotchi::SessionManager::Arrival.unknown_ack))
+
+    expect(ask(session: asked.id)).to eq("Error: session #{asked.id[0, 8]}: failed: #{Samagotchi::SessionManager::Arrival.unknown_words} " \
+                                         "(list_sessions shows whether it runs and its last prompt)")
+  end
+
   # A worker that answers each question under the id it was sent with.
   def answering(*replies)
     allow(access).to receive(:deliver_turn) do |id, **options|

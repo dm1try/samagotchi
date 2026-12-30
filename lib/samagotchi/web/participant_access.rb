@@ -482,7 +482,7 @@ module Samagotchi
           json_response(result.code, result.ack)
         when :timeout
           audit_turn(grant, prompt, status: "refused", reason: "worker_timeout", images: images, revises: revises)
-          error_response(504, "worker_timeout", result.detail)
+          turn_timeout_response(result)
         else error_response(500, "enqueue_failed", "could not write turn input")
         end
       end

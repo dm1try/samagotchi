@@ -51,7 +51,8 @@ module Samagotchi
       # @param read_timeout [Numeric, nil] this request's, instead of the
       #   transport's (a remote attach's turn, its join reads)
       # @return [Reply]
-      # @raise [RemoteFailed] it could not be asked
+      # @raise [RemoteFailed] it could not be asked (RemoteUnanswered: asked,
+      #   and no whole answer came)
       def call(method, path, query: nil, body: nil, raw: nil, content_type: nil, read_timeout: nil)
         read_timeout ||= @read_timeout
         request = build(method, path, query)
@@ -73,7 +74,7 @@ module Samagotchi
       rescue Net::OpenTimeout, Errno::ETIMEDOUT
         failed("no answer within #{@open_timeout} s")
       rescue Net::ReadTimeout
-        failed("it took the request but sent no answer within #{read_timeout} s")
+        failed("it took the request but sent no answer within #{read_timeout} s", RemoteUnanswered)
       rescue Net::WriteTimeout
         failed("it took no request within #{read_timeout} s")
       rescue Timeout::Error
@@ -88,7 +89,7 @@ module Samagotchi
       rescue OpenSSL::SSL::SSLError => e
         failed("TLS failed: #{e.message}")
       rescue IOError, SystemCallError => e
-        failed("the connection broke (#{e.class.name.split("::").last})")
+        failed("the connection broke (#{e.class.name.split("::").last})", RemoteUnanswered)
       end
 
       private
@@ -112,7 +113,7 @@ module Samagotchi
         { get: Net::HTTP::Get, post: Net::HTTP::Post, delete: Net::HTTP::Delete }.fetch(method).new(target)
       end
 
-      def failed(reason) = raise(RemoteFailed, "#{@entry.label}: #{reason}")
+      def failed(reason, error = RemoteFailed) = raise(error, "#{@entry.label}: #{reason}")
     end
   end
 end
