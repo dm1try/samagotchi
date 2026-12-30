@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "time"
 require_relative "../session"
 require_relative "../starting_marker"
 require_relative "../worker_link"
@@ -32,6 +33,19 @@ module Samagotchi
       # A worker is being started and doesn't hold the lock yet. Reads the
       # marker's file, so ask only with no owner.
       def starting? = StartingMarker.fresh?(@id, state_dir: @state_dir)
+
+      # A worker is being started, or took the lock after +saved_at+, a
+      # session's updated_at: what that save says is an earlier worker's.
+      # The marker first: a worker takes the lock before it clears it.
+      # @param saved_at [String] ISO 8601
+      def starting_after?(saved_at)
+        return true if starting?
+        return false unless owner&.worker?
+
+        Time.iso8601(saved_at.to_s) < Time.iso8601(owner.started_at.to_s)
+      rescue ArgumentError
+        false
+      end
 
       def worker_owned?
         return @worker_owned if defined?(@worker_owned)

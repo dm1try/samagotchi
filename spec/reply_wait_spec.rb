@@ -207,6 +207,54 @@ RSpec.describe Samagotchi::ReplyWait do
     expect(gone.call("f1")).to have_attributes(status: :worker_gone, message_kept: nil)
   end
 
+  describe "an earlier worker's error, there before the message" do
+    before { set(status: "error", last_prompt: "boom") }
+
+    def dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
+
+    # The start's marker, then the worker's lock, then (+settle+) its save.
+    def start_worker(settle: true)
+      Samagotchi::StartingMarker.mark(session.id, state_dir: tmpdir)
+      later do
+        own_by_worker
+        Samagotchi::StartingMarker.clear(session.id, state_dir: tmpdir)
+        looked(2)
+        set(status: "idle") if settle
+        looked(2)
+        yield
+      end
+    end
+
+    it "doesn't end the wait while a worker is starting, nor before it settled the error" do
+      start_worker { Samagotchi::SessionInbox.write_output(dir, "the answer", enqueued_id: "x1") }
+      expect(wait(turn: "x1")).to have_attributes(status: :done, text: "the answer")
+    end
+
+    it "ends it when the start dies" do
+      Samagotchi::StartingMarker.mark(session.id, state_dir: tmpdir)
+      later { Samagotchi::StartingMarker.clear(session.id, state_dir: tmpdir) }
+      expect(wait(turn: "x1")).to have_attributes(status: :error, text: "boom")
+    end
+
+    it "ends it at once when the new worker crashes for the same reason, settled between or not" do
+      [true, false].each do |settle|
+        # Not marked leaving yet, as when Worker#crashed rings the parent.
+        start_worker(settle: settle) { set(status: "error", last_prompt: "boom") }
+        expect(wait(turn: "x1", timeout: 5)).to have_attributes(status: :error, text: "boom")
+        threads.each(&:join)
+        locks.pop.release
+      end
+    end
+  end
+
+  it "ends on an error that came after the wait began, though a worker starts" do
+    later do
+      Samagotchi::StartingMarker.mark(session.id, state_dir: tmpdir)
+      set(status: "error", last_prompt: "boom")
+    end
+    expect(wait(turn: "x1")).to have_attributes(status: :error, text: "boom")
+  end
+
   # The worker queues its first prompt, then marks the session: a wait that
   # looked at the inbox before both reads it again.
   it "reads the kept message after the error, not from before it" do
