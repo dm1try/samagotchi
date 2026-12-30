@@ -1423,7 +1423,8 @@ line out (`composerAfterAck`). `settle(key, line, error)` ends it:
   Safari before it, after `beforeunload`): all stays, for the next load.
 
 The id is dropped by an edit, a move to another draft (`move`, `handOver`, `follow`) and other things sent with the
-same text (images, Verify, Revise). Lines are never matched by their words: the same ones typed again are a new line. A command
+same text (images, Verify, Revise): the same words with changed images are a new message, so a notice may promise "won't run
+twice" only for a line sent again unchanged. Lines are never matched by their words: the same ones typed again are a new line. A command
 whose words stay out of sight is never written down, nor its id saved after a refusal, nor any `/` line of a session whose
 commands the page hasn't read (`private_line.js privateLine`, by its name: chi's own
 from `<body data-private-commands>`, `SessionCommandCatalog.private_names`; a bundle's by `private` in the session's commands).

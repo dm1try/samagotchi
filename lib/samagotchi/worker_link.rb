@@ -151,7 +151,7 @@ module Samagotchi
     COMMAND_NOT_RUN = "the command was not run"
     # The same for a command with an id of the page's (send_id): an earlier try
     # of it may still wait for the worker, or have run.
-    COMMAND_MAY_HAVE_RUN = "it isn't known whether the command ran (sent again, it won't run twice)"
+    COMMAND_MAY_HAVE_RUN = "it isn't known whether the command ran (sent again unchanged, it won't run twice)"
 
     def not_live(session_id) = "no live worker for session #{session_id}"
     # A worker that is there but can't be asked yet, or any more (chi web's

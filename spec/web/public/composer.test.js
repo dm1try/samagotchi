@@ -283,7 +283,7 @@ test("send: a failed command's bubble says what became of its line", async () =>
     await commands.send("!ls");
     return calls.find(([name]) => name === "failed" || name === "elsewhere")[2];
   };
-  const down = { fail: Object.assign(new Error("ran? (sent again, it won't run twice)"), { status: 504 }) };
+  const down = { fail: Object.assign(new Error("ran? (sent again unchanged, it won't run twice)"), { status: 504 }) };
   assert.match(await words("alone", down), /won't run twice/);
   assert.match(await words("under", down), /with the text that was there\. chi may already have it/);
   assert.match(await words("under", { ...down, switchTo: "s2" }), /chi may already have it/);

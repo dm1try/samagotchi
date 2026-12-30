@@ -81,7 +81,7 @@ test("refused (the session was stopped): back in its session's draft with its id
   assert.deepEqual([other.drafts.text("s2"), other.promptEl.value], ["hello", "mine\nhello"]);
   assert.deepEqual(other.log.map((l) => l[2]).sort(), ["Open", null]);
   const said = (id) => other.log.find((l) => l[1].includes(`message to ${id}`))[1];
-  assert.match(said("s2"), /^No answer yet .* Enter is safe, it won't run twice$/, "the first try may still run");
+  assert.match(said("s2"), /^No answer yet .* Enter is safe if you change nothing: it won't run twice$/, "the first try may still run");
   assert.match(said("s1"), /is back in its draft, with the text that was there\. chi may already have it: check the session/, "its id is gone");
   assert.ok(!said("s1").includes("safe"));
 });

@@ -1028,7 +1028,7 @@ test("a failed line under what was typed meanwhile: the notice says chi may have
     await h.send();
     return [h.promptEl.value, h.toasts.at(-1).text];
   };
-  const down = Object.assign(new Error("no word yet (sent again, it won't run twice)"), { status: 504 });
+  const down = Object.assign(new Error("no word yet (sent again unchanged, it won't run twice)"), { status: 504 });
   assert.deepEqual(await typedOver(down), ["since\nhello",
     "Your message is back in its draft, with the text that was there. chi may already have it: check the session before you send it"]);
   assert.deepEqual(await typedOver(Object.assign(new Error("bad line"), { status: 400 })), ["since\nhello", "Can't send: bad line"]);
