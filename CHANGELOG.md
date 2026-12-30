@@ -41,6 +41,7 @@ and commands may change between minor versions. How releases are made:
 - chi no longer says that a message "was not sent" when it can't know. If a session's worker takes a message and gives no answer, chi web, the terminal, `chi send`, `ask_session`, a delegate's follow-up and the MCP server now say that it isn't known whether the message arrived, and what is safe: a line sent again from chi web's box doesn't run twice; from elsewhere, check the session first. An agent that believed the old words sent the same work twice.
 - In chi web, the notice that a `!cmd` could not be sent no longer disappears when the conversation is read again.
 - chi web's start page no longer calls real commands unknown. A command alone there (`/help`) is answered with where it runs, and one of a bundle's with "No session is open, so chi can't tell".
+- A session started with a command (`/cap 5`) is named by your first message after it, no longer by the command.
 
 ## [0.228.0] - 2026-12-30
 

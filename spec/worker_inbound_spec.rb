@@ -480,6 +480,34 @@ RSpec.describe Samagotchi::WorkerInbound do
       expect(Samagotchi::SessionInbox.find_new_input_files(session_dir)).to be_empty
     end
 
+    describe "a session whose first line was a command" do
+      def preview_after(client_id: "web:1", preview: "/model x", messages: [])
+        session.first_preview = preview
+        session.messages = messages
+        inbound.take_input(write("fix the login", client_id: client_id)) do |prompt|
+          session.messages = session.messages + [{ role: "user", content: prompt.text }]
+          session.save(state_dir: tmpdir)
+        end
+        saved.first_preview
+      end
+
+      it "is named by the owner's first message" do
+        expect(preview_after).to eq("fix the login")
+      end
+
+      it "keeps the command after a plugin's own prompt, and any other name" do
+        expect(preview_after(client_id: "plugin")).to eq("/model x")
+        expect(preview_after(preview: "hey chi")).to eq("hey chi")
+        expect(preview_after(messages: [{ role: "user", content: "!(ls)" }])).to eq("/model x")
+      end
+
+      it "keeps its title" do
+        session.title = "Login"
+        expect(preview_after).to eq("fix the login")
+        expect(saved.display_title).to eq("Login")
+      end
+    end
+
     # Only a person's (and chi answer's) line runs as a command: from a
     # delegate, a schedule or a plugin a /word is the model's text, and a
     # shell line is queued for the worker to refuse (Worker#run_command_line).

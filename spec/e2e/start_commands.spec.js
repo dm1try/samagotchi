@@ -5,7 +5,7 @@ import path from "node:path";
 import { test, expect } from "./support/fixtures.js";
 import { chiCli } from "./support/env.js";
 
-test("the start page offers a bundle's command: a pick waits for its words, and the line runs in the new session", async ({ page, chi }) => {
+test("the start page offers a bundle's command: a pick waits for its words, and the line runs in the new session", async ({ page, chi, script }) => {
   const chats = () => fs.readFileSync(path.join(chi.dirs.fake, "requests.log"), "utf8").split("\n").filter((l) => l.includes("/chat/completions")).length;
   chiCli(chi, ["bundle", "install", "cost-cap"]);
   try {
@@ -39,6 +39,15 @@ test("the start page offers a bundle's command: a pick waits for its words, and 
     await expect(ran).toContainText("$5.00");
     await expect(page.locator("#history .bubble.user")).toHaveCount(0);
     expect(chats(), "the model wasn't asked").toBe(asked);
+
+    // The first message names the session, not the command.
+    const card = page.locator(`#topStrip .card[data-id="${page.url().split("/").pop()}"]`);
+    await expect(card).toContainText("/cap 5");
+    script("plain");
+    await prompt.fill("Say pong");
+    await prompt.press("Enter");
+    await expect(card).toContainText("Say pong");
+    await expect(card).not.toContainText("/cap 5");
   } finally {
     chiCli(chi, ["bundle", "uninstall", "cost-cap"]);
   }

@@ -430,6 +430,7 @@ module Samagotchi
             return
           end
 
+          drop_command_preview(input.origin)
           yield Prompt.new(text: input.prompt, origin: input.origin, no_interrupt: input.no_interrupt, images: input.images,
                            delivery: input.delivery, anchors: input.anchors)
         ensure
@@ -455,6 +456,18 @@ module Samagotchi
     end
 
     private
+
+    # A session whose first line was a command (/cap 5 on the start page) is
+    # named by it, until the owner's first message, about to run, names it:
+    # the turn's save derives the preview from that (as after /title,
+    # TitleCommand). Not a plugin's prompt, which its command wrote
+    # (/coordinate GOAL names the session better); a title stays.
+    def drop_command_preview(origin)
+      return unless ClientId.owner?(origin.client_id) && @engine.command_registry.command?(@session.first_preview.to_s)
+      return if Array(@session.messages).any? { |m| m[:role].to_s == "user" }
+
+      @session.first_preview = ""
+    end
 
     # Whether its sender took the message +id+ back (×): of two files with one
     # id (a retry's) that removes one. With the event log held, as the removal
