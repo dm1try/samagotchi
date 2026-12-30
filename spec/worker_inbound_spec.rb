@@ -501,6 +501,15 @@ RSpec.describe Samagotchi::WorkerInbound do
         expect(preview_after(messages: [{ role: "user", content: "!(ls)" }])).to eq("/model x")
       end
 
+      it "keeps the name a continue's link or a fork came with, and the one of a first turn that failed" do
+        { continues: "0" * 36, parent_id: "1" * 36, last_prompt: "Follow the coordinator skill" }.each do |field, value|
+          session.public_send(:"#{field}=", value)
+          expect(preview_after).to eq("/model x"), field.to_s
+          session.public_send(:"#{field}=", field == :last_prompt ? "" : nil)
+        end
+        expect(preview_after).to eq("fix the login")
+      end
+
       it "keeps its title" do
         session.title = "Login"
         expect(preview_after).to eq("fix the login")

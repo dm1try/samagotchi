@@ -461,8 +461,12 @@ module Samagotchi
     # named by it, until the owner's first message, about to run, names it:
     # the turn's save derives the preview from that (as after /title,
     # TitleCommand). Not a plugin's prompt, which its command wrote
-    # (/coordinate GOAL names the session better); a title stays.
+    # (/coordinate GOAL names the session better); a title stays. And only a
+    # session's own first line: a continue's link and a fork have the name of
+    # the one before them, and once a turn began (+last_prompt+: a failed one
+    # leaves no message) the name is that turn's.
     def drop_command_preview(origin)
+      return if @session.continues || @session.parent_id || !@session.last_prompt.to_s.empty?
       return unless ClientId.owner?(origin.client_id) && @engine.command_registry.command?(@session.first_preview.to_s)
       return if Array(@session.messages).any? { |m| m[:role].to_s == "user" }
 
