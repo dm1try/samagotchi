@@ -203,7 +203,7 @@ words after it, it sets up the session or starts its work, and the start page ha
 `/thinking`, `/toolkit`; typed, they work). Core's are `SessionCommandCatalog.start_commands`, a bundle's its manifest's
 `start_commands:` ([plugins.md](../plugins.md#start-commands)). A pick, and Enter on a full name, writes `/cap ` and waits for
 the words. A lone `/word` makes no session: `commands.js startPageReplyOrHint` says what it needs, that it runs in a session,
-or that the page can't tell. Never hand `offered` to `routeComposerLine` as `commands`: a lone known word would make a session.
+or that the page can't tell; an offered one stays in the box as `/cap ` (`offeredDraft`). Never hand `offered` to `routeComposerLine` as `commands`: a lone known word would make a session.
 
 **The model picker's three uses** (`model_picker.js`, one instance in `start_page.js`): the start page's (`#modelPick`,
 the new session's model), a fresh chain link's (`#modelPick` in the session, `model_switch.js freshLinkPick`;

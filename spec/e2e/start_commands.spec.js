@@ -23,9 +23,14 @@ test("the start page offers a bundle's command: a pick waits for its words, and 
     // Nothing after it: said here, and no session is made.
     await prompt.press("Enter");
     await expect(page.locator("#notice")).toHaveText("/cap needs something after it here: /cap 5");
+    // It stays to be finished, the caret after it.
+    await expect(prompt).toHaveValue("/cap ");
+    await prompt.pressSequentially("x");
+    await expect(prompt).toHaveValue("/cap x");
     await prompt.fill("/help");
     await prompt.press("Enter");
     await expect(page.locator("#notice")).toHaveText("/help runs in a session: send a first message, then type it there");
+    await expect(prompt).toHaveValue("");
     expect(new URL(page.url()).hash).not.toMatch(/#\/s\//);
 
     await prompt.pressSequentially("/cap");

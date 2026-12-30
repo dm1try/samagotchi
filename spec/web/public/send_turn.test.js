@@ -312,6 +312,18 @@ test("the start page's own reply is a notice; nothing is made or sent", async ()
   assert.equal(h.cleared(), 1);
 });
 
+test("the start page: an offered command sent alone stays in the box with a space, for its words", async () => {
+  document.body.dataset.startCommands = JSON.stringify([{ name: "/cap", description: "cap it: /cap 5" }]);
+  try {
+    const h = harness({ open: null, text: "/cap " });
+    await h.send();
+    assert.deepEqual([h.calls, h.log[0], h.cleared()], [[], ["notice", "/cap needs something after it here: /cap 5"], 0]);
+    assert.equal(h.promptEl.value, "/cap ");
+  } finally {
+    delete document.body.dataset.startCommands;
+  }
+});
+
 // In a session the page's own reply (a terminal's /archive, /exit; a typo's
 // hint) is a command bubble with the line: nothing goes to the worker.
 test("in a session the page's own reply is a command bubble: /archive's words, /modle's hint; nothing is sent", async () => {
