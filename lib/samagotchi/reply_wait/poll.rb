@@ -76,10 +76,13 @@ module Samagotchi
       # One poll: the input file, then the session as loaded now.
       # @return [Result, nil]
       def look
+        # First: a drain claims the input, then writes its merge record, then
+        # this one. So with it here the two looks below find what it became:
+        # read after them, a merge in between would pass for a turn that ended.
+        @taken ||= taken_record
         look_at_input
         # Before the load: the turn it names began before what the load sees.
         merge = merge_record
-        @taken = (KnownInput.record(@session_dir, @turn) if @turn && !@taken)&.then { |record| record if record.turn? } || @taken
         session = Session.load(@id, state_dir: @state_dir)
         # Who runs it, read once for this look's checks.
         @live = Liveness.new(@id, state_dir: @state_dir)
@@ -93,6 +96,8 @@ module Samagotchi
           ended_before_reply(session) || ended_before_turn(session) || turn_end(session) || owner_gone(session) ||
           message_waiting || timed_out
       end
+
+      def taken_record = @turn && KnownInput.record(@session_dir, @turn)&.then { |record| record if record.turn? }
 
       def look_at_input
         return unless @turn && !@claimed

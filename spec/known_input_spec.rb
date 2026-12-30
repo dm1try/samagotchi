@@ -95,6 +95,21 @@ RSpec.describe Samagotchi::KnownInput do
     expect(described_class::Known.new(state: :done).other?(same)).to be(false)
   end
 
+  # The drain's record is of the text alone (Worker::TurnDrainPart): whatever
+  # else the digest counts must keep an input out of a running turn.
+  it "counts nothing but the text of an input a running turn may merge" do
+    turn = "123e4567-e89b-42d3-a456-426614174001"
+    plain = described_class.digest("hi")
+    extras = { images: [{ file: "a.png" }] }, { anchors: { "verify" => { "turn_id" => turn, "quote" => "q" } } },
+             { anchors: { "revises" => { "turn_id" => turn } } },
+             { anchors: { "reply_for" => { "formatting" => "plain", "room" => "short", "choices" => 3, "detail" => false } } }
+    read = [{}, *extras].map do |extra|
+      data = JSON.parse(File.read(write("hi", **extra)))
+      [described_class.digest_of_file(data) == plain, inbox.turn_end_data?(data)]
+    end
+    expect(read).to eq([[true, false]] + ([[false, true]] * Samagotchi::TurnAnchors.members.size.succ))
+  end
+
   it "reads a record that can't be parsed as taken, and prunes the old ones" do
     taken
     path = File.join(dir, "input", "taken", id)

@@ -1039,6 +1039,39 @@ RSpec.describe Samagotchi::ReplyWait do
           expect(wait(baseline: base, turn: "y1").text).to eq("a1 answer")
         end
 
+        # The wait reads the input's file, its merge and its taken record one
+        # after the other; the drain may write between any two, having claimed
+        # the file then or before the wait began.
+        [false, true].product((1..6).to_a).each do |claimed, nth|
+          it "follows it when the drain writes both records right after read #{nth}#{" of an input it had claimed" if claimed}" do
+            plain_input("y1")
+            run_turn("a1")
+            base = baseline
+            file = claim("y1") if claimed
+            reads = 0
+            drained = lambda do |original, *args|
+              original.call(*args).tap do
+                next unless (reads += 1) == nth
+
+                file ||= claim("y1")
+                Samagotchi::SessionInbox.mark_merged(dir, "y1", into: "a1")
+                Samagotchi::KnownInput.mark_taken(dir, "y1", kind: "turn", digest: nil)
+                FileUtils.rm_f(file)
+              end
+            end
+            allow(Samagotchi::SessionInbox).to receive(:waiting_input_data).and_wrap_original(&drained)
+            allow(Samagotchi::SessionInbox).to receive(:merged_into).and_wrap_original(&drained)
+            allow(Samagotchi::KnownInput).to receive(:record).and_wrap_original(&drained)
+            later do
+              wait_for("the drain and a few more reads") { reads >= nth + 4 }
+              write_turn_reply("a1 answer", "a1")
+              end_turn("a1")
+            end
+
+            expect(wait(baseline: base, turn: "y1").text).to eq("a1 answer")
+          end
+        end
+
         it "ends on that turn's end, not on a next turn's reply" do
           plain_input("y1")
           base = baseline
