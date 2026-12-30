@@ -297,15 +297,8 @@ module Samagotchi
       true
     end
 
-    # spawn_session hands the first prompt over in last_prompt, but
-    # last_prompt also records every later turn's prompt (and mark_error's
-    # reason), so only a session with no conversation yet has one pending; a
-    # resumed session must not replay its last turn. A context note may
-    # have come before the first prompt ran.
-    # @param session [Session]
-    def self.initial_prompt_pending?(session)
-      session.messages.all? { |m| ContextNote.note?(m) } && !session.last_prompt.to_s.strip.empty?
-    end
+    # SessionInbox.initial_prompt_pending?.
+    def self.initial_prompt_pending?(session) = SessionInbox.initial_prompt_pending?(session)
 
     # The first prompt (.initial_prompt_pending?), taken once by this worker.
     # It stays in the file: its turn's first save puts it in the conversation,

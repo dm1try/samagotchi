@@ -39,7 +39,7 @@ module Samagotchi
     # for): what chi web's participant wait says, and how it reads here.
     WAITING_FOR_OWNER = "waiting for the session's owner"
 
-    # Said after a worker's failure when the message waited for is still
+    # Said after a worker's failure or death when the message waited for is still
     # there (Result#message_kept), by every surface that reports the wait.
     MESSAGE_KEPT = "the message is kept and runs at the session's next start, so don't send it again"
 
@@ -136,14 +136,14 @@ module Samagotchi
 
     # Why a failed or canceled turn stopped, as far as last_turn knows
     # (ReplyWait::Result): error_kind and retryable, cancel_reason and
-    # stopped_by; absent when unknown. A failed worker's: message_kept, only
+    # stopped_by; absent when unknown. A failed or gone worker's: message_kept, only
     # when it is.
     # @return [Hash]
     def stop_facts(result)
       case status(result)
       when "failed" then { error_kind: result.error_kind, retryable: result.retryable, kept_steps: result.kept_steps }.compact
       when "canceled" then { cancel_reason: result.cancel_reason, stopped_by: result.stopped_by }.compact
-      when "error" then { message_kept: result.message_kept }.compact
+      when "error", "worker_gone" then { message_kept: result.message_kept }.compact
       # The refusal's code: revoked, cap_reached or unavailable.
       when "refused" then { cancel_reason: result.cancel_reason }
       else {}
@@ -326,6 +326,7 @@ module Samagotchi
     # What a wait that ended without an answer says, one line.
     def detail(result, session_id:, timeout: nil, turn_id: nil, strategy: nil, via: ChiInvocation::HERE)
       shows = via.shows(session_id)
+      kept = "#{kept_line(session_id, turn_id || result.turn_id, via: via)}; " if result.message_kept
       case result.status
       when :waiting_for_answer
         q = question(result.question, strategy: strategy)
@@ -342,9 +343,8 @@ module Samagotchi
         end
       when :no_reply then "#{no_reply_line(result, session_id, strategy: strategy, via: via)}; #{shows} shows it"
       when :error
-        "the worker failed: #{result.text}; #{"#{kept_line(session_id, turn_id || result.turn_id, via: via)}; " if result.message_kept}" \
-          "#{shows} shows what happened"
-      when :worker_gone then "the worker is gone; #{shows} shows what happened"
+        "the worker failed: #{result.text}; #{kept}#{shows} shows what happened"
+      when :worker_gone then "the worker is gone; #{kept}#{shows} shows what happened"
       when :stopped then "the session was stopped (chi sessions stop)"
       when :waiting_for_owner
         turn = turn_id || result.turn_id

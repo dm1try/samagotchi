@@ -41,7 +41,8 @@ module Samagotchi
       # @param strategy [Guardrails::ParentPolicy::Strategy] what a parent
       #   may pick there (the backend's parent_strategy)
       # @param extra [Hash] more structured keys (answered_here: false)
-      def wait_result(result, session_id:, token:, strategy:, extra: {})
+      # @param via [ChiInvocation] how a command for the user is spelled
+      def wait_result(result, session_id:, token:, strategy:, extra: {}, via: ChiInvocation::HERE)
         base = { session_id: session_id, **extra }
         case result.status
         when :done
@@ -52,13 +53,21 @@ module Samagotchi
         when :waiting_for_answer then question(result.question, session_id: session_id, strategy: strategy, extra: extra)
         when :no_reply then error(no_reply(result, strategy), **base, outcome: result.outcome)
         when :error
-          kept = "; #{ParentReport::MESSAGE_KEPT}" if result.message_kept
-          error("the worker failed: #{result.text}#{kept}", **base, **ParentReport.stop_facts(result))
-        when :worker_gone then error("the worker is gone; ask again to start a fresh one", **base)
+          error(["the worker failed: #{result.text}", *kept(result, session_id, via)].join("; "), **base, **ParentReport.stop_facts(result))
+        when :worker_gone
+          again = kept(result, session_id, via) || "ask again to start a fresh one"
+          error("the worker is gone; #{again}", **base, **ParentReport.stop_facts(result))
         when :stopped then error("the session was stopped", **base)
         when :canceled then error("the wait was cut short (chi is stopping); call chi_wait again", **base, token: token)
         else error("still running (#{result.status}); call chi_wait again", **base, token: token)
         end
+      end
+
+      # The message waits for the session's next start, which no tool here
+      # can make without a second message: the user can.
+      # @return [String, nil]
+      def kept(result, session_id, via)
+        "#{ParentReport::MESSAGE_KEPT}; ask your user to run #{via.resume(session_id)}" if result.message_kept
       end
 
       # chi_answer's +result+ (what came next) when the answer did not go

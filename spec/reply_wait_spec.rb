@@ -189,6 +189,24 @@ RSpec.describe Samagotchi::ReplyWait do
     expect(wait(turn: "x1").message_kept).to be_nil
   end
 
+  it "says of a gone worker whether the message still waits: its file, or a first prompt no worker took" do
+    s = make(status: "running")
+    s.first_turn_id = "f1"
+    s.last_prompt = "first"
+    s.save(state_dir: tmpdir)
+    gone = lambda do |turn|
+      described_class.call(s.id, state_dir: tmpdir, cursor: nil, poll_interval: 0.01, timeout: 5, owner_grace: 0.05, turn: turn)
+    end
+    expect(gone.call("f1")).to have_attributes(status: :worker_gone, message_kept: true)
+    expect(gone.call("x1")).to have_attributes(status: :worker_gone, message_kept: nil)
+    Samagotchi::SessionInbox.write_input(Samagotchi::Session.session_dir(s.id, state_dir: tmpdir), prompt: "hi", enqueued_id: "x1")
+    expect(gone.call("x1").message_kept).to be(true)
+
+    s.messages = [{ role: "user", content: "first" }]
+    s.save(state_dir: tmpdir)
+    expect(gone.call("f1")).to have_attributes(status: :worker_gone, message_kept: nil)
+  end
+
   # The worker queues its first prompt, then marks the session: a wait that
   # looked at the inbox before both reads it again.
   it "reads the kept message after the error, not from before it" do

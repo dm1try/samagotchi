@@ -20,6 +20,11 @@ module Samagotchi
       # The wait's slice and the whole call's cap: chi_ask's (McpServer::Tools).
       SLICE = 25
       CAP = 35
+      # The question still waits there (ReplyWait::Result#message_kept).
+      # Asked again in the same turn it has the same id (#request_id): the
+      # delivery starts a worker, which runs that id once.
+      QUESTION_KEPT = "the question is kept and runs at the session's next start. Asked again in this turn, with the same " \
+                      "session and words, it starts that worker and still runs once; in a later turn it would run twice"
       WAITS_ON_QUESTION = "waits on a question for its user: not answered. Tell your user; it waits in chi web " \
                           "(or chi --attach ID)"
 
@@ -183,11 +188,12 @@ module Samagotchi
             "to keep waiting."
         when :waiting_for_answer then "Session #{short} #{WAITS_ON_QUESTION.sub("ID", short)}"
         when :no_reply then "Error: session #{short}: #{ParentReport.no_reply_line(result)}"
-        when :worker_gone then "Error: session #{short}: its worker is gone; ask again to start a fresh one"
+        when :worker_gone
+          "Error: session #{short}: its worker is gone; #{result.message_kept ? QUESTION_KEPT : "ask again to start a fresh one"}"
         when :stopped then "Error: session #{short} was stopped"
         when :canceled then "Error: the wait was stopped (this turn was canceled)"
         else
-          kept = "; #{ParentReport::MESSAGE_KEPT}" if result.message_kept
+          kept = "; #{QUESTION_KEPT}" if result.message_kept
           "Error: session #{short}: #{result.status} #{result.text}".strip + kept.to_s
         end
       end

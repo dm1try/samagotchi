@@ -147,6 +147,12 @@ RSpec.describe Samagotchi::ParentReport do
                   "chi --attach #{id} shows what happened"
     )
     expect(described_class.exit_status(kept)).to eq(1)
+    gone = Samagotchi::ReplyWait::Result.new(status: :worker_gone, message_kept: true)
+    expect(json(gone)).to include(
+      "status" => "worker_gone", "message_kept" => true,
+      "detail" => "the worker is gone; the message is kept and runs at the session's next start, so don't send it again: " \
+                  "chi --resume #{id} starts it; chi --attach #{id} shows what happened"
+    )
   end
 
   # A participant's queued turn the worker refused (its settled record; chi

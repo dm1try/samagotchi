@@ -451,8 +451,8 @@ RSpec.describe "delegate tools" do
         out = described_class.call("count the specs", timeout: 5, peers: peers)
 
         child_id = (session_files - [parent.id]).first
-        expect(out).to eq("session: #{child_id}\nstatus: worker_gone\nits worker did not start; delegate with " \
-                          "session: #{child_id} starts it again with a message")
+        expect(out).to eq("session: #{child_id}\nstatus: worker_gone\nits worker did not start; the message is kept and runs at the " \
+                          "session's next start, so don't send it again: chi --resume #{child_id} starts it")
       end
 
       it "waits for a slow-booting child's worker instead of calling it gone", :real_boot do

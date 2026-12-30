@@ -158,8 +158,9 @@ in the URL can be a prefix of it.
   `canceled`, `exhausted`, …).
 - `timeout`: still running. Wait with the `token`.
 - `error`, `stopped`, `worker_gone`: the session's worker failed or went away.
-  `error` with `message_kept: true`: the question still waits there and runs at
-  the session's next start; asking again would run it twice.
+  `error` or `worker_gone` with `message_kept: true`: the question still waits
+  there and runs at the session's next start; asking again would run it twice,
+  except with the same `request_id`.
 
 ## Answering a question
 
