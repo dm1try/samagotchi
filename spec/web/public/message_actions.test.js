@@ -22,7 +22,7 @@ function wipe() {
   }
 }
 
-function harness({ current = {}, text = "why?", chips = [], sendCommand = async () => ({}), fresh = true } = {}) {
+function harness({ current = {}, text = "why?", chips = [], sendCommand = async () => ({}), fresh = true, outcome = null } = {}) {
   if (fresh) wipe();
   const historyEl = document.createElement("div");
   historyEl.innerHTML = '<div class="bubble user" data-turn-id="t1"></div><div class="bubble output" data-answer-turn="t1"></div>';
@@ -38,7 +38,7 @@ function harness({ current = {}, text = "why?", chips = [], sendCommand = async 
     chipEl, historyEl, store, clientId: "web:t",
     composer: {
       button, text: (id) => texts[id] ?? "", chips: () => chips, setText: (id, value) => { texts[id] = value; },
-      sending: (id, line, what) => { log.push(`sending ${id} ${line}`); sent.push(what); return "id-1"; }, settle: (id) => log.push(`settle ${id}`), focus: () => log.push("focus"),
+      sending: (id, line, what) => { log.push(`sending ${id} ${line}`); sent.push(what); return "id-1"; }, settle: (id) => { log.push(`settle ${id}`); return outcome; }, focus: () => log.push("focus"),
     },
     sendCommand: async (...args) => { calls.push(args); return sendCommand(...args); },
     onArm: () => log.push("onArm"), onChange: () => log.push("change"), toEnd: () => log.push("toEnd"),
@@ -196,6 +196,10 @@ test("a failed send keeps the text and the chip, and says why", async () => {
   offline.actions.arm(ASIDE.key, "t1", "a");
   await offline.actions.send();
   assert.match(offline.toasts()[0], /boom/);
+  const under = harness({ sendCommand: fails(undefined), outcome: "under" });
+  under.actions.arm(ASIDE.key, "t1", "a");
+  await under.actions.send();
+  assert.match(under.toasts()[0], /chi may already have it/);
 });
 
 test("images and an empty box send nothing; the images stay", async () => {

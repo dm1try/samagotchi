@@ -1403,7 +1403,13 @@ line out (`composerAfterAck`). `settle(key, line, error)` ends it:
 - answered: the entry and the id go;
 - failed (a refusal, no network): the entry goes and the line is the draft's again, its id saved beside it
   (`chi_draft_id:<session>`: the id, its text, what was sent, the armed Verify or Revise), so Enter is the same send,
-  after a reload too;
+  after a reload too. A draft that became another text gets the line back (`bringBack`): in an empty box alone, with its id
+  and what was armed (never over something armed since); else under that text, the caret left where it is, as a new line.
+  Held already (its words stand in the text on their own) or moved along with the draft: nothing is added. Where the box is
+  another line on its way, it waits for that one's end (its entry stays till then). A private line never goes under other
+  text. `settle` returns which it was, and `failed_send.js` has the notices' words by it: under other text, and with no 4xx,
+  chi may have the line already. `known: true` that didn't get through settles the same (`{back: true}`), and so does a
+  failed image upload (`uploading(key, line)`, before `sending`: no id yet);
 - cut by the page's end (no HTTP status, and `page_leaving.js soon()`: Chromium rejects the POST after `pagehide`,
   Safari before it, after `beforeunload`): all stays, for the next load.
 

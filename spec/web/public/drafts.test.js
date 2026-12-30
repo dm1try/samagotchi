@@ -168,13 +168,13 @@ test("move into a draft with text: the moved text goes under it, the chips after
   type("in B\n");
   attach("b.png");
   drafts.move("A", "B");
-  assert.equal(promptEl.value, "in B\nfrom A");
+  assert.equal(promptEl.value, "in B\n\nfrom A", "the caret's empty line stays its own");
   assert.deepEqual(chipNames(), ["b.png", "a.png"]);
   assert.equal(drafts.text("A"), "");
   assert.ok(localStorage.getItem(KEY("A")) === null);
-  assert.equal(localStorage.getItem(KEY("B")), "in B\nfrom A");
+  assert.equal(localStorage.getItem(KEY("B")), "in B\n\nfrom A");
   drafts.move("A", "B");
-  assert.equal(promptEl.value, "in B\nfrom A", "an empty draft moves nothing");
+  assert.equal(promptEl.value, "in B\n\nfrom A", "an empty draft moves nothing");
 });
 
 test("saved in this browser: a session's text under chi_composer_draft:<id>, read back by a fresh page; chips never", () => {
@@ -552,4 +552,153 @@ test("handOver: another tab's follow moved the text first: this tab's own Contin
   one.drafts.handOver("A", "A2", null);
   assert.equal(one.drafts.text("A"), "other");
   assert.deepEqual(one.chipNames(), ["y.png"]);
+});
+
+// ── A failed line is never lost ───────────────────────────────────────────
+
+const DOWN = Object.assign(new Error("down"), { status: 502 });
+
+test("a failed line whose box holds other text goes under it, as a new line for chi; the caret stays", () => {
+  const { drafts, type, promptEl } = setup({ shown: "A" });
+  type("one");
+  const id = drafts.sending("A", "one");
+  type("two words");
+  promptEl.setSelectionRange(3, 5);
+  assert.equal(drafts.settle("A", "one", DOWN), "under");
+  assert.deepEqual([promptEl.value, promptEl.selectionStart, promptEl.selectionEnd], ["two words\none", 3, 5]);
+  assert.deepEqual([localStorage.getItem(KEY("A")), unanswered()], ["two words\none", []]);
+  assert.equal(drafts.settle("A", "one", DOWN), "gone", "the finally's second call");
+  assert.equal(promptEl.value, "two words\none");
+  assert.notEqual(drafts.sending("A", "two words\none"), id);
+});
+
+test("held already: words of its own in the text; a line that is only part of another word goes back", () => {
+  const box = (line, now) => {
+    const { drafts, type, promptEl } = setup({ shown: "A" });
+    type(line);
+    drafts.sending("A", line);
+    type(now);
+    return [drafts.settle("A", line, DOWN), promptEl.value];
+  };
+  assert.deepEqual(box("fix it", "fix it please"), ["under", "fix it please"]);
+  assert.deepEqual(box("ok", "look at this, ok?"), ["under", "look at this, ok?"]);
+  assert.deepEqual(box("ok", "look at this"), ["under", "look at this\nok"]);
+  assert.deepEqual(box("да", "дай"), ["under", "дай\nда"]);
+  assert.deepEqual(box("one", "one"), ["alone", "one"]);
+});
+
+test("a failed line back in an empty box: the same send, armed again; one not on view as its draft shows", () => {
+  const verify = { turn_id: "t1", quote: "q" };
+  const what = { request: { verify } };
+  const h = setup({ shown: "A" });
+  h.type("check");
+  const id = h.drafts.sending("A", "check", what);
+  h.type("");
+  assert.equal(h.drafts.settle("A", "check", DOWN), "alone");
+  assert.deepEqual([h.promptEl.value, h.armed], ["check", [{ verify, revise: null }]]);
+  assert.equal(h.drafts.sending("A", "check", what), id);
+  h.type("");
+  h.switchTo("B");
+  h.armed.length = 0;
+  assert.equal(h.drafts.settle("A", "check", DOWN), "alone");
+  assert.deepEqual([h.promptEl.value, h.armed], ["", []]);
+  h.switchTo("A");
+  assert.deepEqual([h.promptEl.value, h.armed], ["check", [{ verify, revise: null }]]);
+  assert.equal(h.drafts.sending("A", "check", what), id);
+});
+
+test("images alone that failed bring no placeholder text", () => {
+  const { drafts, type, promptEl } = setup({ shown: "A" });
+  drafts.sending("A", "[Image #1]", { typed: false });
+  assert.equal(drafts.settle("A", "[Image #1]", DOWN), "alone");
+  drafts.sending("A", "[Image #1]", { typed: false });
+  type("since");
+  assert.equal(drafts.settle("A", "[Image #1]", DOWN), "under");
+  assert.equal(promptEl.value, "since");
+});
+
+test("a failed line waits while the box is another line on its way: that one's ack still empties the box, and a reload has both", () => {
+  const start = () => {
+    const h = setup({ shown: "A" });
+    h.type("first");
+    h.drafts.sending("A", "first");
+    h.type("second");
+    h.drafts.sending("A", "second");
+    assert.equal(h.drafts.settle("A", "first", DOWN), "later");
+    assert.equal(h.promptEl.value, "second");
+    assert.deepEqual([unanswered().map((e) => e.line).sort(), h.drafts.waiting("A")], [["first", "second"], true]);
+    return h;
+  };
+  const answered = start();
+  answered.drafts.clear("A");
+  answered.drafts.settle("A", "second");
+  assert.deepEqual([answered.promptEl.value, unanswered()], ["first", []]);
+  const both = start();
+  assert.equal(both.drafts.settle("A", "second", DOWN), "under");
+  assert.deepEqual([both.promptEl.value, unanswered()], ["second\nfirst", []]);
+});
+
+test("a line that moved with its draft doesn't come back where it was; one typed over goes along once", () => {
+  const gone = Object.assign(new Error("no"), { status: 404, code: "not_found" });
+  const { drafts, type } = setup({ shown: "A" });
+  type("line");
+  drafts.sending("A", "line");
+  drafts.move("A", "");
+  assert.equal(drafts.settle("A", "line", gone), "carried");
+  drafts.move("A", "");
+  assert.deepEqual([drafts.text("A"), drafts.text("")], ["", "line"]);
+  const over = setup({ shown: "A" });
+  over.type("line");
+  over.drafts.sending("A", "line");
+  over.type("other");
+  over.drafts.move("A", "");
+  assert.equal(over.drafts.settle("A", "line", gone), "alone");
+  over.drafts.move("A", "");
+  assert.deepEqual([over.drafts.text("A"), over.drafts.text("")], ["", "other\nline"]);
+});
+
+test("a dropped draft stays dropped: a late failure writes nothing", () => {
+  const { drafts, type } = setup({ shown: "A" });
+  type("line");
+  drafts.sending("A", "line");
+  drafts.drop("A");
+  assert.equal(drafts.settle("A", "line", DOWN), "gone");
+  assert.deepEqual([localStorage.getItem(KEY("A")), unanswered(), drafts.has("A")], [null, [], false]);
+});
+
+test("a line another tab dealt with isn't put back", () => {
+  const { drafts, type, promptEl } = setup({ shown: "A" });
+  type("line");
+  const id = drafts.sending("A", "line");
+  type("since");
+  localStorage.removeItem(`chi_unanswered:${id}`);
+  assert.equal(drafts.settle("A", "line", DOWN), "taken");
+  assert.equal(promptEl.value, "since");
+});
+
+test("a private line that failed: back into an empty box, never under other text", () => {
+  const { drafts, type, promptEl } = setup({ shown: "A", commands: [{ name: "/secret", private: true }] });
+  type("/secret word");
+  drafts.sending("A", "/secret word");
+  type("");
+  assert.equal(drafts.settle("A", "/secret word", DOWN), "alone");
+  assert.equal(promptEl.value, "/secret word");
+  drafts.sending("A", "/secret word");
+  type("since");
+  assert.equal(drafts.settle("A", "/secret word", DOWN), "lost");
+  assert.equal(promptEl.value, "since");
+});
+
+test("an answer that it didn't get through, and an upload that failed, bring the line back too", () => {
+  const { drafts, type, promptEl } = setup({ shown: "A" });
+  type("line");
+  const id = drafts.sending("A", "line");
+  type("");
+  assert.equal(drafts.settle("A", "line", null, { back: true }), "alone");
+  assert.equal(promptEl.value, "line");
+  assert.notEqual(drafts.sending("A", "line"), id, "a new send");
+  drafts.settle("A", "line");
+  drafts.uploading("A", "line");
+  type("since");
+  assert.deepEqual([drafts.settle("A", "line", new Error("too large")), promptEl.value], ["under", "since\nline"]);
 });

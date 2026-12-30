@@ -89,7 +89,8 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     clear: (key) => { drafts.push(["clear", key]); cleared += 1; realDrafts.clear(key); },
     move: (from, to) => { drafts.push(["move", from, to]); seq.push(`move ${from} → ${to}`); realDrafts.move(from, to); },
     sending: (key, line, opts) => { drafts.push(["sending", key, line]); return realDrafts.sending(key, line, opts); },
-    settle: (key, line, error) => { drafts.push(["settle", key, line]); realDrafts.settle(key, line, error); },
+    settle: (key, line, ...rest) => { drafts.push(["settle", key, line]); return realDrafts.settle(key, line, ...rest); },
+    uploading: (...args) => realDrafts.uploading(...args),
   };
   const sendTurnApi = createSendTurn({
     session: () => world.selected,
@@ -988,4 +989,38 @@ test("the page ends while an image uploads: the turn was never sent, so the line
   upload.go();
   await sending;
   assert.ok(savedDraft("s1") === null);
+});
+
+test("a failed line under what was typed meanwhile: the notice says chi may have it, unless it surely hasn't", async () => {
+  const typedOver = async (error, over = {}) => {
+    const h = harness({ text: "hello", sendTurn: async () => { h.promptEl.value = "since"; throw error; }, ...over });
+    await h.send();
+    return [h.promptEl.value, h.toasts.at(-1).text];
+  };
+  const down = Object.assign(new Error("no word yet (sent again, it won't run twice)"), { status: 504 });
+  assert.deepEqual(await typedOver(down), ["since\nhello",
+    "Your message is back in its draft, with the text that was there. chi may already have it: check the session before you send it"]);
+  assert.deepEqual(await typedOver(Object.assign(new Error("bad line"), { status: 400 })), ["since\nhello", "Can't send: bad line"]);
+  const upload = harness({ text: "look", chips: [{ name: "a", file: {}, src: "blob:a" }], uploading: async () => { upload.promptEl.value = "since"; throw new Error("no network"); } });
+  await upload.send();
+  assert.deepEqual([upload.promptEl.value, upload.world.chips.length, upload.toasts.at(-1).text], ["since\nlook", 1, "Can't send: no network"]);
+  const elsewhere = harness({ text: "hello", sendTurn: async () => { elsewhere.promptEl.value = "since"; elsewhere.world.selected = "s2"; throw down; } });
+  await elsewhere.send();
+  assert.match(elsewhere.toasts.at(-1).text, /^Your message to s1 is back in its draft, with/);
+  assert.deepEqual([elsewhere.promptEl.value, elsewhere.realDrafts.text("s1")], ["", "since\nhello"]);
+});
+
+test("chi had the line and it didn't get through: back under what was typed meanwhile", async () => {
+  const h = harness({ text: "hello", sendTurn: async () => { h.promptEl.value = "since"; return { known: true, state: "failed" }; } });
+  await h.send();
+  assert.equal(h.promptEl.value, "since\nhello");
+  assert.match(h.toasts.at(-1).text, /it failed\. Enter sends it again/);
+});
+
+test("a session deleted while its line waits: the start page's draft has the line once", async () => {
+  const gone = Object.assign(new Error("not found"), { status: 404, code: "not_found" });
+  const h = harness({ text: "hello", sendTurn: async () => { h.realDrafts.move("s1", ""); h.world.selected = null; throw gone; } });
+  await h.send();
+  assert.equal(h.promptEl.value, "hello");
+  assert.match(h.toasts.at(-1).text, /your message is in the new-session draft/);
 });

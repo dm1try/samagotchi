@@ -137,7 +137,7 @@ test("routeSessionLine routes the created session's line by its commands", () =>
 
 // +switchTo+: the page opens that session while the command is in flight;
 // +draft+: the composer then holds that text (typed in the session opened).
-function harness({ session = "s1", fail = null, ack = undefined, switchTo = undefined, draft = undefined, sent = false } = {}) {
+function harness({ session = "s1", fail = null, ack = undefined, switchTo = undefined, draft = undefined, sent = false, outcome = null } = {}) {
   const calls = [];
   const read = [];
   const inFlight = [];
@@ -167,7 +167,7 @@ function harness({ session = "s1", fail = null, ack = undefined, switchTo = unde
       text: (id) => { read.push(id); return text; },
       clear: (id) => calls.push(["clear", id]),
       sending: (id, line, what) => { inFlight.push(["sending", id, line, what]); return "id-1"; },
-      settle: (id, line, error = null) => inFlight.push(["settle", id, line, error]),
+      settle: (id, line, error = null, opts = null) => { inFlight.push(["settle", id, line, error, ...(opts ? [opts] : [])]); return outcome; },
       done: (here) => calls.push(here ? ["done"] : ["done", "elsewhere"]),
     },
   };
@@ -274,7 +274,22 @@ test("send: a command that began and whose worker died stays in the box, and say
   await commands.send("!ls");
   assert.deepEqual(calls.map((c) => c[0]), ["busy", "send", "failed", "done"]);
   assert.match(calls[2][2], /can't say how it ended/);
-  assert.deepEqual(inFlight.at(-1), ["settle", "s1", "/model x", null], "its id is done: Enter runs it again");
+  assert.deepEqual(inFlight.at(-2), ["settle", "s1", "/model x", null, { back: true }], "its id is done: Enter runs it again");
+});
+
+test("send: a failed command's bubble says what became of its line", async () => {
+  const words = async (outcome, opts) => {
+    const { calls, commands } = harness({ outcome, ...opts });
+    await commands.send("!ls");
+    return calls.find(([name]) => name === "failed" || name === "elsewhere")[2];
+  };
+  const down = { fail: Object.assign(new Error("ran? (sent again, it won't run twice)"), { status: 504 }) };
+  assert.match(await words("alone", down), /won't run twice/);
+  assert.match(await words("under", down), /with the text that was there\. chi may already have it/);
+  assert.match(await words("under", { ...down, switchTo: "s2" }), /chi may already have it/);
+  assert.match(await words("lost", { fail: Object.assign(new Error("Refused."), { status: 400 }) }), /^Refused\. The line isn't kept/);
+  assert.match(await words("lost", { ack: { known: true, state: "failed" } }), /it failed\. The line isn't kept/);
+  assert.equal(await words("under", { fail: Object.assign(new Error("Refused."), { status: 400 }) }), "Refused.");
 });
 
 test("send: a session a terminal holds marks the owner, no bubble", async () => {
