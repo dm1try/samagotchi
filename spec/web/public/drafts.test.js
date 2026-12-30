@@ -18,7 +18,7 @@ function wipe() {
 
 // +shown+: the key on view. The mount's chips as composer_mount.js keeps them.
 // +show+: drafts.show(shown) at once (the page's boot); +keep+: storage left as it is.
-function setup({ shown = "s1", text = "", show = true, keep = false } = {}) {
+function setup({ shown = "s1", text = "", show = true, keep = false, commands = [] } = {}) {
   if (!keep) wipe();
   const promptEl = document.createElement("textarea");
   document.body.append(promptEl);
@@ -41,7 +41,7 @@ function setup({ shown = "s1", text = "", show = true, keep = false } = {}) {
   const timers = [];
   const wait = () => timers.splice(0).forEach((fn) => fn());
   const drafts = createDrafts({
-    promptEl, view, fit: () => log.push("fit"), shownKey: () => key, revoke: (src) => revoked.push(src), leaving: watchLeaving(win), setTimer: (fn) => timers.push(fn),
+    promptEl, view, fit: () => log.push("fit"), shownKey: () => key, revoke: (src) => revoked.push(src), leaving: watchLeaving(win), setTimer: (fn) => timers.push(fn), commands: () => commands,
     reveal: { openForVisit: () => log.push("openForVisit"), focusPrompt: () => log.push("focusPrompt") },
   });
   if (show) drafts.show(shown);
@@ -305,6 +305,22 @@ test("a cut send tried again is in flight again: the first one's wait doesn't se
   drafts.settle("A", "send me", CUT);
   drafts.move("A", "B");
   assert.equal(localStorage.getItem(KEY("B")), "send me");
+});
+
+test("another session's day-old line goes from the browser as the page loads", () => {
+  localStorage.setItem("chi_sent_lines:gone", JSON.stringify([{ line: "old", at: Date.now() - 25 * 3600 * 1000 }]));
+  setup({ shown: "A", keep: true });
+  assert.ok(localStorage.getItem("chi_sent_lines:gone") === null);
+});
+
+test("a private command's line in flight isn't kept for ↑", (t) => {
+  document.body.dataset.privateCommands = "/callback";
+  t.after(() => { delete document.body.dataset.privateCommands; });
+  const { drafts } = setup({ shown: "A", commands: [{ name: "/secret", private: true }] });
+  for (const line of ["/callback http://x?code=1", "/secret word"]) {
+    drafts.sending("A", line);
+    assert.ok(localStorage.getItem("chi_sent_lines:A") === null, line);
+  }
 });
 
 test("the placeholders of images alone aren't kept for ↑", () => {

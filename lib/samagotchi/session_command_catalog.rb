@@ -277,6 +277,12 @@ module Samagotchi
       @builtin_registry ||= register_builtins(Commands::Registry.new).freeze
     end
 
+    # The built-ins with words kept out of sight (private_args: /callback's
+    # one-time code), for a page that can't match a line itself: by the whole
+    # name, so all of /edits, though only its apply lines are.
+    # @return [Array<String>] names, each once
+    def self.private_names = builtin_registry.entries.select(&:private_args).map(&:name).uniq
+
     # The UI-only built-in command +text+ is a line of (/stats, /exit, …), or
     # nil: neither a worker nor a one-shot run (chi send, chi -p
     # --non-interactive) runs it, so they refuse it rather than send it to

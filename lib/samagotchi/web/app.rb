@@ -1722,6 +1722,7 @@ module Samagotchi
         attrs["block-fix"] = @block_fix
         attrs.merge!(stage_collapsed_data)
         attrs.merge!(annotate_presets_data)
+        attrs.merge!(private_commands_data)
         # Who looks and what they may do (Viewer; viewer.js reads it at boot).
         attrs.merge!(Viewer.for(principal(req)).body_attributes)
         dir, = scope_dir(req.GET["dir"])
@@ -1779,6 +1780,11 @@ module Samagotchi
       # the owner's and a participant's. Always there: an empty one means
       # no presets, not the default.
       def annotate_presets_data = { "annotate-presets" => @annotate_presets }
+
+      # The commands whose words #record_history leaves out: the page keeps
+      # no line of them for its ↑ either (sent_lines.js). The owner's page
+      # only: a participant's sends no command.
+      def private_commands_data = { "private-commands" => SessionCommandCatalog.private_names.join(" ") }
 
       # The folder a bare page (no ?dir, no ?scope=all) is scoped to: the
       # start folder when it is still a folder in a repo, else nil (every

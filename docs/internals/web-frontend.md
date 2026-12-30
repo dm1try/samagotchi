@@ -1403,8 +1403,13 @@ back from the bfcache it settles at once. Everything else settles at once: an an
 failed on a page that stays (chi web down, no network), so a reload right after it still has the text. A browser that
 sends no `beforeunload` and cuts the request before `pagehide` would save the line as unsent.
 **↑ has the line then** (`sent_lines.js`, `chi_sent_lines:<session>`): the prompt history has only what a worker took,
-so a line on its way is kept per session from `sending` to `settle`, and `withSentLines` puts what an earlier page left
-into that session's ↑ list, for a day or until the history has it.
+so a line on its way is kept per session from `sending` to `settle`, and `withSent` puts what an earlier page left
+into that session's ↑ list until the history has it. `prompt_history.js` asks for it as ↑ starts, never as the history
+answers: that answer may come after a switch. After a day the line is removed (`sweepSent`: as a page loads, and at ↑). A line chi keeps out of the prompt history on purpose is never kept (`privateLine`, by the
+command's name): chi's own from `<body data-private-commands>` (`SessionCommandCatalog.private_names`, the entries
+`record_history` asks about), a bundle's by `private` in the session's commands. The history has no other command but
+`!cmd`, so ↑ may still offer a `/title …` that did run. It is the text alone: a Verify or a Revise that was armed with it is
+not brought back.
 
 **One send of a line at a time**: `send_turn.js` holds each line it sends (`inFlight`, `{to, line}` per session) until
 its answer, so Enter pressed again does nothing. The start page's send holds the page (`starting`) from before the
