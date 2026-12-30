@@ -84,6 +84,22 @@ test("drafts are per session window: each its own text and images, + new its own
   await expect(prompt).toHaveValue(filled);
 });
 
+test("Enter twice on the start page makes one session, and its message runs once", async ({ page, script }) => {
+  script("plain");
+  const posted = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && /\/api\/sessions(\/[0-9a-f-]+\/turn)?$/.test(req.url())) posted.push(req.url().split("/").pop());
+  });
+  const prompt = page.locator("#prompt");
+  await prompt.fill("Say pong once");
+  await prompt.press("Enter");
+  await prompt.press("Enter");
+  await expect(page).toHaveURL(/#\/s\/[0-9a-f-]+$/);
+  await turnEnded(page, 1);
+  await expect(page.locator(`${H} .bubble.user`)).toHaveCount(1);
+  expect(posted).toEqual(["sessions", "turn"]);
+});
+
 test("an answer after a switch writes the draft it was sent from: A empties at its ack, B keeps what was typed meanwhile", async ({ page, script }) => {
   script("plain");
   const a = await newSession(page, "Say pong");
@@ -117,6 +133,52 @@ test("an answer after a switch writes the draft it was sent from: A empties at i
   await open(page, a);
   await expect(page.locator(`${H} .bubble.user`).filter({ hasText: "held line" })).toHaveCount(1);
   await expect(prompt).toHaveValue("");
+});
+
+// The page's POST is held as a slowly starting worker holds it; chi web, which goes on
+// with it after the page's end, is the test sending the same body once the page is back.
+test("a reload while a sent message waits: the box is empty, ↑ has the line, and it runs once", async ({ page, script }) => {
+  script("plain");
+  await newSession(page, "Say pong");
+  const prompt = page.locator("#prompt");
+  let posted;
+  const reached = new Promise((resolve) => { posted = resolve; });
+  await page.route("**/turn", (route) => posted(route.request()));
+  await prompt.fill("sent before the reload");
+  await prompt.press("Enter");
+  const request = await reached;
+
+  await page.reload();
+  await expect(page.locator("#history .bubble.user").first()).toBeVisible();
+  await expect(prompt).toHaveValue("");
+  await prompt.blur();
+  const history = page.waitForResponse((res) => res.url().endsWith("/api/history"));
+  await prompt.focus();
+  await (await history).finished();
+  await expect(async () => {
+    await prompt.press("ArrowUp");
+    await expect(prompt).toHaveValue("sent before the reload", { timeout: 200 });
+  }).toPass();
+  await prompt.press("ArrowDown");
+  await expect(prompt).toHaveValue("");
+
+  expect((await page.request.post(request.url(), { data: request.postDataJSON() })).status()).toBe(202);
+  await turnEnded(page, 2);
+  await expect(page.locator(`${H} .bubble.user`).filter({ hasText: "sent before the reload" })).toHaveCount(1);
+  await expect(prompt).toHaveValue("");
+});
+
+test("a reload right after a send that failed (no network) still has the text in the box", async ({ page, script }) => {
+  script("plain");
+  await newSession(page, "Say pong");
+  const prompt = page.locator("#prompt");
+  await page.route("**/turn", (route) => route.abort());
+  await prompt.fill("never sent");
+  await prompt.press("Enter");
+  await expect(page.locator("#toast")).toContainText("Can't send");
+  await page.reload();
+  await expect(page.locator("#history .bubble.user").first()).toBeVisible();
+  await expect(prompt).toHaveValue("never sent");
 });
 
 // Holds continue →'s POST /api/sessions (a create is a POST there too: only the continue's).

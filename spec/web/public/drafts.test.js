@@ -4,19 +4,21 @@ import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDrafts } from "../../../lib/samagotchi/web/public/drafts.js";
+import { watchLeaving } from "../../../lib/samagotchi/web/public/page_leaving.js";
+import { withSent } from "../../../lib/samagotchi/web/public/sent_lines.js";
 
 const KEY = (id) => `chi_composer_draft:${id}`;
 const START = "chi_start_draft";
 function wipe() {
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const key = localStorage.key(i);
-    if (key === START || key?.startsWith("chi_composer_draft:")) localStorage.removeItem(key);
+    if (key === START || key?.startsWith("chi_composer_draft:") || key?.startsWith("chi_sent_lines:")) localStorage.removeItem(key);
   }
 }
 
 // +shown+: the key on view. The mount's chips as composer_mount.js keeps them.
 // +show+: drafts.show(shown) at once (the page's boot); +keep+: storage left as it is.
-function setup({ shown = "s1", text = "", show = true, keep = false } = {}) {
+function setup({ shown = "s1", text = "", show = true, keep = false, commands = [] } = {}) {
   if (!keep) wipe();
   const promptEl = document.createElement("textarea");
   document.body.append(promptEl);
@@ -34,8 +36,12 @@ function setup({ shown = "s1", text = "", show = true, keep = false } = {}) {
     resetHistory: () => log.push("resetHistory"),
   };
   let key = shown;
+  const win = new EventTarget();
+  // The page's clock: wait() is CUT_WAIT_MS gone by.
+  const timers = [];
+  const wait = () => timers.splice(0).forEach((fn) => fn());
   const drafts = createDrafts({
-    promptEl, view, fit: () => log.push("fit"), shownKey: () => key, revoke: (src) => revoked.push(src),
+    promptEl, view, fit: () => log.push("fit"), shownKey: () => key, revoke: (src) => revoked.push(src), leaving: watchLeaving(win), setTimer: (fn) => timers.push(fn), commands: () => commands,
     reveal: { openForVisit: () => log.push("openForVisit"), focusPrompt: () => log.push("focusPrompt") },
   });
   if (show) drafts.show(shown);
@@ -47,7 +53,7 @@ function setup({ shown = "s1", text = "", show = true, keep = false } = {}) {
   const type = (value) => { promptEl.value = value; drafts.syncFromView(); };
   // The user adding an image (the mount pushes onto its list in place).
   const attach = (name) => { const chip = { name, file: {}, src: `blob:${name}` }; list.push(chip); return chip; };
-  return { drafts, promptEl, log, view, revoked, switchTo, type, attach, chipNames: () => list.map((c) => c.name) };
+  return { win, wait, drafts, promptEl, log, view, revoked, switchTo, type, attach, chipNames: () => list.map((c) => c.name) };
 }
 
 test("setText writes the box and fits it; reveal, focus and the caret at the end on demand", () => {
@@ -235,6 +241,92 @@ test("a line in flight: the saved copy leaves it out, text typed since stays; se
   assert.ok(localStorage.getItem(KEY("A")) === null, "another send's settle leaves it");
   drafts.settle("A", "send me");
   assert.equal(localStorage.getItem(KEY("A")), "send me", "a failed send: the line is the draft again");
+});
+
+const CUT = new TypeError("Failed to fetch");
+
+test("a send cut by the page's end isn't saved as unsent, in either browser's order, and ↑ offers it; back again, the draft is as before", () => {
+  const cut = "cut";
+  for (const order of [["beforeunload", cut, "pagehide"], ["beforeunload", "pagehide", cut], ["pagehide", cut]]) {
+    const { drafts, type, win, wait } = setup({ shown: "A" });
+    type("send me");
+    drafts.sending("A", "send me");
+    for (const step of order) {
+      if (step === cut) { drafts.settle("A", "send me", CUT); drafts.settle("A", "send me", CUT); } else win.dispatchEvent(new Event(step));
+    }
+    wait();
+    assert.ok(localStorage.getItem(KEY("A")) === null, `${order}: the next load's box is empty`);
+    assert.deepEqual(withSent("A", ["old"]), ["old", "send me"], "it finds the line with ↑");
+
+    win.dispatchEvent(new Event("pageshow"));
+    assert.equal(localStorage.getItem(KEY("A")), "send me");
+    type("send me!");
+    assert.equal(localStorage.getItem(KEY("A")), "send me!");
+    assert.deepEqual(withSent("A", ["old"]), ["old"]);
+  }
+});
+
+test("a send that failed on a page that stays (chi web down, no network) is the saved draft at once, also for a reload right after", () => {
+  const { drafts, type, win } = setup({ shown: "A" });
+  type("send me");
+  drafts.sending("A", "send me");
+  drafts.settle("A", "send me", CUT);
+  assert.equal(localStorage.getItem(KEY("A")), "send me");
+  win.dispatchEvent(new Event("beforeunload"));
+  win.dispatchEvent(new Event("pagehide"));
+  assert.equal(localStorage.getItem(KEY("A")), "send me", "the next load has it");
+  assert.deepEqual(withSent("A", []), []);
+});
+
+test("a send cut as the page was asked to go, but stayed (a leave called off, a download): saved a moment later; a refusal at once", () => {
+  const { drafts, type, win, wait } = setup({ shown: "A" });
+  type("send me");
+  drafts.sending("A", "send me");
+  win.dispatchEvent(new Event("beforeunload"));
+  drafts.settle("A", "send me", CUT);
+  assert.ok(localStorage.getItem(KEY("A")) === null);
+  wait();
+  assert.equal(localStorage.getItem(KEY("A")), "send me");
+
+  drafts.sending("A", "send me");
+  drafts.settle("A", "send me", Object.assign(new Error("no"), { status: 409 }));
+  assert.equal(localStorage.getItem(KEY("A")), "send me");
+});
+
+test("a cut send tried again is in flight again: the first one's wait doesn't settle it; its draft moved, it is saved there", () => {
+  const { drafts, type, win, wait } = setup({ shown: "A" });
+  type("send me");
+  drafts.sending("A", "send me");
+  win.dispatchEvent(new Event("beforeunload"));
+  drafts.settle("A", "send me", CUT);
+  drafts.sending("A", "send me");
+  wait();
+  assert.ok(localStorage.getItem(KEY("A")) === null, "a reload now brings back no line on its way");
+  drafts.settle("A", "send me", CUT);
+  drafts.move("A", "B");
+  assert.equal(localStorage.getItem(KEY("B")), "send me");
+});
+
+test("another session's day-old line goes from the browser as the page loads", () => {
+  localStorage.setItem("chi_sent_lines:gone", JSON.stringify([{ line: "old", at: Date.now() - 25 * 3600 * 1000 }]));
+  setup({ shown: "A", keep: true });
+  assert.ok(localStorage.getItem("chi_sent_lines:gone") === null);
+});
+
+test("a private command's line in flight isn't kept for ↑", (t) => {
+  document.body.dataset.privateCommands = "/callback";
+  t.after(() => { delete document.body.dataset.privateCommands; });
+  const { drafts } = setup({ shown: "A", commands: [{ name: "/secret", private: true }] });
+  for (const line of ["/callback http://x?code=1", "/secret word"]) {
+    drafts.sending("A", line);
+    assert.ok(localStorage.getItem("chi_sent_lines:A") === null, line);
+  }
+});
+
+test("the placeholders of images alone aren't kept for ↑", () => {
+  const { drafts } = setup({ shown: "A" });
+  drafts.sending("A", "[image: a.png]", { typed: false });
+  assert.deepEqual(withSent("A", []), []);
 });
 
 test("putBack: into an empty draft only: on view it opens and takes the focus, else it is stored", () => {

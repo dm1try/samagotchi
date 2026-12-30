@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 
 
 const { createStartPage, START_PICK_TITLE } = await import("../../../lib/samagotchi/web/public/start_page.js");
+import { watchLeaving } from "../../../lib/samagotchi/web/public/page_leaving.js";
 const { MODEL_KEY } = await import("../../../lib/samagotchi/web/public/model_pick.js");
 
 const THINKING = { level: "off", source: "models: qwen", own: null };
@@ -46,7 +47,7 @@ function page(t, { listModels = async () => PAYLOAD, stored = null, run = async 
     ><button id="toolkitNew" hidden></button><button id="settingsNew" hidden></button
     ><button id="toolkitBtn" hidden></button></div></div>`;
   const $ = (sel) => document.querySelector(sel);
-  const world = { selected: null, state: {}, running: false, sessions: [] };
+  const world = { ms: 0, selected: null, state: {}, running: false, sessions: [] };
   const toasts = [];
   const ran = [];
   let focused = 0;
@@ -66,6 +67,7 @@ function page(t, { listModels = async () => PAYLOAD, stored = null, run = async 
     toast: (text) => toasts.push(text),
     listModels,
     onModels,
+    leaving: watchLeaving(win, { clock: () => world.ms }),
     win,
   });
   // A click on the list's row named +name+ (the panel opened first).
@@ -211,12 +213,18 @@ test("loadModels: a failed list is a toast on the start page, none in a session 
   await p.startPage.loadModels({ asked: true }); // + new session's load says it from a session too
   assert.equal(p.toasts.length, 2);
   p.world.selected = null;
-  p.win.dispatchEvent(new Event("pagehide"));
+  p.win.dispatchEvent(new Event("beforeunload")); // Safari cuts the fetch before pagehide
   await p.startPage.loadModels();
   assert.equal(p.toasts.length, 2);
-  p.win.dispatchEvent(new Event("pageshow")); // back from the bfcache
+  p.world.ms = 6000; // a download, a leave called off: the page stayed
   await p.startPage.loadModels();
   assert.equal(p.toasts.length, 3);
+  p.win.dispatchEvent(new Event("pagehide"));
+  await p.startPage.loadModels();
+  assert.equal(p.toasts.length, 3);
+  p.win.dispatchEvent(new Event("pageshow")); // back from the bfcache
+  await p.startPage.loadModels();
+  assert.equal(p.toasts.length, 4);
 });
 
 test("syncModelPick: a fresh link shows its own model and title; the start page's choice comes back after", async (t) => {

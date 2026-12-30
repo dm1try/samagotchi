@@ -3856,6 +3856,15 @@ RSpec.describe Samagotchi::Web::App do
       expect(page.call(stage_collapsed: true)).to include(' data-stage-collapsed="1"')
     end
 
+    it "names the commands whose lines the page keeps out of its own ↑, as the prompt history does" do
+      names = build_app.call(env_for("/"))[2].first[/ data-private-commands="([^"]*)"/, 1].split
+
+      expect(names).to include("/callback", "/edits", "/share")
+      registry = Samagotchi::SessionCommandCatalog.builtin_registry
+      left_out = ["/callback http://127.0.0.1/?code=1", "/edits apply {}", "/share", "/participants", "/model x", "/title x", "/recap off"]
+      expect(left_out.select { |line| registry.private_args?(line) }.map { |line| line.split.first }).to match_array(names)
+    end
+
     # The page parses them (annotate_presets.js); an empty one is kept so
     # it means "none", not the default.
     it "hands the page the annotate presets, escaped, empty kept, a list joined" do
