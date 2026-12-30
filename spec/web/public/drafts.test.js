@@ -40,7 +40,7 @@ function setup({ shown = "s1", text = "", show = true, keep = false, commands = 
   const armed = [];
   const drafts = createDrafts({
     promptEl, view, fit: () => log.push("fit"), shownKey: () => key, revoke: (src) => revoked.push(src), leaving: watchLeaving(win), rearm: (what) => armed.push(what), commands: () => commands,
-    reveal: { openForVisit: () => log.push("openForVisit"), focusPrompt: () => log.push("focusPrompt") },
+    reveal: { openForVisit: () => log.push("openForVisit"), focusPrompt: () => log.push("focusPrompt") }, say: (words) => log.push(["say", words]),
   });
   if (show) drafts.show(shown);
   if (text) drafts.setText(shown, text);
@@ -49,9 +49,11 @@ function setup({ shown = "s1", text = "", show = true, keep = false, commands = 
   const switchTo = (next) => { key = next; drafts.show(next); };
   // The user typing into the box (its input event).
   const type = (value) => { promptEl.value = value; drafts.syncFromView(); };
+  // The open session's commands, as its read brings them.
+  const read = (list) => { commands = list; drafts.commandsRead(); };
   // The user adding an image (the mount pushes onto its list in place).
   const attach = (name) => { const chip = { name, file: {}, src: `blob:${name}` }; list.push(chip); return chip; };
-  return { win, armed, drafts, promptEl, log, view, revoked, switchTo, type, attach, chipNames: () => list.map((c) => c.name) };
+  return { win, armed, drafts, promptEl, log, view, revoked, switchTo, type, read, attach, chipNames: () => list.map((c) => c.name) };
 }
 
 test("setText writes the box and fits it; reveal, focus and the caret at the end on demand", () => {
@@ -701,4 +703,68 @@ test("an answer that it didn't get through, and an upload that failed, bring the
   drafts.uploading("A", "line");
   type("since");
   assert.deepEqual([drafts.settle("A", "line", new Error("too large")), promptEl.value], ["under", "since\nline"]);
+});
+
+// ── A private command's text is never saved ───────────────────────────────
+
+const SECRET = [{ name: "/secret", private: true }, { name: "/plain" }];
+const saved = (word) => Object.entries({ ...localStorage }).filter(([, value]) => value.includes(word)).map(([key]) => key);
+
+test("a private command's text is in the box only: typed, switched away, moved, handed over; an ordinary one is saved", (t) => {
+  document.body.dataset.privateCommands = "/callback";
+  t.after(() => { delete document.body.dataset.privateCommands; });
+  const { drafts, type, switchTo, promptEl } = setup({ shown: "", commands: SECRET });
+  for (const line of ["/callback TOP", "/secret TOP", "/queue /secret TOP"]) {
+    type(line);
+    assert.deepEqual(saved("TOP"), [], line);
+  }
+  switchTo("A");
+  assert.deepEqual([promptEl.value, saved("TOP")], ["", []]);
+  switchTo("");
+  assert.equal(promptEl.value, "/queue /secret TOP", "a switch keeps it");
+  drafts.move("", "A");
+  assert.equal(drafts.text("A"), "/queue /secret TOP");
+  switchTo("B");
+  drafts.follow("A", "A2");
+  assert.deepEqual([drafts.text("A2"), saved("TOP")], ["/queue /secret TOP", []]);
+  type("/plain TOP");
+  assert.deepEqual(saved("TOP"), [KEY("B")]);
+});
+
+test("a private command's text never moves under another's: it is dropped, with a notice; its images go along", () => {
+  const { drafts, type, attach, switchTo, log, chipNames } = setup({ shown: "A", commands: SECRET });
+  type("/secret TOP");
+  attach("a.png");
+  switchTo("B");
+  type("mine");
+  log.length = 0;
+  assert.equal(drafts.move("A", "B"), "lost");
+  assert.deepEqual([drafts.text("A"), drafts.text("B"), chipNames(), saved("TOP")], ["", "mine", ["a.png"], []]);
+  assert.match(log.find(([name]) => name === "say")[1], /isn't kept/);
+});
+
+test("a name read later: the saved copy goes, the box keeps the text; the name holds in a session without it", () => {
+  const h = setup({ shown: "A" });
+  h.type("/secret TOP");
+  h.switchTo("B");
+  h.type("/plain TOP");
+  assert.deepEqual(saved("TOP").sort(), [KEY("A"), KEY("B")]);
+  h.read(SECRET);
+  assert.deepEqual(saved("TOP"), [KEY("B")]);
+  h.read([]);
+  h.switchTo("A");
+  assert.equal(h.promptEl.value, "/secret TOP");
+  h.type("/secret TOP2");
+  assert.deepEqual(saved("TOP2"), []);
+});
+
+test("a copy an older page saved goes at its first read", (t) => {
+  wipe();
+  localStorage.setItem(KEY("A"), "/callback TOP");
+  localStorage.setItem(START, "/callback TOP");
+  document.body.dataset.privateCommands = "/callback";
+  t.after(() => { delete document.body.dataset.privateCommands; });
+  const { switchTo } = setup({ shown: "", keep: true });
+  switchTo("A");
+  assert.deepEqual(saved("TOP"), []);
 });

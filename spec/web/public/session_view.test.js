@@ -97,7 +97,7 @@ function fakePage({ read = async () => ({}) } = {}) {
     later: {
       handlers: () => ({ turn_started: rec("handlers.turn_started") }),
       composer: () => ({ newVisit: rec("composer.newVisit"), applyPrefs: rec("composer.applyPrefs") }),
-      drafts: () => ({ show: rec("drafts.show") }),
+      drafts: () => ({ show: rec("drafts.show"), commandsRead: rec("drafts.commandsRead") }),
       followContinuedDrafts: rec("followContinuedDrafts"),
       ownerVerify: () => ({ clear: rec("ownerVerify.clear"), renderSaved: rec("ownerVerify.renderSaved") }),
       commandList: () => ({ close: rec("commandList.close") }),
@@ -131,6 +131,12 @@ test("renderSessionView draws the history, the kept command bubbles after their 
   assert.equal(count(page, "addEndBubble"), 1);
   assert.equal(count(page, "ownerVerify.renderSaved"), 1);
   assert.equal(store.current.model, "qwen");
+});
+
+test("renderSessionView has the saved drafts checked by the session's commands", () => {
+  const { page, view } = fakePage();
+  view.renderSessionView({ session: { id: "s1", status: "idle" }, messages: [], commands: [{ name: "/secret", private: true }] });
+  assert.equal(page.names().filter((name) => name === "drafts.commandsRead").length, 1);
 });
 
 test("renderSessionView replays a running turn through the handlers, marked replayed", () => {

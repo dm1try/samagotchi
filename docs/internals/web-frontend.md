@@ -1392,7 +1392,11 @@ its ×, at its send (`chipsAfterSend`) or when its draft is dropped, never on a 
 no save on leave, nor on `pagehide`: `store.selected` is already the next id by `forgetSession`, and iOS gives no
 reliable leave event), under `chi_composer_draft:<session>` (`session_prefs.js`, the key from `draft_keys.js`) and the
 start page's under `chi_start_draft` (one per browser, not per `?dir`). An empty or white-space draft removes its key.
-Chips live in memory only.
+Chips live in memory only. A text that is a private command's (`/callback CODE`: `private_line.js`) removes it too: it stays in the
+box, over a switch of sessions, until a reload, and never moves under another text (`move` drops it, with a notice). `save`
+knows it by chi's own names and every private name this tab has seen in a session's commands. A bundle's name may come after
+the text was saved: `commandsRead()` (a session's read, a `/reload`) then removes the saved copies of the drafts this tab
+has read. A draft of a session not opened since stays until that session is opened, or the sweep of the view settings.
 
 **A line on its way** (`unanswered.js`, `resend.js`). Each message, typed command and bundle button's text goes with a
 `send_id`, a UUID of the page's: chi web tells by it a line sent again from a new one and runs it once
