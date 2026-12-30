@@ -1266,7 +1266,8 @@ on.`). It is `/reload NAME` for such a bundle, with the same checks and the same
 apply line is a `/reload` line), and the same senders: you, at an attached terminal or the web. The bundle stays in
 the session, after a restart too. `/bundle` alone lists what is out; it answers mid-turn, and a load waits for the
 turn's end. While a bundle is out, its command answers how to load it, with text after it too, and nothing goes to
-the model. See [Bundles on demand](configuration.md#bundles-on-demand).
+the model; the answer offers the load (a **Load** button on the web, `/bundle NAME` in the terminal's input). See
+[Bundles on demand](configuration.md#bundles-on-demand).
 
 `/reload NAME` runs bundle NAME's plugin as it is on disk now, from the next turn on: after `chi bundle upgrade
 NAME`, after an edit to a `--dev` bundle, or for a plugin that failed to load when the session started. The answer

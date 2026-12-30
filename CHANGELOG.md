@@ -10,6 +10,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
+- The command of a bundle that is out of the session (`/btw …` with btw in `bundle.on_demand`) now offers to load it: a **Load** button in chi web, `/bundle NAME` ready in the terminal's input. What you typed after the command is not sent, and the answer says so ([docs/configuration.md](docs/configuration.md#bundles-on-demand)).
 - An agent can give a new delegate child bundles that `bundle.on_demand` leaves out: `delegate(task: …, bundles: "mermaid, wiki")`. The tool's text grew by one argument, so a session that declares `delegate` reads its prompt again once after the update ([docs/configuration.md](docs/configuration.md#bundles-on-demand)).
 - For a bundle that was out of the session, the agent's `plugin_reload` card says it stays in this session, after a restart too.
 

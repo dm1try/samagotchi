@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "cache_confirm"
 require_relative "turn_flow"
 require_relative "commands/registry"
 require_relative "llm_context_command"
@@ -202,7 +203,8 @@ module Samagotchi
 
     # The words of the bundles that are out of the session (/btw: SessionBundles#command_words)
     # answer how to load one, with text after them too, so none of it goes
-    # to the model. A name the session has a command for already is left.
+    # to the model, and offer the load (.load_offer). A name the session has
+    # a command for already is left.
     # Before the plugins load: a loaded bundle's command takes its place.
     # @param words [Hash{String => String}] command name => out bundle
     # @return [void]
@@ -212,10 +214,28 @@ module Samagotchi
         next if taken.include?(name)
 
         text = "the bundle #{bundle} is out of this session: #{BUNDLE_COMMAND} #{bundle} loads it"
+        output = "#{name}: #{text}. #{NOTHING_SENT}"
+        offer = load_offer(bundle, output)
         # private_args: the bundle's own command may keep its words out of sight.
-        registry.register(name, text, anytime: true, private_args: true, fallback: text, out: bundle) { |_text| reply("#{name}: #{text}", status: :error) }
+        registry.register(name, text, anytime: true, private_args: true, fallback: text, out: bundle) { |_text| reply(output, status: :error, confirm: offer) }
       end
     end
+
+    # What an out bundle's command says of the words typed after it: they
+    # are kept nowhere, so the user types them again.
+    NOTHING_SENT = "Nothing was sent."
+
+    # The load an out bundle's command offers: the web's Load button and the
+    # line in the terminal's input, both /bundle NAME as the user would type
+    # it, so the load asks about the prompt cache itself. The page draws the
+    # body in place of the output, so it says all of it.
+    # @return [CacheConfirm::Confirm]
+    def self.load_offer(bundle, output)
+      line = "#{BUNDLE_COMMAND} #{bundle}"
+      CacheConfirm::Confirm.new(line: line, text: output, title: "Load #{bundle}?", button: "Load",
+                                body: "The bundle #{bundle} is out of this session: #{line} loads it, for the rest of the session. #{NOTHING_SENT}")
+    end
+    private_class_method :load_offer
 
     # The commands of a session with no worker, as Registry#listing gives
     # them: core's, and the words of the bundles that are out of it.

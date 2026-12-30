@@ -1,7 +1,7 @@
 // A bundle on demand (config.yml's bundle.on_demand) in the page, the whole
 // path: a new session without it (no button, no chip, its block as plain
-// code, with no worker running too), /bundle NAME, and everything there with
-// no reload by hand, for good.
+// code, with no worker running too), its command's Load button, and everything
+// there with no reload by hand, for good.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect } from "./support/fixtures.js";
@@ -10,7 +10,7 @@ import { chiCli } from "./support/env.js";
 const NAME = "e2e-on-demand";
 const SOURCE = path.join(path.dirname(fileURLToPath(import.meta.url)), "support/bundles", NAME);
 
-test("a bundle that is out of the session shows nothing in the page until /bundle NAME loads it", async ({ page, chi, script, configExtra }) => {
+test("a bundle that is out of the session shows nothing in the page until its command's Load button loads it", async ({ page, chi, script, configExtra }) => {
   chiCli(chi, ["bundle", "install", SOURCE]);
   configExtra(`bundle:\n  on_demand: [${NAME}]\n`);
   const prompt = page.locator("#prompt");
@@ -45,11 +45,13 @@ test("a bundle that is out of the session shows nothing in the page until /bundl
 
     // Its word says how to load it, with text after it too; nothing is asked of the model.
     await say(`/${NAME} what is this?`);
-    await expect(page.locator("#history .bubble.command").last()).toContainText(`/bundle ${NAME} loads it`);
+    const offer = page.locator("#history .bubble.command").last();
+    await expect(offer).toContainText(`/bundle ${NAME} loads it`);
+    await expect(offer).toContainText("Nothing was sent.");
     await expect(page.locator("#history .bubble.user")).toHaveCount(1);
 
     await page.evaluate(() => { window.__sameLoad = true; });
-    await say(`/bundle ${NAME}`);
+    await offer.getByRole("button", { name: "Load", exact: true }).click();
     await expect(page.locator("#history .bubble.command").last()).toContainText("is in this session from now on");
     const everything = async () => {
       await expect(picture).toHaveCount(1);

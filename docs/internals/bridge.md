@@ -557,7 +557,8 @@ The Bridge exposes:
   the text ends with a `[cut: N of M chars: …]` line, which the UIs print as they print the rest). It carries `thinking`, `reasoning_history` and `llm_context`
   (the summaries the next turn runs under) when the command changed them or the model, and
   `confirm: {line, text}` when a `/thinking` or `/reasoning-history` change from a `web:` or `tui:`
-  client asks first (`CacheConfirm`; nothing changed, `line` applies it). A `/reload` that changed the session's
+  client asks first (`CacheConfirm`; nothing changed, `line` applies it), and for any sender when the command is one of a
+  bundle that is out of the session (`line` is `/bundle NAME`, which loads it). A `/reload` that changed the session's
   commands carries `commands:` (`Commands::Registry#listing`, the snapshot's shape), read under the event log's lock
   as the snapshot is, so a stream that replays from a snapshot's seq never puts an older list over that snapshot's;
   the web and the attached TUI replace their lists from it (a participant gets no `command_queued`, `command_started` or `command_ran`).
