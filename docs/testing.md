@@ -712,7 +712,9 @@ What the map cannot see (the name matches and the rules stand beside it for thes
   `always` rules).
 - **A spec that reads the whole repo (a folder, or a doc) as text** must be in an `always` rule whose match covers
   what it reads: `spec/affected_specs/tree_readers_spec.rb` finds such specs (`TreeReaders`) and fails for one no
-  rule covers, saying what to add (a commented exception list for the rest).
+  rule covers, saying what to add (a commented exception list for the rest). It finds a `**` path, a doc's name, and a
+  glob over the shipped bundles (`lib/samagotchi/bundles/*/manifest.yml`, a `File.join` on `SHIPPED_DIR` or on a name
+  bound to a repo path), but not `Dir.children`: add the rule for such a spec yourself.
 
 The name matches: the specs the change touched, the specs named after the
 files it changed (`lib/samagotchi/foo/bar.rb` → `spec/foo/bar_spec.rb`, `bar_*_spec.rb`…;

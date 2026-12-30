@@ -148,6 +148,31 @@ RSpec.describe AffectedSpecs::Picker do
     expect(required.call("lib/samagotchi/version.rb")).to eq([])
   end
 
+  it "always picks the specs that check every shipped bundle: all for a manifest, the code's readers for a Ruby file" do
+    manifests = %w[spec/samagotchi/bundle_manifest_spec.rb spec/samagotchi/memory_bundle/shipped_profiles_spec.rb
+                   spec/samagotchi/memory_bundle/shipped_update_spec.rb spec/chi_bundle_cli_spec.rb]
+    code = %w[spec/samagotchi/bundles_on_demand_spec.rb spec/samagotchi/bundle_settings_check_spec.rb
+              spec/samagotchi/testing/bundle_worktrees_spec.rb]
+    files.merge!([*manifests, *code].to_h { |path| [path, ""] })
+    required = ->(file) { paths(pick("lib/samagotchi/bundles/btw/#{file}").ruby.select(&:required)) }
+
+    expect(required.call("manifest.yml")).to match_array(manifests + code)
+    %w[plugin.rb hooks/ask.rb].each { |file| expect(required.call(file)).to match_array(code), file }
+  end
+
+  it "always picks the profiles spec for any file in a profile's folder, the specs that pin its members for its manifest" do
+    profiles = "spec/samagotchi/memory_bundle/shipped_profiles_spec.rb"
+    members = %w[spec/update_command_spec.rb spec/chi_bootstrap_spec.rb]
+    files.merge!([profiles, *members].to_h { |path| [path, ""] })
+    required = ->(file) { paths(pick("lib/samagotchi/bundles/#{file}").ruby.select(&:required)) }
+
+    %w[core dev].each do |name|
+      expect(required.call("#{name}/notes.md")).to eq([profiles]), name
+      expect(required.call("#{name}/manifest.yml")).to contain_exactly(profiles, *members), name
+    end
+    expect(required.call("btw/manifest.yml")).to eq([profiles])
+  end
+
   it "always picks the bundle parts CLI spec for chi's plugin code, whose words it pins" do
     files["spec/chi_bundle_parts_cli_spec.rb"] = ""
 

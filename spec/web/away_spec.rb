@@ -41,6 +41,7 @@ RSpec.describe Samagotchi::Web::Away do
     described_class.new(hub: hub, state_dir: state_dir, clock: -> { time(clock[:at]) },
                         prompted: -> { clock[:prompt] && time(clock[:prompt]) })
   end
+  # Every info line: none may carry a name.
   let(:logged) { [] }
   # The session the owner is in at noon, idle since the morning.
   let!(:desk) { session("desk", ended: -60, wrote: -70) }
@@ -48,6 +49,9 @@ RSpec.describe Samagotchi::Web::Away do
   before do
     allow(Samagotchi::Log).to receive(:info) { |_tag, event, **fields| logged << [event, fields] }
   end
+
+  # The away_* lines only: background threads log their own in between.
+  def away_logged = logged.select { |event, _| event.start_with?("away_") }
 
   def make_hub
     Samagotchi::Web::SessionHub.new(state_dir: state_dir, manager: manager, installed_versions: Struct.new(:newest).new(nil))
@@ -149,7 +153,7 @@ RSpec.describe Samagotchi::Web::Away do
       expect(File.read(file)).to eq(before)
       session("second", ended: 55)
       expect(look(60)).to include(fixed: false, since_s: 3600, opened: 0)
-      expect(logged).to eq([])
+      expect(away_logged).to eq([])
 
       expect(rows(touch(61))).to eq([%w[desk middle], %w[second finished], %w[first finished]])
       session("late", ended: 62)
@@ -157,7 +161,7 @@ RSpec.describe Samagotchi::Web::Away do
       expect(rows(look(63))).to eq([%w[desk middle], %w[second finished], %w[first finished]])
       expect(saved["list"]).to include("since" => iso(0), "shown_at" => iso(61))
       expect(saved["list"]["rows"].last).to eq([first, "finished"])
-      expect(logged).to eq([["away_shown", { away_s: 3660, need: 0, middle: 1, finished: 2, running: 0, joined: 0 }]])
+      expect(away_logged).to eq([["away_shown", { away_s: 3660, need: 0, middle: 1, finished: 2, running: 0, joined: 0 }]])
     end
 
     it "gives no new list to a page that isn't looked at" do
@@ -311,7 +315,7 @@ RSpec.describe Samagotchi::Web::Away do
       answer(asks)
       expect(look(63)).to be_nil
       expect(saved["list"]).to be_nil
-      expect(logged.last).to eq(["away_ended", { how: "seen", after_s: 180, opened: 2, left_need: 0, left_finished: 0 }])
+      expect(away_logged.last).to eq(["away_ended", { how: "seen", after_s: 180, opened: 2, left_need: 0, left_finished: 0 }])
     end
 
     it "is over with the last counted row opened, whatever still runs or the owner was in the middle of" do
@@ -320,7 +324,7 @@ RSpec.describe Samagotchi::Web::Away do
       expect(rows(touch(60))).to eq([%w[desk middle], %w[done finished], %w[run running]])
       expect(rows(away.open(run))).to eq([%w[desk middle], %w[done finished]])
       expect(away.open(done)).to be_nil
-      expect(logged.map(&:first)).to eq(%w[away_shown away_ended])
+      expect(away_logged.map(&:first)).to eq(%w[away_shown away_ended])
     end
 
     it "keeps the other rows after a send in the open session, counted once however often" do
@@ -334,7 +338,7 @@ RSpec.describe Samagotchi::Web::Away do
       clock[:at] = 60
       expect(away.open(done)).to include(fixed: true, opened: 1, since_s: 3600, counts: { need: 1, finished: 0 })
       expect(saved).to include("session" => done, "here" => iso(60))
-      expect(logged).to eq([["away_shown", { away_s: 3600, need: 1, middle: 1, finished: 1, running: 0, joined: 0 }]])
+      expect(away_logged).to eq([["away_shown", { away_s: 3600, need: 1, middle: 1, finished: 1, running: 0, joined: 0 }]])
     end
 
     it "takes a first touch that is a send: its own prompt in the history doesn't hide the break" do
@@ -355,8 +359,8 @@ RSpec.describe Samagotchi::Web::Away do
     it "ends for good on Close, also before the late report of the touch that made it" do
       expect(rows(look(60))).to include(%w[done finished])
       expect(away.close).to be_nil
-      expect(logged.map(&:first)).to eq(%w[away_shown away_ended])
-      expect(logged.last.last).to eq({ how: "closed", after_s: 0, opened: 0, left_need: 1, left_finished: 1 })
+      expect(away_logged.map(&:first)).to eq(%w[away_shown away_ended])
+      expect(away_logged.last.last).to eq({ how: "closed", after_s: 0, opened: 0, left_need: 1, left_finished: 1 })
       expect(report(60.1, ago: 0.2)).to be_nil
       expect(look(70)).to be_nil
     end
@@ -391,7 +395,7 @@ RSpec.describe Samagotchi::Web::Away do
       expect(rows(touch(60, session: desk, draft: true))).to eq([%w[desk middle]])
       expect(rows(look(61))).to eq([%w[desk middle]])
       expect(away.open(done)).to be_nil
-      expect(logged.last).to match(["away_ended", a_hash_including(how: "seen", opened: 1)])
+      expect(away_logged.last).to match(["away_ended", a_hash_including(how: "seen", opened: 1)])
     end
   end
 
@@ -471,8 +475,8 @@ RSpec.describe Samagotchi::Web::Away do
     expect(list).to include(since_s: 3600, opened: 0, counts: { need: 0, finished: 3 })
     expect(rows(list)).to eq([%w[one middle], %w[three finished], %w[run finished], %w[two finished]])
     expect(list[:rows].last[:age_s]).to eq(108 * 60)
-    expect(logged.map(&:first)).to eq(%w[away_shown away_shown])
-    expect(logged.last.last).to include(away_s: 3600, finished: 3, joined: 1)
+    expect(away_logged.map(&:first)).to eq(%w[away_shown away_shown])
+    expect(away_logged.last.last).to include(away_s: 3600, finished: 3, joined: 1)
   end
 
   it "logs a short break (20 to 45 minutes) with how much finished in it, once" do
@@ -484,7 +488,7 @@ RSpec.describe Samagotchi::Web::Away do
     hub.scan(tick: false)
     look(60)
     touch(70)
-    expect(logged).to eq([["away_short", { away_s: 21 * 60, finished: 0 }], ["away_short", { away_s: 30 * 60, finished: 1 }]])
+    expect(away_logged).to eq([["away_short", { away_s: 21 * 60, finished: 0 }], ["away_short", { away_s: 30 * 60, finished: 1 }]])
   end
 
   it "keeps no name and no text in the file or the log, and says none in a failure" do
