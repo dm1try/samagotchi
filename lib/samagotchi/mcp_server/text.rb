@@ -19,6 +19,9 @@ module Samagotchi
 
       RUNNING = "Still running. Call chi_wait with this token to keep waiting."
       ANSWER_HINT = "Call chi_answer with session, question_id and option (or text)."
+      # How a host's model checks for a message nobody confirmed (its row says
+      # whether a turn runs, not what the last message was).
+      CHECK_SESSION = "chi_sessions shows whether it runs; if it doesn't, ask your user to look"
       # chi_ask's refusal of a shell line or a session command (an MCP
       # tool is approved once: narrower than chi send).
       COMMAND_REFUSED = "chi_ask takes a message for the model, not a command: run the command in the session's own UI"
@@ -122,7 +125,9 @@ module Samagotchi
         case refused.kind
         when :busy then busy(refused)
         when :unknown then error(refused.message.to_s, **base, reason: "unknown")
-        when :undelivered then error(refused.result.refusal_text, **base, reason: "undelivered")
+        when :undelivered
+          how = " (#{CHECK_SESSION})" if refused.result.arrival_unknown?
+          error("#{refused.result.refusal_text}#{how}", **base, reason: "undelivered")
         when :canceled then error("chi is stopping; ask again", **base, reason: "canceled")
         else error(refused.message.to_s, **base, reason: refused.kind.to_s)
         end

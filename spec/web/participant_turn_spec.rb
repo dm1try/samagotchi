@@ -377,6 +377,13 @@ RSpec.describe Samagotchi::Web::App, "a participant's turn", :participants_insta
       expect(Samagotchi::PromptHistory).not_to have_received(:append)
     end
 
+    it "passes on that it isn't known whether a message arrived" do
+      allow(Samagotchi::SessionManager).to receive(:deliver_turn)
+        .and_return(Samagotchi::SessionManager::DeliverResult.new(status: :timeout, ack: Samagotchi::SessionManager::Arrival.unknown_ack("maybe")))
+
+      expect(turn({ prompt: "hi" })).to eq([504, { "error" => "worker_timeout", "detail" => "maybe", "arrival" => "unknown" }])
+    end
+
     it "records nothing for a send chi web refuses, one with history: false, a worker refusal, a timeout or a failure" do
       turn({ prompt: "!ls" })
       turn({ prompt: "/model x" })

@@ -271,9 +271,10 @@ RSpec.describe Samagotchi::Plugin::Sessions do
     end
 
     it "raises when the session didn't take it, or there is none" do
-      allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(Samagotchi::SessionManager::DeliverResult.new(status: :timeout, ack: nil))
+      allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(Samagotchi::SessionManager::DeliverResult.new(status: :timeout, ack: Samagotchi::SessionManager::Arrival.unknown_ack))
 
-      expect { sessions.send(parent.id, "x") }.to raise_error(described_class::Error, /did not answer in time/)
+      expect { sessions.send(parent.id, "x") }
+        .to raise_error(described_class::Error, "session #{parent.id[0, 8]} failed: #{Samagotchi::SessionManager::Arrival.unknown_words}")
       expect { sessions.send("nope", "x") }.to raise_error(described_class::Error, /no session nope/)
     end
   end

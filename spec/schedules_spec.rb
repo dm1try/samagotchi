@@ -1172,6 +1172,20 @@ RSpec.describe Samagotchi::Schedules do
       end
     end
 
+    it "doesn't say that a turn nobody confirmed was not accepted: it may have arrived" do
+      Dir.mktmpdir("schedules-unconfirmed") do |root|
+        dir = File.join(root, "sessions")
+        schedules = store(dir)
+        entry = schedules.add(target: session(dir).id, prompt: "Check", recurrence: every("1d"), mode: "same")
+        allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(
+          Samagotchi::SessionManager::DeliverResult.new(status: :timeout, ack: Samagotchi::SessionManager::Arrival.unknown_ack)
+        )
+
+        expect(schedules.tick(now: Time.iso8601(entry.next_due) + 1).outcomes.first)
+          .to have_attributes(status: "failed", detail: Samagotchi::SessionManager::Arrival.unknown_words)
+      end
+    end
+
     it "never on a --dry-run at the budget, nor on a `date` one-off that fails" do
       Dir.mktmpdir("schedules-disabled-not") do |root|
         dir = File.join(root, "sessions")

@@ -8,6 +8,7 @@ require "samagotchi/session_manager"
 require "samagotchi/worker_boot"
 require "samagotchi/bridge"
 require "support/bridge_parts"
+require "support/test_backend"
 require "samagotchi/reminder_store"
 require_relative "../support/session_manager_context"
 require_relative "../support/transition_holder"
@@ -246,6 +247,7 @@ RSpec.describe Samagotchi::SessionManager do
       result = described_class.deliver_turn(session.id, client_id: "cli:send", prompt: "hi", state_dir: tmpdir, bridge: -> { bridge })
 
       expect(result).to have_attributes(status: :timeout, ack: { "error" => "worker_timeout", "detail" => "the session's worker did not answer, so the message was not sent" })
+      expect(result).not_to be_arrival_unknown
       expect(input_files).to be_empty
     end
 
@@ -630,7 +632,7 @@ RSpec.describe Samagotchi::SessionManager do
         result = participant_delivery(bridge: -> {})
 
         expect(result).to have_attributes(status: :timeout)
-        expect(result.ack["detail"]).to include("exiting")
+        expect(result.ack["detail"]).to eq("the session's worker is exiting, so the message was not sent this time; send it again")
         expect(input_files).to be_empty
       end
 
@@ -705,8 +707,8 @@ RSpec.describe Samagotchi::SessionManager do
 
         result = participant_delivery(bridge: -> { bridge })
 
-        expect(result).to have_attributes(status: :timeout)
-        expect(result.ack["detail"]).to include("did not answer")
+        expect(result).to have_attributes(status: :timeout, arrival_unknown?: true)
+        expect(result.detail).to include("isn't known whether it arrived")
         expect(bridge).to have_received(:post_turn).once
         expect(input_files).to be_empty
       end
@@ -720,10 +722,38 @@ RSpec.describe Samagotchi::SessionManager do
 
         result = participant_delivery(bridge: -> { bridge })
 
-        expect(result).to have_attributes(status: :timeout)
-        expect(result.ack["detail"]).to include("did not answer")
+        expect(result).to have_attributes(status: :timeout, arrival_unknown?: true)
+        expect(result.detail).to include("isn't known whether it arrived")
         expect(bridge).to have_received(:post_turn).once
         expect(input_files).to be_empty
+      end
+
+      # The Bridge said that it took nothing: known, and why.
+      it "says a participant's message was not sent, and why, when the Bridge refused its size or couldn't save it" do
+        own("worker")
+        bridge = participant_client(%w[delivery pair_turns])
+        replies = [[413, "too_large"], [500, "enqueue_failed"]].map do |status, error|
+          Samagotchi::BridgeClient::Response.new(status: status, body: JSON.generate(error: error))
+        end
+        allow(bridge).to receive(:post_turn).and_return(*replies)
+
+        results = Array.new(2) { participant_delivery(bridge: -> { bridge }) }
+
+        expect(results.map(&:detail)).to eq(["the message is too large for the session's worker, so it was not sent",
+                                             "the session's worker could not save the message, so it was not sent; send it again"])
+        expect(results).to all(have_attributes(status: :timeout, arrival_unknown?: false))
+        expect(input_files).to be_empty
+      end
+
+      it "says only that this try was not sent when the worker refuses every connection" do
+        own("worker")
+        Samagotchi::WorkerSidecar.new(port: 5555, pid: Process.pid, features: %w[delivery pair_turns]).write(session_dir)
+        bridge = participant_client(%w[delivery pair_turns])
+        allow(bridge).to receive(:post_turn).and_raise(Errno::ECONNREFUSED)
+
+        expect(participant_delivery(bridge: -> { bridge }))
+          .to have_attributes(status: :timeout, arrival_unknown?: false,
+                              detail: "the session's worker did not answer, so the message was not sent this time")
       end
 
       it "posts again with the same enqueued id after ECONNREFUSED and a Live worker" do
@@ -799,12 +829,94 @@ RSpec.describe Samagotchi::SessionManager do
 
       result = described_class.deliver_turn(session.id, client_id: "cli:send", prompt: "hi", state_dir: tmpdir, bridge: -> { client })
 
-      expect(result).to have_attributes(status: :timeout, ack: { "error" => "worker_timeout", "detail" => "the session's worker did not answer, so the message was not sent" })
+      expect(result).to have_attributes(status: :timeout, arrival_unknown?: true)
+      expect(result.ack).to eq("error" => "worker_timeout", "arrival" => "unknown",
+                               "detail" => "the session's worker did not confirm the message, so it isn't known whether it arrived; " \
+                                           "check the session before you send it again")
       expect(input_files).to be_empty
     ensure
       acceptor&.kill
       accepted&.each(&:close)
       server&.close
+    end
+
+    # A server that reads the whole request and closes with no reply.
+    describe "a connection closed without a reply" do
+      def deliver(**options)
+        server = TCPServer.new("127.0.0.1", 0)
+        reader = Thread.new do
+          loop do
+            sock = server.accept
+            length = 0
+            while (line = sock.gets) && line != "\r\n"
+              length = line[/\Acontent-length: (\d+)/i, 1].to_i if line.match?(/\Acontent-length:/i)
+            end
+            sock.read(length)
+            sock.close
+          end
+        end
+        client = Samagotchi::BridgeClient.new(session_id: session.id, port: server.addr[1], secret: nil, read_timeout: 5,
+                                              features: Samagotchi::Bridge::FEATURES)
+        described_class.deliver_turn(session.id, prompt: "q", state_dir: tmpdir, bridge: -> { client }, **options)
+      ensure
+        reader&.kill
+        join!(reader, "the closing server") if reader
+        server&.close
+      end
+
+      let(:id) { "123e4567-e89b-12d3-a456-426614174000" }
+
+      before { own("worker") }
+
+      it "isn't known to have arrived: a participant with an id may send it again, one without checks first" do
+        named = deliver(client_id: "participant:p_1", author: "p:p_1", enqueued_id: id)
+        unnamed = deliver(client_id: "participant:p_1", author: "p:p_1")
+
+        expect([named, unnamed]).to all(have_attributes(status: :timeout, arrival_unknown?: true))
+        expect(named.detail).to eq("the session's worker did not confirm the message, so it isn't known whether it arrived; " \
+                                   "sent again unchanged, it won't run twice")
+        expect(unnamed.detail).to end_with("; check the session before you send it again")
+        expect(input_files).to be_empty
+      end
+
+      # Its id changes once its turn has ended: asked again then, it runs again.
+      it "tells another session's question to check first, though it has an id" do
+        result = deliver(client_id: "session:ab12cd34", enqueued_id: id)
+
+        expect(result).to have_attributes(status: :timeout, arrival_unknown?: true,
+                                          detail: end_with("; check the session before you send it again"))
+      end
+    end
+
+    describe "a real Bridge that takes the turn but answers after the client gave up" do
+      let(:engine) { Samagotchi::Engine.new(client: test_client).tap { |made| made.session = session } }
+      let(:slow) { [true] }
+
+      before { WebMock.allow_net_connect! }
+
+      after do
+        @bridge&.stop
+        WebMock.disable_net_connect!
+      end
+
+      it "says it isn't known; sent again with its id, the message is there once" do
+        own("worker")
+        @bridge = Samagotchi::Bridge.new(engine: engine, **bridge_parts(engine), state_dir: tmpdir, session_id: session.id,
+                                         heartbeat_interval: 0.2, on_input: -> { sleep 1 if slow.shift }).start # sleep-ok: the slow worker
+        sidecar = Samagotchi::WorkerSidecar.read(session_dir)
+        send_it = lambda do |timeout|
+          client = Samagotchi::BridgeClient.for_sidecar(session.id, sidecar, read_timeout: timeout)
+          described_class.deliver_turn(session.id, prompt: "hi", client_id: "web:1", state_dir: tmpdir, bridge: -> { client },
+                                                   enqueued_id: "123e4567-e89b-12d3-a456-426614174000")
+        end
+
+        first = send_it.call(0.4)
+        expect(first).to have_attributes(status: :timeout, arrival_unknown?: true,
+                                         detail: end_with("sent again unchanged, it won't run twice"))
+        expect(input_files.size).to eq(1)
+        expect(send_it.call(10)).to have_attributes(status: :accepted, known?: true)
+        expect(input_files.size).to eq(1)
+      end
     end
 
     it "withdraws the file and raises OwnedByTUI when a TUI took the session after the write" do

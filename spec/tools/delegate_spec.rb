@@ -1158,9 +1158,13 @@ RSpec.describe "delegate tools" do
       it "names a delivery that did not go through" do
         allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(Samagotchi::SessionManager::DeliverResult.new(status: :refused, via: :bridge, ack: { "error" => "bad_images" }))
         expect(described_class.call("x", session: child.id, peers: peers)).to eq("Error: session #{child.id[0, 8]} failed: could not queue it")
-        allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(Samagotchi::SessionManager::DeliverResult.new(status: :timeout, via: :bridge))
+        allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(Samagotchi::SessionManager::DeliverResult.new(status: :timeout, via: :bridge, ack: { "detail" => Samagotchi::SessionManager::Arrival::NOT_SENT }))
         expect(described_class.call("x", session: child.id, peers: peers))
-          .to eq("Error: the worker of session #{child.id[0, 8]} did not answer in time, so the message was not sent")
+          .to eq("Error: session #{child.id[0, 8]} failed: the session's worker did not answer, so the message was not sent")
+        allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(Samagotchi::SessionManager::DeliverResult.new(status: :timeout, via: :bridge, ack: Samagotchi::SessionManager::Arrival.unknown_ack))
+        expect(described_class.call("x", session: child.id, peers: peers))
+          .to eq("Error: session #{child.id[0, 8]} failed: the session's worker did not confirm the message, so it isn't known whether it arrived; " \
+                 "check the session before you send it again (list_sessions shows whether it runs, the messages that wait there and its last prompt)")
         allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(Samagotchi::SessionManager::DeliverResult.new(status: :failed))
         expect(described_class.call("x", session: child.id, peers: peers)).to eq("Error: the message to session #{child.id[0, 8]} could not be written")
         allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_raise(Samagotchi::SessionManager::OwnedByTUI.new(child.id))
