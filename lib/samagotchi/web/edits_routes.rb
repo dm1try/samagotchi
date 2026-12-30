@@ -65,7 +65,8 @@ module Samagotchi
         client_id = owner_sender(body)
         fields = body.slice("ops", "note", "dry_run")
         request = ->(client) { client.post_edits(fields, client_id: client_id) }
-        relay(id, live_bridge_client(id), request, what: "the edit was not made", cant: "edit what the model is sent") do |reply|
+        client = live_bridge_client(id, within: @bridge_wait_timeout.to_f)
+        relay(id, client, request, what: "the edit was not made", cant: "edit what the model is sent", woken: true) do |reply|
           json_response(reply.status, reply.json || {}) if PASSED.include?(reply.status)
         end
       rescue SessionManager::OwnedByTUI => e

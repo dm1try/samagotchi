@@ -5,6 +5,7 @@ require "uri"
 require_relative "../session_access"
 require_relative "../bridge_client"
 require_relative "../delivery"
+require_relative "../launch_mode"
 require_relative "../log"
 require_relative "../worker_link"
 require_relative "contract"
@@ -31,7 +32,7 @@ module Samagotchi
       class Unreachable < IOError; end
 
       # A one-shot's read timeout: above chi web's own 30 s read of the
-      # Bridge plus its <= 5 s wait for a waking worker's Bridge.
+      # Bridge plus its <= 10 s wait for a waking worker's Bridge.
       READ_TIMEOUT = 45
       # An answer or a dismissal: chi web sends it once more after a 408.
       ANSWER_READ_TIMEOUT = HTTPTransport::READ_TIMEOUT
@@ -89,11 +90,16 @@ module Samagotchi
           BridgeClient::StreamOpen::Unreachable.new(attempts: outcome.attempts, detail: "#{detail} on #{remote}")
         end
 
-        # A worker that left during a held wait says so (WorkerLink.unanswered);
-        # anything else is no live worker.
+        # A worker that left during a held wait says so (WorkerLink.unanswered),
+        # and so does one that starts or stops (App#worker_late), without its
+        # "the command was not run": the terminal's line says so already.
+        # Anything else is no live worker.
         def unreachable_words(json, session_id)
-          left = WorkerLink.unanswered(session_id)
-          json["detail"] == left ? left : WorkerLink.not_live(session_id)
+          known = [WorkerLink.unanswered(session_id), WorkerLink.still_starting(session_id), WorkerLink.still_stopping(session_id),
+                   format(LaunchMode::BRIDGE_LATE, session_id)]
+          return WorkerLink.not_live(session_id) unless json["detail"].to_s.end_with?(*known)
+
+          json["detail"].sub(/\A#{WorkerLink::COMMAND_NOT_RUN}[,:] /o, "")
         end
 
         def bridge(status, **body) = BridgeClient::Response.new(status: status, body: JSON.generate(body.compact))

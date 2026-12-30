@@ -71,6 +71,18 @@ RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
       expect(described_class::Unreachable.ancestors).to include(IOError)
     end
 
+    it "passes on that the worker is still starting or stopping, without the words its caller says itself" do
+      allow(app).to receive_messages(live_bridge_client: nil, bridge_client: nil)
+      starting = Samagotchi::WorkerLink::Starting.new(owner: nil)
+      leaving = Samagotchi::WorkerLink::Leaving.new(owner: nil)
+      { starting => "starting", leaving => "stopping" }.each do |link, state|
+        allow(app).to receive(:worker_link).and_return(link)
+        expect { client.post_command(line: "/title x") }
+          .to raise_error(described_class::Unreachable,
+                          "try again in a moment: the worker for session #{session.id} is still #{state} on studio")
+      end
+    end
+
     # A private command through that machine's chi web: held and values go
     # with it, its answer (a reply as that chi web draws it) and its own 504
     # come back as the Bridge's.
