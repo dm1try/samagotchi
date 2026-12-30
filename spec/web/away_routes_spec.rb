@@ -27,6 +27,7 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
     described_class.new(state_dir: state_dir, bridge_wait_timeout: 0, hub: hub, push: push, grants: grants,
                         lan: { ip: lan_ip, token: owner_token })
   end
+  # Every info line: none may carry a name.
   let(:logged) { [] }
 
   before do
@@ -38,6 +39,9 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
     stop_session_hubs
     FileUtils.remove_entry(root)
   end
+
+  # The away_* lines only: background threads log their own in between.
+  def away_logged = logged.select { |event, _| event.start_with?("away_") }
 
   def session(title, ended_ago: nil)
     Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: root, test_run: false).tap do |s|
@@ -102,7 +106,7 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
     expect([status, answer["away"].values_at("fixed", "opened", "counts")]).to eq([200, [true, 1, { "need" => 0, "finished" => 1 }]])
     expect(answer["away"]["rows"].map { |row| row["id"] }).to eq([other.id])
     expect(post("/api/away", { close: true })).to eq([200, { "away" => nil }])
-    expect(logged.map(&:first)).to eq(%w[away_shown away_ended])
+    expect(away_logged.map(&:first)).to eq(%w[away_shown away_ended])
     expect(logged.inspect + File.read(file)).not_to match(/Secret|#{Regexp.escape(root)}/)
   end
 
@@ -120,7 +124,7 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
     expect(look).to eq([200, { "away" => nil }])
     lock.close
     expect(post("/api/away", { close: true })).to eq([200, { "away" => nil }])
-    expect(logged.map(&:first)).to eq(%w[away_shown away_ended])
+    expect(away_logged.map(&:first)).to eq(%w[away_shown away_ended])
   ensure
     lock&.close
   end
