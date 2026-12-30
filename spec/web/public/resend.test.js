@@ -71,7 +71,7 @@ test("refused (the session was stopped): back in its session's draft with its id
   const { id } = h.entry();
   await h.resend.run();
   assert.equal(h.promptEl.value, "hello");
-  assert.match(h.log[0][1], /send again to s1: why session_stopped \(your message is in its draft\)/);
+  assert.equal(h.log[0][1], "Your message to s1 wasn't sent again: the session is stopped. It is in its draft. Enter there sends it and starts the session again");
   assert.equal(h.drafts.sending("s1", "hello"), id);
 
   const other = setup({ answer: async () => { throw refusal("not_live", 503); }, typed: "mine" });
@@ -80,7 +80,34 @@ test("refused (the session was stopped): back in its session's draft with its id
   await other.resend.run();
   assert.deepEqual([other.drafts.text("s2"), other.promptEl.value], ["hello", "mine\nhello"]);
   assert.deepEqual(other.log.map((l) => l[2]).sort(), ["Open", null]);
-  assert.match(other.log[0][1], /^No answer yet for your message to s\d\. .* it won't run twice$/, "the first try may still run");
+  const said = (id) => other.log.find((l) => l[1].includes(`message to ${id}`))[1];
+  assert.match(said("s2"), /^No answer yet .* Enter is safe, it won't run twice$/, "the first try may still run");
+  assert.match(said("s1"), /is back in its draft, with the text that was there\. chi may already have it: check the session/, "its id is gone");
+  assert.ok(!said("s1").includes("safe"));
+});
+
+test("refused by a stopped or an archived session: words that are true for who reads them", async () => {
+  const words = async (code, { who = "owner", kind = "turn" } = {}) => {
+    const h = setup({ who, answer: async () => { throw refusal(code); } });
+    h.entry({ who, kind });
+    await h.resend.run();
+    return h.log[0][1].split("again: ")[1];
+  };
+  assert.equal(await words("session_archived"), "the session is archived. It is in its draft. Enter there sends it and brings the session back");
+  assert.equal(await words("session_archived", { kind: "command" }), "the session is archived. It is in its draft. Unarchive the session to run it");
+  for (const why of ["stopped", "archived"]) {
+    assert.equal(await words(`session_${why}`, { who: "participant" }), `the session is ${why}. It is in its draft. Only its owner can start it again`);
+  }
+});
+
+test("it waits in a stopped session: out of the box, and said", async () => {
+  for (const [open, label] of [["s1", null], ["s9", "Open"]]) {
+    const h = setup({ open, answer: async () => ({ enqueued_id: "e1", known: true, state: "queued", waits_in: "stopped" }) });
+    h.entry();
+    await h.resend.run();
+    assert.deepEqual([h.promptEl.value, h.drafts.text("s1"), unanswered()], ["", "", []]);
+    assert.deepEqual(h.log[0], ["toast", "Your message to s1 wasn't sent twice. It waits in the stopped session and runs when that starts again", label]);
+  }
 });
 
 test("its images come back with it", async () => {
@@ -122,6 +149,14 @@ test("over a minute old: not sent, back in the draft with its id and what was ar
   await h.resend.run();
   assert.deepEqual([h.calls, h.promptEl.value, h.armed, h.log], [[], "hello", [{ verify, revise: null }], []]);
   assert.equal(h.drafts.sending("s1", "hello", { request: { verify } }), id);
+});
+
+test("over a minute old, under a text of the draft: its id is gone, so chi may have it already", async () => {
+  const h = setup({ typed: "mine" });
+  h.entry({ at: Date.now() - 61_000 });
+  await h.resend.run();
+  assert.equal(h.promptEl.value, "mine\nhello");
+  assert.match(h.log[0][1], /chi may already have it: check the session/);
 });
 
 test("over a minute old and its session deleted: in the start page's draft, said; one that can't be asked keeps its own", async () => {
