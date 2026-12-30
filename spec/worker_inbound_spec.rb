@@ -582,6 +582,22 @@ RSpec.describe Samagotchi::WorkerInbound do
       it "drops a command, whose own end is told" do
         allow(queued).to receive(:<<).and_raise("no Bridge")
         file = write("/model x", client_id: "web:1")
+      it "puts it back after an error that is no StandardError too" do
+        [NotImplementedError, SystemStackError, NoMemoryError].each do |error|
+          file = write("hello")
+          expect { inbound.take_input(file) { raise error } }.to raise_error(error)
+          expect(File.exist?(file)).to be(true)
+        end
+      end
+
+      # A TERM's grace may run out right there.
+      it "keeps the claimed file when a signal cuts the move" do
+        file = write("hello")
+        allow(Samagotchi::AtomicFile).to receive(:write).and_raise(SignalException, "TERM")
+        expect { inbound.take_input(file) { raise "broken" } }.to raise_error(SignalException)
+        expect(File.exist?("#{file}.processing")).to be(true)
+      end
+
         expect { inbound.take_input(file) { nil } }.to raise_error("no Bridge")
         expect(Dir.children(File.join(session_dir, "input"))).to be_empty
       end

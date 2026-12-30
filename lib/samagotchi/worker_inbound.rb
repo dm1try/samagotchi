@@ -437,8 +437,11 @@ module Samagotchi
       rescue SignalException
         claimed_file = nil
         raise
-      rescue StandardError
-        claimed_file = nil if keep_crashed(claimed_file, input&.origin)
+      rescue StandardError, ScriptError, SystemStackError, NoMemoryError
+        # Not deleted while it is moved: a signal may end the worker there.
+        file = claimed_file
+        claimed_file = nil
+        claimed_file = file unless keep_crashed(file, input&.origin)
         raise
       ensure
         FileUtils.rm_f(claimed_file) if claimed_file
