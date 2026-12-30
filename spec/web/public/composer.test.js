@@ -192,6 +192,37 @@ test("send: a refused command keeps the composer and shows a failed bubble", asy
   assert.deepEqual(calls[2], ["failed", "/model x", "nope"]);
 });
 
+// A worker that starts slowly holds the answer back for seconds.
+test("send: the same line again while it is in flight goes once; another line or session goes; after an answer or a refusal it goes again", async () => {
+  const sent = [];
+  let open = "s1";
+  const commands = createComposerCommands({
+    session: () => open, clientId: "c1",
+    sendCommand: (id, line) => new Promise((resolve, reject) => { sent.push({ to: `${id} ${line}`, resolve, reject }); }),
+    followWokenWorker: () => {}, refreshHistory: () => {}, failed: () => {}, failedElsewhere: () => {}, ownedByTui: () => {},
+    composer: { busy: () => {}, done: () => {}, text: () => "", clear: () => {} },
+  });
+  const went = () => sent.map(({ to }) => to);
+  const first = commands.send("!ls");
+  const other = commands.send("!pwd");
+  await commands.send("!ls");
+  open = "s2";
+  const elsewhere = commands.send("!ls");
+  open = "s1";
+  assert.deepEqual(went(), ["s1 !ls", "s1 !pwd", "s2 !ls"]);
+
+  sent[0].resolve();
+  await first;
+  const again = commands.send("!ls");
+  assert.equal(sent.length, 4, "after its answer");
+  sent[3].reject(new Error("the command was not run"));
+  await again;
+  const retry = commands.send("!ls");
+  assert.equal(sent.length, 5, "after a refusal");
+  for (const { resolve } of sent) resolve();
+  await Promise.all([other, elsewhere, retry]);
+});
+
 test("send: a session a terminal holds marks the owner, no bubble", async () => {
   const { calls, commands } = harness({ fail: Object.assign(new Error("tui"), { code: "owned_by_tui" }) });
   await commands.send("!ls");
