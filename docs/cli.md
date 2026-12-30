@@ -1379,7 +1379,7 @@ off too, that only you answer (rule `plugin-switch`, `Allow once` or `Deny`; a p
 session-wide allow can't): `plugin_reload: probe from /Users/me/work/probe`, and a reason with the hash, where it came
 from, the files the manifest lists with their sizes, as a hint the files its code names in a literal `require_relative`
 (not shown, and a second load keeps their first copy; a plain path only, else "another file", at most 3), what runs now, the name's data folder and stored secrets (names
-only) when it has them, and that the code runs inside chi with your rights and may add prompt text. chi reads and keeps the bytes before
+only) when it has them, and that the code runs inside chi with your rights and may add prompt text. For a bundle that was out of the session, the card also says `It stays in this session, after a restart too.` chi reads and keeps the bytes before
 the card and builds nothing; after your Allow the agent hears `approved: probe@9f3e21aa loads when this turn ends`,
 and at its turn's end the worker runs `/reload probe --to FULLHASH --yes` (`--out --yes` for an out) from client
 `switch:probe` (labelled `plugin switch`), so exactly the bytes the card showed load. The answer shows on that

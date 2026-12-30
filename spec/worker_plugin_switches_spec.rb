@@ -42,17 +42,25 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
   # Whether probe is installed before the Engine loads its plugins.
   let(:preinstall) { false }
+  let(:out_at_start) { false }
   let!(:engine) do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
     if preinstall
       src = write_folder(File.join(tmpdir, "src-start"), "probe", version("start"))
       Samagotchi::MemoryBundle::Installer.new(source: src, name: "probe", scope: "system", strict: true).run
     end
-    Samagotchi::Engine.new(client: test_client)
+    if out_at_start
+      src = write_folder(File.join(tmpdir, "src-out"), "probe", version("installed"))
+      Samagotchi::MemoryBundle::Installer.new(source: src, name: "probe", scope: "system", strict: true).run
+      session.bundles_out = ["probe"]
+      session.save(state_dir: state_dir)
+    end
+    Samagotchi::Engine.new(client: test_client, bundles: Samagotchi::SessionBundles.of(session))
   end
   let(:turns) { Queue.new }
   let(:turns_done) { Queue.new }
   let(:events) { [] }
+  let(:approvals) { [] }
   let(:result) { instance_double(Samagotchi::LLM::ModelResult, output: "", canceled?: false, resumable?: false) }
   let(:canceled) { instance_double(Samagotchi::LLM::ModelResult, output: "", canceled?: true, resumable?: false, conversation: nil) }
   let(:results) { [] }
@@ -106,11 +114,14 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
 
   def code_hash(source) = Digest::SHA256.hexdigest("plugin.rb #{Digest::SHA256.hexdigest(source)}\n")
 
-  # The seat as the Engine builds it, its card answered Allow.
-  def seat
+  # The seat as the Engine builds it, its card answered by the spec.
+  def seat(answer: :allow)
+    approve = lambda do |verdict, _turn|
+      approvals << verdict
+      verdict.settle!(answer, decided_by: "user")
+    end
     Samagotchi::Plugin::AgentSwitch.new(
-      runtime: engine.plugin_runtime, reader: -> { engine.send(:plugin_reloader) },
-      approve: ->(verdict, _turn) { verdict.settle!(:allow, decided_by: "user") },
+      runtime: engine.plugin_runtime, reader: -> { engine.send(:plugin_reloader) }, approve: approve,
       words: ->(outcome, line) { Samagotchi::ReloadCommand.new(engine: engine).words(outcome, line) },
       failures: engine.plugin_failures, guard_failures: engine.instance_variable_get(:@guardrail_failures),
       session: -> { session }, interface: -> { :worker }
@@ -119,15 +130,31 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
 
   # A turn step: the agent asks for +dir+'s version, the user taps Allow.
   def ask_from(dir) = ->(_) { expect(seat.call(bundle: "probe", from: dir)).to start_with("approved: probe@") }
+  def ask_installed = ->(_) { expect(seat.call(bundle: "probe")).to start_with("approved: probe@") }
 
   def start_worker
     worker = described_class.new(session_id: session.id, state_dir: state_dir, session_dir: session_dir,
                                  idle_exit_minutes: 0, poll_interval: 0.05)
+    @worker = worker
     count_loop_rounds(worker)
     @thread = Thread.new { worker.run }
     @thread.report_on_exception = false
     wait_for("the worker's sidecar") { File.exist?(File.join(session_dir, Samagotchi::WorkerSidecar::FILE)) }
     worker
+  end
+
+  def restart_worker
+    expect(@worker.send(:exit_request, "web:test", restart: true, ask: false)).to be_nil
+    join!(@thread, "the worker thread")
+    @thread = nil
+    restarted_session = Samagotchi::Session.load(session.id, state_dir: state_dir)
+    allow(Samagotchi::Engine).to receive(:new).and_call_original
+    restarted = Samagotchi::Engine.new(client: test_client, bundles: Samagotchi::SessionBundles.of(restarted_session))
+    allow(restarted).to receive(:start_idle)
+    allow(restarted).to receive(:stop_idle)
+    allow(Samagotchi::Engine).to receive(:new).and_return(restarted)
+    start_worker
+    restarted
   end
 
   def run_prompt(prompt)
@@ -238,6 +265,57 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
       expect(kwargs[:origin]).to have_attributes(client_id: "switch:probe")
       expect(last[:content]).to include(Samagotchi::WorkerSwitchWakes::APPROVED)
       expect(engine.plugin_runtime.record("probe")).to be_nil
+    end
+  end
+
+  context "with probe out of the session at the worker's start" do
+    let(:out_at_start) { true }
+
+    it "loads an allowed installed bundle at the turn's end and keeps it in a new worker" do
+      scripts["try it"] = [ask_installed]
+      start_worker
+      run_prompt("try it")
+
+      prompt, kwargs, last = pop!(turns, "the switch's wake turn", timeout: 15)
+      expect(prompt).to be_nil
+      expect(kwargs[:origin]).to have_attributes(client_id: "switch:probe")
+      expect(last[:content]).to include("probe@", Samagotchi::WorkerSwitchWakes::APPROVED)
+      turns_done.pop(timeout: 15)
+      expect(approvals.size).to eq(1)
+      expect(approvals.first.reason).to include("It stays in this session, after a restart too.")
+      expect(engine.plugin_runtime.record("probe")).not_to be_nil
+      expect(engine.plugin_runtime.left_out?("probe")).to be false
+      expect(Array(Samagotchi::Session.load(session.id, state_dir: state_dir).bundles_out)).not_to include("probe")
+
+      restarted = restart_worker
+      expect(restarted.plugin_runtime.record("probe")).not_to be_nil
+    end
+
+    it "leaves the bundle out after a Deny" do
+      scripts["try it"] = [->(_) { seat(answer: :deny).call(bundle: "probe") }]
+      start_worker
+      run_prompt("try it")
+      loop_rounds
+
+      expect(approvals.size).to eq(1)
+      expect(engine.plugin_runtime.record("probe")).to be_nil
+      expect(engine.plugin_runtime.left_out?("probe")).to be true
+      expect(Samagotchi::Session.load(session.id, state_dir: state_dir).bundles_out).to include("probe")
+      expect(switch_ran).to be_empty
+    end
+
+    it "leaves the bundle out after a canceled turn" do
+      scripts["try it"] = [ask_installed]
+      results << canceled
+      start_worker
+      run_prompt("try it")
+      loop_rounds
+
+      expect(approvals.size).to eq(1)
+      expect(engine.plugin_runtime.record("probe")).to be_nil
+      expect(engine.plugin_runtime.left_out?("probe")).to be true
+      expect(Samagotchi::Session.load(session.id, state_dir: state_dir).bundles_out).to include("probe")
+      expect(switch_ran).to be_empty
     end
   end
 
