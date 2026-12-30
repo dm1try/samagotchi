@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- An agent can give a new delegate child bundles that `bundle.on_demand` leaves out: `delegate(task: …, bundles: "mermaid, wiki")`. The tool's text grew by one argument, so a session that declares `delegate` reads its prompt again once after the update ([docs/configuration.md](docs/configuration.md#bundles-on-demand)).
+
 ## [0.228.0] - 2026-12-30
 
 ### Added

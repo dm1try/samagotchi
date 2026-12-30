@@ -87,7 +87,8 @@ module SessionSetupEntrypoints
       toolkit: [:given, "the call's toolkit:, else spawn_session's toolkit.child"],
       toolkit_origin: [:given, "chosen with the call's toolkit, else default"], settings: :default,
       parent_answers: [:inherited, "the parent's as it is then: held at least as tight"],
-      working_set_pins: :default, bundles_out: [:default, "filled from config by spawn_session"]
+      working_set_pins: :default,
+      bundles_out: [:default, "filled by spawn_session: config's, less the toolkit's and the call's bundles:"]
     },
     verify_fresh: { # a Verify fresh child (VerifyFresh.start)
       llm_context: :default, thinking: :default, reasoning_history: :default, appended_prompt_files: :default,

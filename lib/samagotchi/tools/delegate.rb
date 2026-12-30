@@ -3,6 +3,7 @@
 require_relative "../client_id"
 require_relative "../git_env"
 require_relative "../session"
+require_relative "../session_bundles"
 require_relative "../config"
 require_relative "../model_profile"
 require_relative "../memory_paths"
@@ -54,10 +55,13 @@ module Samagotchi
       # @param cwd [String, nil] the new child's folder (child_cwd checks it); the parent's by default
       # @param toolkit [String, nil] the new child's toolkit, a kit's name (checked against the parent's
       #   kits, Peers#toolkit_names); config's toolkit.child by default
+      # @param bundles [String, Array<String>, nil] installed bundles the new child starts with though
+      #   config's bundle.on_demand lists them (SessionBundles.split: a comma list)
       # @param wait [Boolean, String, nil] wait for the reply (default true)
       # @param timeout [Integer, String, nil] seconds to wait (default DelegateWait::TIMEOUT_DEFAULT)
       # @param peers [Peers, nil]
-      def self.call(content, model: nil, session: nil, cwd: nil, toolkit: nil, wait: nil, timeout: nil, peers: nil)
+      def self.call(content, model: nil, session: nil, cwd: nil, toolkit: nil, bundles: nil, wait: nil, timeout: nil,
+                    peers: nil)
         return "Error: this session's id is not known here" unless peers&.session_id
 
         task = content.to_s.strip
@@ -73,13 +77,16 @@ module Samagotchi
 
         cwd = cwd.to_s.strip
         toolkit = toolkit.to_s.strip
+        bundles = SessionBundles.split(bundles)
         child_id, warnings = if session.to_s.strip.empty?
-                               start_child(task, parent: parent, model: model, cwd: cwd, toolkit: toolkit, state_dir: sd,
-                                                 peers: peers)
+                               start_child(task, parent: parent, model: model, cwd: cwd, toolkit: toolkit, bundles: bundles,
+                                                 state_dir: sd, peers: peers)
                              elsif !cwd.empty?
                                "Error: cwd starts a new child; a follow-up with session keeps the child's folder"
                              elsif !toolkit.empty?
                                "Error: toolkit starts a new child; a follow-up keeps the child's toolkit"
+                             elsif bundles.any?
+                               "Error: bundles starts a new child; a follow-up keeps the child's bundles"
                              else
                                follow_up(task, session: session.to_s.strip, parent: parent, state_dir: sd)
                              end
@@ -157,9 +164,10 @@ module Samagotchi
       private_class_method :full_hint
 
       # @param toolkit [String] a kit's name, "" for config's toolkit.child
+      # @param bundles [Array<String>] the names the call gives (SessionBundles.split's)
       # @return [String, Array<String>] the new child's id, or an Error: line,
       #   and its warnings (each without the "Warning: " prefix)
-      def self.start_child(task, parent:, model:, cwd:, toolkit:, state_dir:, peers:)
+      def self.start_child(task, parent:, model:, cwd:, toolkit:, bundles:, state_dir:, peers:)
         if parent.parent_id
           return "Error: this session is a delegate of #{parent.parent_id}; delegated sessions don't delegate further"
         end
@@ -167,7 +175,8 @@ module Samagotchi
         folder = child_cwd(cwd, parent)
         return folder if folder.start_with?("Error:")
 
-        unknown = unknown_toolkit(toolkit, peers)
+        SessionBundles.check!(bundles)
+        unknown = unknown_toolkit(toolkit, peers, out: bundles & SessionBundles.of(parent).out)
         return unknown if unknown
 
         running = running_children(parent.id, state_dir: state_dir)
@@ -178,6 +187,7 @@ module Samagotchi
                  "(the most is #{max}, #{MAX_CHILDREN_KEY}): #{ids}. #{full_hint(peers)}"
         end
 
+        unloadable = unloadable_bundles(bundles)
         # The parent's own parent_answers, as it is now (a snapshot): the
         # child's answers are held at least as tight.
         setup = SessionSetup.new(preloaded_memory_names: CHILD_MEMORIES,
@@ -186,7 +196,7 @@ module Samagotchi
         child = SessionManager.spawn_session(prompt: task, working_directory: folder,
                                              model_name: child_model(model, parent),
                                              parent_id: parent.id, delegate: true, setup: setup, state_dir: state_dir,
-                                             kit_bundles: peers.kit_bundles,
+                                             kit_bundles: peers.kit_bundles, bundles: bundles,
                                              client_id: ClientId.delegate(parent.id))
         DelegateWait.mark_started(parent.id, child, state_dir: state_dir)
         # An unlisted model's line: notice_lines when the child's conversation
@@ -195,9 +205,25 @@ module Samagotchi
         unlisted = [*child.notice_lines, child.model_warning]
         # The line for a task that names a worktree while the child runs in
         # the parent's folder (no cwd: given): the child still starts.
-        [child.id, [*unlisted, other_checkout(task, folder, parent: parent, child_id: child.id, no_cwd: cwd.empty?)].compact]
+        [child.id, [*unlisted, *unloadable,
+                    other_checkout(task, folder, parent: parent, child_id: child.id, no_cwd: cwd.empty?)].compact]
       end
       private_class_method :start_child
+
+      # A line per named bundle chi won't load in the child: its record, or
+      # its plugin's files aren't as installed. The call asked for it by
+      # name, and the child starts without it. (A plugin that raises while it
+      # loads shows only in the child.)
+      # @return [Array<String>]
+      def self.unloadable_bundles(names)
+        names.filter_map do |name|
+          standing = InstalledBundles.standing(name) or next
+          refusal = standing.refusal
+          refusal ||= InstalledBundles::Dir.new(name: name).plugin_refusal(standing.record) if standing.record.plugin
+          "the child starts without the bundle #{name}: #{refusal.text}" if refusal
+        end
+      end
+      private_class_method :unloadable_bundles
 
       # A new child with no cwd: its task may name another checkout of this
       # repository (a worktree the parent meant to pass as cwd:), which makes
@@ -287,14 +313,18 @@ module Samagotchi
       # The Error: line for a toolkit name the parent doesn't know
       # (Peers#toolkit_names: its built-in, config and plugin kits), nil
       # when it knows it, none was given, or the peers can't tell (a bare
-      # kernel: the child's worker resolves it, full when it can't).
-      def self.unknown_toolkit(toolkit, peers)
+      # kernel: the child's worker resolves it, full when it can't). The kits
+      # of a bundle that is out of the parent aren't known here, so one can't
+      # be named, with bundles: neither: the line says so.
+      # @param out [Array<String>] the bundles the call names that are out of the parent
+      def self.unknown_toolkit(toolkit, peers, out: [])
         return nil if toolkit.empty?
 
         names = peers.toolkit_names
         return nil if names.nil? || names.include?(toolkit)
 
-        "Error: no toolkit named #{toolkit} (toolkits: #{names.join(", ")})"
+        why = ". A toolkit of a bundle that is out of this session (#{out.join(", ")}) can't be named here" if out.any?
+        "Error: no toolkit named #{toolkit} (toolkits: #{names.join(", ")})#{why}"
       end
       private_class_method :unknown_toolkit
 

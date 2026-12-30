@@ -2065,7 +2065,19 @@ start a new session.
 
 The list is taken when a session is created and saved in it. An edit of config.yml changes no session there is; a
 continue and a fork keep the list of their session; a delegate child is a new session and gets config's, less the bundle its
-toolkit comes from (`delegate(toolkit: "coding")` brings coordinator in). A bundle you install later is in every session.
+toolkit comes from (`delegate(toolkit: "coding")` brings coordinator in) and the bundles its `delegate` call names. A
+bundle you install later is in every session.
+
+An agent names bundles for a new child with `delegate(task: …, bundles: "mermaid, wiki")`; `chi self plugins` lists
+what is out of its own session. There is no card: the bundles are installed, and the child is new.
+
+- A name that isn't installed starts no child. A bundle that is in anyway changes nothing. A follow-up (`session:`)
+  takes no `bundles`.
+- A bundle chi won't load (its files changed since the install, or it needs a newer chi) gives a `Warning:` line in the
+  result, and the child starts without it. A plugin that fails while it loads is reported only in the child.
+- On the `child` toolkit a bundle's tools aren't declared: the child finds them with `find_tools`.
+- `toolkit:` takes only the kits the parent knows. A kit of a bundle that is out of the parent is refused, also when
+  `bundles` names that bundle; load it in the parent first (`/bundle NAME`), and then the kit alone is enough.
 
 Some bundles always load. chi says so in one line at the start and ignores the name:
 

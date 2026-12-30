@@ -109,10 +109,10 @@ RSpec.describe Samagotchi::ToolActivity do
       .to eq('query="bug" labels="[\\"a\\"]" opts="{\\"x\\":1}"')
   end
 
-  it "previews a delegate call with its model and toolkit when given" do
-    call = { name: "delegate", content: "build it", model: "tiny", toolkit: "coding", wait: "false" }
+  it "previews a delegate call with its model, toolkit and bundles when given" do
+    call = { name: "delegate", content: "build it", model: "tiny", toolkit: "coding", bundles: "btw, wiki", wait: "false" }
     expect(described_class.tool_activity_params("delegate", call, registry: registry))
-      .to eq('model="tiny" toolkit="coding" task="build it" wait="false"')
+      .to eq('model="tiny" toolkit="coding" bundles="btw, wiki" task="build it" wait="false"')
     expect(described_class.tool_activity_params("delegate", { name: "delegate", content: "look" }, registry: registry))
       .to eq('task="look"')
   end

@@ -76,6 +76,9 @@ module Samagotchi
       #   The session's toolkit, named or config's, brings them in, though
       #   config's bundle.on_demand lists them. nil: not known here; a kit
       #   that doesn't resolve then says which bundles are out
+      # @param bundles [Array<String>] installed bundles the caller names (a
+      #   delegate call's): in the session though config lists them, beside
+      #   its toolkit's; not read with a +setup+ that has its own bundles_out
       # @param scratch [Boolean] a `chi scratch` session (its terminal's
       #   AttachLauncher): its worker runs a scratch Engine and deletes it
       #   once its last client is gone
@@ -95,7 +98,7 @@ module Samagotchi
                         setup: SessionSetup.new, continues: nil, note: nil, note_source: "chi", before_spawn: nil,
                         review: nil, verify_fresh: nil, scratch: false, session_id: nil, driver: :creator,
                         notices: nil, create_notice_result: false,
-                        resolved_model_name: nil, model_typed: nil, kit_bundles: nil)
+                        resolved_model_name: nil, model_typed: nil, kit_bundles: nil, bundles: [])
         sd = state_dir || Session.default_state_dir
         raise ArgumentError, "invalid session id #{session_id.inspect}" if session_id && !Session.valid_id?(session_id)
         raise IdTaken, "existing session id #{session_id.inspect}" if session_id && Session.exist?(session_id, state_dir: sd)
@@ -132,7 +135,9 @@ module Samagotchi
         session.id = session_id if session_id
         session.toolkit = Toolkit.configured(delegate: delegate) if session.toolkit.nil?
         session.toolkit_origin = setup.toolkit_origin || "default"
-        session.bundles_out = SessionBundles.configured(named: Array(kit_bundles&.call(session.toolkit.name))) if setup.bundles_out.nil?
+        if setup.bundles_out.nil?
+          session.bundles_out = SessionBundles.configured(named: bundles | Array(kit_bundles&.call(session.toolkit.name)))
+        end
         # Saved before the worker starts: its first turn is already the requester's.
         session.verify_fresh = verify_fresh
         session.model_warning = model_warning
