@@ -135,50 +135,67 @@ test("an answer after a switch writes the draft it was sent from: A empties at i
   await expect(prompt).toHaveValue("");
 });
 
-// The page's POST is held as a slowly starting worker holds it; chi web, which goes on
-// with it after the page's end, is the test sending the same body once the page is back.
-test("a reload while a sent message waits: the box is empty, ↑ has the line, and it runs once", async ({ page, script }) => {
+// The page's POST /turn number +n+ (from 1) is given to +take(route)+; the others go through.
+async function nthTurnPost(page, n, take) {
+  let seen = 0;
+  let posted;
+  const reached = new Promise((resolve) => { posted = resolve; });
+  await page.route("**/turn", async (route) => {
+    if (route.request().method() !== "POST" || (seen += 1) !== n) return route.fallback();
+    await take(route);
+    return posted();
+  });
+  return { reached };
+}
+
+const said = (page, text) => page.locator(`${H} .bubble.user`).filter({ hasText: text });
+
+test("a reload while a sent message waits: the page sends it again, and it runs once, whether chi had it or not", async ({ page, script }) => {
   script("plain");
   await newSession(page, "Say pong");
   const prompt = page.locator("#prompt");
-  let posted;
-  const reached = new Promise((resolve) => { posted = resolve; });
-  await page.route("**/turn", (route) => posted(route.request()));
-  await prompt.fill("sent before the reload");
+  // Never reached chi web.
+  const lost = await nthTurnPost(page, 1, () => {});
+  await prompt.fill("cut on its way");
   await prompt.press("Enter");
-  const request = await reached;
-
+  await lost.reached;
   await page.reload();
-  await expect(page.locator("#history .bubble.user").first()).toBeVisible();
-  await expect(prompt).toHaveValue("");
-  await prompt.blur();
-  const history = page.waitForResponse((res) => res.url().endsWith("/api/history"));
-  await prompt.focus();
-  await (await history).finished();
-  await expect(async () => {
-    await prompt.press("ArrowUp");
-    await expect(prompt).toHaveValue("sent before the reload", { timeout: 200 });
-  }).toPass();
-  await prompt.press("ArrowDown");
-  await expect(prompt).toHaveValue("");
-
-  expect((await page.request.post(request.url(), { data: request.postDataJSON() })).status()).toBe(202);
   await turnEnded(page, 2);
-  await expect(page.locator(`${H} .bubble.user`).filter({ hasText: "sent before the reload" })).toHaveCount(1);
+  await expect(said(page, "cut on its way")).toHaveCount(1);
+  await expect(prompt).toHaveValue("");
+  await page.unroute("**/turn");
+
+  // chi web took it; only its answer is lost.
+  const taken = await nthTurnPost(page, 1, async (route) => { await route.fetch(); });
+  await prompt.fill("taken, no answer");
+  await prompt.press("Enter");
+  await taken.reached;
+  await page.reload();
+  await turnEnded(page, 3);
+  await expect(said(page, "taken, no answer")).toHaveCount(1);
   await expect(prompt).toHaveValue("");
 });
 
-test("a reload right after a send that failed (no network) still has the text in the box", async ({ page, script }) => {
+test("a send that failed: the text is in the box after a reload too, and Enter runs it once though chi had it", async ({ page, script }) => {
   script("plain");
   await newSession(page, "Say pong");
   const prompt = page.locator("#prompt");
-  await page.route("**/turn", (route) => route.abort());
-  await prompt.fill("never sent");
+  const taken = await nthTurnPost(page, 1, async (route) => { await route.fetch(); await route.abort(); });
+  await prompt.fill("the answer got lost");
   await prompt.press("Enter");
+  await taken.reached;
   await expect(page.locator("#toast")).toContainText("Can't send");
   await page.reload();
   await expect(page.locator("#history .bubble.user").first()).toBeVisible();
-  await expect(prompt).toHaveValue("never sent");
+  await expect(prompt).toHaveValue("the answer got lost");
+  await turnEnded(page, 2);
+  const answered = page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/turn"));
+  await prompt.press("Enter");
+  expect(await (await answered).json()).toMatchObject({ known: true, state: "done" });
+  await expect(prompt).toHaveValue("");
+  await turnEnded(page, 2);
+  await expect(said(page, "the answer got lost")).toHaveCount(1);
+  await expect(page.locator(".bubble.user.queued")).toHaveCount(0);
 });
 
 // Holds continue →'s POST /api/sessions (a create is a POST there too: only the continue's).

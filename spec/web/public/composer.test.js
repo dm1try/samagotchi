@@ -137,7 +137,7 @@ test("routeSessionLine routes the created session's line by its commands", () =>
 
 // +switchTo+: the page opens that session while the command is in flight;
 // +draft+: the composer then holds that text (typed in the session opened).
-function harness({ session = "s1", fail = null, switchTo = undefined, draft = undefined, sent = false } = {}) {
+function harness({ session = "s1", fail = null, ack = undefined, switchTo = undefined, draft = undefined, sent = false } = {}) {
   const calls = [];
   const read = [];
   const inFlight = [];
@@ -151,9 +151,12 @@ function harness({ session = "s1", fail = null, switchTo = undefined, draft = un
       if (switchTo !== undefined) open = switchTo;
       if (draft !== undefined) text = draft;
       if (fail) throw fail;
+      return ack;
     },
     followWokenWorker: () => calls.push(["follow"]),
     refreshHistory: () => calls.push(["refresh"]),
+    resync: async () => calls.push(["resync"]),
+    note: (line, text) => calls.push(["note", line, text]),
     failed: (line, text) => calls.push(["failed", line, text]),
     failedElsewhere: (line, text, id) => calls.push(["elsewhere", line, text, id]),
     ownedByTui: () => calls.push(["tui"]),
@@ -163,7 +166,7 @@ function harness({ session = "s1", fail = null, switchTo = undefined, draft = un
       // The draft by the key the command went from (drafts.js): logged.
       text: (id) => { read.push(id); return text; },
       clear: (id) => calls.push(["clear", id]),
-      sending: (id, line) => inFlight.push(["sending", id, line]),
+      sending: (id, line, what) => { inFlight.push(["sending", id, line, what]); return "id-1"; },
       settle: (id, line, error = null) => inFlight.push(["settle", id, line, error]),
       done: (here) => calls.push(here ? ["done"] : ["done", "elsewhere"]),
     },
@@ -175,7 +178,7 @@ test("send: a typed command goes out, the composer clears, the page follows the 
   const { calls, commands } = harness();
   await commands.send("/model x");
   assert.deepEqual(calls, [
-    ["busy"], ["send", "s1", "/model x", { clientId: "c1" }], ["clear", "s1"], ["refresh"], ["follow"], ["done"],
+    ["busy"], ["send", "s1", "/model x", { clientId: "c1", sendId: "id-1" }], ["clear", "s1"], ["refresh"], ["follow"], ["done"],
   ]);
 });
 
@@ -230,7 +233,7 @@ test("send: the draft's text is in flight until the answer, as a message's is; a
   const taken = harness();
   // /queue !ls: the command is a part of what was typed.
   await taken.commands.send("x");
-  assert.deepEqual(taken.inFlight, [["sending", "s1", "/model x"], ["settle", "s1", "/model x", null]]);
+  assert.deepEqual(taken.inFlight, [["sending", "s1", "/model x", { kind: "command", send: "x" }], ["settle", "s1", "/model x", null]]);
   const cut = new TypeError("Failed to fetch");
   const failed = harness({ fail: cut });
   await failed.commands.send("/model x");
@@ -251,6 +254,27 @@ test("send: text typed before the command went is kept; the line as typed, white
   };
   assert.deepEqual(await boxAt("typed meanwhile", "!ls"), ["typed meanwhile", ["!ls", "!ls"]]);
   assert.deepEqual(await boxAt("/queue !ls \n", "/queue !ls"), ["", ["/queue !ls", "/queue !ls"]]);
+});
+
+test("send: a command chi had already: the session is read again; a finished one says so, a shell line's output is there", async () => {
+  const names = async (line, ack) => {
+    const { calls, commands } = harness({ ack });
+    await commands.send(line);
+    return calls.slice(2, -1);
+  };
+  assert.deepEqual(await names("/model x", { known: true, state: "done", outcome: "completed" }),
+    [["clear", "s1"], ["refresh"], ["resync"], ["note", "/model x", "already ran"]]);
+  assert.deepEqual((await names("/model x", { known: true, state: "done", outcome: "failed" })).at(-1), ["note", "/model x", "already ran, and failed"]);
+  assert.deepEqual(await names("!ls", { known: true, state: "done", outcome: "completed" }), [["clear", "s1"], ["refresh"], ["resync"]]);
+  assert.deepEqual(await names("/model x", { known: true, state: "queued", command_id: "c1" }), [["clear", "s1"], ["refresh"], ["resync"]]);
+});
+
+test("send: a command that began and whose worker died stays in the box, and says that chi can't know", async () => {
+  const { calls, inFlight, commands } = harness({ ack: { known: true, state: "unknown" } });
+  await commands.send("!ls");
+  assert.deepEqual(calls.map((c) => c[0]), ["busy", "send", "failed", "done"]);
+  assert.match(calls[2][2], /can't say how it ended/);
+  assert.deepEqual(inFlight.at(-1), ["settle", "s1", "/model x", null], "its id is done: Enter runs it again");
 });
 
 test("send: a session a terminal holds marks the owner, no bubble", async () => {
@@ -281,14 +305,14 @@ test("send: a switch mid-send clears the composer but follows no worker", async 
   await commands.send("/model x");
   assert.deepEqual(read, ["s1", "s1"], "the draft it was sent from, before and after the answer");
   assert.deepEqual(calls, [
-    ["busy"], ["send", "s1", "/model x", { clientId: "c1" }], ["clear", "s1"], ["refresh"], ["done", "elsewhere"],
+    ["busy"], ["send", "s1", "/model x", { clientId: "c1", sendId: "id-1" }], ["clear", "s1"], ["refresh"], ["done", "elsewhere"],
   ]);
 });
 
 test("send: a command whose session was left before it went goes there; the open one's button and focus stay", async () => {
   const { calls, commands } = harness({ session: "s2" });
   await commands.send("/model x", "s1");
-  assert.deepEqual(calls, [["send", "s1", "/model x", { clientId: "c1" }], ["clear", "s1"], ["refresh"], ["done", "elsewhere"]]);
+  assert.deepEqual(calls, [["send", "s1", "/model x", { clientId: "c1", sendId: "id-1" }], ["clear", "s1"], ["refresh"], ["done", "elsewhere"]]);
 });
 
 // Each session has its own draft (drafts.js): the one the command went
@@ -323,7 +347,7 @@ test("send: after a switch, a refusal or a terminal's hold is said elsewhere, no
   assert.deepEqual(tui.calls.map((c) => c[0]), ["busy", "send", "elsewhere", "done"]);
   const bad = harness({ switchTo: "s2", fail: new Error("nope") });
   await bad.commands.send("/model x");
-  assert.deepEqual(bad.calls.slice(1), [["send", "s1", "/model x", { clientId: "c1" }], ["elsewhere", "/model x", "nope", "s1"], ["done", "elsewhere"]]);
+  assert.deepEqual(bad.calls.slice(1), [["send", "s1", "/model x", { clientId: "c1", sendId: "id-1" }], ["elsewhere", "/model x", "nope", "s1"], ["done", "elsewhere"]]);
 });
 
 test("run: after a switch, no follow; a failure is said elsewhere", async () => {

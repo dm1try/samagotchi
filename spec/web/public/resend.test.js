@@ -1,0 +1,146 @@
+// The lines an earlier page left without an answer (resend.js), over the real
+// drafts and storage: what goes again, to where, and what comes back.
+import "./dom_shim.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createDrafts } from "../../../lib/samagotchi/web/public/drafts.js";
+import { createResend } from "../../../lib/samagotchi/web/public/resend.js";
+import { keepUnanswered, newSendId, unanswered } from "../../../lib/samagotchi/web/public/unanswered.js";
+
+const refusal = (code, status = 409) => Object.assign(new Error(`why ${code}`), { code, status });
+
+function setup({ open = "s1", answer = async () => ({ enqueued_id: "e1" }), who = "owner", typed = "", leaving = false } = {}) {
+  localStorage.clear();
+  const promptEl = document.createElement("textarea");
+  let chips = [];
+  const armed = [];
+  const log = [];
+  const calls = [];
+  const drafts = createDrafts({
+    promptEl, view: { chips: () => chips, setChips: (list) => { chips = list; } }, shownKey: () => open, rearm: (what) => armed.push(what),
+  });
+  drafts.show(open);
+  if (typed) drafts.setText(open, typed);
+  const sentIds = new Set();
+  const send = (kind) => (id, line, opts) => { calls.push([kind, id, line, opts]); return answer(id, line); };
+  const resend = createResend({
+    drafts, api: { sendTurn: send("turn"), sendCommand: send("command") }, clientId: "web:2", who, session: () => open, sentIds,
+    leaving: { soon: () => leaving }, actions: () => ({ resent: (...args) => log.push(["resent", ...args]) }),
+    addCommandBubble: ({ line, text }) => log.push(["bubble", line, text]), select: (id) => log.push(["select", id]),
+    followWokenWorker: () => log.push("follow"), resync: async () => log.push("resync"), refreshHistory: () => {},
+    toast: (text, action) => log.push(["toast", text, action?.label ?? null]),
+  });
+  const entry = (fields = {}) => {
+    const kept = { id: newSendId(), session: "s1", who: "owner", kind: "turn", send: "hello", request: { images: [], history: true, delivery: null }, line: "hello", at: Date.now(), ...fields };
+    keepUnanswered(kept);
+    return kept;
+  };
+  return { drafts, promptEl, armed, log, calls, resend, sentIds, entry, chips: () => chips };
+}
+
+test("newSendId: a v4 UUID, each its own", () => {
+  assert.match(newSendId(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.notEqual(newSendId(), newSendId());
+});
+
+test("a line sent less than a minute ago goes again as it was, with its id; taken, nothing is left of it", async () => {
+  const h = setup();
+  const { id } = h.entry({ request: { images: [{ file: "a.png" }], history: true, delivery: "queue", revises: { turn_id: "t" }, revise: { turn_id: "t", label: "L" } } });
+  await h.resend.run();
+  assert.deepEqual(h.calls, [["turn", "s1", "hello", { images: [{ file: "a.png" }], history: true, delivery: "queue", revises: { turn_id: "t" }, clientId: "web:2", sendId: id, resend: true }]]);
+  assert.deepEqual([unanswered(), h.log, h.sentIds.has("e1"), h.promptEl.value], [[], ["follow"], true, ""]);
+});
+
+test("one of another session goes there, the page stays; a command as a command, a button's lets go of it", async () => {
+  const h = setup();
+  h.entry({ session: "s2", kind: "command", send: "/btw about t1\nwhy?", line: "why?", request: { card: true } });
+  await h.resend.run();
+  assert.deepEqual(h.calls[0].slice(0, 3), ["command", "s2", "/btw about t1\nwhy?"]);
+  assert.deepEqual(h.log, [["resent", "s2", "/btw about t1\nwhy?"]]);
+});
+
+test("chi had it: the open session is read again; a finished command says that it ran", async () => {
+  const h = setup({ answer: async () => ({ known: true, state: "done", outcome: "completed" }) });
+  h.entry({ kind: "command", send: "/title x", line: "/title x", request: {} });
+  await h.resend.run();
+  assert.deepEqual(h.log, ["resync", ["bubble", "/title x", "already ran"]]);
+});
+
+test("refused (the session was stopped): back in its session's draft with its id, said", async () => {
+  const h = setup({ answer: async () => { throw refusal("session_stopped"); } });
+  const { id } = h.entry();
+  await h.resend.run();
+  assert.equal(h.promptEl.value, "hello");
+  assert.match(h.log[0][1], /send again to s1: why session_stopped \(your message is in its draft\)/);
+  assert.equal(h.drafts.sending("s1", "hello"), id);
+
+  const other = setup({ answer: async () => { throw refusal("not_live", 503); }, typed: "mine" });
+  other.entry({ session: "s2" });
+  other.entry();
+  await other.resend.run();
+  assert.deepEqual([other.drafts.text("s2"), other.promptEl.value], ["hello", "mine\nhello"]);
+  assert.deepEqual(other.log.map((l) => l[2]).sort(), ["Open", null]);
+  assert.match(other.log[0][1], /^No answer yet for your message to s\d\. .* it won't run twice$/, "the first try may still run");
+});
+
+test("its images come back with it", async () => {
+  const h = setup({ answer: async () => { throw refusal("session_stopped"); } });
+  h.entry({ request: { images: [{ file: "a.png", name: "a" }], history: true, delivery: null } });
+  await h.resend.run();
+  assert.deepEqual(h.chips().map((c) => [c.name, c.ref.file, c.session]), [["a", "a.png", "s1"]]);
+});
+
+test("a session that is gone: the start page's draft", async () => {
+  const h = setup({ answer: async () => { throw refusal("not_found", 404); } });
+  h.entry();
+  await h.resend.run();
+  assert.deepEqual([h.drafts.text(""), h.promptEl.value, unanswered()], ["hello", "", []]);
+});
+
+test("chi had it and it didn't get through: back in the draft, for a new id", async () => {
+  const h = setup({ answer: async () => ({ known: true, state: "removed" }) });
+  const { id } = h.entry();
+  await h.resend.run();
+  assert.equal(h.promptEl.value, "hello");
+  assert.match(h.log[0][1], /taken back/);
+  assert.notEqual(h.drafts.sending("s1", "hello"), id);
+});
+
+test("over a minute old: not sent, back in the draft with its id and what was armed", async () => {
+  const h = setup();
+  const verify = { turn_id: "t", quote: "q" };
+  const { id } = h.entry({ at: Date.now() - 61_000, request: { images: [], verify } });
+  await h.resend.run();
+  assert.deepEqual([h.calls, h.promptEl.value, h.armed, h.log], [[], "hello", [{ verify, revise: null }], []]);
+  assert.equal(h.drafts.sending("s1", "hello", { request: { verify } }), id);
+});
+
+test("answered in another tab meanwhile: nothing comes back; this page ends too: the entry waits for the next one", async () => {
+  const h = setup({ answer: async () => { localStorage.clear(); throw refusal("session_stopped"); } });
+  h.entry();
+  await h.resend.run();
+  assert.deepEqual([h.promptEl.value, h.log], ["", []]);
+  const ends = setup({ leaving: true, answer: async () => { throw new TypeError("Failed to fetch"); } });
+  ends.entry();
+  await ends.resend.run();
+  assert.deepEqual([ends.promptEl.value, unanswered().length], ["", 1]);
+});
+
+test("a session's lines go in their order, one after the other; another page's kind of viewer sends none of them", async () => {
+  const h = setup();
+  h.entry({ send: "two", line: "two", at: Date.now() });
+  h.entry({ send: "one", line: "one", at: Date.now() - 1000 });
+  await h.resend.run();
+  assert.deepEqual(h.calls.map((c) => c[2]), ["one", "two"]);
+  const invited = setup({ who: "participant" });
+  invited.entry();
+  await invited.resend.run();
+  assert.deepEqual([invited.calls, unanswered().length], [[], 1]);
+});
+
+test("an entry that can't be read is removed", () => {
+  localStorage.clear();
+  localStorage.setItem("chi_unanswered:x", "{oops");
+  localStorage.setItem("chi_unanswered:y", JSON.stringify({ id: "y" }));
+  assert.deepEqual([unanswered(), localStorage.length], [[], 0]);
+});
