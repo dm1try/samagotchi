@@ -28,6 +28,7 @@ and commands may change between minor versions. How releases are made:
 - In chi web, pressing Enter twice on the start page no longer makes two sessions that both run the message. A different message sent there meanwhile stays in the box, and a short notice says that it was not sent.
 - In chi web, a new session that takes a while to start no longer pulls you out of the session you opened meanwhile. Your first message still goes to the new session, and a notice with **Open** says so. The text you typed in the open session stays there.
 - In chi web, a line you send runs once, also when it is sent twice: every message and command now has an id, and chi knows it again after its worker or chi web was restarted. If you reload while a line waits for its answer, the page sends it again by itself. After a minute, or when the session was stopped or archived meanwhile, the line is back in the box instead, with its images and its Verify or Revise. Enter there is safe as long as you don't change the text. If a message was taken back or its turn failed, the page says so and keeps the text. Lines with a secret (`/callback`, private commands) are never kept.
+- In chi web, **Continue →** no longer runs while a message of the session is still on its way: a short notice asks you to wait. Before, the message could be left behind in the old session.
 - In chi web, text typed while a new session starts for a command (`!ls` on the start page) is no longer erased when the command is taken.
 
 ## [0.228.0] - 2026-12-30

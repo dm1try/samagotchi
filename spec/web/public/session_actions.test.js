@@ -15,7 +15,7 @@ function failure(status, code = null, message = "boom", body = null) {
 // +holds+: what the worker answers GET …/holds with; +sheet+ stands in for
 // stop_sheet.js' sheet (the default opens when there is something, as it does).
 function harness({ list = [{ id: "s1aaaaaaaa" }], open = "s1aaaaaaaa", api = {}, confirms = true, eventsLive = true,
-                  holds = [], schedules = undefined, sheet = null, deleteSheet = null, doc = null } = {}) {
+                  holds = [], schedules = undefined, sheet = null, deleteSheet = null, doc = null, waiting = () => false } = {}) {
   // world.state reads the page's session store (Stop writes its status there).
   const store = createSessionStore({ initial: { status: "running" } });
   const world = { selected: open, sessions: list, get state() { return store.current; } };
@@ -59,6 +59,7 @@ function harness({ list = [{ id: "s1aaaaaaaa" }], open = "s1aaaaaaaa", api = {},
     handOverDraft: (from, to, created) => { log.push(`handOver ${from} → ${to}`); drafts.push(["handOver", from, to, created?.id ?? null]); },
     revealDraft: () => log.push("reveal"),
     dropDraft: (id) => drafts.push(["drop", id]),
+    waiting,
     showNotice: (text) => log.push(`notice ${text}`),
     toast: (text, action = null, options = {}) => toasts.push({ text, action, options }),
     addCreatedSession: (created) => log.push(`created ${created.id}`),
@@ -493,6 +494,16 @@ test("continueSelected: the previous link's draft (or the opener) goes to the ne
   assert.equal(h.toasts.length, 1);
   assert.equal(h.toasts[0].action, null);
   assert.equal(h.toasts[0].options.sticky, false);
+});
+
+test("continueSelected: not while a line of the session has no answer: a toast says why; then it goes", async () => {
+  let onItsWay = true;
+  const h = harness({ waiting: (id) => id === "s1aaaaaaaa" && onItsWay });
+  await h.actions.continueSelected();
+  assert.deepEqual([h.calls, h.log, h.toasts.map((t) => t.text)], [[], [], ["Your message is still on its way. Continue once it is through."]]);
+  onItsWay = false;
+  await h.actions.continueSelected();
+  assert.equal(h.calls.length, 1);
 });
 
 test("continueSelected: no Restore draft anywhere; on another session at the answer the draft is handed over all the same, the toast's Open shows it", async () => {

@@ -1422,6 +1422,8 @@ An answer with `known: true` (`known_send.js`) means chi had the line already: `
 box and `resync()` draws it where the session has it (a finished command that isn't in the conversation: a bubble
 "already ran"); `removed`, `failed`, `unknown` keep the text, say why, and the next Enter is a new send.
 
+Continue → waits for such a line (`drafts.waiting(id)`: in flight in this tab, or an entry under a minute old): a toast, nothing done.
+
 **One send of a line at a time**: `send_turn.js` holds each line it sends (`inFlight`, `{to, line}` per session) until
 its answer, so Enter pressed again does nothing. The start page's send holds the page (`starting`) from before the
 pick's await until the create answers, then the line in the new session, before the draft moves there and the page
