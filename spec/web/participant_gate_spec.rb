@@ -177,7 +177,7 @@ RSpec.describe Samagotchi::Web::App, "participant gate" do
       expect(headers["Content-Type"]).to start_with("text/html")
       expect(body).to include("main page", %(data-viewer-kind="participant"), %(data-session="#{session.id}"),
                               %(data-session-title="plan review"))
-      expect(body).not_to include("data-home", "data-sessions-dir", "data-server-dir", "data-project-")
+      expect(body).not_to include("data-home", "data-sessions-dir", "data-server-dir", "data-project-", "data-start-commands", "data-core-commands")
       expect(call("/?as=owner")[2]).to include(%(data-viewer-kind="participant"))
       # The owner's "view as a participant" is gone: the owner's page.
       expect(call("/?as=participant", bearer: owner_token)[2]).to include(%(data-viewer-kind="owner"))

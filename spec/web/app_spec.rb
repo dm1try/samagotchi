@@ -14,6 +14,7 @@ require "samagotchi/bridge"
 require "samagotchi/web/session_hub"
 require "support/session_hubs"
 require "samagotchi/session"
+require "samagotchi/memory_bundle/installer"
 require_relative "../support/worker_links"
 require "samagotchi/tools/task_runtime"
 require "support/task_dirs"
@@ -3865,6 +3866,62 @@ RSpec.describe Samagotchi::Web::App do
       registry = Samagotchi::SessionCommandCatalog.builtin_registry
       left_out = ["/callback http://127.0.0.1/?code=1", "/edits apply {}", "/share", "/participants", "/model x", "/title x", "/recap off"]
       expect(left_out.select { |line| registry.private_args?(line) }.map { |line| line.split.first }).to match_array(names)
+    end
+
+    describe "the commands its start page knows (start_commands.js)" do
+      let(:tmpdir) { Dir.mktmpdir("start-commands") }
+
+      around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
+      after { FileUtils.rm_rf(tmpdir) }
+
+      def install(name, commands, plugin: "", **manifest)
+        dir = File.join(tmpdir, "src-#{name}")
+        FileUtils.mkdir_p(dir)
+        File.write(File.join(dir, "plugin.rb"), plugin)
+        File.write(File.join(dir, "manifest.yml"), YAML.dump(
+          { "name" => name, "version" => "1.0.0", "scope" => "system", "files" => {}, "start_commands" => commands,
+            "plugin" => { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(plugin)}" } }.merge(manifest)
+        ))
+        Samagotchi::MemoryBundle::Installer.new(source: dir, name: name, scope: "system", strict: true, force: true, chi_version: "999.0.0").run
+      end
+
+      def page = build_app.call(env_for("/"))[2].first
+      def offered(body = page) = JSON.parse(CGI.unescapeHTML(body[/ data-start-commands="([^"]*)"/, 1]))
+
+      it "names chi's own, and offers the few good as a first line, a new session's bundles' too, escaped" do
+        core = page[/ data-core-commands="([^"]*)"/, 1].split
+        expect(core).to include("/help", "/model", "/objectives", "/exit")
+        expect(core).not_to include("!", "!rollback", "/share")
+        expect(offered.map { |row| row.values_at("name", "source") }).to eq([%w[/objectives core], %w[/title core]])
+
+        install("caps", { "/cap" => %(cap <b>"it"</b>: /cap 5), "/model" => "chi's own name", "/title" => "x" })
+        install("future", { "/later" => "x" }, "requires_chi" => ">= 999.0.0")
+        body = page
+        expect(offered(body)).to include("name" => "/cap", "description" => %(cap <b>"it"</b>: /cap 5), "source" => "caps")
+        expect(offered(body).map { |row| row["name"] }).to eq(%w[/objectives /title /cap])
+        expect(body).not_to include("cap <b>")
+      end
+
+      it "offers /bundle, and not the bundle's own, for one that new sessions start without" do
+        install("caps", { "/cap" => "cap it: /cap 5" })
+        File.write(File.join(tmpdir, "config", "samagotchi", "config.yml"), YAML.dump("bundle" => { "on_demand" => ["caps"] }))
+        expect(offered.map { |row| row["name"] }).to eq(%w[/objectives /title /bundle])
+        expect(offered.last["description"]).to end_with(": /bundle caps")
+      end
+
+      it "still serves the page with core's when the bundles don't read" do
+        allow(Samagotchi::InstalledBundles).to receive(:standings).and_raise(Errno::EACCES)
+        allow(Samagotchi::Log).to receive(:warn)
+        expect(offered.map { |row| row["name"] }).to eq(%w[/objectives /title])
+      end
+    end
+
+    it "marks only commands of core that stand alone as names, each with an example" do
+      catalog = Samagotchi::SessionCommandCatalog
+      catalog.start_commands(["btw"]).each do |name, words|
+        expect(catalog.builtin_name(name)).to eq(name)
+        expect(words).to include(": #{name} ")
+      end
     end
 
     # The page parses them (annotate_presets.js); an empty one is kept so

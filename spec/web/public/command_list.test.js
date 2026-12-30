@@ -22,7 +22,7 @@ const COMMANDS = [
   { name: "/stats", description: "Local", local: true },
 ];
 
-function setup({ commands = COMMANDS } = {}) {
+function setup({ commands = COMMANDS, needsWords = undefined } = {}) {
   const list = document.createElement("div");
   list.hidden = true;
   const prompt = stub({
@@ -35,7 +35,7 @@ function setup({ commands = COMMANDS } = {}) {
   let picks = 0;
   // The page writes the pick (drafts.js setText), never the list: the stand-in writes the box as app.js does.
   const picked = [];
-  const cl = createCommandList({ list, prompt, commands: () => commands, afterPick: (text) => {
+  const cl = createCommandList({ list, prompt, commands: () => commands, needsWords, afterPick: (text) => {
     picks += 1;
     picked.push(text);
     prompt.value = text;
@@ -112,6 +112,14 @@ test("Enter on a name typed in full leaves the key to send it", () => {
   assert.equal(e.prevented, false);
   assert.equal(prompt.value, "/hello");
   assert.equal(list.hidden, true);
+});
+
+test("on the start page Enter on a name typed in full completes it for its words, and sends nothing", () => {
+  const { list, prompt, type, key } = setup({ needsWords: () => true });
+  type("/hello");
+  const { took, e } = key("Enter");
+  assert.deepEqual([took, e.prevented, prompt.value, list.hidden], [true, true, "/hello ", true]);
+  assert.equal(key("Enter").took, false, "the closed list leaves the next Enter to the page");
 });
 
 test("Escape closes without a change; a closed list takes no keys", () => {

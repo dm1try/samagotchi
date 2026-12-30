@@ -305,11 +305,10 @@ test("the start page: a refused kit is said in the 🧰 list when one was picked
 });
 
 test("the start page's own reply is a notice; nothing is made or sent", async () => {
-  assert.ok(routeComposerLine("/help", { session: false }).reply);
   const h = harness({ open: null, text: "/help" });
   await h.send();
   assert.equal(h.calls.length, 0);
-  assert.equal(h.log[0][0], "notice");
+  assert.deepEqual(h.log[0], ["notice", routeComposerLine("/help", { session: false }).reply]);
   assert.equal(h.cleared(), 1);
 });
 

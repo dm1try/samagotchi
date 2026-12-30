@@ -12,6 +12,8 @@ and commands may change between minor versions. How releases are made:
 
 - The command of a bundle that is out of the session (`/btw …` with btw in `bundle.on_demand`) now offers to load it: a **Load** button in chi web, `/bundle NAME` ready in the terminal's input. What you typed after the command is not sent, and the answer says so ([docs/configuration.md](docs/configuration.md#bundles-on-demand)).
 - An agent can give a new delegate child bundles that `bundle.on_demand` leaves out: `delegate(task: …, bundles: "mermaid, wiki")`. The tool's text grew by one argument, so a session that declares `delegate` reads its prompt again once after the update ([docs/configuration.md](docs/configuration.md#bundles-on-demand)).
+- chi web's start page offers a few commands while you type `/`, the ones that set up a new session: `/objectives`, `/title`, `/bundle` when a bundle is out of new sessions, and `/cap`, `/workcap` and `/coordinate` with their bundles (after `chi update`). Pick one, type the rest, and Enter starts the session with it ([docs/sessions.md](docs/sessions.md)).
+- For bundle authors: `start_commands:` in the manifest names the bundle's commands that the start page offers (experimental, [docs/plugins.md](docs/plugins.md#start-commands)). An older chi ignores it.
 - For a bundle that was out of the session, the agent's `plugin_reload` card says it stays in this session, after a restart too.
 
 ### Changed
@@ -38,6 +40,7 @@ and commands may change between minor versions. How releases are made:
 - In chi web, text you type while a command is on its way as a message (a command the page did not know yet) is no longer erased when the session answers.
 - chi no longer says that a message "was not sent" when it can't know. If a session's worker takes a message and gives no answer, chi web, the terminal, `chi send`, `ask_session`, a delegate's follow-up and the MCP server now say that it isn't known whether the message arrived, and what is safe: a line sent again from chi web's box doesn't run twice; from elsewhere, check the session first. An agent that believed the old words sent the same work twice.
 - In chi web, the notice that a `!cmd` could not be sent no longer disappears when the conversation is read again.
+- chi web's start page no longer calls real commands unknown. A command alone there (`/help`) is answered with where it runs, and one of a bundle's with "No session is open, so chi can't tell".
 
 ## [0.228.0] - 2026-12-30
 

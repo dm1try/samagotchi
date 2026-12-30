@@ -121,9 +121,10 @@ test("the start page makes a session for a message, with the text routed again i
   assert.deepEqual(routeComposerLine("/cut hi", onStart({ running: true })), { create: true, send: "hi", delivery: null });
 });
 
-test("the start page answers its own commands and typos without a session", () => {
+test("the start page answers its own commands and any lone /word without a session", () => {
   assert.deepEqual(routeComposerLine("/stats", onStart()), { reply: webLocalReply("/stats"), line: "/stats" });
-  assert.match(routeComposerLine("/modle", onStart()).reply, /^Unknown command \/modle\./);
+  assert.match(routeComposerLine("/mcp", onStart()).reply, /^No session is open, so chi can't tell whether \/mcp is a command\./);
+  assert.deepEqual(routeComposerLine("/cap 5", onStart()), { create: true, send: "/cap 5", delivery: null });
   assert.deepEqual(routeComposerLine("/stats", onStart({ images: 2 })), { create: true, send: "/stats", delivery: null });
 });
 
