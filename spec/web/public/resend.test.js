@@ -106,6 +106,15 @@ test("chi had it and it didn't get through: back in the draft, for a new id", as
   assert.notEqual(h.drafts.sending("s1", "hello"), id);
 });
 
+test("chi dropped it (its worker crashed on it twice): the text is back, said, and the next Enter is a new send", async () => {
+  const h = setup({ answer: async () => ({ known: true, state: "failed" }) });
+  const { id } = h.entry();
+  await h.resend.run();
+  assert.deepEqual([h.promptEl.value, unanswered()], ["hello", []]);
+  assert.deepEqual(h.log, [["toast", "Your message to s1 wasn't sent again. chi had it already and it failed. Enter sends it again.", null]]);
+  assert.notEqual(h.drafts.sending("s1", "hello"), id);
+});
+
 test("over a minute old: not sent, back in the draft with its id and what was armed", async () => {
   const h = setup();
   const verify = { turn_id: "t", quote: "q" };

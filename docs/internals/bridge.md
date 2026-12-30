@@ -443,7 +443,7 @@ The Bridge exposes:
   Bridge never calls `run_turn` across the HTTP boundary. An id the session had before (a line
   sent again) queues and announces nothing. `202` with the first acknowledgement while this worker
   remembers it, plus `known: true` and `state`: `queued`, `running`, `done` (a command: `outcome` too), `removed`
-  (taken back), `failed` (its turn failed and was rolled back) or `unknown` (a command that began and
+  (taken back), `failed` (its turn failed and was rolled back, or it was dropped after two crashes before its turn) or `unknown` (a command that began and
   whose worker died). Another text, image or anchor with that id is `409 enqueued_id_conflict`. The one
   lookup is `KnownInput.find` (`known_input.rb`): this worker's memory, then the session's files, so it holds
   across workers and for a session with none (`SessionManager.known_delivery` asks it before it wakes

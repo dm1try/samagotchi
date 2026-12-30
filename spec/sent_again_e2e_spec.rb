@@ -77,6 +77,20 @@ RSpec.describe "a line sent again with its id" do
     wait_for("the next worker", timeout: 30) { Samagotchi::WorkerLink.resolve(session_dir, unlink: false).live? }
   end
 
+  # The session's next +count+ workers crash as a message is taken, before its
+  # turn begins (spec/support/kill_at.rb).
+  def crash_workers(count)
+    manager.stop_session(@session.id, wait: 30)
+    allow(manager).to receive(:worker_command).and_wrap_original do |original, *args, **options|
+      ruby, *rest = original.call(*args, **options)
+      next [ruby, *rest] if (count -= 1).negative?
+
+      ["/usr/bin/env", "RAISE_AT=Samagotchi::Worker::SendersPart#user_input@1", ruby, "-r", File.expand_path("support/kill_at.rb", __dir__), *rest]
+    end
+  end
+
+  def crashed = wait_for("the crash", timeout: 30) { session.last_prompt == "planted crash" && manager.session_owner(@session.id).nil? }
+
   def runs = File.exist?(File.join(dir, "ran")) ? File.readlines(File.join(dir, "ran")).size : 0
 
   it "runs a message once: in the same worker, in the next one, after another turn; and refuses other words" do
@@ -137,6 +151,30 @@ RSpec.describe "a line sent again with its id" do
     expect(turn("line F", id: failing)).to known("failed")
     expect(turn("line Q", delivery: "queue")).to known("removed")
     expect([asked("line F"), asked("line Q")]).to eq([1, 0])
+  end
+
+  it "runs a message once whose worker crashed before its turn: it waits, and the line sent again starts the worker" do
+    crash_workers(1)
+    expect(turn("line A").first).to eq(202)
+    crashed
+    expect(turn("line A", resend: true)).to known("queued")
+    idle(2)
+    expect(turn("line A")).to known("done")
+    expect(asked("line A")).to eq(1)
+  end
+
+  it "says that a message dropped after two crashes failed, and runs the line under a new id" do
+    crash_workers(2)
+    turn("line A")
+    crashed
+    expect(turn("line A", resend: true)).to known("queued")
+    wait_for("the second crash", timeout: 30) { Dir.glob("input/*.json*", base: session_dir).empty? && manager.session_owner(@session.id).nil? }
+    expect(turn("line A", resend: true)).to known("failed")
+    expect(turn("line A")).to known("failed")
+    expect([asked("line A"), queued_rows]).to eq([0, []])
+    expect(turn("line A", id: SecureRandom.uuid)).to match([202, hash_excluding("known")])
+    idle(2)
+    expect(asked("line A")).to eq(1)
   end
 
   it "runs a command once, also in the next worker and through /turn, and says how it ended" do

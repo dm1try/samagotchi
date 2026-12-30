@@ -948,7 +948,7 @@ test("chi had the line already: the echo goes, the box empties, the session is r
 });
 
 test("chi had it and it didn't get through (taken back, failed): the text and what is armed stay, said, for a new id", async () => {
-  for (const [state, words] of [["removed", /taken back/], ["failed", /turn failed/]]) {
+  for (const [state, words] of [["removed", /taken back/], ["failed", /had it already and it failed/]]) {
     const anchor = { turn_id: "t", quote: "q" };
     const h = harness({ verify: anchor, sendTurn: async () => ({ enqueued_id: "e1", known: true, state }) });
     await h.send();
