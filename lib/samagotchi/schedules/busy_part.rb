@@ -47,6 +47,13 @@ module Samagotchi
       # words only for a row an older chi wrote without one).
       OPEN_TAB_WORDS = "a terminal or a web tab is open on it"
       OPEN_TAB = "open_tab"
+      # A message waits in the session and no worker is there to run it (a
+      # crash kept it): only a start frees the schedule, so the tick makes one
+      # (#start_for_waiting) and its skip says so, with this code.
+      WAITING_WORDS = "a prompt is queued for it"
+      WAITING = "waiting"
+      STARTED_WORDS = "a message waited in it, so the session was started to run it first"
+      STARTED = "started_for_waiting"
       # The codes of a skip for a stop: the busy cell's, and a same-mode
       # firing's wake refusal (SessionManager::DeliverResult::STOPPED's
       # error) when the stop landed after the check.
@@ -71,6 +78,18 @@ module Samagotchi
       end
 
       private
+
+      # [:skip, words, code] (busy now, or being continued: try the next
+      # tick; code: BusyPart's, nil where none) or [:fail, words] (the target
+      # is gone or archived); nil when the entry may fire. The
+      # continue's skip comes before the busy check: its successor holds no
+      # worker lock yet, and the old link's busy signals say nothing.
+      def check(entry, links)
+        target, reason, kind = target_of(entry, links)
+        return [kind || :fail, reason] if target.nil?
+
+        busy_reason(entry, links, target)
+      end
 
       # Two paths (FR7). The state's answer comes from the lifecycle table
       # (#busy_cell: SessionLifecycle::ALLOWED, plus two op-local overrides);
@@ -144,7 +163,7 @@ module Samagotchi
         return [:skip, "its worker is not answering"] if activity.nil?
 
         return [:skip, "a turn is running in it"] if activity[:turn_running]
-        return [:skip, "a prompt is queued for it"] if activity[:input_pending]
+        return [:skip, WAITING_WORDS] if activity[:input_pending]
         return [:skip, "its step-limit question waits for an answer"] if activity[:awaiting_continue]
 
         # A chain firing archives the session and stops its worker: a
@@ -181,11 +200,43 @@ module Samagotchi
         if SessionRow.running_or_starting?(saved_status: session.status, live: false, busy: false, updated_at: session.updated_at)
           return [:skip, "a turn is running in it"]
         end
-        return [:skip, "a prompt is queued for it"] unless SessionInbox.find_new_input_files(dir).empty?
+        return [:skip, WAITING_WORDS, WAITING] unless SessionInbox.find_new_input_files(dir).empty?
 
         return [:skip, "its step-limit question waits for an answer"] if session.waiting_question(live: false)&.dig(:kind) == ContinueOffer::KIND
 
         nil
+      end
+
+      # +verdict+ (#check's), once the session is started when all that holds
+      # the schedule is a message no worker is there for: this firing still
+      # skips, and the next tick finds the message run, or dropped at its
+      # second crash (WorkerInbound#take_input). A stop, an archive, a start
+      # under way and a transition refuse the start as they refuse a
+      # schedule's turn (WakePolicy::ROWS[:schedule]).
+      # @return [Array, nil] the verdict to record
+      def start_for_waiting(entry, links, verdict)
+        return verdict unless verdict&.last == WAITING
+
+        plain = verdict.take(2)
+        target, = target_of(entry, links)
+        return plain if started_in_vain?(entry, target)
+
+        wake_waiting(target) ? [:skip, STARTED_WORDS, STARTED] : plain
+      rescue StandardError => e
+        Log.warn(:worker, "schedule_start_failed", sid: target, id: entry.id, error: e.class.name, msg: e.message)
+        plain
+      end
+
+      # Whether this schedule started the session before for what waits there
+      # and that worker took nothing (it crashed as it started, say): another
+      # start would end the same way, at every tick. Taking, dropping or
+      # sending a message changes the folder, and an enable starts afresh.
+      def started_in_vain?(entry, target)
+        rows = HistoryPart.rows(entry.history).reverse.take_while { |row| row[:status] != "enabled" }
+        started = rows.find { |row| row[:code] == STARTED } or return false
+
+        input = File.join(Session.session_dir(target, state_dir: @state_dir), SessionInbox::INPUT_DIR)
+        File.mtime(input) < Time.iso8601(started[:at])
       end
 
       # The firing's two refusal→Outcome constructors, beside the skip

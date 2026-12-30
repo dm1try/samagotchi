@@ -155,6 +155,13 @@ is being started for it (the `<id>/starting` marker every spawn writes: another
 ticker's firing that just continued the chain; its archive refuses it too, a
 skip). Nothing else can be busy.
 
+A message in `input/` with no worker (a crashed worker kept it, [sessions.md](sessions.md)) would hold the schedule
+for good, so the tick starts the session for it, as `run-now` does (`start_for_waiting`; not on a `--dry-run`, and not
+in a stopped or archived session). This firing is still a skip: "a message waited in it, so the session was started to
+run it first", code `started_for_waiting`. The next tick finds the message run, or dropped at its second crash. When
+that worker took nothing (it crashed as it started), the same schedule doesn't start the session again until something
+in `input/` changes or you enable the schedule again: it skips with "a prompt is queued for it", up to `max_skips`.
+
 **A live worker**: ask it, over the new Bridge route
 `GET /session/:id/activity` (`Worker#activity_snapshot`, the same signals
 `WorkerIdleExit#hold` reads): `{turn_running, input_pending, awaiting_continue,

@@ -469,7 +469,7 @@ module Samagotchi
             outcomes << outcome if outcome
             next
           end
-          verdict = check(entry, links)
+          verdict = dry_run ? check(entry, links) : start_for_waiting(entry, links, check(entry, links))
           if verdict
             kind, reason, code = verdict
             updated[position] = skipped_or_failed(entry, kind, reason, now, code) unless dry_run
@@ -553,7 +553,7 @@ module Samagotchi
           next
         end
 
-        verdict = check(current, links)
+        verdict = start_for_waiting(current, links, check(current, links))
         if verdict
           kind, reason, code = verdict
           status = kind == :skip ? "skipped" : "failed"
@@ -889,17 +889,9 @@ module Samagotchi
       PENDING_MAX_SECONDS
     end
 
-    # [:skip, words, code] (busy now, or being continued: try the next
-    # tick; code: BusyPart's, nil where none) or [:fail, words] (the target
-    # is gone or archived); nil when the entry may fire. The
-    # continue's skip comes before the busy check: its successor holds no
-    # worker lock yet, and the old link's busy signals say nothing.
-    def check(entry, links)
-      target, reason, kind = target_of(entry, links)
-      return [kind || :fail, reason] if target.nil?
-
-      busy_reason(entry, links, target)
-    end
+    # Starts the session a message waits in, as a firing would
+    # (BusyPart#start_for_waiting).
+    def wake_waiting(target) = InboxDelivery.wake(:schedule, target, state_dir: @state_dir).wake == :woken
 
     # The session the entry would act on: its head, followed through every
     # continue made since it was last written — a chain firing's new link or a
