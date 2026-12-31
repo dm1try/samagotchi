@@ -856,11 +856,15 @@ answer, a dismiss or a watch's close is only ever the open one's.
 
 - **In line** a question has no id and no card (the log says `question_in_line`, and `question_left_line` when it ends
   there). It ends with `{error: "cancelled", reason:}` by a Stop of the turn it was asked in (or of the one running), by
-  its `watch:`, or when the worker leaves (`QuestionDesk#leave`, from `Engine#shutdown`: `worker_left`). An init task's
-  question ends with its task, not with a turn.
+  its `watch:`, or when the worker leaves (`QuestionDesk#leave`, from `Engine#shutdown`: `worker_left`; from then on no
+  question opens at all). An init task's question ends with its task, not with a turn. An approval in line for a second
+  tells the owner once (`LINE_NOTICE`, a `:hook_notice` of `guardrails`).
+- **The open question may be older than the running turn** (a command asked while the session was idle): a UI that joins
+  draws the snapshot's top-level `pending_question` when `current_turn` has none.
 - **A close is announced before the next question opens**, also one made on another thread (a dismiss, a standing
   question's answer or withdrawal): a UI that closes "the question" on any `:question_cancelled` never closes the new one.
 - **The step-limit question** (`#post`) never waits in line: it gives way to any other and comes back when the line is empty.
+- **A killed asker's** open question closes with `question_cancelled`, reason `asker_gone`.
 - A thread that asks while its own question is open gets `{error: "cancelled", reason: "nested"}` at once: it could
   never answer the first.
 - **Second safety**: `GuardrailWiring#request_approval` and `Tools::DelegateRelay` give their question its id, and

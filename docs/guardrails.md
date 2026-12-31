@@ -67,7 +67,7 @@ card comes back through `ApprovalFacts.from_h` (string or symbol keys, missing f
 
 A call is allowed only by an answer to its own card. One question is open at a time: a command's question
 (`ctx.ask_user` in an `anytime: true` command) asked while an approval is open shows once that one is closed, and an
-approval waits the same way behind a command's open question.
+approval waits the same way behind a command's open question (after a second, a line says that an approval is waiting).
 
 Who answers:
 

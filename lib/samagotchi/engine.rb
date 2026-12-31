@@ -632,7 +632,8 @@ module Samagotchi
         # An init task's question ends with its task, not with a turn.
         cancel_controller: -> { (task = current_init_task) ? task.cancel : active_cancel_controller },
         interface: -> { interface },
-        user_input: ->(sid) { ArchiveStore.user_input(sid, state_dir: session_state_dir) }
+        user_input: ->(sid) { ArchiveStore.user_input(sid, state_dir: session_state_dir) },
+        notify: ->(text) { hook_notify(text, :info, "guardrails") }
       )
     end
     private :build_question_desk
@@ -728,7 +729,8 @@ module Samagotchi
     # services, newest first. Once; later calls do nothing.
     # @return [self]
     def shutdown(join_timeout: SHUTDOWN_JOIN_SECONDS)
-      # A command that waits to ask its question ends now, not at the join's limit.
+      # No question opens from here on; a command that waits to ask ends now,
+      # not at the join's limit.
       @question_desk.leave
       threads = @lifecycle_mutex.synchronize do
         return self if @shut_down

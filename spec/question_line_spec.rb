@@ -13,6 +13,7 @@ require "samagotchi/guardrails/approval"
 RSpec.describe Samagotchi::QuestionDesk, "with two askers" do
   let(:tmpdir) { Dir.mktmpdir("question-line") }
   let(:seen) { [] }
+  let(:notices) { [] }
   # What a spec does as an event goes out, on the emitting thread.
   let(:on_event) { [] }
   let(:controllers) { { default: nil } }
@@ -26,7 +27,7 @@ RSpec.describe Samagotchi::QuestionDesk, "with two askers" do
                           seen << e
                         },
                         cancel_controller: -> { Thread.current[:controller] || controllers[:default] },
-                        interface: -> { :worker }, user_input: ->(_) {})
+                        interface: -> { :worker }, user_input: ->(_) {}, notify: ->(text) { notices << text })
   end
   let(:approval) do
     { question: "execute: git push", options: ["Allow once", "Deny"], multi_select: false, allow_freeform: true, kind: "approval",
@@ -227,10 +228,12 @@ RSpec.describe Samagotchi::QuestionDesk, "with two askers" do
     end
   end
 
-  it "frees the desk when the open question's thread is killed" do
+  it "frees the desk when the open question's thread is killed, and closes its card" do
     first = ask_open(approval)
+    id = desk.pending.id
     second = ask_behind(command)
     first.thread.kill.join
+    expect(closed).to eq([{ type: :question_cancelled, id: id, reason: "asker_gone" }])
     answer_open(command, "Red")
     join!(second.thread, "the command's question")
     expect(second.result.to_h).to include(selected: ["Red"])
@@ -239,6 +242,85 @@ RSpec.describe Samagotchi::QuestionDesk, "with two askers" do
   it "takes an answer given from the asking thread itself, as the card goes out" do
     on_event << ->(e) { desk.answer(id: e[:pending_question][:id], selected: ["Red"]) if e[:type] == :question_requested }
     expect(desk.open_question(command).to_h).to include(selected: ["Red"])
+  end
+
+  describe "telling the owner that an approval waits" do
+    before { stub_const("Samagotchi::QuestionDesk::LINE_NOTICE_AFTER", 0.05) }
+
+    it "says so once, however long it waits" do
+      first = ask_open(command)
+      looks = 0
+      second = ask_behind(approval, watch: lambda {
+        looks += 1
+        nil
+      })
+      wait_for("the notice") { notices.any? }
+      told = looks
+      wait_for("more looks") { looks > told + 3 }
+      expect(notices).to eq([Samagotchi::QuestionDesk::LINE_NOTICE])
+      answer_open(command, "Red")
+      join!(first.thread, "the command's question")
+      answer_open(approval, "Deny")
+      join!(second.thread, "the approval")
+      expect(notices.size).to eq(1)
+    end
+
+    it "says nothing of a command's question in line" do
+      first = ask_open(approval)
+      looks = 0
+      second = ask_behind(command, watch: lambda {
+        looks += 1
+        nil
+      })
+      wait_for("some looks") { looks > 6 }
+      expect(notices).to be_empty
+      answer_open(approval, "Deny")
+      answer_open(command, "Red")
+      [first, second].each { |a| join!(a.thread, "both questions") }
+    end
+  end
+
+  it "tells nobody of an approval that waits under a second" do
+    first = ask_open(command)
+    looks = 0
+    second = ask_behind(approval, watch: lambda {
+      looks += 1
+      nil
+    })
+    wait_for("some looks") { looks > 3 }
+    answer_open(command, "Red")
+    answer_open(approval, "Deny")
+    [first, second].each { |a| join!(a.thread, "both questions") }
+    expect(notices).to be_empty
+  end
+
+  describe "after the worker began to leave" do
+    it "doesn't save the session when the open question's thread is killed (a stop's status stands)" do
+      first = ask_open(approval)
+      desk.leave
+      first.thread.kill.join
+      expect(saved.question).to eq(approval[:question])
+      expect(closed).to be_empty
+    end
+
+    it "opens no question" do
+      desk.leave
+      asker = ask(approval)
+      join!(asker.thread, "the approval")
+      expect(asker.result).to eq(error: "cancelled", reason: "worker_left")
+      expect(seen).to be_empty
+    end
+
+    it "neither offers a set-aside standing question again nor posts one" do
+      desk.post(continue_fields, on_answer: ->(_answer, client_id:) {})
+      first = ask_open(approval)
+      desk.leave
+      answer_open(approval, "Deny")
+      join!(first.thread, "the approval")
+      expect(desk.pending).to be_nil
+      expect(desk.post(continue_fields, on_answer: ->(_answer, client_id:) {})).to be_nil
+      expect(requested).to eq(["Continue it?", approval[:question]])
+    end
   end
 
   it "refuses a question asked by the thread that waits on one, instead of blocking it forever" do
@@ -298,6 +380,46 @@ RSpec.describe Samagotchi::QuestionDesk, "with two askers" do
       answer_open(approval, "Deny")
       join!(first.thread, "the approval")
       expect(desk.pending.kind).to eq("continue")
+    end
+
+    it "isn't lost when posted again while a question waits that never opens" do
+      controller = Samagotchi::CancellationController.new
+      asker = nil
+      # S goes out slowly; a question comes in line behind it, S is posted
+      # again as T, then the waiting one is stopped.
+      on_event << lambda { |e|
+        next unless e[:standing] && asker.nil?
+
+        asker = ask(approval, controller: controller)
+        wait_for("the approval in line") { desk.waiting == 1 }
+        poster = Thread.new { desk.post(continue_fields.merge(question: "Continue T?"), on_answer: standing) }
+        join!(poster, "the second post")
+        controller.cancel!(:user)
+        join!(asker.thread, "the stopped approval")
+      }
+      desk.post(continue_fields, on_answer: standing)
+      expect(requested).to include("Continue T?")
+      expect(requested).not_to include(approval[:question])
+      expect(desk.pending.question).to eq("Continue T?")
+    end
+
+    it "comes back only after a dismissed question's close went out" do
+      desk.post(continue_fields, on_answer: standing)
+      first = ask_open(approval)
+      on_event << ->(e) { sleep 0.03 if e[:reason] == "dismissed" } # sleep-ok: a slow emit
+      desk.cancel("dismissed", id: desk.pending.id)
+      join!(first.thread, "the approval")
+      expect(seen.last(2).map { |e| e[:type] }).to eq(%i[question_cancelled question_requested])
+    end
+
+    it "is out of the session file before it is announced superseded" do
+      desk.post(continue_fields, on_answer: standing)
+      at_close = []
+      on_event << ->(e) { at_close << saved if e[:reason] == "superseded" }
+      first = ask_open(approval)
+      expect(at_close).to eq([nil])
+      answer_open(approval, "Deny")
+      join!(first.thread, "the approval")
     end
 
     it "is announced before a question opened meanwhile takes its place" do

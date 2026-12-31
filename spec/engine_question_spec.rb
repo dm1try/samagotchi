@@ -113,6 +113,22 @@ RSpec.describe "Engine ask_user_question (cross-thread path)" do
       expect(box[:answer]).to include(selected: ["Red"])
     end
 
+    it "shows the owner a line when the approval waits behind the command's question" do
+      stub_const("Samagotchi::QuestionDesk::WATCH_INTERVAL", 0.02)
+      stub_const("Samagotchi::QuestionDesk::LINE_NOTICE_AFTER", 0.05)
+      lines = []
+      engine.subscribe(observer: ->(e) { lines << e if e[:type] == :hook_notice })
+      command = command_asks({})
+      colour = wait_open("hook")
+      turn = Thread.new { engine.request_approval(verdict_for) }
+      wait_for("the notice") { lines.any? }
+      expect(lines.first).to include(hook: "guardrails", level: :info, text: Samagotchi::QuestionDesk::LINE_NOTICE)
+      engine.answer_question(id: colour, selected: ["Red"])
+      engine.answer_question(id: wait_open("approval"), selected: ["Deny"])
+      [command, turn].each { |t| join!(t, "both askers") }
+      expect(lines.size).to eq(1)
+    end
+
     it "asks the approval after the command's question, whose first option allows nothing" do
       box = {}
       command = command_asks(box)

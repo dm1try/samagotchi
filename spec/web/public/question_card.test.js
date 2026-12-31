@@ -106,6 +106,7 @@ test("resultText for questions is unchanged", () => {
 test("resultText: a question closed in a non-interactive run says no one could answer, in words", () => {
   const plain = "No one could answer (non-interactive run)";
   assert.equal(resultText({ question: "Which?", options: ["A", "B"] }, { cancelled: true, reason: "non_interactive" }), plain);
+  assert.equal(resultText({ question: "Which?", options: ["A", "B"] }, { cancelled: true, reason: "asker_gone" }), "Closed: what asked it is gone");
   assert.equal(resultText(approval, { cancelled: true, reason: "non_interactive" }), plain);
   assert.equal(resultText({ kind: "continue", options: ["Continue", "Stop"] }, { cancelled: true, reason: "non_interactive" }), plain);
 });
