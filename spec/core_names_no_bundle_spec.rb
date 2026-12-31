@@ -44,7 +44,7 @@ RSpec.describe "Core names no shipped bundle" do
     "schedules" => ["chi schedule's file and its key",
                     %w[lib/samagotchi/schedule_command.rb lib/samagotchi/schedule_display.rb lib/samagotchi/schedules.rb
                        lib/samagotchi/schedules/protection_part.rb lib/samagotchi/session_access/remote_stop.rb
-                       lib/samagotchi/session_protection.rb]],
+                       lib/samagotchi/session_protection.rb lib/samagotchi/unanswered_limit.rb]],
     "skills" => ["a peer's own skills/ folder", %w[lib/samagotchi/plugin/peer.rb]]
   }
 

@@ -48,6 +48,24 @@ module Samagotchi
           Log.warn(:worker, "schedules_waiting_unreadable", sid: session_id, error: e.class.name, msg: e.message)
           []
         end
+
+        # Whether a schedule runs against +session_id+: it is an enabled one's
+        # head, or a firing's turn is pending in it (a fired `date` entry is
+        # already off). One quiet read of the file, no session listing: a link
+        # a person continued by hand counts from the next firing on. It never
+        # raises; a file that doesn't read is false.
+        # @param state_dir [String, nil] the sessions' directory
+        # @return [Boolean]
+        def runs_against?(session_id, state_dir: nil)
+          return false if session_id.nil?
+
+          new(state_dir: state_dir).entries(include_disabled: true, quiet: true).any? do |entry|
+            (entry.enabled && entry.head == session_id) || entry.pending_session_id == session_id
+          end
+        rescue StandardError => e
+          Log.warn(:worker, "schedules_against_unreadable", sid: session_id, error: e.class.name, msg: e.message)
+          false
+        end
       end
 
       # The enabled schedules a stop of +session_id+ leaves waiting: the ones

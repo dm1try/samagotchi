@@ -92,6 +92,7 @@ require_relative "session_bundles"
 require_relative "used_memories"
 require_relative "turn_state"
 require_relative "turn_context"
+require_relative "unanswered_limit"
 require_relative "engine/turn"
 require_relative "steer_cut"
 require_relative "engine_peers"
@@ -1050,6 +1051,7 @@ module Samagotchi
       start = @guardrail_wiring.begin_turn(origin, session: session)
       TurnContext.new(id: id, session: session, origin: origin, author: origin.participant_author,
                       participant_mode: start.mode, participant: start.participant, controller: controller,
+                      unattended: UnansweredLimit.unattended?(origin, session_id: session.id, state_dir: session_state_dir),
                       cwd: session.working_directory, session_dir: turn_session_dir(session),
                       state_dir: session_state_dir, git: start.git, settings: nil, model_key: nil,
                       fallback_model_key: nil, model_name: nil, surface: nil)

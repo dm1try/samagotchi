@@ -536,6 +536,11 @@ KernelLoop has its own `Turn` struct, a run's.
   `model_name` (the gate's rules' `models:`) and `surface`. They are set after the `before_turn` hook that may switch
   the model. `turn.prepared_settings` (before the hooks) give sampling and thinking, so a hook's switch gets the old
   model's for those; the vision follows the switch (`turn.vision_key`, the model a refusal of images is kept under).
+- **`unattended`**: whether nobody is there for the turn (`UnansweredLimit.unattended?`, asked once in
+  `new_turn_context`): a schedule started it, or a sender that is no person (`ClientId.human?`) did in a session a
+  schedule runs against (`Schedules.runs_against?`: an enabled entry's `head`, or any entry's `pending_session_id`; one
+  quiet read of `schedules.json`, no session listing, false when it can't be read). A person's Continue of such a turn
+  is a person's turn.
 - The live bits are objects it holds, not copies: `session` (working-set pins read at call time), `controller`,
   `git` (`Guardrails::GitInfo`, the per-turn git cache).
 - **Down the tool path it is an argument**: `ModelBackend#complete(context:)` → `KernelLoop#run` / `ChatLoop::Run` →
