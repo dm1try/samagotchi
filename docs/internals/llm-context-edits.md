@@ -125,7 +125,8 @@ Trust model: senders name themselves, as for `/reload`; this guards a trusted ag
   change to an entry that is not the model's or a tool's asks rule `llm-context-edit`; a batch with which the turn's
   plugin edits take out over half of what is sent asks `llm-context-wipe` (`LLMContextPlugin#wipe?`: what the
   conversation would send now without the plugin batches of the turn's `Tally`, the edits they replaced put back,
-  against what it would send after this one; the agent's forgets are in both). Both user-only
+  against what it would send after this one; the agent's forgets are in both, a staged one as if
+  applied, on copies). Both user-only
   (`Verdict::PROTECTED_RULES`, `SelfProtect::NEVER_AUTO`). A dry run asks nothing and saves nothing.
 - **Log**: `llm_context_edit` / `llm_context_restore` with `via: "plugin"` and `where` (`turn`, `stored`).
 - **The test kit**: `Testing::Host`'s seat runs the same `LLMContextPlugin` on the recorder's `conversation`

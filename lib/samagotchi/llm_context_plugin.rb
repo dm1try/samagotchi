@@ -246,13 +246,29 @@ module Samagotchi
     # Whether the turn's plugin edits, the new +places+ with them, would
     # stop sending more than half of what the conversation would send now
     # without them. Weighed afresh each time: what the agent forgot in
-    # between is in neither, so it hides no wipe and makes none.
+    # between is in neither, so it hides no wipe and makes none; nor is a
+    # forget still staged (llm_context.apply), which is left out soon.
     def wipe?(place, places)
       view = LLMContextView.new(strategy: place.layers)
       with = place.conversation.dup
       places.each { |index, edit| with[index] = LLMContextEdit.store(with[index].dup, edit) }
-      sent = LLMContextView.chars(view.messages(without_batches(place.conversation, place.tally.batches)))
-      LLMContextBatch::Guard.wipe?(sent: sent, stopped: sent - LLMContextView.chars(view.messages(with)))
+      sent, left = [without_batches(place.conversation, place.tally.batches), with].map do |conversation|
+        LLMContextView.chars(view.messages(forgets_applied(conversation)))
+      end
+      LLMContextBatch::Guard.wipe?(sent: sent, stopped: sent - left)
+    end
+
+    # +conversation+ with its staged forgets as applied, on copies of the
+    # entries that hold them.
+    def forgets_applied(conversation)
+      conversation.map do |entry|
+        staged = LLMContextEdit.on(entry).values.select { |edit| edit.kind == :forget && !edit.applied? }
+        next entry if staged.empty?
+
+        staged.each_with_object(entry.dup) do |edit, copy|
+          LLMContextEdit.store(copy, edit.with(applied_at: edit.staged_at))
+        end
+      end
     end
 
     # +conversation+ without the edits of +batches+, on copies of the
@@ -343,7 +359,7 @@ module Samagotchi
 
     def sizes_of(entry) = LLMContextView.chars([entry])
 
-    private_class_method :request, :asked, :wipe?, :without_batches, :turns_words, :nobody, :logged_no, :save, :noticed, :what,
-                         :log, :done, :sizes_of
+    private_class_method :request, :asked, :wipe?, :without_batches, :forgets_applied, :turns_words, :nobody, :logged_no,
+                         :save, :noticed, :what, :log, :done, :sizes_of
   end
 end

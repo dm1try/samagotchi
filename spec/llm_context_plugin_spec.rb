@@ -191,12 +191,12 @@ RSpec.describe Samagotchi::LLMContextPlugin do
 
     # The agent's forget (forget_outputs) on the same turn as the plugin's
     # edits: its own turn, or a step-limit Continue that got its tally.
-    def agent_forgets(entries, steps, tally)
+    def agent_forgets(entries, steps, tally, rule: :next_request)
       resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[forget], strategy: %i[forget], source: :config,
-                                                              apply: :next_request, protect_steps: 0)
+                                                              apply: rule, protect_steps: 0)
       call = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "steps" => steps, "note" => "done" })
       apply = lambda do
-        Samagotchi::LLMContextApply.run!(entries, layers: %i[forget], rule: :next_request, moment: :request,
+        Samagotchi::LLMContextApply.run!(entries, layers: %i[forget], rule: rule, moment: :request,
                                                   protect_steps: 0, root: Dir.pwd, now: now)
       end
       turn = Samagotchi::LLMContextForget::Turn.new(conversation: entries, context: nil, tally: tally)
@@ -253,6 +253,64 @@ RSpec.describe Samagotchi::LLMContextPlugin do
 
         expect(drop(*steps(7..9))).to eq([])
         expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+      end
+
+      # llm_context.apply: payoff may hold a forget until the turn's end: it
+      # is still sent whole now, and won't be then.
+      describe "with the forget staged (llm_context.apply: payoff)" do
+        def staged_forget(range)
+          result = agent_forgets(entries, range.map { |n| "t#{n}" }, tally, rule: :payoff)
+          expect(result).to include("staged until the turn ends")
+          result
+        end
+
+        it "asks before it drops all the rest, and leaves the forget staged" do
+          staged_forget(1..7)
+          before = JSON.generate(entries)
+
+          expect(drop(*steps(8..14))).to eq([])
+          expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+          expect(JSON.generate(entries)).to eq(before)
+        end
+
+        it "asks after a step-limit Continue too, its earlier edits counted" do
+          staged_forget(1..7)
+          expect(drop(*steps(8..10)).size).to eq(3)
+          entries.replace(JSON.parse(JSON.generate(entries)).map { |entry| entry.transform_keys(&:to_sym) })
+
+          expect(drop(*steps(11..12))).to eq([])
+          expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+        end
+
+        it "doesn't count a forget the agent took back before" do
+          batch = staged_forget(1..7)[/\((b\h{4})\)/, 1]
+          call = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "restore" => [batch] })
+          resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[forget], strategy: %i[forget], source: :config,
+                                                                  apply: :payoff, protect_steps: 0)
+          turn = Samagotchi::LLMContextForget::Turn.new(conversation: entries, context: nil, tally: tally)
+          Samagotchi::LLMContextForget.call(turn, call, llm_context: resolved, apply: -> {}, now: now)
+
+          expect(drop(*steps(8..12)).size).to eq(5)
+          expect(asked).to be_empty
+        end
+
+        it "doesn't ask for a small edit, nor for a drop of what is forgotten" do
+          staged_forget(1..7)
+
+          expect(drop(*steps(1..5)).size).to eq(5)
+          expect(drop("t14")).to eq(["t14"])
+          expect(asked).to be_empty
+        end
+
+        # A turn that was stopped or ran out of steps leaves it staged.
+        it "asks between turns too" do
+          staged_forget(1..7)
+          done = described_class.edit(place(entries, layers: %i[forget], guard: guard(decision: :deny), commit: ->(_) { raise "saved" }),
+                                      [{ op: :drop, refs: steps(8..14) }], note: "tidy", actor: actor)
+
+          expect(done.stored).to eq([])
+          expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+        end
       end
     end
 
