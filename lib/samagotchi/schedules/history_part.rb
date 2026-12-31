@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "busy_part"
+
 module Samagotchi
   class Schedules
     # The run history (docs/scheduling.md, `chi schedule show`): each entry
@@ -12,7 +14,9 @@ module Samagotchi
     # appending once per event:
     #   skipped, failed — #skipped / #failed (the helpers, never their
     #     callers), and #run_now's refusal of a disabled entry (no counters);
-    #     a budget turn-off is that row, its detail "disabled: <reason>"
+    #     a budget turn-off is that row, its detail "disabled: <reason>"; a
+    #     session waiting for the owner's answer is one row for the whole
+    #     wait (#waiting_skip)
     #   fired — #finish_pending (a firing that settles) and #record's "fired"
     #   missed — #reschedule
     #   enabled, disabled — #change (the owner's; never a budget turn-off)
@@ -52,10 +56,10 @@ module Samagotchi
       def finish_pending(entry, outcome, now: @clock.call)
         if outcome.status == "fired"
           settled = entry.with(firing_since: nil, firing_token: nil, due_was: nil, pending_session_id: nil, pending_turn_id: nil,
-                               last_result: outcome.detail, failures: 0, skips: 0)
+                               waiting_seen_at: nil, last_result: outcome.detail, failures: 0, skips: 0)
           with_history(settled, "fired", outcome.detail, at: now, session_id: entry.pending_session_id)
         else
-          updated = failed(entry, outcome.detail, now: now, code: outcome.code).with(due_was: nil)
+          updated = failed(entry, outcome.detail, now: now, code: outcome.code).with(due_was: nil, waiting_seen_at: nil)
           entry.recurrence[:kind] == "date" ? updated.with(enabled: false) : updated
         end
       end
@@ -67,12 +71,28 @@ module Samagotchi
 
       # +code+: the skip's reason as a code (Outcome#code), kept on its row.
       def skipped(entry, reason, now: @clock.call, code: nil)
+        return waiting_skip(entry, reason, now: now, code: code) if code == BusyPart::WAITING_ANSWER
+
         skips = entry.skips + 1
         within_budget = skips < entry.max_skips
         updated = entry.with(skips: skips, firing_since: nil, firing_token: nil, pending_session_id: nil, pending_turn_id: nil,
                              last_result: within_budget ? "skipped" : "disabled: #{reason}",
                              enabled: within_budget && (entry.enabled || entry.recurrence[:kind] == "date"))
         recorded(entry, updated, "skipped", reason, now, code: code)
+      end
+
+      # A skip while the session waits for the owner's answer
+      # (BusyPart::WAITING_ANSWER): no counter moves and no budget is checked,
+      # so the schedule stays on until the answer. One row for a whole wait:
+      # its `at` says since when.
+      def waiting_skip(entry, reason, now:, code:)
+        updated = entry.with(firing_since: nil, firing_token: nil, pending_session_id: nil, pending_turn_id: nil, last_result: reason,
+                             enabled: entry.enabled || entry.recurrence[:kind] == "date")
+        session_id = entry.pending_session_id || entry.head
+        last = HistoryPart.rows(entry.history).last
+        return updated if last && last[:code] == code && last[:session_id] == session_id
+
+        with_history(updated, "skipped", reason, at: now, session_id: session_id, code: code)
       end
 
       # +code+: the failure's reason as a code (Outcome#code), kept on its

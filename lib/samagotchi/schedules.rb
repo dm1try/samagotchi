@@ -23,8 +23,6 @@ require_relative "session_inbox"
 require_relative "session_manager"
 require_relative "session_row"
 require_relative "state_format"
-require_relative "turn_outcome"
-require_relative "worker_link"
 require_relative "schedules/busy_part"
 require_relative "schedules/condition_part"
 require_relative "schedules/edit_part"
@@ -32,6 +30,7 @@ require_relative "schedules/history_part"
 require_relative "schedules/listing_part"
 require_relative "schedules/marks_part"
 require_relative "schedules/notices_part"
+require_relative "schedules/pending_part"
 require_relative "schedules/protection_part"
 require_relative "schedules/prune_part"
 require_relative "schedules/recurrence"
@@ -68,6 +67,7 @@ module Samagotchi
     include ListingPart
     include MarksPart
     include NoticesPart
+    include PendingPart
     include ProtectionPart
     include PrunePart
 
@@ -89,8 +89,6 @@ module Samagotchi
     # for an archive; 5 s more leaves margin before an unfinished turn is
     # called interrupted.
     FIRING_TIMEOUT = 70
-    PENDING_MIN_SECONDS = 10 * 60
-    PENDING_MAX_SECONDS = 6 * 60 * 60
     # A disabled notice older than this is dropped, not pushed: a chi web that
     # comes up a week later does not send a batch of stale notifications.
     NOTICE_MAX_AGE = 24 * 60 * 60
@@ -121,8 +119,8 @@ module Samagotchi
     # (ConditionPart), nil for none.
     Entry = Data.define(:id, :title, :anchor, :head, :mode, :prompt, :recurrence, :busy, :catch_up,
                         :keep_links, :max_failures, :max_skips, :next_due, :due_was, :last_fired, :last_result,
-                        :firing_since, :firing_token, :pending_session_id, :pending_turn_id, :failures, :skips, :enabled,
-                        :created_at, :disabled_notice, :history, :condition, :extra) do
+                        :firing_since, :firing_token, :pending_session_id, :pending_turn_id, :waiting_seen_at, :failures, :skips,
+                        :enabled, :created_at, :disabled_notice, :history, :condition, :extra) do
       # The recurrence comes back from JSON with string keys: every reader of
       # it below matches on `recurrence[:kind]`, so it is symbolised here once
       # (the disabled notice too, whose fields the claim hands on as is; the
@@ -187,6 +185,8 @@ module Samagotchi
         StateFormat.added(:firing_token, in_version: VERSION, default: nil),
         StateFormat.added(:pending_session_id, in_version: VERSION, default: nil),
         StateFormat.added(:pending_turn_id, in_version: VERSION, default: nil),
+        # When a tick last saw the pending turn wait for an answer (#pending_expired?).
+        StateFormat.added(:waiting_seen_at, in_version: VERSION, default: nil),
         StateFormat.added(:failures, in_version: VERSION, default: 0),
         StateFormat.added(:skips, in_version: VERSION, default: 0),
         StateFormat.added(:enabled, in_version: VERSION, default: true),
@@ -338,7 +338,7 @@ module Samagotchi
         max_skips: int_or_default(max_skips, "schedule.default_max_skips", 12, min: 1),
         next_due: next_due_for(recurrence, from: now).utc.iso8601, due_was: nil,
         last_fired: nil, last_result: nil, firing_since: nil, firing_token: nil, pending_session_id: nil,
-        pending_turn_id: nil, failures: 0, skips: 0, enabled: true, created_at: now.utc.iso8601,
+        pending_turn_id: nil, waiting_seen_at: nil, failures: 0, skips: 0, enabled: true, created_at: now.utc.iso8601,
         disabled_notice: nil, history: [], condition: condition, extra: {}
       )
       write_under_lock { |file| file.entries << entry }
@@ -431,17 +431,16 @@ module Samagotchi
 
           outcome = resolve_pending(entry, now)
           pending_ids << entry.id
-          if outcome
-            updated[position] = finish_pending(entry, outcome, now: now)
-            outcomes << outcome
-            if outcome.status == "fired" && entry.mode == CHAIN
-              resolved_chains << entry
-              prune_after << entry if entry.keep_links.positive?
-            end
-          else
-            in_flight << entry
-            detail = pending_detail(entry)
-            outcomes << Outcome.new(id: entry.id, title: entry.title, status: "pending", detail: detail, entry: entry)
+          outcomes << outcome
+          if outcome.status == "pending"
+            updated[position] = outcome.entry
+            in_flight << outcome.entry
+            next
+          end
+          updated[position] = finish_pending(entry, outcome, now: now)
+          if outcome.status == "fired" && entry.mode == CHAIN
+            resolved_chains << entry
+            prune_after << entry if entry.keep_links.positive?
           end
         end
         due = list.select { |entry| entry.enabled && !pending_ids.include?(entry.id) && entry.due?(now) }
@@ -796,97 +795,14 @@ module Samagotchi
       entry.with(due_was: entry.next_due,
                  next_due: one_off ? nil : next_due_for(entry.recurrence, from: now).utc.iso8601,
                  last_fired: now.utc.iso8601, firing_since: now.utc.iso8601, firing_token: SecureRandom.uuid,
-                 last_result: nil,
+                 last_result: nil, waiting_seen_at: nil,
                  enabled: one_off ? false : entry.enabled)
-    end
-
-    def pending_detail(entry)
-      session = Session.load(entry.pending_session_id, state_dir: @state_dir)
-      question = session.pending_question
-      return "turn is waiting for an answer" if question_started?(question, entry)
-
-      "waiting for turn #{entry.pending_turn_id}"
-    rescue Session::NotFound, *DAMAGED
-      "waiting for turn #{entry.pending_turn_id}"
-    end
-
-    # In this order: the reply (fired), then a question this firing started
-    # and the turn has not ended before (waits, or "no outcome" once
-    # expired), then the settled turn (fired when it completed), then
-    # expiry. A session that is gone or whose file is damaged fails.
-    def resolve_pending(entry, now)
-      session = Session.load(entry.pending_session_id, state_dir: @state_dir)
-      result = TurnOutcome.for(session, entry.pending_turn_id,
-                               session_dir: Session.session_dir(entry.pending_session_id, state_dir: @state_dir))
-      return Outcome.new(id: entry.id, title: entry.title, status: "fired", detail: result.detail, entry: entry) if result.replied
-
-      question = session.pending_question
-      if question_started?(question, entry) && !question_after_turn?(question, result.turn)
-        return nil unless pending_expired?(entry, now)
-
-        return Outcome.new(id: entry.id, title: entry.title, status: "failed",
-                           detail: "no outcome", entry: entry)
-      end
-
-      if result.turn
-        return Outcome.new(id: entry.id, title: entry.title, status: result.completed? ? "fired" : "failed",
-                           detail: config_failure_words(result, session) || result.detail, entry: entry, code: result.code)
-      end
-
-      return Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "no outcome", entry: entry) if
-        pending_expired?(entry, now)
-
-      nil
-    rescue Session::NotFound
-      Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "session gone", entry: entry)
-    rescue *DAMAGED => e
-      # This schedule's failure, never the tick's: the others go on.
-      Log.warn(:worker, "schedule_session_damaged", sid: entry.pending_session_id, id: entry.id, msg: e.message)
-      Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "session file damaged", entry: entry)
-    end
-
-    def question_after_turn?(question, turn)
-      return false unless question&.created_at && turn&.ended_at
-
-      Time.iso8601(question.created_at) > Time.iso8601(turn.ended_at)
-    rescue ArgumentError
-      false
-    end
-
-    def question_started?(question, entry)
-      return false unless question&.created_at && entry.firing_since
-
-      Time.iso8601(question.created_at) >= Time.iso8601(entry.firing_since)
-    rescue ArgumentError
-      false
     end
 
     def firing_expired?(entry, now)
       Time.iso8601(entry.firing_since) + FIRING_TIMEOUT <= now
     rescue ArgumentError
       false
-    end
-
-    def pending_expired?(entry, now)
-      return true unless entry.firing_since
-
-      Time.iso8601(entry.firing_since) + pending_window(entry) <= now
-    rescue ArgumentError
-      true
-    end
-
-    def pending_window(entry)
-      seconds = case entry.recurrence[:kind]
-                when "every"
-                  self.class.interval_seconds(entry.recurrence[:interval])
-                when "weekday"
-                  # Weekly intervals exceed the cap; for run-now, due_was may
-                  # equal next_due and cannot represent that interval.
-                  PENDING_MAX_SECONDS
-                end
-      (seconds || PENDING_MAX_SECONDS).clamp(PENDING_MIN_SECONDS, PENDING_MAX_SECONDS)
-    rescue ArgumentError, TypeError
-      PENDING_MAX_SECONDS
     end
 
     # Starts the session a message waits in, as a firing would

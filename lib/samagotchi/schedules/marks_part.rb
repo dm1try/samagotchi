@@ -43,7 +43,8 @@ module Samagotchi
         #   what the page shows: the entry's skips while its newest outcome
         #   row (OUTCOME_STATUSES) is a skip — or it has none yet — 0 after
         #   a failure, a fire or a miss, which supersede them (the counters
-        #   go on counting for max_skips). A schedule whose firing is in
+        #   go on counting for max_skips), and 0 while the session waits for
+        #   the owner's answer (BusyPart::WAITING_ANSWER). A schedule whose firing is in
         #   flight (ScheduleDisplay's "firing") is marked as the Stop sheet
         #   names it (#waiting_on), with skips 0: it is running, so the page
         #   shows it only while its session is stopped.
@@ -94,10 +95,13 @@ module Samagotchi
         # stands as the skips it is, a failure, a fire or a miss supersedes
         # them (0 the page shows; the counters go on counting for
         # max_skips). An entry with no outcome row yet never attempted a
-        # firing: its skips stand. A firing in flight is running: 0.
+        # firing: its skips stand. A firing in flight is running: 0. A skip
+        # that waits for the owner's answer counted nothing, and the open
+        # question is on the page itself: 0.
         outcome = newest_outcome(rows)
         in_flight = entry.firing_since || entry.pending_session_id
-        skips = !in_flight && (outcome.nil? || outcome == "skipped") ? entry.skips.to_i : 0
+        stands = outcome.nil? || (outcome[:status] == "skipped" && outcome[:code] != BusyPart::WAITING_ANSWER)
+        skips = !in_flight && stands ? entry.skips.to_i : 0
         skip = skips.positive? ? newest_skip(rows) : nil
         { id: entry.id, title: entry.title, skips: skips, max_skips: entry.max_skips, reason: skip&.dig(:detail),
           open_tab: skip_kind(skip) == :open_tab, stopped_skip: skip_kind(skip) == :stopped }
@@ -121,11 +125,11 @@ module Samagotchi
         row[:detail] == BusyPart::OPEN_TAB_WORDS ? :open_tab : :other
       end
 
-      # The newest outcome row's status (OUTCOME_STATUSES), the owner's rows
+      # The newest outcome row (OUTCOME_STATUSES), the owner's rows
       # (HistoryPart: enabled, disabled, edited) ignored; nil when there are
       # none.
       def newest_outcome(rows)
-        rows.reverse.find { |row| OUTCOME_STATUSES.include?(row[:status]) }&.dig(:status)
+        rows.reverse.find { |row| OUTCOME_STATUSES.include?(row[:status]) }
       end
 
       # The newest skipped row (the newest row may be an edit or a missed

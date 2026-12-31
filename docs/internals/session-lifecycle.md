@@ -137,7 +137,7 @@ or `[:sched_same]` for it. Two op-local overrides keep today's order, each named
 stop marker before the owner (any cell but `deleting` becomes `stopped`: F1, and an unknown owner's stop), and chain
 mode's starting check with no one-turn-run check (a fresh starting marker without a worker's lock makes `go`
 `worker_busy`: F1b). A skip cell's words are `BUSY_WORDS` (`worker_newer` is Skew's own). On `go`, a live worker
-is asked through its Bridge (`#live_busy_reason`: `/activity`, an old chi, the three activity signals, chain mode's
+is asked through its Bridge (`#live_busy_reason`: `/activity`, an old chi, the three activity signals, the saved question, chain mode's
 open streams) and any other session goes to the file checks (`#file_busy_reason`): those stay op-local, as restart's
 SIGSTOP, features and Bridge reply do. The other deciders don't read `ALLOWED` yet.
 
