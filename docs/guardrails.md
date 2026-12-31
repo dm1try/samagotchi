@@ -379,11 +379,8 @@ participant's or a peer's, nor the newest answer. You see its row in the convers
 the text back. The tool itself is a normal tool: a `config.yml` rule by its name (`forget_outputs`) adds an ask or a
 deny as for any tool.
 
-One case is refused: in a participant's turn, a forget that would stop sending more than half of what the turn's sent
-context was when its first forget came (a fixed bound, no setting; the turn's earlier forgets count, so two calls can't
-slip past it). A participant should not talk your agent into forgetting its work. The agent reads "not done: …, and a
-participant's turn can't ask the owner; nothing was forgotten; forget less in one call". A step-limit Continue keeps
-the count from the turn it continues; any other turn or a worker restart starts a new count.
+A participant's turn can't use the tool at all, for a small forget either, in every guardrails mode: it is one of the
+tools [the pair boundary](#a-participants-pair-boundary) denies.
 
 ### A plugin's edits
 

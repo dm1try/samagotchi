@@ -154,16 +154,13 @@ on frontier models" (both layers with a budget). The pieces:
   computed in one pass over the view.
 - **Your edits** (messages-edit P4a): `/edits` and the edits route, the user's own way to list, drop, replace and
   restore, and the list they share (`LLMContextBatch.list`), are in [llm-context-edits.md](llm-context-edits.md).
-- **A big forget** never asks (a card nobody is there to answer would hold the turn). It goes
-  through in every turn, a delegate's and a one-turn run's too: it covers only the model's own work and can be
-  restored. One case is refused, a participant's turn (`TurnContext#participant?`): there the forget is weighed first
-  (a dry run), and when the turn's counted edits (`LLMContextForget::Turn#tally`: the sent chars when the first came,
-  and their batches) would stop sending more than half of that, `LLMContextForget#forget` saves nothing and answers
-  `LLMContextBatch::Refused` `:wipe_not_here`
-  ([guardrails.md](../guardrails.md#the-agents-forget-never-asks)). A step-limit Continue keeps the tally of the turn
-  it continues; any other turn or a worker restart starts a new one. The tally also counts a plugin's edits, which do
-  ask ([llm-context-edits.md](llm-context-edits.md)). Forgets of any other turn never write to it, else a big one would
-  make a plugin's small edit after it ask.
+- **A big forget** never asks (a card nobody is there to answer would hold the turn), and is not weighed. It goes
+  through in a delegate's session and a one-turn run too: it covers only the model's own work and can be restored. A
+  participant's turn never gets here: `Guardrails::PairBoundary` denies the tool by its name and through `call_tool`, in
+  every guardrails mode ([guardrails.md](../guardrails.md#the-agents-forget-never-asks)). The turn's wipe tally
+  (`LLMContextForget::Turn#tally`) counts its plugins' edits, which do ask
+  ([llm-context-edits.md](llm-context-edits.md)); a forget never writes to it, else a big one would make a plugin's small
+  edit after it ask.
 - **The user's pins**: an item the user pinned in the working set (`Session#working_set_pins`,
   [working-set.md](working-set.md#steering-pin-and-unpin)) is guarded against the model's forget only: forget_outputs
   refuses an output of it, in `WorkingSetSteer::Refused`'s words ("pinned by the user: it stays in your context").

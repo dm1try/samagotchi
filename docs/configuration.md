@@ -2147,8 +2147,8 @@ models:
   it stays`, `not yours: …`). `list: true` answers the model's context as rows (ref, kind, turn, age, size, tail,
   state; at most 30, the biggest first; `list: "turn:7"` one turn), never their texts; `dry_run: true` says what a
   call would do. One call is one edit with an id (`b3f9a`), which `restore` takes too. A forget never
-  asks you, however big: you see its row, and `/edits restore ID` undoes it. Only a participant's turn is refused one
-  that would stop sending more than half ([guardrails.md](guardrails.md#the-agents-forget-never-asks)).
+  asks you, however big: you see its row, and `/edits restore ID` undoes it. A participant's turn can't
+  forget anything ([guardrails.md](guardrails.md#the-agents-forget-never-asks)).
 - **Pins.** `/working-set pin KEY…` (or the web list's `pin`, shown under forget only) keeps an item from the model's
   forget: every read of it, those to come too, until `/working-set unpin KEY…` (see [cli.md](cli.md#the-working-set)).
   It sends nothing different, so the prompt cache holds. The pins are the session's own (`working_set_pins` in the

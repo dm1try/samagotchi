@@ -190,8 +190,7 @@ module Samagotchi
                                                            model: context.settings.model_name)
       }
       LLMContextForget.call(turn, call, llm_context: llm_context, apply: apply,
-                                        pinned: ->(conversation) { pinned_ids(conversation, context) },
-                                        turn_context: context)
+                                        pinned: ->(conversation) { pinned_ids(conversation, context) })
     end
 
     # The strategy's edits on +conversation+ (LLMContextApply.apply!), under

@@ -16,8 +16,7 @@ require_relative "support/test_backend"
 # messages-edit P3 (~/.claude/plans/messages-edit.md): the agent's tool
 # grows. forget_outputs forgets whole steps and old answers in one batch
 # with one note, lists its context, answers a dry run and restores a batch.
-# A big forget never asks; only a participant's turn is refused one that
-# would stop sending more than half of what the turn sent at its first forget.
+# A big forget never asks.
 RSpec.describe Samagotchi::LLMContextForget do
   let(:dir) { Dir.mktmpdir("chi-forget-entries") }
   let(:now) { "2026-12-15T10:00:00.000Z" }
@@ -57,15 +56,14 @@ RSpec.describe Samagotchi::LLMContextForget do
                                                  apply: rule, protect_steps: 3)
   end
 
-  def forget(entries, args, resolved = llm_context, turn: nil, turn_context: nil, pinned: nil)
+  def forget(entries, args, resolved = llm_context, turn: nil, pinned: nil)
     turn ||= described_class::Turn.new(conversation: entries, context: nil)
     apply = lambda do
       Samagotchi::LLMContextApply.run!(entries, layers: resolved.active_layers, rule: resolved.apply, moment: :request,
                                                 protect_steps: resolved.protect_steps, root: dir, now: now)
     end
     call = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", args)
-    described_class.call(turn, call, llm_context: resolved, apply: apply, root: dir, now: now, turn_context: turn_context,
-                                     pinned: pinned)
+    described_class.call(turn, call, llm_context: resolved, apply: apply, root: dir, now: now, pinned: pinned)
   end
 
   # What the next request sends: the view, left-out entries skipped.
@@ -295,23 +293,14 @@ RSpec.describe Samagotchi::LLMContextForget do
     end
   end
 
-  describe "a big forget (more than half of what the turn sent at its first forget)" do
+  describe "a big forget (more than half of what is sent)" do
     let(:big) { { "steps" => %w[t1 t2 t3 t4 t5], "ids" => [answer_ref(conversation, ANSWER_ONE)], "note" => "phase 1 done" } }
-    let(:participant) { run_context(author: "p:ann") }
-    let(:refused) do
-      "not done: it would stop sending more than half of what this turn sent at its first forget, and " \
-        "a participant's turn can't ask the owner; nothing was forgotten; forget less in one call"
-    end
-
-    def turn_of(entries, tally: nil) = described_class::Turn.new(conversation: entries, context: nil, tally: tally)
-
-    def edited?(entries) = entries.any? { |entry| entry[:edits] }
 
     it "saves at once, and leaves the turn's count of a plugin's edits alone" do
       entries = conversation
-      turn = turn_of(entries)
+      turn = described_class::Turn.new(conversation: entries, context: nil)
 
-      result = forget(entries, big, turn: turn, turn_context: run_context)
+      result = forget(entries, big, turn: turn)
 
       expect(result).to start_with("forgot 5 steps and 1 answer (b")
       expect(turn.tally).to have_attributes(started_chars: nil, batches: [])
@@ -341,69 +330,9 @@ RSpec.describe Samagotchi::LLMContextForget do
       expect(sent(entries).map { |entry| entry[:content] }).to eq(before)
     end
 
-    it "is refused in a participant's turn, with nothing saved and a log line" do
-      entries = conversation
-      allow(Samagotchi::Log).to receive(:info)
-
-      expect(forget(entries, big, turn_context: participant)).to eq(refused)
-
-      expect(edited?(entries)).to be(false)
-      expect(Samagotchi::Log).to have_received(:info).with(:model, "llm_context_edit", hash_including(kind: "forget", why: "wipe"))
-    end
-
-    it "lets a participant's turn forget less than half" do
-      expect(forget(conversation, { "steps" => ["t1"], "note" => "noise" }, turn_context: participant))
-        .to start_with("forgot 1 step (b")
-    end
-
-    it "counts the earlier forgets of a participant's turn, across a step-limit Continue too" do
-      entries = conversation
-      turn = turn_of(entries)
-      rest = { "steps" => %w[t3 t4 t5], "ids" => [answer_ref(entries, ANSWER_ONE)], "note" => "the rest" }
-
-      expect(forget(entries, { "steps" => %w[t1 t2], "note" => "first half" }, turn: turn, turn_context: participant))
-        .to start_with("forgot 2 steps")
-      expect(forget(entries, rest, turn: turn_of(entries, tally: turn.tally), turn_context: participant)).to eq(refused)
-      expect(forget(entries, rest, turn: turn_of(entries), turn_context: participant)).to start_with("forgot 3 steps")
-    end
-
-    it "does not count a batch a participant's turn restored" do
-      entries = conversation
-      turn = turn_of(entries)
-      first = forget(entries, { "steps" => %w[t1 t2], "note" => "first half" }, turn: turn, turn_context: participant)
-
-      forget(entries, { "restore" => [first[/\((b\h{4})\)/, 1]] }, turn: turn, turn_context: participant)
-
-      expect(forget(entries, { "steps" => ["t3"], "note" => "one more step" }, turn: turn, turn_context: participant))
-        .to start_with("forgot 1 step")
-    end
-
-    it "answers a dry run: only a participant's is told it would be refused, nobody is said to be asked" do
-      dry = big.merge("dry_run" => true)
-      entries = conversation
-
-      expect(forget(entries, dry)).to match(/\Adry run, nothing saved: would forget 5 steps and 1 answer · .* again\z/)
-      expect(forget(entries, dry, turn_context: participant).lines.last)
-        .to eq("it would stop sending more than half of what this turn sent at its first forget: " \
-               "refused in a participant's turn; forget less in one call")
-      expect(edited?(entries)).to be(false)
-    end
-
-    it "reaches a participant's turn through the tool host: the refusal is what the model reads" do
-      adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["a", "execute", { "command" => "seq 1 400" }]),
-                                    FakeChatAdapter.tools(["b", "forget_outputs", { "ids" => ["t1"], "note" => "a count" }]),
-                                    FakeChatAdapter.text("Done."))
-      resolved = llm_context.with(protect_steps: 0)
-      context = run_context(tools: Samagotchi::Tools::Builtins.default, author: "p:ann",
-                            settings: Samagotchi::LLM::TurnSettings.none.with(llm_context: resolved))
-
-      test_chat_loop(test_tool_host, adapter: adapter)
-        .complete(messages: [{ role: "system", content: "base" }, { role: "user", content: "go" }], max_iterations: 5,
-                  on_stream_event: ->(_event) {}, context: context)
-
-      last = adapter.requests.last[:messages]
-      expect(last.find { |message| message[:tool_call_id] == "b" }[:content]).to end_with(refused)
-      expect(last.find { |message| message[:tool_call_id] == "a" }[:content]).to include("400")
+    it "says in a dry run what it would do, and nothing of asking or refusing" do
+      expect(forget(conversation, big.merge("dry_run" => true)))
+        .to match(/\Adry run, nothing saved: would forget 5 steps and 1 answer · .* again\z/)
     end
   end
 

@@ -205,6 +205,53 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
       expect(engine.due_reminder_names).to eq([])
     end
 
+    # The forget layer has no check of its own for a participant's turn: this
+    # gate is all that keeps them from the work of the owner's agent.
+    describe "forget_outputs under the forget layer" do
+      let(:args) { { "ids" => ["t1"], "note" => "gone" } }
+
+      before do
+        session.toolkit = Samagotchi::Toolkit.new(name: "lean")
+        session.llm_context = { "strategy" => "forget", "apply" => "next_request" }
+        steps = (1..5).flat_map do |n|
+          [{ role: "model", content: "", tool_calls: [{ id: "o#{n}", name: "execute", arguments: { "command" => "seq 1 400" } }] },
+           { role: "tool_response", content: "[execute]\n#{(1..400).to_a.join("\n")}", tool_call_id: "o#{n}", tool_ids: ["t#{n}"] }]
+        end
+        session.messages = [{ role: "system", content: "base" }, { role: "user", content: "go" }, *steps]
+      end
+
+      def forgotten? = session.messages.any? { |entry| entry[:edits] }
+
+      { "guardrails on" => {}, "guardrails off" => { "guardrails" => { "enabled" => false } },
+        "the strict mode" => { "guardrails" => { "mode" => "strict" } },
+        "call_tool of a declared tool refused" => { "tools" => { "call_tool_declared" => "reject" } } }.each do |name, config|
+        it "is denied by name and through call_tool, with #{name}" do
+          home = File.join(root, "config")
+          with_config_home(home) do
+            path = File.join(home, "samagotchi", "config.yml")
+            File.write(path, YAML.dump((YAML.safe_load_file(path) || {}).merge(config)))
+            config.each { |section, keys| keys.each { |key, value| expect(Samagotchi::Config.get("#{section}.#{key}")).to eq(value) } }
+
+            results = participant_turn([["forget_outputs", args]])
+            expect(results[0]).to denied(format(pair::OWNER_ONLY, "forget_outputs"))
+            expect(asked).to eq([])
+
+            # One call_tool can't be read as it comes to the owner as any
+            # other; allowed (the first option), it is still an error.
+            through = ["chi/forget_outputs", "forget_outputs"].product([args, "not json"])
+                                                              .map { |tool, given| ["call_tool", { "tool" => tool, "args" => given }] }
+            expect(participant_turn(through)).to all(include("Error: "))
+            expect(forgotten?).to be(false)
+          end
+        end
+      end
+
+      it "runs on the owner's turn" do
+        expect(turn([["forget_outputs", args]], origin: { client_id: "web:owner" })[0]).to include("forgot t1")
+        expect(forgotten?).to be(true)
+      end
+    end
+
     # ToolRunner#unwrapped renames call_tool(chi/list_sessions) to
     # list_sessions before the guardrails: a reader the toolkit leaves out
     # (lean) is denied through call_tool as a declared one is by name.

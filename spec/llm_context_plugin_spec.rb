@@ -199,7 +199,7 @@ RSpec.describe Samagotchi::LLMContextPlugin do
                                                   protect_steps: 0, root: Dir.pwd, now: now)
       end
       turn = Samagotchi::LLMContextForget::Turn.new(conversation: entries, context: nil, tally: tally)
-      Samagotchi::LLMContextForget.call(turn, call, llm_context: resolved, apply: apply, now: now, turn_context: run_context)
+      Samagotchi::LLMContextForget.call(turn, call, llm_context: resolved, apply: apply, now: now)
     end
 
     def long_conversation

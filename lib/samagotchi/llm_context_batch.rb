@@ -101,9 +101,7 @@ module Samagotchi
         # A step whose read the protect_steps rule keeps (LLMContextStale.protected_ids).
         step_read: "it holds a read of a file you edited in your last %<steps>s; forget that output with keep " \
                    "(the lines you edit against) or forget the step later",
-        # The agent's big forget in a participant's turn (LLMContextForget#forget).
-        wipe_not_here: "not done: it would stop sending more than half of what this turn sent at its first forget, " \
-                       "and %<where>s; nothing was forgotten; forget less in one call",
+        # Why nobody can be asked (Guard#not_here).
         participant: "a participant's turn can't ask the owner",
         delegate: "a delegate's session has nobody to ask",
         one_turn: "a one-turn run has nobody to ask",
@@ -379,7 +377,7 @@ module Samagotchi
     # every way in. P3 has the agent's way (forget_outputs): its refusals
     # (.refusal, .restore_refusal: words on LLMContextBatch::Refused, the
     # older ones reused where they live). It never asks; a participant's
-    # turn is refused a big forget (.wipe?, LLMContextForget#forget).
+    # turn never gets here (Guardrails::PairBoundary denies the tool).
     #
     # A plugin's way (P5, ctx.conversation: LLMContextPlugin): its rules
     # (.plugin_refusal, .plugin_restore_refusal) and two asks (#plugin_ask):
