@@ -2804,7 +2804,7 @@ RSpec.describe Samagotchi::Schedules do
 
     [["turn_running", { turn_running: true }, "approval", "a question in it waits for your answer"],
      ["awaiting_continue", { awaiting_continue: true }, "continue", "its step-limit question waits for an answer"],
-     # A command's own question, with no turn: the queued turn would wait behind it.
+     # A command's own question, with no turn.
      ["nothing (a command asks)", {}, "hook", "a question in it waits for your answer"]].each do |signal, activity, kind, words|
       %w[same chain].each do |mode|
         it "never turns a #{mode} schedule off while the worker says #{signal}" do
@@ -2972,6 +2972,21 @@ RSpec.describe Samagotchi::Schedules do
           schedules.cancel(entry.id)
           worker_gone
           update_session { |saved| saved.last_turn = nil }
+        end
+      end
+
+      # A command's card (/btw's, say) can open beside the turn and outlive it.
+      [["failed", { error_kind: "auth", error_host: "main" }, "failed", false],
+       ["completed", {}, "fired", true]].each do |outcome, facts, status, on|
+        it "reports a turn that #{outcome} at once, though another question opened during it still waits" do
+          entry = add
+          started = fire_and_ask(entry)
+          expect(tick(started + 300).status).to eq("pending")
+          worker({})
+          turn_ended(outcome, at: started + 400, **facts)
+
+          expect(tick(started + 600).status).to eq(status)
+          expect(stored(entry)).to have_attributes(pending_turn_id: nil, enabled: on)
         end
       end
 

@@ -176,7 +176,9 @@ module Samagotchi
         return waiting || [:skip, "a turn is running in it"] if activity[:turn_running]
         return [:skip, STEP_LIMIT_WORDS, WAITING_ANSWER] if activity[:awaiting_continue]
         return [:skip, WAITING_WORDS] if activity[:input_pending]
-        # A command's own question, with no turn: a queued turn would wait behind it.
+        # A command's own question, with no turn: the owner is in the middle of
+        # something here. A turn queued now would wait behind a loop command's
+        # card, and run beside an anytime one's; both hold the schedule.
         return waiting if waiting
 
         # A chain firing archives the session and stops its worker: a

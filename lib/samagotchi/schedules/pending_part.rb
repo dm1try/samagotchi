@@ -24,8 +24,10 @@ module Samagotchi
       # In this order: the reply (fired), then a question this firing started
       # and the turn has not ended before (waits as long as a live worker holds
       # it, else "no outcome" once expired), then the settled turn (fired when
-      # it completed), then expiry. A session that is gone or whose file is
-      # damaged fails.
+      # it completed), then expiry. A turn a live worker settled is not held by
+      # a question still open: a turn ends after its own questions close, so
+      # that one is another's (an anytime command's card). A session that is
+      # gone or whose file is damaged fails.
       # @return [Outcome] fired, failed, or pending with the entry to store
       def resolve_pending(entry, now)
         session = Session.load(entry.pending_session_id, state_dir: @state_dir)
@@ -35,11 +37,11 @@ module Samagotchi
 
         question = session.pending_question
         if question_started?(question, entry) && !question_after_turn?(question, result.turn)
-          if WorkerLink.resolve(dir, unlink: false).worker_owned?
+          live = WorkerLink.resolve(dir, unlink: false).worker_owned?
+          if live && result.turn.nil?
             return still_pending(entry.with(waiting_seen_at: now.utc.iso8601, last_result: WAITING_TURN), WAITING_TURN)
           end
-
-          return pending_expired?(entry, now) ? no_outcome(entry) : still_pending(entry, WAITING_TURN)
+          return pending_expired?(entry, now) ? no_outcome(entry) : still_pending(entry, WAITING_TURN) unless live
         end
 
         if result.turn
