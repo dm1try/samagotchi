@@ -166,4 +166,30 @@ RSpec.describe Samagotchi::UnansweredLimit do
       expect(seen).to eq([true, true, false, false])
     end
   end
+
+  describe Samagotchi::UnansweredLimit::Countdown do
+    let(:now) { [100.0] }
+
+    def countdown(minutes) = described_class.new(minutes, clock: -> { now[0] })
+
+    it "is over once the looked-at time adds up to the minutes" do
+      limit = countdown(1)
+      11.times { now[0] += 5; expect(limit).not_to be_over }
+      now[0] += 5
+      expect(limit).to be_over
+      expect(limit.waited).to eq(60)
+    end
+
+    it "counts a jump of the clock (the machine slept) as 5 s" do
+      limit = countdown(1)
+      now[0] += 36_000
+      expect(limit).not_to be_over
+      expect(limit.waited).to eq(5)
+    end
+
+    it "is never over without minutes" do
+      limit = countdown(nil)
+      100.times { now[0] += 5; expect(limit).not_to be_over }
+    end
+  end
 end

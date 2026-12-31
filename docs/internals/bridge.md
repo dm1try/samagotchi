@@ -486,6 +486,8 @@ The Bridge exposes:
   the question still open. `chi answer` makes the same check first, from the session file.
 - `POST /session/:id/question/dismiss` — leave the question unanswered (an approval: denied);
   `200`, or `409` when it is no longer pending.
+  A question that nobody answered in time closes by itself: `question_cancelled` with `reason: "unanswered"`, `kind`
+  and `waited_s`; an answer after that gets the same `409` ([Two questions at once](engine.md#two-questions-at-once)).
 - `POST /session/:id/guardrails/wrong` — `{id}`: label this session's System 1 auto-allow as
   one it should have asked about; `200`, `404` for an unknown judgment, `409` if already labelled.
 - `POST /session/:id/blocks/fix` — `{turn_id, lang, source, reason}`: ask again, once, for a block the owner's page

@@ -17,7 +17,7 @@ module Samagotchi
     # the one seat for refusing a queued turn (#refuse_queued_turn), and the
     # first prompt, run as its creator's (#run_initial_prompt). Writes
     # @initial_turn. Reads @session, @session_id, @state_dir, @session_dir,
-    # @wakes, @child_reports, @inbound and @event_log.
+    # @wakes, @engine, @child_reports, @inbound and @event_log.
     module SendersPart
       private
 
@@ -65,6 +65,8 @@ module Samagotchi
         return unless ClientId.owner?(client_id)
 
         ArchiveStore.user_input(@session_id, state_dir: @state_dir)
+        # Also a message that joins the running turn: its questions show again.
+        @engine.person_here
         @wakes.human_input!(interactive: ClientId.interactive?(client_id))
         @child_reports&.release_holds
       end

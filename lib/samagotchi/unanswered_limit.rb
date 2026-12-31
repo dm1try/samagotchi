@@ -17,6 +17,36 @@ module Samagotchi
     # The minutes in an unattended turn while the setting is unset.
     UNATTENDED_MINUTES = 30
 
+    # The time a question has waited, open or in line, against its limit. It
+    # adds up the time between two looks, at most LOOK_MAX of it: a machine
+    # that slept doesn't close a card as it wakes.
+    class Countdown
+      LOOK_MAX = 5.0
+
+      # @return [Float] the seconds counted so far
+      attr_reader :waited
+
+      # @param minutes [Numeric, nil] nil: never over
+      # @param clock [#call] → monotonic seconds
+      def initialize(minutes, clock:)
+        @minutes = minutes
+        @clock = clock
+        @waited = 0.0
+        @looked_at = clock.call
+      end
+
+      # Counts the time since the last look.
+      # @return [Boolean] whether the limit is reached
+      def over?
+        return false if @minutes.nil?
+
+        now = @clock.call
+        @waited += (now - @looked_at).clamp(0.0, LOOK_MAX)
+        @looked_at = now
+        @waited >= @minutes * 60
+      end
+    end
+
     module_function
 
     # Whether nobody is there for a turn: a schedule started it, or another

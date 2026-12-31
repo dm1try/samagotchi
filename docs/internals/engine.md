@@ -866,6 +866,14 @@ answer, a dismiss or a watch's close is only ever the open one's.
   its `watch:`, or when the worker leaves (`QuestionDesk#leave`, from `Engine#shutdown`: `worker_left`; from then on no
   question opens at all). An init task's question ends with its task, not with a turn. An approval in line for a second
   tells the owner once (`LINE_NOTICE`, a `:hook_notice` of `guardrails`).
+- **A question with a limit** (`closes_after:`, minutes, from its asker: `UnansweredLimit.minutes`) ends with reason
+  `unanswered`. One `UnansweredLimit::Countdown` counts its time in line and a new one once it is open; the look at it is
+  under the question lock, after an answer and after a Stop. A result **with an id** was shown and closed, one
+  **without** was never shown (`Approval.settle` and `QuestionDesk#request` give the model other words for each).
+- **After one ended so**, the desk remembers the turn's id: that turn's later questions with a limit aren't opened
+  (`#nobody_answers?`, asked before the line and again with the floor; the log says `question_not_opened`). An answer, a
+  UI's dismiss or the owner's message (`Engine#person_here`, from `Worker::SendersPart#user_input`) forgets it, and
+  `Engine#input_waiting?` exempts. Caps, hooks' questions and `#post` have no limit and always show.
 - **The open question may be older than the running turn** (a command asked while the session was idle): a UI that joins
   draws the snapshot's top-level `pending_question` when `current_turn` has none.
 - **A close is announced before the next question opens**, also one made on another thread (a dismiss, a standing

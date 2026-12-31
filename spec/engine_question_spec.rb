@@ -216,6 +216,28 @@ RSpec.describe "Engine ask_user_question (cross-thread path)" do
       expect(asked).to eq([30, nil, nil, nil])
     end
 
+    it "closes the running turn's question when nobody answers, doesn't open the next, and opens it once a person is there" do
+      engine = build_engine
+      engine.interface = :worker
+      waiting = false
+      allow(Samagotchi::UnansweredLimit).to receive(:minutes).and_return(0.0005)
+      allow(engine).to receive_messages(turn_context: Samagotchi::TurnContext.none(unattended: true).with(id: "t1"))
+      allow(engine).to receive(:input_waiting?) { waiting }
+      events = []
+      engine.subscribe(observer: ->(e) { events << e[:type] if e[:type].to_s.start_with?("question_") })
+
+      expect(JSON.parse(engine.request_question(payload))).to include("unanswered" => true, "id" => String)
+      expect(JSON.parse(engine.request_question(payload)).keys).to eq(%w[unanswered note])
+      expect(events).to eq(%i[question_requested question_cancelled])
+      waiting = true
+      engine.request_question(payload)
+      waiting = false
+      expect(JSON.parse(engine.request_question(payload))).not_to have_key("id")
+      engine.person_here
+      engine.request_question(payload)
+      expect(events.count(:question_requested)).to eq(3)
+    end
+
     it "opens a validated call with wire control tokens stripped from question, options, and header" do
       engine = build_engine
       dirty = payload.merge(

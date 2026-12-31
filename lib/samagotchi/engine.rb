@@ -624,21 +624,6 @@ module Samagotchi
     end
     private :build_turn_endings
 
-    # The question flow (see #initialize for when).
-    def build_question_desk
-      QuestionDesk.new(
-        session: -> { @session },
-        state_dir: -> { session_state_dir },
-        emit: ->(event) { emit_event(nil, event) },
-        # An init task's question ends with its task, not with a turn.
-        cancel_controller: -> { (task = current_init_task) ? task.cancel : active_cancel_controller },
-        interface: -> { interface },
-        user_input: ->(sid) { ArchiveStore.user_input(sid, state_dir: session_state_dir) },
-        notify: ->(text) { hook_notify(text, :info, "guardrails") }
-      )
-    end
-    private :build_question_desk
-
     # The plugins' init tasks and staged tool sets (see #initialize for when).
     def build_plugin_tasks
       PluginTasks.new(

@@ -111,8 +111,18 @@ terminal, and once closed "Nobody answered in 30 min" (an approval's adds "not r
 The model reads that nobody answered, not a "no" (`Approval.settle`; decided by `no one`, and no guard's block in the
 counts):
 `[execute] Error: Nobody answered this approval in time, so the call was not run. This is not a "no" from the user: they may not have seen it. It needed approval (rule git-push, bundle guardrails): git push publishes commits. Do not try it again in this turn, and do not reach the same result another way. Go on with the work that does not need it. End your reply with what was not done and what you need from the user.`
-A later approval of that turn isn't opened; its text starts `Nobody is answering in this turn, so the user was not asked;
-the call was not run.` System 1 gets no label from either.
+After that, later approvals and questions of the same turn aren't opened, so an unattended turn doesn't wait 30 minutes
+for each. The text of such an approval, in its tool row too, starts `Nobody is answering in this turn, so the user was
+not asked; the call was not run.` System 1 still runs first and may allow the call. Cards are shown again, with their
+full time, as soon as somebody is there: any card is answered or dismissed, or your message joins the turn (or waits to
+join it). The next turn starts afresh. System 1 gets no label from a closed approval or from one that wasn't opened.
+
+- **The time is counted, not read from the clock**: at most 5 s for each look at it, so a machine that slept doesn't
+  close a card as it wakes.
+- **An answer or a Stop always wins** over a limit reached at the same moment; an answer after it is refused as no longer
+  pending.
+- **An approval that waits behind another open question** has the same limit there, and ends as one that wasn't opened;
+  the open question stays. If it opens in time, it gets the full time again.
 
 ## Approvals
 
