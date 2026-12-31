@@ -195,6 +195,15 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
     expect(asked.map { |payload| payload[:closes_after] }).to eq([30, nil, nil])
   end
 
+  it "labels a card that closed unanswered none: nobody said what they think of it" do
+    closed = wiring(ask: ->(_) { { error: "cancelled", reason: Samagotchi::UnansweredLimit::REASON, id: "q1" } })
+    verdict = closed.request_approval(verdict_for)
+    expect([verdict.decision, verdict.decided_by]).to eq([:deny, "no one"])
+    expect(log_lines.map { |line| line["kind"] }).to eq(%w[judgment label])
+    expect(log_lines.last["answer"]).to eq("none")
+    expect(log_lines.last).not_to have_key("question_id")
+  end
+
   it "labels a cancelled ask none" do
     cancelled = wiring(ask: ->(_) {})
     verdict = cancelled.request_approval(verdict_for)

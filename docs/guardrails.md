@@ -74,7 +74,7 @@ Who answers:
 - A session's worker (plain `chi`, `chi -p …`, the web): any attached TUI or web page. With none attached,
   the approval waits (in the session file) and shows on attach.
 - `-p … --non-interactive`: nobody; the call is denied ("No one to approve it
-  (non-interactive run)").
+  (non-interactive run)"), and the model is told to go on with the rest and to end with what was not done.
 - A delegated child session (the `delegate` tool), while its parent waits:
   the parent's user, on the parent's own card (the approval relay; see
   [Sessions: Delegating](sessions.md#delegating)). The child's card stays
@@ -106,6 +106,12 @@ a cap and any other question of a hook or a bundle always wait.
 [`session.unanswered_minutes`](configuration.md#per-session-settings) changes it: `N` is the limit in every turn, yours
 too; `0` means never. It is read at each question, so an edit of config.yml counts from the next one, in a running
 session too. The card says how long it waits (`PendingQuestion#closes_after`, from `UnansweredLimit.minutes`).
+
+The model reads that nobody answered, not a "no" (`Approval.settle`; decided by `no one`, and no guard's block in the
+counts):
+`[execute] Error: Nobody answered this approval in time, so the call was not run. This is not a "no" from the user: they may not have seen it. It needed approval (rule git-push, bundle guardrails): git push publishes commits. Do not try it again in this turn, and do not reach the same result another way. Go on with the work that does not need it. End your reply with what was not done and what you need from the user.`
+A later approval of that turn isn't opened; its text starts `Nobody is answering in this turn, so the user was not asked;
+the call was not run.` System 1 gets no label from either.
 
 ## Approvals
 

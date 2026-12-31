@@ -48,7 +48,9 @@ RSpec.describe "Engine guardrail wiring" do
     it "denies at once in a non-interactive run" do
       v = engine.request_approval(asking(engine))
       expect(v).to be_deny
-      expect(v.deny_text).to include("No one to approve it (non-interactive run).")
+      expect(v.deny_text).to eq("denied by guardrail (rule git-push, config): pushes. No one to approve it (non-interactive run). " \
+                                "Do not retry it or reach the same result another way. Go on with the work that does not need it. " \
+                                "End your reply with what was not done and what you need from the user.")
       expect(engine.pending_question).to be_nil
     end
 

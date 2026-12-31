@@ -318,7 +318,8 @@ module Samagotchi
     # @return [Guardrails::Verdict]
     def request_approval(verdict, turn = nil)
       if interface == :non_interactive
-        return verdict.settle!(:deny, decided_by: "no one", note: "No one to approve it (non-interactive run).")
+        return verdict.settle!(:deny, decided_by: "no one", note: "No one to approve it (non-interactive run).",
+                                      advice: Guardrails::Verdict::NOBODY_TO_ASK)
       end
 
       # A plugin tool is asked about by its targets:' label:, else its

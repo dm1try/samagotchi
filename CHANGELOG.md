@@ -20,6 +20,7 @@ and commands may change between minor versions. How releases are made:
 
 - The agent's `forget_outputs` no longer asks before a big forget, and a delegate's session or a one-turn run is no longer refused one. You see it in the conversation and can undo it with `/edits restore`. A bundle's edits still ask, and only bundles' edits count for that. A participant's turn still can't use the tool at all. The tool's text got shorter, so a session with the `forget` layer reads its prompt again once after the update ([docs/guardrails.md](docs/guardrails.md#the-agents-forget-never-asks)).
 - The agent's `forget_outputs` keeps your answers to its questions in its context, like your messages.
+- In a `--non-interactive` run, a call that needs an approval is still refused, but the model is no longer told to ask you, as nobody is there: it goes on with the work that doesn't need the call and ends its reply with what was not done.
 - known-names 0.2.6 is marked as a guard: chi always loads it, also when `bundle.on_demand` lists it.
 
 ### Fixed

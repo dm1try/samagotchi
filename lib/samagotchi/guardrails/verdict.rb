@@ -44,6 +44,10 @@ module Samagotchi
       # What parts a deny's reason from its advice to the model.
       NOT_ASKED = "The user was not asked."
       DO_NOT_RETRY = "Do not retry it or reach the same result another way; ask the user how to proceed."
+      # The advice where nobody can answer: in a --non-interactive run, and
+      # after an approval nobody answered (Approval.settle).
+      GO_ON = "Go on with the work that does not need it. End your reply with what was not done and what you need from the user."
+      NOBODY_TO_ASK = "Do not retry it or reach the same result another way. #{GO_ON}".freeze
 
       attr_reader :decision, :reason, :rule, :source, :scopes, :decided_by
       # The call to dispatch; a hook may have replaced the original one.
@@ -75,6 +79,7 @@ module Samagotchi
         @decided_by = nil
         @legacy = false
         @note = nil
+        @note_first = false
         @voter = nil
         @advice = nil
         @ask_rules = []
@@ -160,10 +165,15 @@ module Samagotchi
       # The user (or the lack of one) settled an ask.
       # @param note [String, nil] for a deny, what the model is told about
       #   the user ("The user declined.", "No one to approve it.")
-      def settle!(decision, decided_by: "user", note: nil)
+      # @param advice [String, nil] for a deny, in place of "Do not retry it…"
+      # @param note_first [Boolean] the deny is about the answer (or that there
+      #   was none), not the rule: its text opens with +note+
+      def settle!(decision, decided_by: "user", note: nil, advice: nil, note_first: ["user", PARENT_AGENT].include?(decided_by))
         @decision = decision
         @decided_by = decided_by
         @note = note
+        @note_first = note_first
+        @advice = advice if advice
         self
       end
 
@@ -175,11 +185,12 @@ module Samagotchi
       # What the model gets for a deny (after the "[tool] Error: " prefix):
       # who decided, why, and not to route around it (or the voter's own
       # advice). A deny on an ask leads with the answer, the user's or a
-      # parent agent's, so it doesn't read as the rule refusing.
+      # parent agent's, or that nobody gave one, so it doesn't read as the
+      # rule refusing.
       def deny_text
         reason = @reason.to_s.strip
         reason += "." unless reason.empty? || reason.match?(/[.!?]\z/)
-        parts = if ["user", PARENT_AGENT].include?(@decided_by) && @note
+        parts = if @note_first && @note
                   [@note, "It needed approval (#{decider}):", reason]
                 else
                   ["#{DENIED} (#{decider}):", reason, @note || NOT_ASKED]

@@ -12,6 +12,8 @@ module Samagotchi
   # have no limit: they wait for the owner.
   module UnansweredLimit
     SETTING = "session.unanswered_minutes"
+    # The cancel reason of a question that closed because nobody answered it.
+    REASON = "unanswered"
     # The minutes in an unattended turn while the setting is unset.
     UNATTENDED_MINUTES = 30
 
@@ -28,7 +30,7 @@ module Samagotchi
       return false if origin.human?
       return true if ClientId.schedule?(origin.client_id)
 
-      # Loaded here: most turns are a person's, and the bundle test kit loads this file.
+      # Loaded here: most turns are a person's.
       require_relative "schedules"
       Schedules.runs_against?(session_id, state_dir: state_dir)
     end

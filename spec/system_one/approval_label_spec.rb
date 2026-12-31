@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "samagotchi/system_one"
+require "samagotchi/unanswered_limit"
 
 RSpec.describe Samagotchi::SystemOne::ApprovalLabel do
   let(:scopes) { %w[once repo] }
@@ -20,6 +21,8 @@ RSpec.describe Samagotchi::SystemOne::ApprovalLabel do
 
   it "saves a cancelled ask as itself, not an answer" do
     expect(of(nil)).to have_attributes(value: "none", by: "none", strength: nil)
+    unanswered = { error: "cancelled", reason: Samagotchi::UnansweredLimit::REASON, id: "q1" }
+    expect(of(unanswered)).to have_attributes(value: "none", by: "none", strength: nil)
   end
 
   it "reads a parent's allow as nothing, and its deny as weak only where it could have allowed" do
