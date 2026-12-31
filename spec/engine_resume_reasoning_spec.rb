@@ -29,7 +29,7 @@ RSpec.describe Samagotchi::Engine, "a step-limit Continue's reasoning" do
   end
 
   def seed_wipe_tally
-    tally = Samagotchi::LLMContextForget::Tally.new(started_chars: 1000, batches: ["b1234"])
+    tally = Samagotchi::LLMContextForget::Tally.new(batches: ["b1234"])
     tool_host.llm_context_turn = Samagotchi::LLMContextForget::Turn.new(conversation: [], context: nil, tally: tally)
     tally
   end
@@ -93,7 +93,7 @@ RSpec.describe Samagotchi::Engine, "a step-limit Continue's reasoning" do
 
       expect(user_turn_tally).not_to equal(seed)
       expect(tool_host.llm_context_turn.tally).not_to equal(user_turn_tally)
-      expect(tool_host.llm_context_turn.tally).to have_attributes(started_chars: nil, batches: [])
+      expect(tool_host.llm_context_turn.tally).to have_attributes(batches: [])
     end
   end
 

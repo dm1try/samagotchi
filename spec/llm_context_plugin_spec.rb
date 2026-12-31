@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "json"
 require "samagotchi/llm_context_plugin"
 require "samagotchi/llm_context_forget"
 require "samagotchi/llm_context_strategy"
@@ -175,7 +176,7 @@ RSpec.describe Samagotchi::LLMContextPlugin do
 
     it "asks before a wipe of more than half (rule llm-context-wipe), counting the turn's earlier edits" do
       entries = conversation
-      tally = Samagotchi::LLMContextForget::Tally.new(started_chars: nil, batches: [])
+      tally = Samagotchi::LLMContextForget::Tally.new(batches: [])
       first = described_class.edit(place(entries, where: :turn, tally: tally), [{ op: :drop, refs: ["step:t1"] }], note: "a",
                                                                                                                    actor: actor)
       expect(first.stored).to eq(["step:t1"])
@@ -203,38 +204,56 @@ RSpec.describe Samagotchi::LLMContextPlugin do
     end
 
     def long_conversation
-      conversation[0...-1] + (4..9).flat_map { |n| step(n, "execute", { "command" => "make #{n}" }, log) } +
+      conversation[0...-1] + (4..14).flat_map { |n| step(n, "execute", { "command" => "make #{n}" }, log) } +
         [{ role: "model", content: "Fixed." }]
     end
 
-    it "doesn't ask for a small edit after the agent's big forget in the same turn" do
-      entries = long_conversation
-      tally = Samagotchi::LLMContextForget::Tally.new(started_chars: nil, batches: [])
-      small = lambda do |ref|
+    describe "in a turn where the agent forgets too" do
+      let(:entries) { long_conversation }
+      let(:tally) { Samagotchi::LLMContextForget::Tally.new(batches: []) }
+
+      def drop(*refs)
         described_class.edit(place(entries, where: :turn, layers: %i[forget], tally: tally, guard: guard(decision: :deny)),
-                             [{ op: :drop, refs: [ref] }], note: "small", actor: actor)
+                             [{ op: :drop, refs: refs }], note: "tidy", actor: actor).stored
       end
 
-      expect(small.call("t9").stored).to eq(["t9"])
-      expect(agent_forgets(entries, %w[t1 t2 t3 t4 t5 t6], tally)).to start_with("forgot 6 steps")
-      expect(small.call("t8").stored).to eq(["t8"])
-      expect(asked).to be_empty
-    end
+      def steps(range) = range.map { |n| "step:t#{n}" }
 
-    it "still asks for the plugin's own wipe after the agent's forget, its edits before a Continue counted" do
-      entries = long_conversation
-      tally = Samagotchi::LLMContextForget::Tally.new(started_chars: nil, batches: [])
-      drop = lambda do |refs|
-        described_class.edit(place(entries, where: :turn, layers: %i[forget], tally: tally, guard: guard(decision: :deny)),
-                             [{ op: :drop, refs: refs }], note: "tidy", actor: actor)
+      it "doesn't ask for a small edit after the agent's big forget" do
+        expect(drop("t14")).to eq(["t14"])
+        expect(agent_forgets(entries, (1..8).map { |n| "t#{n}" }, tally)).to start_with("forgot 8 steps")
+        expect(drop("t13")).to eq(["t13"])
+        expect(asked).to be_empty
       end
 
-      expect(drop.call(%w[step:t1 step:t2 step:t3]).stored.size).to eq(3)
-      agent_forgets(entries, %w[t9], tally)
-      expect(asked).to be_empty
+      it "asks before it drops nearly all that the agent's forget left" do
+        expect(drop("step:t14")).to eq(["step:t14"])
+        agent_forgets(entries, (1..8).map { |n| "t#{n}" }, tally)
 
-      expect(drop.call(%w[step:t4 step:t5 step:t6]).stored).to be_empty
-      expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+        expect(drop(*steps(9..13))).to eq([])
+        expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+      end
+
+      it "counts a dropped stub as the stub, not as the output the agent had forgotten" do
+        agent_forgets(entries, (1..8).map { |n| "t#{n}" }, tally)
+        expect(drop(*steps(1..5)).size).to eq(5)
+        # A second hand of the plugin on its own edit: the forget is under both.
+        expect(drop("t1")).to eq(["t1"])
+
+        expect(drop("t14")).to eq(["t14"])
+        expect(asked).to be_empty
+      end
+
+      it "counts its edits made before a step-limit Continue" do
+        expect(drop(*steps(1..6)).size).to eq(6)
+        # The Continue runs on the saved session, with the same tally.
+        entries.replace(JSON.parse(JSON.generate(entries)).map { |entry| entry.transform_keys(&:to_sym) })
+        agent_forgets(entries, %w[t14], tally)
+        expect(asked).to be_empty
+
+        expect(drop(*steps(7..9))).to eq([])
+        expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+      end
     end
 
     it "refuses what holds the user's drop or another plugin's replace, a whole step's part, and a ref that changed" do

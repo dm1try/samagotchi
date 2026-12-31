@@ -66,18 +66,15 @@ module Samagotchi
     # +tally+: the turn's wipe count (Tally) of its plugins' edits.
     Turn = Data.define(:conversation, :context, :emit, :turn_id, :tally) do
       def initialize(emit: nil, turn_id: nil, tally: nil, **fields)
-        super(**fields, emit: emit, turn_id: turn_id, tally: tally || Tally.new(started_chars: nil, batches: []))
+        super(**fields, emit: emit, turn_id: turn_id, tally: tally || Tally.new(batches: []))
       end
     end
 
-    # What one turn's edits have stopped sending, for the check of a big
-    # wipe (LLMContextBatch::Guard.wipe?): what the view sent when the
-    # turn's first counted edit came (+started_chars+, set then) and the
-    # batches counted (a restored one counts no more: its edits are gone).
-    # Counted: a plugin's edits (LLMContextPlugin, which asks). The agent's
+    # The batches one turn's plugins saved (LLMContextPlugin#wipe? weighs
+    # them; a restored one counts no more: its edits are gone). The agent's
     # forgets are free, so they are left out: else a big one would make a
     # plugin's small edit after it ask.
-    Tally = Struct.new(:started_chars, :batches, keyword_init: true)
+    Tally = Struct.new(:batches, keyword_init: true)
 
     # One output a call may name: its entry, its ToolIds ref, its tool,
     # its text (without the "[name]" lead) and its step; +offset+: what
@@ -255,40 +252,6 @@ module Samagotchi
 
       Forgotten.new(refs: result.stored, refused: refused, batch_id: result.batch_id, freed_chars: result.freed_chars,
                     tail_chars: result.tail_chars, counts: plan.counts)
-    end
-
-    # What the turn's counted edits stop sending, in chars: the view of
-    # +conversation+ without the edits of the turn's +batches+, less the
-    # view with them and the new +places+ applied. Public: a plugin's wipe
-    # count is the same (LLMContextPlugin).
-    def stopped_chars(conversation, layers, batches, places, now)
-      view = LLMContextView.new(strategy: layers)
-      without = conversation.dup
-      with = conversation.dup
-      conversation.each_with_index do |entry, index|
-        own = LLMContextEdit.on(entry).values.select { |edit| edit.batch && batches.include?(edit.batch) }
-        next if own.empty?
-
-        without[index] = entry.dup
-        with[index] = entry.dup
-        own.each do |edit|
-          LLMContextEdit.remove(without[index], edit.id)
-          LLMContextEdit.store(with[index], edit.with(applied_at: edit.applied_at || now))
-        end
-      end
-      places.each do |index, edit|
-        with[index] = with[index].dup if with[index].equal?(conversation[index])
-        LLMContextEdit.store(with[index], edit.with(applied_at: now))
-      end
-      LLMContextView.chars(view.messages(without)) - LLMContextView.chars(view.messages(with))
-    end
-
-    # "turn 4", "turns 1–6": the turns the built edits reach (a
-    # plugin's card says them: LLMContextPlugin).
-    def turns_words(conversation, places)
-      numbers = LLMContextListing.turn_numbers(conversation)
-      reached = places.map { |index, _| numbers[index] }.uniq.minmax
-      reached.first == reached.last ? "turn #{reached.first}" : "turns #{reached.first}–#{reached.last}"
     end
 
     # A dry run's answer: what the call would forget, what it frees and

@@ -303,7 +303,7 @@ RSpec.describe Samagotchi::LLMContextForget do
       result = forget(entries, big, turn: turn)
 
       expect(result).to start_with("forgot 5 steps and 1 answer (b")
-      expect(turn.tally).to have_attributes(started_chars: nil, batches: [])
+      expect(turn.tally).to have_attributes(batches: [])
     end
 
     it "never covers a message of the user's or a peer's, or the newest answer" do

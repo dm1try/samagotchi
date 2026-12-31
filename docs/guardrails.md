@@ -388,9 +388,9 @@ A plugin's `ctx.conversation` ([plugins.md](plugins.md#editing-what-the-model-is
 replaces without a card, except two cases:
 
 - `llm-context-edit`: a change to an entry that is not the model's (the user's message, a participant's, a note).
-- `llm-context-wipe`: a batch that would stop sending more than half of what the turn's sent context was when its first
-  plugin edit came (a fixed bound, no setting). All plugins' edits of the turn count together, across a step-limit
-  Continue too; the agent's own forgets don't count.
+- `llm-context-wipe`: a batch with which the turn's plugin edits would stop sending more than half of what the model would
+  be sent now without them (a fixed bound, no setting). All plugins' edits of the turn count together, across a
+  step-limit Continue too. What the agent forgot itself counts on neither side.
 
 The card (source `chi`, decided by core, `Allow once` or `Deny`, a fresh ask every time) names the bundle and says what
 the edit covers, from which turns, its note, and the cost ("Frees about 118k tokens. The next request reads what comes

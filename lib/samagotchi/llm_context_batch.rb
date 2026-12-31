@@ -382,8 +382,8 @@ module Samagotchi
     # A plugin's way (P5, ctx.conversation: LLMContextPlugin): its rules
     # (.plugin_refusal, .plugin_restore_refusal) and two asks (#plugin_ask):
     # rule llm-context-wipe, when the plugins' edits in one turn would stop
-    # sending more than half of what the turn sent at the first of them
-    # (.wipe?), and rule llm-context-edit, an edit of an entry that is not
+    # sending more than half of what would be sent now without them
+    # (.wipe?, LLMContextPlugin), and rule llm-context-edit, an edit of an entry that is not
     # the model's or a tool's (a message of the user's, a participant's or a
     # peer's, a note). Each is the approval card (Allow once or Deny), asked
     # fresh each time as the agent's plugin_reload card is
@@ -405,9 +405,9 @@ module Samagotchi
       # read again and +between_turns+ (the cost says "the next turn").
       PluginAsk = Data.define(:who, :what, :turns, :note, :freed_chars, :tail_chars, :between_turns)
 
-      # Whether +stopped+ chars, of the +started+ the turn began with, is
-      # more than half (a fixed bound, design 6: no setting).
-      def self.wipe?(started:, stopped:) = started.to_i.positive? && stopped * 2 > started
+      # Whether +stopped+ chars, of the +sent+ ones, are more than half (a
+      # fixed bound, design 6: no setting).
+      def self.wipe?(sent:, stopped:) = sent.positive? && stopped * 2 > sent
 
       # Why the agent (+actor+ "model") may not forget +target+ (an
       # LLMContextRefs Entry or Step) of +conversation+, nil when it may: a
