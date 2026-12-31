@@ -233,7 +233,7 @@ test("closesText: how long an open card waits, from its own field; none for one 
 });
 
 test("a relayed card closed without an answer here says where the question went, never a deny", () => {
-  assert.equal(resultText(relayed, { cancelled: true, reason: "answered_on_child" }), "Answered in ab12cd34");
+  assert.equal(resultText(relayed, { cancelled: true, reason: "answered_on_child" }), "Closed in ab12cd34");
   assert.equal(resultText(relayed, { cancelled: true, reason: "child_gone" }), "ab12cd34's worker is gone");
   assert.equal(resultText(relayed, { cancelled: true, reason: "user" }), "Left open in ab12cd34 (user)");
   // A dismiss here denied it, as for the session's own approvals.

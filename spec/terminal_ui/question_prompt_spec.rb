@@ -159,7 +159,7 @@ RSpec.describe Samagotchi::TerminalUI::QuestionPrompt, "approval" do
 
     it "says where it went when it closed with no answer here, never a deny unless dismissed" do
       prompt = described_class.new(relayed)
-      expect(prompt.closed_text("answered_on_child")).to eq("(answered in ab12cd34)")
+      expect(prompt.closed_text("answered_on_child")).to eq("(closed in ab12cd34)")
       expect(prompt.closed_text("child_gone")).to eq("(ab12cd34's worker is gone)")
       expect(prompt.closed_text("user")).to eq("(left open in ab12cd34)")
       expect(prompt.closed_text("dismissed")).to eq("(denied)")
@@ -184,7 +184,7 @@ RSpec.describe Samagotchi::TerminalUI::QuestionPrompt, "approval" do
       expect(prompt.slot.fit(width: 80, height: nil).first(2))
         .to eq(["delegate ab12cd34 asks: Cost cap", "  delegate ab12cd34 · push it"])
       expect(prompt.closed_text("dismissed")).to eq("(dismissed)")
-      expect(prompt.closed_text("answered_on_child")).to eq("(answered in ab12cd34)")
+      expect(prompt.closed_text("answered_on_child")).to eq("(closed in ab12cd34)")
     end
 
     it "on the delegate's own side says it waits in the parent too, until the mark clears" do

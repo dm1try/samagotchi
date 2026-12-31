@@ -245,7 +245,7 @@ module Samagotchi
       question = report.relay
       label = Tools::DelegateRelay.label(question)
       line = if Session.load(report.child_id, state_dir: @state_dir).pending_question&.id.to_s != question.id.to_s
-               Tools::DelegateRelay.line(label, "answered on the child")
+               Tools::DelegateRelay.line(label, Tools::DelegateRelay::CLOSED_ON_CHILD)
              elsif relay.relay_desk.settled?(report.child_id, question.id)
                Tools::DelegateRelay.line(label, "answered on a relay already; it waits for the user on the child")
              else

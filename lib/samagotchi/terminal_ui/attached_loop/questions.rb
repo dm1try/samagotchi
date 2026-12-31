@@ -136,7 +136,7 @@ module Samagotchi
           when 200
             @answered_ids << @question.id
             close_question(@question.answer_text(answer))
-          when 409 then close_question("(already answered in another UI)")
+          when 409 then close_question("(already closed)")
           when 408 then @screen.commit("could not answer (#{ExitLines::LATE})")
           else
             detail = reply.json&.fetch("detail", nil) || reply.json&.fetch("error", nil)
@@ -155,7 +155,7 @@ module Samagotchi
           reply = @client.dismiss_question(id: @question.id)
           case reply.status
           when 200 then close_question(@question.approval? ? "(denied)" : "(cancelled)")
-          when 409 then close_question("(question already closed in another UI)")
+          when 409 then close_question("(already closed)")
           when 404 then @screen.commit("#{stale_worker("dismiss questions")}; Ctrl-C cancels the turn")
           when 408 then @screen.commit("could not dismiss the question (#{ExitLines::LATE}); Ctrl-C cancels the turn")
           else

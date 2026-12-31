@@ -899,7 +899,7 @@ RSpec.describe Samagotchi::Worker, "delegate reports" do
 
         _prompt, lines = next_turn
         expect(relayed).to be_empty
-        expect(lines.map(&:text)).to eq([report_text("hook question relayed to your user: Cost cap → answered on the child")])
+        expect(lines.map(&:text)).to eq([report_text("hook question relayed to your user: Cost cap → closed on the child")])
       end
 
       it "keeps the ring and the cursor when the card is stopped, and offers it again at the user's next turn (H1)" do

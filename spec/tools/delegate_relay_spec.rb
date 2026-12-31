@@ -203,16 +203,16 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "approval relay" do
       { error: "cancelled", reason: watch.call, id: "pq" }
     end
     expect(wait).to eq("session: #{child.id}\nstatus: answered\n" \
-                       "approval relayed to your user: execute: git push → answered on the child\n---\nanswered there")
+                       "approval relayed to your user: execute: git push → closed on the child\n---\nanswered there")
     expect(client.posts.map { |p| p[:action] }).to eq(%w[opened])
   end
 
-  it "says answered on the child when the child took another answer before the parent's (409)" do
+  it "says closed on the child when the child took another answer before the parent's (409)" do
     update(child, pending_question: approval)
     user_answers("Allow once", 0)
     client.status = 409
     client.on_answered = -> { finish_child }
-    expect(wait).to include("→ answered on the child\n---\npushed")
+    expect(wait).to include("→ closed on the child\n---\npushed")
   end
 
   it "closes the card when the child's worker is gone, and reports the worker gone" do

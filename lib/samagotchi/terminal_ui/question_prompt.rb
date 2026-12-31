@@ -103,7 +103,7 @@ module Samagotchi
         return "(question cancelled)" unless @delegate
 
         case reason.to_s
-        when "answered_on_child" then "(answered in #{@delegate})"
+        when "answered_on_child" then "(closed in #{@delegate})"
         when "child_gone" then "(#{@delegate}'s worker is gone)"
         # A relayed hook question's dismissal: the hook decides what it means.
         when "dismissed" then approval? ? "(denied)" : "(dismissed)"
