@@ -66,7 +66,8 @@ module Samagotchi
     end
 
     # The minutes a question of +turn+ waits, read now: the session's own
-    # setting (chi --set), else config.yml's.
+    # setting (chi --set), else config.yml's. 0 or less, and a value that is
+    # no whole number (`off`: the entry's invalid:), is never.
     # @param turn [TurnContext, nil] nil: asked outside a turn
     # @return [Integer, nil] nil: it never closes by itself
     def minutes(turn)

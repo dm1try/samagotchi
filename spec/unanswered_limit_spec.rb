@@ -92,6 +92,17 @@ RSpec.describe Samagotchi::UnansweredLimit do
       with_env("SAMAGOTCHI_SESSION_UNANSWERED_MINUTES" => "-1") { expect(minutes(true)).to be_nil }
     end
 
+    it "is never for a value that is no whole number, with the config warning" do
+      allow(Samagotchi::Log).to receive(:warn)
+      ["off", "false", "no limit", "0.5"].each do |value|
+        config(value)
+        expect([minutes(true), minutes(false)]).to eq([nil, nil]), value
+      end
+      with_env("SAMAGOTCHI_SESSION_UNANSWERED_MINUTES" => "off") { expect(minutes(true)).to be_nil }
+      expect(Samagotchi::Log).to have_received(:warn)
+        .with(:config, "invalid_value", echo: a_string_ending_with('"no limit" — using 0'), key: "session.unanswered_minutes").at_least(:once)
+    end
+
     it "is the session's own number first (chi --set)" do
       config(5)
       expect([minutes(true, set: 45), minutes(false, set: 45), minutes(true, set: 0)]).to eq([45, 45, nil])
