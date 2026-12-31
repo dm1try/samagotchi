@@ -2729,7 +2729,7 @@ RSpec.describe Samagotchi::Schedules do
         outcome = schedules.tick(now: Time.now + 120).outcomes.first
 
         expect([outcome.status, outcome.detail]).to eq(["skipped", reason])
-        expect(schedules.lookup(entry.id).skips).to eq(snapshot[:awaiting_continue] ? 0 : 1)
+        expect(schedules.lookup(entry.id).skips).to eq(1)
         lock.release
       end
     end
@@ -2778,9 +2778,10 @@ RSpec.describe Samagotchi::Schedules do
       saved.save(state_dir: dir)
     end
 
-    def ask(at:, kind: "approval")
+    # No status: an older chi's file.
+    def ask(at:, kind: "approval", status: "pending")
       update_session do |saved|
-        saved.pending_question = Samagotchi::PendingQuestion.new(id: "question", kind: kind, created_at: at.iso8601(3))
+        saved.pending_question = Samagotchi::PendingQuestion.new(id: "question", kind: kind, created_at: at.iso8601(3), status: status)
       end
     end
 
@@ -2845,6 +2846,31 @@ RSpec.describe Samagotchi::Schedules do
       worker({ turn_running: true })
       expect(tick(due(entry))).to have_attributes(status: "skipped", detail: "a turn is running in it", code: nil)
       expect(stored(entry).skips).to eq(1)
+    end
+
+    it "takes a question with no status as open, and one that is cancelled as none" do
+      entry = add
+      worker({ turn_running: true })
+      ask(at: Time.now, status: nil)
+      expect(tick(due(entry)).code).to eq(code)
+      ask(at: Time.now, status: "cancelled")
+      expect(tick(due(entry) + 300)).to have_attributes(status: "skipped", detail: "a turn is running in it", code: nil)
+      expect(stored(entry).skips).to eq(1)
+    end
+
+    it "counts the skips of a step-limit offer with no open question: nobody can answer it" do
+      entry = add
+      worker({ awaiting_continue: true })
+      12.times { |n| expect(tick(due(entry) + (n * 300))).to have_attributes(detail: step_limit_words, code: nil) }
+      expect(stored(entry)).to have_attributes(enabled: false, skips: 12)
+    end
+
+    it "looks at the open question before a message queued behind it" do
+      entry = add
+      worker({ input_pending: true, awaiting_continue: true })
+      ask(at: Time.now)
+      expect(tick(due(entry))).to have_attributes(status: "skipped", detail: question_words, code: code)
+      expect(stored(entry).skips).to eq(0)
     end
 
     it "fires at the next tick after the answer" do
@@ -2975,6 +3001,38 @@ RSpec.describe Samagotchi::Schedules do
         end
       end
 
+      # A leaving worker takes no answer any more, a starting one drops what
+      # the one before it saved; a newer chi's still runs its turn, and its
+      # own chi web or terminal answers it.
+      { "leaving" => "failed", "starting" => "failed", "of a newer chi" => "pending" }.each do |state, status|
+        it "is #{status} past the window with a worker that is #{state}" do
+          entry = add
+          started = fire_and_ask(entry)
+          case state
+          when "leaving" then @lock.mark_leaving(wait: 60)
+          when "starting" then File.delete(File.join(session_dir, Samagotchi::WorkerSidecar::FILE))
+          else
+            Samagotchi::WorkerSidecar.new(port: 9, session_id: id, pid: Process.pid, protocol: Samagotchi::WorkerLink::PROTOCOL + 1)
+                                     .write(session_dir)
+          end
+          expect(tick(started + six_hours).status).to eq(status)
+        end
+      end
+
+      it "doesn't wait for a question that is cancelled" do
+        entry = add
+        started = fire_and_ask(entry)
+        ask(at: started + 5, status: "cancelled")
+        expect(tick(started + six_hours)).to have_attributes(status: "failed", detail: "no outcome")
+      end
+
+      it "reports a settled turn whose end and an open question have the same time" do
+        entry = add
+        started = fire_and_ask(entry)
+        turn_ended("completed", at: started + 5)
+        expect(tick(started + 300).status).to eq("fired")
+      end
+
       # A command's card (/btw's, say) can open beside the turn and outlive it.
       [["failed", { error_kind: "auth", error_host: "main" }, "failed", false],
        ["completed", {}, "fired", true]].each do |outcome, facts, status, on|
@@ -3065,7 +3123,7 @@ RSpec.describe Samagotchi::Schedules do
                                .write(File.dirname(input))
       client = instance_double(Samagotchi::BridgeClient, get: [200, { input_pending: false, awaiting_continue: true }])
       allow(Samagotchi::BridgeClient).to receive(:new).and_return(client)
-      expect(tick).to eq(["its step-limit question waits for an answer", "waiting_for_answer"])
+      expect(tick).to eq(["its step-limit question waits for an answer", nil])
       lock.release
 
       Samagotchi::Session.mark_stopped(anchor, state_dir: dir)

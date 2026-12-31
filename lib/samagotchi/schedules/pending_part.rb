@@ -5,6 +5,7 @@ require_relative "../log"
 require_relative "../session"
 require_relative "../turn_outcome"
 require_relative "../worker_link"
+require_relative "busy_part"
 require_relative "prune_part"
 
 module Samagotchi
@@ -35,9 +36,9 @@ module Samagotchi
         result = TurnOutcome.for(session, entry.pending_turn_id, session_dir: dir)
         return Outcome.new(id: entry.id, title: entry.title, status: "fired", detail: result.detail, entry: entry) if result.replied
 
-        question = session.pending_question
+        question = open_question(session)
         if question_started?(question, entry) && !question_after_turn?(question, result.turn)
-          live = WorkerLink.resolve(dir, unlink: false).worker_owned?
+          live = answerable?(dir)
           if live && result.turn.nil?
             return still_pending(entry.with(waiting_seen_at: now.utc.iso8601, last_result: WAITING_TURN), WAITING_TURN)
           end
@@ -59,6 +60,18 @@ module Samagotchi
         # This schedule's failure, never the tick's: the others go on.
         Log.warn(:worker, "schedule_session_damaged", sid: entry.pending_session_id, id: entry.id, msg: e.message)
         Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "session file damaged", entry: entry)
+      end
+
+      # Whether the session's worker can still take an answer: a live one, or
+      # a newer chi's (WorkerLink::Skew: this chi can't drive it, but its turn
+      # runs on and its own chi web or terminal answers the card). Not one
+      # that is leaving (its Bridge is closed), nor one still starting (it
+      # drops the question the worker before it saved).
+      def answerable?(dir)
+        case WorkerLink.resolve(dir, unlink: false)
+        when WorkerLink::Live, WorkerLink::Skew then true
+        else false
+        end
       end
 
       def still_pending(entry, detail)

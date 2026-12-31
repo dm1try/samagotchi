@@ -170,16 +170,18 @@ module Samagotchi
         end
         return [:skip, "its worker is not answering"] if activity.nil?
 
-        # The question comes from the tick's listing, seconds old at most: a
-        # wrong guess costs one skip of the other kind.
+        # An open question first, whatever else goes on, a command's own with no
+        # turn too: a turn queued now would wait behind a loop command's card,
+        # and run beside an anytime one's; both hold the schedule. It comes
+        # from the tick's listing, seconds old at most: a wrong guess costs one
+        # skip of the other kind.
         waiting = question_skip(links.session(target))
-        return waiting || [:skip, "a turn is running in it"] if activity[:turn_running]
-        return [:skip, STEP_LIMIT_WORDS, WAITING_ANSWER] if activity[:awaiting_continue]
-        return [:skip, WAITING_WORDS] if activity[:input_pending]
-        # A command's own question, with no turn: the owner is in the middle of
-        # something here. A turn queued now would wait behind a loop command's
-        # card, and run beside an anytime one's; both hold the schedule.
         return waiting if waiting
+        return [:skip, "a turn is running in it"] if activity[:turn_running]
+        return [:skip, WAITING_WORDS] if activity[:input_pending]
+        # The offer with no question saved (yet, or any more): it counts, so
+        # an offer nobody can answer never holds the schedule for good.
+        return [:skip, STEP_LIMIT_WORDS] if activity[:awaiting_continue]
 
         # A chain firing archives the session and stops its worker: a
         # terminal or a web tab on it would be cut off. A queued turn into
@@ -194,9 +196,17 @@ module Samagotchi
       # The skip of an open question, nil with none. Only for a session whose
       # worker is live: with no worker a saved question waits for no one.
       def question_skip(session)
-        question = session&.waiting_question(live: true) or return nil
+        question = open_question(session) or return nil
 
-        [:skip, question[:kind] == ContinueOffer::KIND ? STEP_LIMIT_WORDS : WAITING_ANSWER_WORDS, WAITING_ANSWER]
+        [:skip, question.kind == ContinueOffer::KIND ? STEP_LIMIT_WORDS : WAITING_ANSWER_WORDS, WAITING_ANSWER]
+      end
+
+      # The session's saved question while it is open: not a cancelled one; a
+      # file from before the status has none.
+      # @return [PendingQuestion, nil]
+      def open_question(session)
+        question = session&.pending_question
+        question if question&.id && [nil, "pending"].include?(question.status)
       end
 
       # The worker's activity snapshot, :old when it has no /activity route, or

@@ -172,11 +172,12 @@ the tick says to restart that worker.
 
 - `turn_running`, `input_pending` or `awaiting_continue` ⇒ busy, in both modes.
 - **A question waits for your answer** (an approval, a cost cap, the model's or a
-  command's question, the step limit; read from the session's file, the step limit
-  from `awaiting_continue` too) ⇒ a skip in both modes that **counts nothing**, code
+  command's question, the step limit; read from the session's file, before the signals
+  above) ⇒ a skip in both modes that **counts nothing**, code
   `waiting_for_answer`: "a question in it waits for your answer", or "its step-limit
   question waits for an answer". `skips` stays as it is, so the schedule never turns
-  itself off for it, and goes on after you answer. An older worker without the route
+  itself off for it, and goes on after you answer. A cancelled question is none, and
+  `awaiting_continue` with no open question in the file is a skip that counts. An older worker without the route
   is read the same way in `same` mode.
 - `open_streams` (a terminal attached, or a web tab open on the session) counts
   **only for chain mode**: a chain firing archives the session and stops its
@@ -358,7 +359,8 @@ gone and no default is configured) turns one off the same way, code `model_missi
 beside words naming the session's model and the fix. A flaky failure (a connection,
 a 5xx, a timeout) keeps the `max_failures` budget. A turn with no outcome stays pending until its hard limit, derived from the
 schedule interval (at least 10 minutes and at most 6 hours), then counts as a failure
-with reason `no outcome`. While the turn waits for your answer and its worker is there,
+with reason `no outcome`. While the turn waits for your answer and its worker can take one (it runs, a newer
+chi's too, and is neither starting nor leaving),
 it stays pending however long that takes ("turn is waiting for an answer"), and the
 limit counts from the last tick that saw it waiting (`waiting_seen_at`): after your
 answer the turn has the whole time again. If no tick ran while it waited (the laptop
