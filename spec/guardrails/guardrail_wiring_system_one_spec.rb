@@ -187,6 +187,14 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
     expect(log_lines.last["answer"]).to eq("deny")
   end
 
+  it "gives the card its turn's limit: none in a person's turn or outside one" do
+    asked = []
+    w = wiring(ask: ->(payload) { (asked << payload) && nil })
+    turn = Samagotchi::TurnContext.none(session: session)
+    [turn.with(unattended: true), turn, nil].each { |one| w.request_approval(verdict_for, one) }
+    expect(asked.map { |payload| payload[:closes_after] }).to eq([30, nil, nil])
+  end
+
   it "labels a cancelled ask none" do
     cancelled = wiring(ask: ->(_) {})
     verdict = cancelled.request_approval(verdict_for)

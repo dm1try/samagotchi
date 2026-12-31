@@ -540,7 +540,9 @@ KernelLoop has its own `Turn` struct, a run's.
   `new_turn_context`): a schedule started it, or a sender that is no person (`ClientId.human?`) did in a session a
   schedule runs against (`Schedules.runs_against?`: an enabled entry's `head`, or any entry's `pending_session_id`; one
   quiet read of `schedules.json`, no session listing, false when it can't be read). A person's Continue of such a turn
-  is a person's turn.
+  is a person's turn. The two askers whose questions may close by themselves, `GuardrailWiring#request_approval` and
+  `Engine#request_question`, turn it into the question's `closes_after` (`UnansweredLimit.minutes(turn)`, minutes; nil:
+  it waits for good, always so with no turn). A hook's `ask_user`, a cap, a relayed card and the step limit give none.
 - The live bits are objects it holds, not copies: `session` (working-set pins read at call time), `controller`,
   `git` (`Guardrails::GitInfo`, the per-turn git cache).
 - **Down the tool path it is an argument**: `ModelBackend#complete(context:)` → `KernelLoop#run` / `ChatLoop::Run` →

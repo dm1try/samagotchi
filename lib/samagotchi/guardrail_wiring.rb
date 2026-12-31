@@ -19,6 +19,7 @@ require_relative "tool_activity"
 require_relative "turn_origin"
 require_relative "grants"
 require_relative "participant_turn_mode"
+require_relative "unanswered_limit"
 
 module Samagotchi
   # An Engine's tool guardrails: who can approve (the interface), the YAML
@@ -313,7 +314,7 @@ module Samagotchi
     # model. A --non-interactive run has no one to ask and denies at once.
     # @param verdict [Guardrails::Verdict]
     # @param turn [TurnContext, nil] the call's turn (its author, the
-    #   participant's name); nil: the owner's
+    #   participant's name, how long the card waits); nil: the owner's, no limit
     # @return [Guardrails::Verdict]
     def request_approval(verdict, turn = nil)
       if interface == :non_interactive
@@ -359,7 +360,8 @@ module Samagotchi
       # The card and the session file carry the facts as the hash they were.
       # Its id is given here, so only an answer to this very question counts.
       question_id = SecureRandom.uuid
-      answer = @ask.call(payload.merge(id: question_id, approval: payload[:approval].to_h))
+      answer = @ask.call(payload.merge(id: question_id, approval: payload[:approval].to_h,
+                                       closes_after: UnansweredLimit.minutes(turn)))
       answer = Guardrails::Approval.own_answer(answer, question_id)
       system_one_label(judgment, answer, payload)
       Guardrails::Approval.settle(verdict, answer, payload[:approval].scopes)

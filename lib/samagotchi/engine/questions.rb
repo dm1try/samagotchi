@@ -2,6 +2,7 @@
 
 require_relative "../output_formatter"
 require_relative "../question_asked"
+require_relative "../unanswered_limit"
 
 module Samagotchi
   class Engine
@@ -20,12 +21,15 @@ module Samagotchi
       # Ask the model's question (ask_user_question): the tool host's
       # Services#question_handler, called on the turn thread with the payload
       # Tools::AskUserQuestion.validate made (QuestionDesk#request), after
-      # the :question_asked hooks (QuestionAsked) gave the step its refs; a
-      # --non-interactive run has no one to ask, so they don't fire there.
+      # the :question_asked hooks (QuestionAsked) gave the step its refs, with
+      # how long the turn's questions wait (UnansweredLimit). A
+      # --non-interactive run has no one to ask: no hooks, no limit there.
       # @param payload [Hash] {question:, options:, header:, multi_select:, allow_freeform:}
       # @return [String] normalized answer JSON
       def request_question(payload)
-        payload = question_asked(QuestionAsked::KIND_QUESTION, payload) unless interface == :non_interactive
+        unless interface == :non_interactive
+          payload = question_asked(QuestionAsked::KIND_QUESTION, payload).merge(closes_after: UnansweredLimit.minutes(turn_context))
+        end
         @question_desk.request(payload)
       end
 

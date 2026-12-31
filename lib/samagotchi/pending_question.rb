@@ -20,7 +20,10 @@ module Samagotchi
   # mark ({parent_id:, parent_short:, relay_id:}, QuestionDesk#annotate);
   # refs: the refs on the reply that asks ({match:, kind:, target:, …},
   # the :question_asked hooks', QuestionAsked; display only, checked again
-  # where a saved one reaches a UI).
+  # where a saved one reaches a UI); closes_after: the minutes it waits for
+  # an answer before it closes by itself, given by its asker
+  # (UnansweredLimit.minutes; nil: it waits for good, as a cap, a hook's
+  # question and the step limit do).
   # approval, relay, context, relayed_to and refs stay as given (string
   # keys inside after a load). A field may be nil (unset).
   #
@@ -29,7 +32,7 @@ module Samagotchi
   # member order with unset fields left out. .from_file reads either back.
   PendingQuestion = Data.define(:id, :question, :options, :header, :multi_select, :allow_freeform, :effects, :user_only,
                                 :kind, :hook, :approval, :relay, :limit, :context, :status, :created_at, :relayed_to,
-                                :refs) do
+                                :refs, :closes_after) do
     def initialize(**fields)
       super(**members.to_h { |m| [m, nil] }, **fields)
     end

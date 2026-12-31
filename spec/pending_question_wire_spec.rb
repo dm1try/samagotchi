@@ -57,6 +57,19 @@ RSpec.describe "the pending question on the wire and on disk" do
     expect(saved_record).to be_nil
   end
 
+  it "saves and announces how long an approval waits, and nothing for one that waits for good" do
+    thread = open_in_background(approval.merge(closes_after: 30))
+    expect([requested[:closes_after], saved_record["closes_after"]]).to eq([30, 30])
+    desk.cancel("user", id: requested[:id])
+    join!(thread, "the question")
+    events.clear
+
+    thread = open_in_background(approval.merge(closes_after: nil))
+    expect([requested.key?(:closes_after), saved_record.key?("closes_after")]).to eq([false, false])
+    desk.cancel("user", id: requested[:id])
+    join!(thread, "the question")
+  end
+
   it "hands a sync handler the Hash the event carries (symbol keys, same order)" do
     seen = []
     desk.sync_handler = lambda { |pending|

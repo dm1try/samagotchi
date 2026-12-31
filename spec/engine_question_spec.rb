@@ -196,6 +196,26 @@ RSpec.describe "Engine ask_user_question (cross-thread path)" do
       expect(result_box[:error]).to be_nil
     end
 
+    it "hands the desk the running turn's limit for the model's question; none in a one-turn run, which asks nobody" do
+      engine = build_engine
+      asked = []
+      allow(engine.question_desk).to receive(:request) { |given| asked << given[:closes_after] }
+      allow(engine).to receive(:question_asked) { |_kind, fields| fields }
+      unattended = Samagotchi::TurnContext.none(unattended: true)
+      ask = lambda do |turn, interface = :worker|
+        allow(engine).to receive(:turn_context).and_return(turn)
+        engine.interface = interface
+        engine.request_question(payload)
+      end
+
+      ask.call(unattended)
+      ask.call(unattended.with(unattended: false))
+      ask.call(nil)
+      ask.call(unattended, :non_interactive)
+
+      expect(asked).to eq([30, nil, nil, nil])
+    end
+
     it "opens a validated call with wire control tokens stripped from question, options, and header" do
       engine = build_engine
       dirty = payload.merge(
