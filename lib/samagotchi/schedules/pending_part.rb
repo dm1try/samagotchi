@@ -4,6 +4,8 @@ require "time"
 require_relative "../log"
 require_relative "../session"
 require_relative "../turn_outcome"
+require_relative "../worker_link"
+require_relative "prune_part"
 
 module Samagotchi
   class Schedules
@@ -14,35 +16,30 @@ module Samagotchi
     module PendingPart
       PENDING_MIN_SECONDS = 10 * 60
       PENDING_MAX_SECONDS = 6 * 60 * 60
+      # What a pending firing says while its turn waits for the owner's answer.
+      WAITING_TURN = "turn is waiting for an answer"
 
       private
 
-      def pending_detail(entry)
-        session = Session.load(entry.pending_session_id, state_dir: @state_dir)
-        question = session.pending_question
-        return "turn is waiting for an answer" if question_started?(question, entry)
-
-        "waiting for turn #{entry.pending_turn_id}"
-      rescue Session::NotFound, *DAMAGED
-        "waiting for turn #{entry.pending_turn_id}"
-      end
-
       # In this order: the reply (fired), then a question this firing started
-      # and the turn has not ended before (waits, or "no outcome" once
-      # expired), then the settled turn (fired when it completed), then
-      # expiry. A session that is gone or whose file is damaged fails.
+      # and the turn has not ended before (waits as long as a live worker holds
+      # it, else "no outcome" once expired), then the settled turn (fired when
+      # it completed), then expiry. A session that is gone or whose file is
+      # damaged fails.
+      # @return [Outcome] fired, failed, or pending with the entry to store
       def resolve_pending(entry, now)
         session = Session.load(entry.pending_session_id, state_dir: @state_dir)
-        result = TurnOutcome.for(session, entry.pending_turn_id,
-                                 session_dir: Session.session_dir(entry.pending_session_id, state_dir: @state_dir))
+        dir = Session.session_dir(entry.pending_session_id, state_dir: @state_dir)
+        result = TurnOutcome.for(session, entry.pending_turn_id, session_dir: dir)
         return Outcome.new(id: entry.id, title: entry.title, status: "fired", detail: result.detail, entry: entry) if result.replied
 
         question = session.pending_question
         if question_started?(question, entry) && !question_after_turn?(question, result.turn)
-          return nil unless pending_expired?(entry, now)
+          if WorkerLink.resolve(dir, unlink: false).worker_owned?
+            return still_pending(entry.with(waiting_seen_at: now.utc.iso8601, last_result: WAITING_TURN), WAITING_TURN)
+          end
 
-          return Outcome.new(id: entry.id, title: entry.title, status: "failed",
-                             detail: "no outcome", entry: entry)
+          return pending_expired?(entry, now) ? no_outcome(entry) : still_pending(entry, WAITING_TURN)
         end
 
         if result.turn
@@ -50,10 +47,10 @@ module Samagotchi
                              detail: config_failure_words(result, session) || result.detail, entry: entry, code: result.code)
         end
 
-        return Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "no outcome", entry: entry) if
-          pending_expired?(entry, now)
+        return no_outcome(entry) if pending_expired?(entry, now)
 
-        nil
+        detail = "waiting for turn #{entry.pending_turn_id}"
+        still_pending(entry.last_result == WAITING_TURN ? entry.with(last_result: detail) : entry, detail)
       rescue Session::NotFound
         Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "session gone", entry: entry)
       rescue *DAMAGED => e
@@ -61,6 +58,12 @@ module Samagotchi
         Log.warn(:worker, "schedule_session_damaged", sid: entry.pending_session_id, id: entry.id, msg: e.message)
         Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "session file damaged", entry: entry)
       end
+
+      def still_pending(entry, detail)
+        Outcome.new(id: entry.id, title: entry.title, status: "pending", detail: detail, entry: entry)
+      end
+
+      def no_outcome(entry) = Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "no outcome", entry: entry)
 
       def question_after_turn?(question, turn)
         return false unless question&.created_at && turn&.ended_at
@@ -78,12 +81,21 @@ module Samagotchi
         false
       end
 
+      # The window counts from the firing, or from the last tick that saw the
+      # turn wait for an answer: the answer gives the turn its whole window.
       def pending_expired?(entry, now)
         return true unless entry.firing_since
 
-        Time.iso8601(entry.firing_since) + pending_window(entry) <= now
+        since = [Time.iso8601(entry.firing_since), waiting_seen(entry)].compact.max
+        since + pending_window(entry) <= now
       rescue ArgumentError
         true
+      end
+
+      def waiting_seen(entry)
+        entry.waiting_seen_at && Time.iso8601(entry.waiting_seen_at.to_s)
+      rescue ArgumentError
+        nil
       end
 
       def pending_window(entry)

@@ -2729,8 +2729,263 @@ RSpec.describe Samagotchi::Schedules do
         outcome = schedules.tick(now: Time.now + 120).outcomes.first
 
         expect([outcome.status, outcome.detail]).to eq(["skipped", reason])
-        expect(schedules.lookup(entry.id).skips).to eq(1)
+        expect(schedules.lookup(entry.id).skips).to eq(snapshot[:awaiting_continue] ? 0 : 1)
         lock.release
+      end
+    end
+  end
+
+  # A session whose live worker waits for an answer (an approval, a cap, the
+  # step limit): nobody is late, so nothing counts, however long it takes.
+  describe "a session that waits for the owner's answer" do
+    let(:root) { Dir.mktmpdir("schedules-waiting-answer") }
+    let(:dir) { File.join(root, "sessions") }
+    let(:id) { session(dir).id }
+    let(:session_dir) { Samagotchi::Session.session_dir(id, state_dir: dir) }
+    let(:schedules) { store(dir) }
+    let(:question_words) { "a question in it waits for your answer" }
+    let(:step_limit_words) { "its step-limit question waits for an answer" }
+    let(:code) { "waiting_for_answer" }
+    let(:six_hours) { described_class::PENDING_MAX_SECONDS }
+
+    before do
+      allow(Samagotchi::SessionManager).to receive(:deliver_turn).and_return(
+        Samagotchi::SessionManager::DeliverResult.new(status: :accepted, via: :file, ack: { "enqueued_id" => "turn" })
+      )
+    end
+
+    after do
+      @lock&.release
+      FileUtils.rm_rf(root)
+    end
+
+    # A live worker that says +activity+ is what it does; no "activity"
+    # feature is an older chi's.
+    def worker(activity, features: [Samagotchi::WorkerLink::ACTIVITY_FEATURE])
+      @lock ||= Samagotchi::OwnerLock.acquire(session_dir, kind: "worker")
+      Samagotchi::WorkerSidecar.new(port: 9, session_id: id, pid: Process.pid, features: features).write(session_dir)
+      allow(Samagotchi::BridgeClient).to receive(:new).and_return(double("client", get: [200, activity]))
+    end
+
+    def worker_gone
+      @lock.release
+      @lock = nil
+    end
+
+    def update_session
+      saved = Samagotchi::Session.load(id, state_dir: dir)
+      yield saved
+      saved.save(state_dir: dir)
+    end
+
+    def ask(at:, kind: "approval")
+      update_session do |saved|
+        saved.pending_question = Samagotchi::PendingQuestion.new(id: "question", kind: kind, created_at: at.iso8601(3))
+      end
+    end
+
+    def answered = update_session { |saved| saved.pending_question = nil }
+
+    def turn_ended(outcome, at:, **)
+      update_session do |saved|
+        saved.last_turn = Samagotchi::LastTurn.new(outcome: outcome, ended_at: at.iso8601(3), enqueued_id: "turn", **)
+      end
+    end
+
+    def add(recurrence = every("1m"), mode: "same", **)
+      schedules.add(target: id, prompt: "Audit", recurrence: recurrence, mode: mode, **)
+    end
+
+    def one_off = described_class.recurrence(date: (Time.now + 3600).strftime("%Y-%m-%d %H:%M"))
+
+    def due(entry) = Time.iso8601(entry.next_due) + 1
+    def tick(at) = schedules.tick(now: at).outcomes.first
+    def stored(entry) = schedules.lookup(entry.id)
+
+    [["turn_running", { turn_running: true }, "approval", "a question in it waits for your answer"],
+     ["awaiting_continue", { awaiting_continue: true }, "continue", "its step-limit question waits for an answer"],
+     # A command's own question, with no turn: the queued turn would wait behind it.
+     ["nothing (a command asks)", {}, "hook", "a question in it waits for your answer"]].each do |signal, activity, kind, words|
+      %w[same chain].each do |mode|
+        it "never turns a #{mode} schedule off while the worker says #{signal}" do
+          entry = add(mode: mode)
+          worker(activity)
+          ask(at: Time.now, kind: kind)
+
+          13.times { |n| expect(tick(due(entry) + (n * 300))).to have_attributes(status: "skipped", detail: words, code: code) }
+
+          expect(stored(entry)).to have_attributes(enabled: true, skips: 0, failures: 0, last_result: words, disabled_notice: nil,
+                                                   next_due: entry.next_due)
+          expect(stored(entry).history).to eq([{ at: due(entry).utc.iso8601, status: "skipped", detail: words, session_id: id, code: code }])
+        end
+      end
+    end
+
+    it "leaves the skips counted before, shows none on the page, and keeps an entry at its budget on" do
+      entry = add(max_skips: 4)
+      worker({ turn_running: true })
+      3.times { |n| tick(due(entry) + n) }
+      expect(stored(entry)).to have_attributes(skips: 3, last_result: "skipped")
+      expect(described_class.session_marks(state_dir: dir).fetch(id).first).to include(skips: 3)
+
+      ask(at: Time.now)
+      tick(due(entry) + 300)
+      expect(stored(entry)).to have_attributes(skips: 3, enabled: true)
+      marks = described_class.session_marks(state_dir: dir).fetch(id)
+      expect(marks.first).to include(skips: 0, reason: nil)
+      expect(described_class.shown_marks(marks, stopped: false)).to eq([])
+
+      schedules.edit(entry.id, max_skips: 3)
+      tick(due(entry) + 600)
+      expect(stored(entry)).to have_attributes(skips: 3, max_skips: 3, enabled: true, disabled_notice: nil)
+    end
+
+    it "still counts a running turn that asks nothing" do
+      entry = add
+      worker({ turn_running: true })
+      expect(tick(due(entry))).to have_attributes(status: "skipped", detail: "a turn is running in it", code: nil)
+      expect(stored(entry).skips).to eq(1)
+    end
+
+    it "fires at the next tick after the answer" do
+      entry = add
+      worker({ turn_running: true })
+      ask(at: Time.now)
+      tick(due(entry))
+      answered
+      worker({})
+      expect(tick(due(entry) + 300)).to have_attributes(status: "pending", detail: "queued a turn")
+    end
+
+    it "skips an older worker's session with a question in same mode, and queues no turn behind it" do
+      entry = add
+      worker({}, features: ["restart"])
+      ask(at: Time.now, kind: "continue")
+      expect(tick(due(entry))).to have_attributes(status: "skipped", detail: step_limit_words, code: code)
+      expect(stored(entry).skips).to eq(0)
+      expect(Samagotchi::SessionManager).not_to have_received(:deliver_turn)
+    end
+
+    it "keeps a one-off whose moment came on, and tries it again" do
+      entry = add(one_off)
+      worker({ turn_running: true })
+      ask(at: Time.now)
+      2.times { |n| expect(tick(due(entry) + (n * 300)).code).to eq(code) }
+      expect(stored(entry)).to have_attributes(enabled: true, next_due: entry.next_due, skips: 0)
+
+      answered
+      worker({})
+      expect(tick(due(entry) + 600).status).to eq("pending")
+    end
+
+    it "brings back a one-off whose firing met the question after the tick's check" do
+      entry = add(one_off)
+      fired = schedules.send(:advance, stored(entry), due(entry))
+      expect(fired).to have_attributes(enabled: false, next_due: nil)
+      expect(schedules.send(:skipped, fired, question_words, now: due(entry), code: code))
+        .to have_attributes(enabled: true, firing_since: nil, firing_token: nil, skips: 0)
+    end
+
+    it "refuses a run-now without counting it, and writes nothing on a dry run" do
+      entry = add
+      worker({ turn_running: true })
+      ask(at: Time.now)
+      before = File.read(schedules.path)
+      expect(schedules.tick(dry_run: true, now: due(entry)).outcomes.first).to have_attributes(status: "skipped", code: code)
+      expect(File.read(schedules.path)).to eq(before)
+
+      expect(schedules.run_now(entry.id)).to have_attributes(status: "skipped", detail: question_words, code: code)
+      expect(stored(entry)).to have_attributes(skips: 0, enabled: true)
+    end
+
+    describe "in the schedule's own turn" do
+      # Fires +entry+ and leaves its turn waiting for an answer.
+      def fire_and_ask(entry)
+        started = due(entry)
+        expect(tick(started).status).to eq("pending")
+        worker({ turn_running: true })
+        ask(at: started + 5)
+        started
+      end
+
+      it "stays pending past the window while the worker is there" do
+        entry = add
+        started = fire_and_ask(entry)
+        waited = tick(started + (2 * six_hours))
+        expect(waited).to have_attributes(status: "pending", detail: "turn is waiting for an answer")
+        expect(stored(entry)).to have_attributes(failures: 0, enabled: true, pending_turn_id: "turn",
+                                                 last_result: "turn is waiting for an answer",
+                                                 waiting_seen_at: (started + (2 * six_hours)).utc.iso8601)
+      end
+
+      [["a repeating schedule", -> { every("1d") }, true], ["a one-off", -> { one_off }, false]].each do |name, recurrence, on|
+        it "gives the turn a new window after the answer, and #{name} ends as fired" do
+          entry = add(instance_exec(&recurrence))
+          started = fire_and_ask(entry)
+          tick(started + 25_200)
+          answered
+
+          running = tick(started + 25_500)
+          expect(running).to have_attributes(status: "pending", detail: "waiting for turn turn")
+          expect(stored(entry)).to have_attributes(failures: 0, last_result: "waiting for turn turn")
+
+          turn_ended("completed", at: started + 25_600)
+          expect(tick(started + 25_800).status).to eq("fired")
+          expect(stored(entry)).to have_attributes(enabled: on, failures: 0, pending_turn_id: nil, waiting_seen_at: nil,
+                                                   last_result: "turn completed")
+        end
+      end
+
+      it "fails one window after it was last seen waiting when nothing more happens" do
+        entry = add(every("1d"))
+        started = fire_and_ask(entry)
+        seen = started + 25_200
+        tick(seen)
+        answered
+
+        expect(tick(seen + six_hours - 1).status).to eq("pending")
+        expect(tick(seen + six_hours)).to have_attributes(status: "failed", detail: "no outcome")
+        expect(stored(entry)).to have_attributes(failures: 1, enabled: true, waiting_seen_at: nil)
+      end
+
+      it "ignores a waiting_seen_at that is no time" do
+        entry = add
+        started = fire_and_ask(entry)
+        worker_gone
+        data = JSON.parse(File.read(schedules.path))
+        data["schedules"].first["waiting_seen_at"] = "not-a-time"
+        File.write(schedules.path, JSON.generate(data))
+        expect(tick(started + described_class::PENDING_MIN_SECONDS - 1).status).to eq("pending")
+        expect(tick(started + described_class::PENDING_MIN_SECONDS)).to have_attributes(status: "failed", detail: "no outcome")
+      end
+
+      it "counts one failure for a turn a restart cut, and a one-off is finished" do
+        [[every("1m"), true], [one_off, false]].each do |recurrence, on|
+          entry = add(recurrence)
+          started = fire_and_ask(entry)
+          tick(started + 300)
+          answered
+          turn_ended("canceled", at: started + 400, cancel_reason: "worker_stopped")
+          expect(tick(started + 600)).to have_attributes(status: "failed", detail: "turn canceled: worker_stopped")
+          expect(stored(entry)).to have_attributes(failures: 1, enabled: on, waiting_seen_at: nil)
+
+          schedules.cancel(entry.id)
+          worker_gone
+          update_session { |saved| saved.last_turn = nil }
+        end
+      end
+
+      it "ends a turn that reached the step limit as fired: its question holds only the next firing" do
+        entry = add
+        started = due(entry)
+        tick(started)
+        worker({ awaiting_continue: true })
+        turn_ended("completed", at: started + 5, exhausted: true, limit: 25)
+        ask(at: started + 5.02, kind: "continue")
+
+        expect(tick(started + 30)).to have_attributes(status: "fired", detail: "turn completed")
+        expect(tick(started + 300)).to have_attributes(status: "skipped", detail: step_limit_words, code: code)
+        expect(stored(entry)).to have_attributes(skips: 0, failures: 0, enabled: true)
       end
     end
   end
@@ -2795,7 +3050,7 @@ RSpec.describe Samagotchi::Schedules do
                                .write(File.dirname(input))
       client = instance_double(Samagotchi::BridgeClient, get: [200, { input_pending: false, awaiting_continue: true }])
       allow(Samagotchi::BridgeClient).to receive(:new).and_return(client)
-      expect(tick).to eq(["its step-limit question waits for an answer", nil])
+      expect(tick).to eq(["its step-limit question waits for an answer", "waiting_for_answer"])
       lock.release
 
       Samagotchi::Session.mark_stopped(anchor, state_dir: dir)
@@ -3442,7 +3697,7 @@ RSpec.describe Samagotchi::Schedules do
     end
   end
 
-  it "keeps a schedule turn waiting on a question pending until its hard limit" do
+  it "fails a turn whose question nobody holds any more (no live worker) at its hard limit" do
     Dir.mktmpdir("schedules-pending-question") do |root|
       dir = File.join(root, "sessions")
       anchor = session(dir).id

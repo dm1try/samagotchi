@@ -20,6 +20,7 @@ chain's current link, re-anchored after every firing: the link a chain continue
 made, or the session a `same` turn was queued into), `mode`,
 `prompt`, `recurrence`, `catch_up`, `keep_links`, `max_failures`, `max_skips`,
 `next_due` (UTC ISO), `last_fired`, `last_result`, `failures`, `skips`,
+`waiting_seen_at` (when a tick last saw the firing's turn wait for your answer),
 `enabled` and `condition` (your `--if CMD`, [Conditions](#conditions---if); `null` for
 none).
 
@@ -150,10 +151,10 @@ and `chi sessions stop`, name the schedules the stop leaves waiting,
 
 **No live worker** (the usual case for a weekly schedule): the files say what can
 be known — the saved status is not `running` (and not inside the starting grace),
-`input/` is empty, no step-limit question is open, and, for chain mode, no worker
-is being started for it (the `<id>/starting` marker every spawn writes: another
+`input/` is empty, and, for chain mode, no worker is being started for it (the `<id>/starting` marker every spawn writes: another
 ticker's firing that just continued the chain; its archive refuses it too, a
-skip). Nothing else can be busy.
+skip). Nothing else can be busy: a question the dead worker left in the file waits
+for no one.
 
 A message in `input/` with no worker (a crashed worker kept it, [sessions.md](sessions.md)) would hold the schedule
 for good, so the tick starts the session for it, as `run-now` does (`start_for_waiting`; not on a `--dry-run`, and not
@@ -170,6 +171,13 @@ from an older chi has no such route, and any non-200 from it is read as "older":
 the tick says to restart that worker.
 
 - `turn_running`, `input_pending` or `awaiting_continue` ⇒ busy, in both modes.
+- **A question waits for your answer** (an approval, a cost cap, the model's or a
+  command's question, the step limit; read from the session's file, the step limit
+  from `awaiting_continue` too) ⇒ a skip in both modes that **counts nothing**, code
+  `waiting_for_answer`: "a question in it waits for your answer", or "its step-limit
+  question waits for an answer". `skips` stays as it is, so the schedule never turns
+  itself off for it, and goes on after you answer. An older worker without the route
+  is read the same way in `same` mode.
 - `open_streams` (a terminal attached, or a web tab open on the session) counts
   **only for chain mode**: a chain firing archives the session and stops its
   worker, which would cut off the person looking at it. A queued turn into an open
@@ -207,7 +215,9 @@ it, `Schedules#waiting`), when the schedule is disabled or removed, when a stopp
 session starts (a skip for the stop is over: the next tick runs it), and when an
 outcome newer than the skip
 arrives — a failed firing, a fire or a missed occurrence (the `skips` counter goes on
-counting for `max_skips`; the line returns at the next skip).
+counting for `max_skips`; the line returns at the next skip). There is no line either
+while the session waits for your answer: that skip counts nothing, and the question
+itself is on the page.
 No push: the turn-off at `max_skips` is the one push. The session hub reads the marks
 (`Schedules.session_marks(sessions:)`: one read of the store, the chains walked over the
 hub's own rows, `SessionHub.chain_row`, taken under its lock with the decision to read:
@@ -261,6 +271,11 @@ the move, so it is never mistaken for a skip). A `DeleteRefused(:worker_running)
 hit while pruning stops the pruning for that firing, is logged, and is not a
 schedule failure.
 
+A skip while the session waits for your answer (code `waiting_for_answer`,
+[The busy check](#the-busy-check)) is the exception: it leaves `skips` alone,
+`last_result` says what waits, and the whole wait is one row in the history, its time
+the start of the wait.
+
 `skips >= max_skips` (default 12) or `failures >= max_failures` (default 3)
 disables the entry and `chi schedule list --all` says why. Plain `list` leaves
 disabled entries out and says how many in one line (`1 disabled, not shown: chi
@@ -281,7 +296,7 @@ them as each entry's `history` (and an unpushed turn-off as `disabled_notice`). 
 is `{at, status, detail, session_id, code}`: `detail` the words shown, `code` the
 reason as a code where one is known (a busy cell's: `stopped`, `deleting`,
 `worker_busy`, `worker_newer`; a migration still holding the session: `migrating`;
-`open_tab`; a wake refusal's `session_stopped` /
+`open_tab`; `waiting_for_answer`; a wake refusal's `session_stopped` /
 `session_archived`; a refusal's reason, e.g. `transition_busy`; a failed turn's error
 kind). chi web classifies a skip by its code, by its words only for a row an older chi
 wrote without one (docs/architecture.md, "Codes beside words").
@@ -341,14 +356,22 @@ then `chi schedule enable`. A chain firing whose model the profile can't resolve
 all (`ModelProfile::MissingModel` on the fire path: the session's model's host is
 gone and no default is configured) turns one off the same way, code `model_missing`
 beside words naming the session's model and the fix. A flaky failure (a connection,
-a 5xx, a timeout) keeps the `max_failures` budget. A question does not time out with the 40-second firing step: the turn
-stays pending until its hard limit, derived from the schedule interval (at least
-10 minutes and at most 6 hours). If no outcome is known by then, it counts as a
-failure with reason `no outcome`. A session whose file can't be read any more is a failure
+a 5xx, a timeout) keeps the `max_failures` budget. A turn with no outcome stays pending until its hard limit, derived from the
+schedule interval (at least 10 minutes and at most 6 hours), then counts as a failure
+with reason `no outcome`. While the turn waits for your answer and its worker is there,
+it stays pending however long that takes ("turn is waiting for an answer"), and the
+limit counts from the last tick that saw it waiting (`waiting_seen_at`): after your
+answer the turn has the whole time again. If no tick ran while it waited (the laptop
+slept) and the turn is still working at the first one, the firing can still end as `no
+outcome`; the turn itself goes on. A worker that restarts or dies drops the question, and
+the turn is cut: that counts one failure (`turn canceled: worker_stopped`, or `no
+outcome` at the limit), and a `date` one-off is finished with it. A turn that ended at the
+step limit has ended: its firing is done, and its Continue question holds only the next
+ones. A session whose file can't be read any more is a failure
 too (`session file damaged`), and the tick goes on with the other schedules. Failed, canceled and expired turns are not
 re-fired; `next_due` remains at the next occurrence. The turn's outcome is read
 from its files by `TurnOutcome.for` (`turn_outcome.rb`: its reply, its settled turn and
-the words); `Schedules#resolve_pending` keeps the order: the reply, the question, the turn, expiry.
+the words); `Schedules#resolve_pending` (`schedules/pending_part.rb`) keeps the order: the reply, the question, the turn, expiry.
 
 A chain holds at most `schedule.max_per_session` enabled schedules (default 10) and
 the machine `schedule.max_total` (default 50); `schedule_task` and `chi schedule add`
@@ -376,7 +399,7 @@ step, not an accepted turn or its pending question. The action may already have
 taken effect before the process died, so that occurrence is not replayed; a
 `date` one-off stays disabled with the failure visible, and recurring schedules
 keep their advanced clock. An accepted turn is tracked separately until its own
-outcome is known or its hard limit is reached.
+outcome is known or its hard limit is reached ([Skip, not failure](#skip-not-failure)).
 And a `chi schedule add` from a terminal never waits on an archive or a recap wait. Chain mode targets `last:<head>`, so `SessionContinue.run`'s
 own retry loop follows a continue a human made between our resolve and its lock
 instead of racing it.

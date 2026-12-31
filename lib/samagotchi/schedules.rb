@@ -119,8 +119,8 @@ module Samagotchi
     # (ConditionPart), nil for none.
     Entry = Data.define(:id, :title, :anchor, :head, :mode, :prompt, :recurrence, :busy, :catch_up,
                         :keep_links, :max_failures, :max_skips, :next_due, :due_was, :last_fired, :last_result,
-                        :firing_since, :firing_token, :pending_session_id, :pending_turn_id, :failures, :skips, :enabled,
-                        :created_at, :disabled_notice, :history, :condition, :extra) do
+                        :firing_since, :firing_token, :pending_session_id, :pending_turn_id, :waiting_seen_at, :failures, :skips,
+                        :enabled, :created_at, :disabled_notice, :history, :condition, :extra) do
       # The recurrence comes back from JSON with string keys: every reader of
       # it below matches on `recurrence[:kind]`, so it is symbolised here once
       # (the disabled notice too, whose fields the claim hands on as is; the
@@ -185,6 +185,8 @@ module Samagotchi
         StateFormat.added(:firing_token, in_version: VERSION, default: nil),
         StateFormat.added(:pending_session_id, in_version: VERSION, default: nil),
         StateFormat.added(:pending_turn_id, in_version: VERSION, default: nil),
+        # When a tick last saw the pending turn wait for an answer (#pending_expired?).
+        StateFormat.added(:waiting_seen_at, in_version: VERSION, default: nil),
         StateFormat.added(:failures, in_version: VERSION, default: 0),
         StateFormat.added(:skips, in_version: VERSION, default: 0),
         StateFormat.added(:enabled, in_version: VERSION, default: true),
@@ -336,7 +338,7 @@ module Samagotchi
         max_skips: int_or_default(max_skips, "schedule.default_max_skips", 12, min: 1),
         next_due: next_due_for(recurrence, from: now).utc.iso8601, due_was: nil,
         last_fired: nil, last_result: nil, firing_since: nil, firing_token: nil, pending_session_id: nil,
-        pending_turn_id: nil, failures: 0, skips: 0, enabled: true, created_at: now.utc.iso8601,
+        pending_turn_id: nil, waiting_seen_at: nil, failures: 0, skips: 0, enabled: true, created_at: now.utc.iso8601,
         disabled_notice: nil, history: [], condition: condition, extra: {}
       )
       write_under_lock { |file| file.entries << entry }
@@ -429,17 +431,16 @@ module Samagotchi
 
           outcome = resolve_pending(entry, now)
           pending_ids << entry.id
-          if outcome
-            updated[position] = finish_pending(entry, outcome, now: now)
-            outcomes << outcome
-            if outcome.status == "fired" && entry.mode == CHAIN
-              resolved_chains << entry
-              prune_after << entry if entry.keep_links.positive?
-            end
-          else
-            in_flight << entry
-            detail = pending_detail(entry)
-            outcomes << Outcome.new(id: entry.id, title: entry.title, status: "pending", detail: detail, entry: entry)
+          outcomes << outcome
+          if outcome.status == "pending"
+            updated[position] = outcome.entry
+            in_flight << outcome.entry
+            next
+          end
+          updated[position] = finish_pending(entry, outcome, now: now)
+          if outcome.status == "fired" && entry.mode == CHAIN
+            resolved_chains << entry
+            prune_after << entry if entry.keep_links.positive?
           end
         end
         due = list.select { |entry| entry.enabled && !pending_ids.include?(entry.id) && entry.due?(now) }
@@ -794,7 +795,7 @@ module Samagotchi
       entry.with(due_was: entry.next_due,
                  next_due: one_off ? nil : next_due_for(entry.recurrence, from: now).utc.iso8601,
                  last_fired: now.utc.iso8601, firing_since: now.utc.iso8601, firing_token: SecureRandom.uuid,
-                 last_result: nil,
+                 last_result: nil, waiting_seen_at: nil,
                  enabled: one_off ? false : entry.enabled)
     end
 

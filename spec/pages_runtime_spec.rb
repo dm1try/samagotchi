@@ -73,7 +73,7 @@ RSpec.describe Samagotchi::Pages::Runtime do
           expect(schedule.public_send(member)).to eq(expected), "#{schedule.id} #{member}"
         end
       end
-      bookkeeping = %w[recurrence busy catch_up keep_links due_was firing_since firing_token pending_session_id pending_turn_id
+      bookkeeping = %w[recurrence busy catch_up keep_links due_was firing_since firing_token pending_session_id pending_turn_id waiting_seen_at
                        disabled_notice]
       expect(cli.flat_map(&:keys).uniq - described_class::SCHEDULE_MEMBERS.map(&:to_s) - ["future_key"]).to match_array(bookkeeping)
     end

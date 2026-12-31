@@ -54,6 +54,13 @@ module Samagotchi
       WAITING = "waiting"
       STARTED_WORDS = "a message waited in it, so the session was started to run it first"
       STARTED = "started_for_waiting"
+      # A question is open in the session and its live worker waits for the
+      # owner's answer: a skip that counts nothing (HistoryPart#waiting_skip),
+      # so a schedule never turns itself off for it. One code for every kind,
+      # the step limit's with its own words.
+      WAITING_ANSWER = "waiting_for_answer"
+      WAITING_ANSWER_WORDS = "a question in it waits for your answer"
+      STEP_LIMIT_WORDS = "its step-limit question waits for an answer"
       # The codes of a skip for a stop: the busy cell's, and a same-mode
       # firing's wake refusal (SessionManager::DeliverResult::STOPPED's
       # error) when the stop landed after the check.
@@ -158,13 +165,19 @@ module Samagotchi
           # queues a turn, so for it the files are enough.
           return [:skip, "its worker is too old to ask: chi sessions restart #{target[0, 8]}"] if entry.mode == CHAIN
 
-          return file_busy_reason(links.session(target), Session.session_dir(target, state_dir: @state_dir))
+          session = links.session(target)
+          return question_skip(session) || file_busy_reason(session, Session.session_dir(target, state_dir: @state_dir))
         end
         return [:skip, "its worker is not answering"] if activity.nil?
 
-        return [:skip, "a turn is running in it"] if activity[:turn_running]
+        # The question comes from the tick's listing, seconds old at most: a
+        # wrong guess costs one skip of the other kind.
+        waiting = question_skip(links.session(target))
+        return waiting || [:skip, "a turn is running in it"] if activity[:turn_running]
+        return [:skip, STEP_LIMIT_WORDS, WAITING_ANSWER] if activity[:awaiting_continue]
         return [:skip, WAITING_WORDS] if activity[:input_pending]
-        return [:skip, "its step-limit question waits for an answer"] if activity[:awaiting_continue]
+        # A command's own question, with no turn: a queued turn would wait behind it.
+        return waiting if waiting
 
         # A chain firing archives the session and stops its worker: a
         # terminal or a web tab on it would be cut off. A queued turn into
@@ -174,6 +187,14 @@ module Samagotchi
         # An idle live worker: free, whatever a starting marker its own
         # start left (Worker#start clears it just after the lock).
         nil
+      end
+
+      # The skip of an open question, nil with none. Only for a session whose
+      # worker is live: with no worker a saved question waits for no one.
+      def question_skip(session)
+        question = session&.waiting_question(live: true) or return nil
+
+        [:skip, question[:kind] == ContinueOffer::KIND ? STEP_LIMIT_WORDS : WAITING_ANSWER_WORDS, WAITING_ANSWER]
       end
 
       # The worker's activity snapshot, :old when it has no /activity route, or
@@ -201,8 +222,6 @@ module Samagotchi
           return [:skip, "a turn is running in it"]
         end
         return [:skip, WAITING_WORDS, WAITING] unless SessionInbox.find_new_input_files(dir).empty?
-
-        return [:skip, "its step-limit question waits for an answer"] if session.waiting_question(live: false)&.dig(:kind) == ContinueOffer::KIND
 
         nil
       end
