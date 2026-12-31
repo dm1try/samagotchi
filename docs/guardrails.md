@@ -105,7 +105,8 @@ a cap and any other question of a hook or a bundle always wait.
 
 [`session.unanswered_minutes`](configuration.md#per-session-settings) changes it: `N` is the limit in every turn, yours
 too; `0` means never. It is read at each question, so an edit of config.yml counts from the next one, in a running
-session too. The card says how long it waits (`PendingQuestion#closes_after`, from `UnansweredLimit.minutes`).
+session too. The card says how long it waits (`PendingQuestion#closes_after`, from `UnansweredLimit.minutes`), in chi web and the
+terminal, and once closed "Nobody answered in 30 min" (an approval's adds "not run").
 
 The model reads that nobody answered, not a "no" (`Approval.settle`; decided by `no one`, and no guard's block in the
 counts):

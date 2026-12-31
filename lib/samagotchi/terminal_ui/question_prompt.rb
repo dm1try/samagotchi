@@ -3,6 +3,7 @@
 require_relative "question_slot"
 require_relative "../turn_flow"
 require_relative "../question_desk"
+require_relative "../unanswered_limit"
 require_relative "../speaker"
 
 module Samagotchi
@@ -61,6 +62,8 @@ module Samagotchi
         @free = !!field.call(:allow_freeform)
         @approval = field.call(:kind).to_s == "approval"
         @continue = field.call(:kind).to_s == "continue"
+        # The minutes it waits before it closes by itself; nil: for good.
+        @closes_after = field.call(:closes_after)
       end
 
       def multi? = @multi
@@ -92,9 +95,10 @@ module Samagotchi
       UNANSWERABLE_TEXT = "(dismissed: no one to answer in a non-interactive run)"
 
       # What a question closed with no answer here says: a relayed approval
-      # names where it went; else "(question cancelled)".
+      # names where it went; nobody in time, that; else "(question cancelled)".
       def closed_text(reason)
         return UNANSWERABLE_TEXT if reason.to_s == QuestionDesk::UNANSWERABLE_REASON
+        return unanswered_text if reason.to_s == UnansweredLimit::REASON
         return CONTINUE_CLOSED.fetch(reason.to_s, "(question cancelled)") if continue?
         return "(question cancelled)" unless @delegate
 
@@ -205,7 +209,17 @@ module Samagotchi
 
       def mark = approval? ? "! " : "? "
 
+      def unanswered_text
+        "(nobody answered in #{@closes_after ? "#{@closes_after} min" : "time"}#{": not run" if approval?})"
+      end
+
       def slot_hint
+        return answer_hint unless @closes_after
+
+        "#{answer_hint}; closes #{@closes_after} min after it was asked if nobody answers"
+      end
+
+      def answer_hint
         if continue?
           return "Enter or yes = #{options.first}; no = #{options.last}; no, <reason> = #{options.last} and tell the model why"
         end
