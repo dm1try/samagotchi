@@ -1,13 +1,20 @@
 # frozen_string_literal: true
 
 require_relative "client_id"
+require_relative "config"
 require_relative "turn_origin"
 
 module Samagotchi
   # How long a question waits for an answer when nobody may be there: whether
   # a turn is unattended (.unattended?, decided once at its start and kept as
-  # TurnContext#unattended).
+  # TurnContext#unattended), and the minutes its approvals and the model's
+  # questions wait (.minutes). A cap, a hook's question and the step limit
+  # have no limit: they wait for the owner.
   module UnansweredLimit
+    SETTING = "session.unanswered_minutes"
+    # The minutes in an unattended turn while the setting is unset.
+    UNATTENDED_MINUTES = 30
+
     module_function
 
     # Whether nobody is there for a turn: a schedule started it, or another
@@ -24,6 +31,19 @@ module Samagotchi
       # Loaded here: most turns are a person's, and the bundle test kit loads this file.
       require_relative "schedules"
       Schedules.runs_against?(session_id, state_dir: state_dir)
+    end
+
+    # The minutes a question of +turn+ waits, read now: the session's own
+    # setting (chi --set), else config.yml's.
+    # @param turn [TurnContext, nil] nil: asked outside a turn
+    # @return [Integer, nil] nil: it never closes by itself
+    def minutes(turn)
+      return nil if turn.nil?
+
+      set = Config.get(SETTING, session: turn.session&.settings&.core)
+      return (UNATTENDED_MINUTES if turn.unattended) if set.nil?
+
+      set if set.positive?
     end
   end
 end

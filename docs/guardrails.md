@@ -91,6 +91,22 @@ When the user picks Deny on an ask, it leads with the user's answer (a parent
 agent's Deny says `The parent agent declined this call`):
 `[execute] Error: The user declined this call: "open a PR instead". It needed approval (rule git-push, bundle guardrails): git push publishes commits. Do not retry it or reach the same result another way; ask the user how to proceed.`
 
+### When nobody answers
+
+An approval or the model's own question in a turn nobody is there for closes by itself after 30 minutes, and the turn
+goes on without the call. **No answer is never an approval.** Nobody is there for a turn when
+
+- a schedule started it, or
+- a sender that is no person started it (another agent, a peer, a finished task, a child's report) in a session an
+  enabled schedule runs against. Schedules chi can't read count as none.
+
+A turn a person started waits for as long as it takes, and so does a Continue a person answered. The step-limit question,
+a cap and any other question of a hook or a bundle always wait.
+
+[`session.unanswered_minutes`](configuration.md#per-session-settings) changes it: `N` is the limit in every turn, yours
+too; `0` means never. It is read at each question, so an edit of config.yml counts from the next one, in a running
+session too. The card says how long it waits (`PendingQuestion#closes_after`, from `UnansweredLimit.minutes`).
+
 ## Approvals
 
 Allowing beyond "once" is stored in `$XDG_STATE_HOME/samagotchi/guardrails/approvals.json`

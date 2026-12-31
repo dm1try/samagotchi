@@ -586,7 +586,7 @@ at creation. One changes live: `/recap on|off|default` (any UI, or `chi send -m 
 `recap.enabled` and the worker saves it, so a respawn keeps it. The file keeps them in two fields:
 
 - `config_settings` (`{"recap.enabled": false}`): the core keys a session may set (`recap.enabled`,
-  `recap.sentences`; see [Per-session settings](configuration.md#per-session-settings)), typed by their key. They go
+  `recap.sentences`, `session.unanswered_minutes`; see [Per-session settings](configuration.md#per-session-settings)), typed by their key. They go
   first, over the CLI, the environment and config.yml. A value the file holds for a key that is no longer settable, or
   of another type, is dropped when the file is read.
 - `bundle_settings` (`{"cost-cap": {"cap": 3}}`): a bundle's settings, which its plugin reads in `ctx.settings`, over

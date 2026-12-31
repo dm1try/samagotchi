@@ -170,6 +170,8 @@ module Samagotchi
       Entry.new(key: "session.task_wakes",            yaml_path: %w[session task_wakes],            type: :enum,    default: "wake", expose: %i[env config], enum_values: %w[wake queue off], lifecycle: :next_lifecycle_decision),
       # Turns a parent runs for delegate reports in a row with no human input; past it reports wait for the next turn.
       Entry.new(key: "session.max_wakes",             yaml_path: %w[session max_wakes],             type: :integer, default: 10,    expose: %i[env config], lifecycle: :next_lifecycle_decision),
+      # Minutes an approval or the model's question waits; 0 = never closes; unset: 30 in a turn nobody is there for (UnansweredLimit).
+      Entry.new(key: "session.unanswered_minutes",    yaml_path: %w[session unanswered_minutes],    type: :integer, default: nil,   expose: %i[env config], lifecycle: :next_tool_or_approval, session: true, check: ->(value) { "0 or more" unless value >= 0 }),
 
       # Durable schedules (docs/scheduling.md): chi schedule tick, run by
       # cron/systemd, or by chi web's hub when schedule.auto_tick is on.

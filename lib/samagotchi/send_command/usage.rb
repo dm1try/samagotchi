@@ -60,7 +60,8 @@ module Samagotchi
         --set KEY=VALUE
                     (--new) a setting for this session, as chi --set:
                     a core key a session may set (recap.enabled,
-                    recap.sentences), typed by it, or BUNDLE.KEY over
+                    recap.sentences, session.unanswered_minutes),
+                    typed by it, or BUNDLE.KEY over
                     config.yml's bundles: (a key its bundle's manifest
                     lists in session_settings:; numbers (3, .5) and
                     booleans (true, off, no) are typed, the rest is

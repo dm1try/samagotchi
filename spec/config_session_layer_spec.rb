@@ -9,18 +9,19 @@ RSpec.describe Samagotchi::Config do
   def entry(key) = described_class.find_by_key(key)
 
   describe "session-settable entries" do
-    it "are recap.enabled and recap.sentences" do
-      expect(described_class.session_entries.map(&:key)).to eq(%w[recap.enabled recap.sentences])
+    it "are recap.enabled, recap.sentences and session.unanswered_minutes" do
+      expect(described_class.session_entries.map(&:key)).to eq(%w[recap.enabled recap.sentences session.unanswered_minutes])
     end
 
     # D1: hub-wide keys, keys seen only at a process's start, and keys with a
     # session field of their own (one way to set each) are never settable.
+    # session.* is about every session, but for the one its worker reads at each question.
     it "leave out hub-wide sections, process-wide lifecycles and keys with their own session field" do
       sections = %w[web server log kitty tmux update history broadcast session]
       lifecycles = %i[process_start web_start next_cli_run desktop_update next_update next_retention_sweep next_broadcast]
       own_field = %w[thinking.level guardrails.parent_answers reasoning_history]
       described_class.session_entries.each do |settable|
-        expect(sections).not_to include(settable.section), settable.key
+        expect(sections).not_to include(settable.section), settable.key unless settable.key == "session.unanswered_minutes"
         expect(lifecycles).not_to include(settable.lifecycle), settable.key
         expect(own_field).not_to include(settable.key)
         expect(settable.key).not_to start_with("toolkit.", "llm_context.")

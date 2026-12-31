@@ -59,6 +59,50 @@ RSpec.describe Samagotchi::UnansweredLimit do
     end
   end
 
+  describe ".minutes" do
+    around { |example| with_config_home(File.join(root, "config")) { example.run } }
+
+    def minutes(unattended, set: nil)
+      session.settings = Samagotchi::SessionConfig::Settings.new(core: { "session.unanswered_minutes" => set }.compact)
+      described_class.minutes(Samagotchi::TurnContext.none(session: session, unattended: unattended))
+    end
+
+    def config(value)
+      FileUtils.mkdir_p(File.dirname(Samagotchi::ConfigFile.global_path))
+      File.write(Samagotchi::ConfigFile.global_path, "session: {unanswered_minutes: #{value}}\n")
+      Samagotchi::ConfigFile.clear_yaml_cache!
+    end
+
+    it "is 30 in an unattended turn and none in a person's while nothing is set" do
+      expect([minutes(true), minutes(false)]).to eq([30, nil])
+    end
+
+    it "is the owner's number in every turn, from config.yml, read at each question" do
+      config(5)
+      expect([minutes(true), minutes(false)]).to eq([5, 5])
+      config(12)
+      expect([minutes(true), minutes(false)]).to eq([12, 12])
+    end
+
+    it "is never for 0, and for a negative number config.yml or the environment lets through" do
+      [0, -5].each do |value|
+        config(value)
+        expect([minutes(true), minutes(false)]).to eq([nil, nil]), value.to_s
+      end
+      with_env("SAMAGOTCHI_SESSION_UNANSWERED_MINUTES" => "-1") { expect(minutes(true)).to be_nil }
+    end
+
+    it "is the session's own number first (chi --set)" do
+      config(5)
+      expect([minutes(true, set: 45), minutes(false, set: 45), minutes(true, set: 0)]).to eq([45, 45, nil])
+    end
+
+    it "is none without a turn: an anytime command's ask never gets the running turn's" do
+      config(5)
+      expect(described_class.minutes(nil)).to be_nil
+    end
+  end
+
   describe "Schedules.runs_against?" do
     def runs_against?(id) = Samagotchi::Schedules.runs_against?(id, state_dir: state_dir)
 
