@@ -360,8 +360,8 @@ beside words naming the session's model and the fix. A flaky failure (a connecti
 a 5xx, a timeout) keeps the `max_failures` budget. A turn with no outcome stays pending until its hard limit, derived from the
 schedule interval (at least 10 minutes and at most 6 hours), then counts as a failure
 with reason `no outcome`. An approval or the model's question in a firing's turn waits 30 minutes, then closes and the
-turn goes on without it ([When nobody answers](guardrails.md#when-nobody-answers)); a cap and the step limit wait for
-you. While the turn waits for your answer and its worker can take one (it runs, a newer
+turn goes on without it ([When nobody answers](guardrails.md#when-nobody-answers)); a cap, the step limit and the
+card of a child session (a `delegate`'s approval, shown on its parent) have no limit and wait for you. While the turn waits for your answer and its worker can take one (it runs, a newer
 chi's too, and is neither starting nor leaving),
 it stays pending however long that takes ("turn is waiting for an answer"), and the
 limit counts from the last tick that saw it waiting (`waiting_seen_at`): after your

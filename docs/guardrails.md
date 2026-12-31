@@ -103,8 +103,13 @@ goes on without the call. **No answer is never an approval.** Nobody is there fo
 A turn a person started waits for as long as it takes, and so does a Continue a person answered. The step-limit question,
 a cap and any other question of a hook or a bundle always wait.
 
+**A child session's card has no limit yet.** While a turn waits for a child (`delegate`), the child's approval is shown
+in the parent session. That card waits for you as long as it takes, also when a schedule started the parent's turn. The
+parent's turn goes on only when the child's question is closed: by you, or by a limit you set in config.yml
+(`session.unanswered_minutes`), which holds in the child's turns too.
+
 [`session.unanswered_minutes`](configuration.md#per-session-settings) changes it: `N` is the limit in every turn, yours
-too; `0` means never. It is read at each question, so an edit of config.yml counts from the next one, in a running
+too; `0` means never, and so does anything that is no whole number (`off`; chi warns about it). It is read at each question, so an edit of config.yml counts from the next one, in a running
 session too. The card says how long it waits (`PendingQuestion#closes_after`, from `UnansweredLimit.minutes`), in chi web and the
 terminal, and once closed "Nobody answered in 30 min" (an approval's adds "not run").
 
@@ -114,8 +119,8 @@ counts):
 After that, later approvals and questions of the same turn aren't opened, so an unattended turn doesn't wait 30 minutes
 for each. The text of such an approval, in its tool row too, starts `Nobody is answering in this turn, so the user was
 not asked; the call was not run.` System 1 still runs first and may allow the call. Cards are shown again, with their
-full time, as soon as somebody is there: any card is answered or dismissed, or your message joins the turn (or waits to
-join it). The next turn starts afresh. System 1 gets no label from a closed approval or from one that wasn't opened.
+full time, as soon as somebody is there: any card is answered or dismissed, or a person's message joins the turn (or waits to
+join it; an agent's doesn't count). The next turn starts afresh. System 1 gets no label from a closed approval or from one that wasn't opened.
 
 - **The time is counted, not read from the clock**: at most 5 s for each look at it, so a machine that slept doesn't
   close a card as it wakes.
