@@ -591,10 +591,17 @@ module Samagotchi
     end
 
     # Whether this thread may open its question: nobody has the floor, it is
-    # the first in line, and no close is still being announced (its own
-    # thread's is no reason to wait). Under the question lock.
+    # the first in line, and no close is still being announced. Under the
+    # question lock.
     def floor_free?
-      @floor.nil? && @line.first.equal?(Thread.current) && @announcing.all?(Thread.current)
+      @floor.nil? && @line.first.equal?(Thread.current) && announcements_out?
+    end
+
+    # Whether no other thread is still announcing. One that waits in line (a
+    # listener of its announcement asked a question) doesn't count: it can't
+    # finish before the threads that would wait for it. Under the question lock.
+    def announcements_out?
+      @announcing.all? { |thread| thread.equal?(Thread.current) || @line.include?(thread) }
     end
 
     # The question closed and was announced; one whose thread was killed
@@ -611,7 +618,7 @@ module Samagotchi
         next unless mine
 
         # A dismiss still being announced goes out before what comes next.
-        @cv.wait(0.2) until @announcing.all?(Thread.current)
+        @cv.wait(0.2) until announcements_out?
         @pending = nil
         @floor = nil
         @cv.broadcast
