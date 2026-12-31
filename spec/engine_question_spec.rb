@@ -56,6 +56,104 @@ RSpec.describe "Engine ask_user_question (cross-thread path)" do
     [turn_thread, result_box, events]
   end
 
+  # The gate's approval on the turn's thread and an anytime command's
+  # ctx.ask_user on its own: the command's answer never allows the call.
+  describe "an approval and an anytime command's question at once" do
+    let(:base) { File.realpath(Dir.mktmpdir("two-askers")) }
+    let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: base) }
+    let(:engine) { build_engine(session: session).tap { |e| e.interface = :worker } }
+    let(:requested) { [] }
+
+    before { engine.subscribe(observer: ->(e) { requested << e[:pending_question] if e[:type] == :question_requested }) }
+
+    after { FileUtils.rm_rf(base) }
+
+    def verdict_for
+      verdict = Samagotchi::Guardrails::Verdict.new(call: { name: "execute", content: "git push origin main" })
+      verdict.ask!("pushes commits", rule: "git-push", source: "config", scopes: %w[once])
+      verdict.context = Samagotchi::Guardrails::Context.new(cwd: base, session_id: session.id)
+      verdict.targets = Samagotchi::Guardrails::Targets.for(verdict.call, verdict.context)
+      verdict
+    end
+
+    def command_asks(box)
+      engine.spawn_anytime("/paint") do
+        box[:answer] = engine.running_anytime do
+          engine.send(:hook_ask_user, Samagotchi::HookQuestion.new(question: "Which colour?", options: %w[Red Blue], header: nil,
+                                                                   allow_freeform: false, hook: "paint"))
+        end
+      end
+    end
+
+    def wait_open(kind)
+      wait_for("the #{kind} question open") { requested.last&.fetch(:kind) == kind && engine.pending_question&.kind == kind }
+      engine.pending_question.id
+    end
+
+    it "keeps the approval's card up and allows the call only by the approval's own answer" do
+      verdict = verdict_for
+      turn = Thread.new { engine.request_approval(verdict) }
+      approval = wait_open("approval")
+      box = {}
+      command = command_asks(box)
+      wait_for("the second question in line") { engine.question_desk.waiting == 1 }
+      expect(engine.pending_question.id).to eq(approval)
+
+      # What waits holds nothing: the snapshot and another command go on.
+      expect(engine.session_state_snapshot[:pending_question][:id]).to eq(approval)
+      other = Thread::Queue.new
+      engine.spawn_anytime("/help") { other << :ran }
+      expect(SpecWaiting.pop!(other, "another command")).to eq(:ran)
+
+      engine.answer_question(id: approval, selected: ["Deny"])
+      join!(turn, "the approval")
+      engine.answer_question(id: wait_open("hook"), selected: ["Red"])
+      join!(command, "the command")
+      expect(verdict).to be_deny
+      expect(box[:answer]).to include(selected: ["Red"])
+    end
+
+    it "asks the approval after the command's question, whose first option allows nothing" do
+      box = {}
+      command = command_asks(box)
+      colour = wait_open("hook")
+      verdict = verdict_for
+      turn = Thread.new { engine.request_approval(verdict) }
+      wait_for("the second question in line") { engine.question_desk.waiting == 1 }
+      engine.answer_question(id: colour, selected: ["Red"])
+      join!(command, "the command")
+      engine.answer_question(id: wait_open("approval"), selected: ["Deny"])
+      join!(turn, "the approval")
+      expect(verdict).to be_deny
+    end
+
+    it "ends an init task's question with its task, not with a turn" do
+      engine.add_init_task(bundle: "b", label: "Setup", plugin_label: "b", provides_tools: false, quiet: true, timeout: 30) do
+        @setup = engine.send(:hook_ask_user, Samagotchi::HookQuestion.new(question: "Go?", options: %w[Yes No], header: nil,
+                                                                          allow_freeform: false, hook: "b")).inspect
+      end
+      engine.start_init_tasks!
+      wait_open("hook")
+      engine.instance_variable_get(:@plugin_tasks).tasks.first.cancel.cancel!(:reload)
+      wait_for("the task's question ended") { @setup }
+      expect(@setup).to eq("nil")
+      expect(engine.pending_question).to be_nil
+    end
+
+    it "ends the command's waiting question when the worker leaves" do
+      turn = Thread.new { engine.request_approval(verdict_for) }
+      approval = wait_open("approval")
+      box = {}
+      command = command_asks(box)
+      wait_for("the command's question in line") { engine.question_desk.waiting == 1 }
+      engine.shutdown
+      expect(command).not_to be_alive
+      expect(box).to eq(answer: nil)
+      engine.answer_question(id: approval, selected: ["Deny"])
+      join!(turn, "the approval")
+    end
+  end
+
   describe "Engine#request_question / #answer_question" do
     it "emits question_requested with the normalized pending payload" do
       engine = build_engine

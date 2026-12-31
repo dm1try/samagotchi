@@ -847,6 +847,23 @@ A slash command a plugin registers with `anytime: true` (`/btw`) runs on its own
 announced at once, marked `anytime: true`, **never as the running turn's events**), in `engine/cards.rb`.
 `add_init_task` / `await_init_tasks` belong to plugin init tasks (`PluginTasks`), not to anytime commands.
 
+## Two questions at once
+
+An anytime command may ask (`ctx.ask_user`) while the turn's thread waits on an approval. `QuestionDesk` opens **one
+question at a time**: the second asker waits in line, on its own thread, and its question opens once the first has
+closed, been saved and been announced. So the session file, the snapshot and every UI hold one pending question, and an
+answer, a dismiss or a watch's close is only ever the open one's.
+
+- **In line** a question has no id and no card (the log says `question_in_line`, and `question_left_line` when it ends
+  there). It ends with `{error: "cancelled", reason:}` by a Stop of the turn it was asked in (or of the one running), by
+  its `watch:`, or when the worker leaves (`QuestionDesk#leave`, from `Engine#shutdown`: `worker_left`). An init task's
+  question ends with its task, not with a turn.
+- **A close is announced before the next question opens**, also one made on another thread (a dismiss, a standing
+  question's answer or withdrawal): a UI that closes "the question" on any `:question_cancelled` never closes the new one.
+- **The step-limit question** (`#post`) never waits in line: it gives way to any other and comes back when the line is empty.
+- A thread that asks while its own question is open gets `{error: "cancelled", reason: "nested"}` at once: it could
+  never answer the first.
+
 ## Shared loop behaviors
 
 Both loops, unless marked:

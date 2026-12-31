@@ -629,7 +629,8 @@ module Samagotchi
         session: -> { @session },
         state_dir: -> { session_state_dir },
         emit: ->(event) { emit_event(nil, event) },
-        cancel_controller: -> { active_cancel_controller },
+        # An init task's question ends with its task, not with a turn.
+        cancel_controller: -> { (task = current_init_task) ? task.cancel : active_cancel_controller },
         interface: -> { interface },
         user_input: ->(sid) { ArchiveStore.user_input(sid, state_dir: session_state_dir) }
       )
@@ -727,6 +728,8 @@ module Samagotchi
     # services, newest first. Once; later calls do nothing.
     # @return [self]
     def shutdown(join_timeout: SHUTDOWN_JOIN_SECONDS)
+      # A command that waits to ask its question ends now, not at the join's limit.
+      @question_desk.leave
       threads = @lifecycle_mutex.synchronize do
         return self if @shut_down
 
