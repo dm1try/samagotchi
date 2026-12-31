@@ -29,9 +29,9 @@ module Samagotchi
   #   (LLMContextBatch::Guard.plugin_refusal: what holds another's drop or
   #   replace is theirs), then the asks: an entry that is not the model's or
   #   a tool's (rule llm-context-edit), and the big wipe (more than half of
-  #   what the model is sent, counted with the turn's other edits: the
-  #   agent's forgets share the tally). A dry run asks nothing and saves
-  #   nothing.
+  #   what the model is sent, counted with the turn's other plugin edits;
+  #   the agent's forgets don't count: LLMContextForget::Tally). A dry run
+  #   asks nothing and saves nothing.
   # - #restore: its own edits only (Guard.plugin_restore_refusal).
   #
   # In a turn (Place#where :turn) the edits go on the turn's own copy (the
@@ -46,15 +46,15 @@ module Samagotchi
     # +layers+ the strategy's; +guard+ the LLMContextBatch::Guard that asks
     # (nil: nobody is asked, an ask is refused); +turn_context+ the running
     # turn's (nil between turns); +emit+ the turn's stream (the ✂ row);
-    # +tally+ the turn's LLMContextForget::Tally (the wipe count, shared
-    # with the agent's forgets; a fresh one between turns); +turn_id+ and
+    # +tally+ the turn's LLMContextForget::Tally (the wipe count of
+    # its plugins' edits; a fresh one between turns); +turn_id+ and
     # +model+ for the log; +notice+ (:stored) is called with the list after
     # the commit and the LLMContextBatch::Result once a change is in place:
     # its ✂ row between turns (Engine#announce_stored_edit; nil: none).
     Place = Data.define(:where, :conversation, :layers, :guard, :turn_context, :emit, :tally, :commit, :turn_id, :model,
                         :notice) do
       def initialize(guard: nil, turn_context: nil, emit: nil, commit: nil, turn_id: nil, model: nil, notice: nil,
-                     tally: LLMContextForget::Tally.new(started_chars: nil, batches: []), **fields) = super
+                     tally: LLMContextForget::Tally.new(batches: []), **fields) = super
 
       def turn? = where == :turn
     end
@@ -163,7 +163,7 @@ module Samagotchi
       refused += trial.refused.map { |item| { ref: item.id, why: item.why } }
       return done(trial, refused, true, place) if dry_run || !trial.stored?
 
-      answer = asked(place, request, trial, asks, actor, now)
+      answer = asked(place, request, trial, asks, actor)
       return done(nil, refused + trial.stored.map { |ref| { ref: ref, why: answer } }, false, place) if answer
 
       result, after = save(place, request, actor, now, weigh, trial.places.map(&:first))
@@ -224,11 +224,11 @@ module Samagotchi
     # The asks before a save (design 6): the edit of an entry that is not
     # the model's, then the big wipe. Nil when nothing asks or every ask
     # was allowed, else the refusal's words.
-    def asked(place, request, trial, asks, actor, now)
+    def asked(place, request, trial, asks, actor)
       conversation = place.conversation
       facts = lambda do
         LLMContextBatch::Guard::PluginAsk.new(
-          who: LLMContextEdit.who(actor), what: what(conversation, trial), turns: LLMContextForget.turns_words(conversation, trial.places),
+          who: LLMContextEdit.who(actor), what: what(conversation, trial), turns: turns_words(conversation, trial.places),
           note: request.note, freed_chars: trial.freed_chars, tail_chars: trial.tail_chars, between_turns: !place.turn?
         )
       end
@@ -237,13 +237,62 @@ module Samagotchi
         answer = guard ? guard.plugin_ask(LLMContextBatch::Guard::EDIT_RULE, facts.call, place.turn_context) : nobody
         return logged_no(place, actor, answer, LLMContextBatch::Guard::EDIT_RULE) if answer
       end
-      tally = place.tally
-      tally.started_chars ||= LLMContextView.chars(LLMContextView.new(strategy: place.layers).messages(conversation))
-      stopped = LLMContextForget.stopped_chars(conversation, place.layers, tally.batches, trial.places, now)
-      return nil unless LLMContextBatch::Guard.wipe?(started: tally.started_chars, stopped: stopped)
+      return nil unless wipe?(place, trial.places)
 
       answer = guard ? guard.plugin_ask(LLMContextBatch::Guard::RULE, facts.call, place.turn_context) : nobody
       answer ? logged_no(place, actor, answer, LLMContextBatch::Guard::RULE) : nil
+    end
+
+    # Whether the turn's plugin edits, the new +places+ with them, would
+    # stop sending more than half of what the conversation would send now
+    # without them. Weighed afresh each time: what the agent forgot in
+    # between is in neither, so it hides no wipe and makes none; nor is a
+    # forget still staged (llm_context.apply), which is left out soon.
+    def wipe?(place, places)
+      view = LLMContextView.new(strategy: place.layers)
+      with = place.conversation.dup
+      places.each { |index, edit| with[index] = LLMContextEdit.store(with[index].dup, edit) }
+      sent, left = [without_batches(place.conversation, place.tally.batches), with].map do |conversation|
+        LLMContextView.chars(view.messages(forgets_applied(conversation)))
+      end
+      LLMContextBatch::Guard.wipe?(sent: sent, stopped: sent - left)
+    end
+
+    # +conversation+ with its staged forgets as applied, on copies of the
+    # entries that hold them.
+    def forgets_applied(conversation)
+      conversation.map do |entry|
+        staged = LLMContextEdit.on(entry).values.select { |edit| edit.kind == :forget && !edit.applied? }
+        next entry if staged.empty?
+
+        staged.each_with_object(entry.dup) do |edit, copy|
+          LLMContextEdit.store(copy, edit.with(applied_at: edit.staged_at))
+        end
+      end
+    end
+
+    # +conversation+ without the edits of +batches+, on copies of the
+    # entries that hold them; an edit one of them replaced (a forget, a
+    # stale stub) is back in its place.
+    def without_batches(conversation, batches)
+      counted = ->(edit) { edit&.batch && batches.include?(edit.batch) }
+      conversation.map do |entry|
+        own = LLMContextEdit.on(entry).values.select(&counted)
+        next entry if own.empty?
+
+        own.each_with_object(entry.dup) do |edit, copy|
+          under = edit
+          under = LLMContextEdit.from_h(edit.id, under.was) while counted.call(under)
+          under ? LLMContextEdit.store(copy, under) : LLMContextEdit.remove(copy, edit.id)
+        end
+      end
+    end
+
+    # "turn 4", "turns 1–6": the turns the built edits reach.
+    def turns_words(conversation, places)
+      numbers = LLMContextListing.turn_numbers(conversation)
+      reached = places.map { |index, _| numbers[index] }.uniq.minmax
+      reached.first == reached.last ? "turn #{reached.first}" : "turns #{reached.first}–#{reached.last}"
     end
 
     def nobody = LLMContextBatch::Refused.text(:plugin_not_here, where: "nobody can be asked here")
@@ -310,6 +359,7 @@ module Samagotchi
 
     def sizes_of(entry) = LLMContextView.chars([entry])
 
-    private_class_method :request, :asked, :nobody, :logged_no, :save, :noticed, :what, :log, :done, :sizes_of
+    private_class_method :request, :asked, :wipe?, :without_batches, :forgets_applied, :turns_words, :nobody, :logged_no,
+                         :save, :noticed, :what, :log, :done, :sizes_of
   end
 end

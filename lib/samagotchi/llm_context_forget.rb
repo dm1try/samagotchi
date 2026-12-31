@@ -43,6 +43,7 @@ module Samagotchi
   # - a keep that holds all of the output, an output too small for a stub
   #   to free anything (SMALL), an output already stubbed or forgotten, an
   #   id nothing in context has;
+  # - the user's answer to a question of the model's (ask_user_question);
   # - an output the user dropped (WorkingSetSteer): neither forgotten nor
   #   restored by the model, in WorkingSetSteer::Refused's words;
   # - an output of an item the user pinned (+pinned+: WorkingSet.pinned_ids
@@ -63,18 +64,18 @@ module Samagotchi
     # (LLMContextNotice); +turn_id+: the Engine turn the run is for
     # (TurnContext#id; nil: none), so a reader tells the running turn's
     # conversation from the last one's (Engine#live_conversation).
-    # +tally+: the turn's wipe count (Tally), shared by the turn's calls.
+    # +tally+: the turn's wipe count (Tally) of its plugins' edits.
     Turn = Data.define(:conversation, :context, :emit, :turn_id, :tally) do
       def initialize(emit: nil, turn_id: nil, tally: nil, **fields)
-        super(**fields, emit: emit, turn_id: turn_id, tally: tally || Tally.new(started_chars: nil, batches: []))
+        super(**fields, emit: emit, turn_id: turn_id, tally: tally || Tally.new(batches: []))
       end
     end
 
-    # What one turn's forgets have stopped sending, for the big-wipe card
-    # (LLMContextBatch::Guard.wipe?): what the view sent when the turn's
-    # first forget came (+started_chars+, set then) and the batches the
-    # turn's calls saved (a restored one counts no more: its edits are gone).
-    Tally = Struct.new(:started_chars, :batches, keyword_init: true)
+    # The batches one turn's plugins saved (LLMContextPlugin#wipe? weighs
+    # them; a restored one counts no more: its edits are gone). The agent's
+    # forgets are free, so they are left out: else a big one would make a
+    # plugin's small edit after it ask.
+    Tally = Struct.new(:batches, keyword_init: true)
 
     # One output a call may name: its entry, its ToolIds ref, its tool,
     # its text (without the "[name]" lead) and its step; +offset+: what
@@ -97,19 +98,14 @@ module Samagotchi
     # A call names outputs (ids), whole steps (steps) and old answers (an
     # entry's ref in ids, "#31:9c1e"): one LLMContextBatch call, one batch,
     # one note; list: answers LLMContextListing instead; dry_run: what it
-    # would do, nothing saved. A forget that would stop sending more than
-    # half of what the turn sent at its first forget asks the user first (+guard+,
-    # LLMContextBatch::Guard#wipe; none: not checked, see #forget).
+    # would do, nothing saved. A forget never asks, however big: it covers
+    # only the model's own work, shows its row and can be restored.
     # @param apply [#call] → LLMContextApply::Outcome: the apply rule at a
     #   request, on the turn's conversation (ToolHost#apply_llm_context!)
     # @param pinned [#call, nil] conversation → the ids the user's pins
     #   hold (WorkingSet.pinned_ids), asked only when a forget is asked
-    # @param guard [LLMContextBatch::Guard, nil] the big-wipe card's seat
-    #   (nil: no wipe check; the Engine always gives its host one)
-    # @param turn_context [TurnContext, nil] the call's turn (who asks)
     # @return [String] the tool result
-    def call(turn, call, llm_context:, apply:, root: Dir.pwd, pinned: nil, now: Time.now.utc.iso8601(3), guard: nil,
-             turn_context: nil)
+    def call(turn, call, llm_context:, apply:, root: Dir.pwd, pinned: nil, now: Time.now.utc.iso8601(3))
       request = Tools::ForgetOutputs.parse(call)
       conversation = turn.conversation
       return list(conversation, request, llm_context) if request.list
@@ -128,7 +124,7 @@ module Samagotchi
 
       pinned_ids = pinned ? pinned.call(conversation) : Set.new
       plan = plan(conversation, request, llm_context.protect_steps, root, pinned_ids)
-      forgotten = forget(turn, plan, request, llm_context, now, guard, turn_context)
+      forgotten = forget(turn, plan, request, llm_context, now)
       return dry_with_restore(turn, forgotten, request, llm_context, now) if forgotten.is_a?(String)
 
       restore_line = nil
@@ -184,18 +180,20 @@ module Samagotchi
       # The steps before the call's own: protected_ids counts that one too.
       kept_reads = LLMContextStale.protected_ids(conversation, steps: protect_steps.positive? ? protect_steps + 1 : 0,
                                                                root: root)
+      user_answers = LLMContextListing.user_answers(conversation)
       refused = {}
       steps = request.steps.filter_map do |ref|
         target = LLMContextRefs.resolve(conversation, ref)
         why = if !ref.start_with?(Tools::ForgetOutputs::STEP_PREFIX) then NOT_A_STEP
               elsif target.is_a?(LLMContextRefs::Refusal) then target.why
-              else step_refusal(conversation, target, last, protect_steps, kept_reads, pinned_ids)
+              else step_refusal(conversation, target, last, protect_steps, kept_reads, pinned_ids, user_answers)
               end
         why ? (refused[ref] = why) && nil : target
       end
       in_steps = steps.flat_map { |step| step.results.map(&:last) }.to_set
       ids = request.ids.reject { |id| in_steps.include?(id) }.select do |id|
-        why = refusal(conversation, outputs[id], request.keep[id], last, protect_steps, kept_reads, pinned_ids)
+        why = refusal(conversation, outputs[id], request.keep[id], last, protect_steps, kept_reads, pinned_ids,
+                      user_answers)
         refused[id] = why if why
         why.nil?
       end
@@ -211,21 +209,26 @@ module Samagotchi
                counts: { outputs: ids.size, steps: steps.size, answers: entries.size })
     end
 
-    # Why the step +target+ can't go, nil when it can: from the last
+    # Why the step +target+ can't go, nil when it can: it holds the user's
+    # answer to a question (LLMContextListing.user_answers), is from the last
     # protect_steps steps (as an output), one of its results pinned or
     # held by the protect_steps rule's reads, or a part edited already
     # (LLMContextBatch::Guard.refusal). The small-output rule is an
     # output's only.
-    def step_refusal(conversation, target, last, protect_steps, kept_reads, pinned_ids)
+    def step_refusal(conversation, target, last, protect_steps, kept_reads, pinned_ids, user_answers)
+      why = LLMContextBatch::Guard.refusal(conversation, target)
+      return why if why
+
+      ids = target.results.map(&:last)
+      if ids.any? { |id| user_answers.include?(id) }
+        return LLMContextBatch::Refused.text(ids.one? ? :user_answer : :step_answer)
+      end
+
       step = LLMContextStale.step_count(conversation[0..target.model])
       if protect_steps.positive? && step >= last - protect_steps
         return "from your last #{protect_steps} step#{"s" unless protect_steps == 1}; you may still need it, forget it later"
       end
 
-      why = LLMContextBatch::Guard.refusal(conversation, target)
-      return why if why
-
-      ids = target.results.map(&:last)
       return WorkingSetSteer::Refused.text(:pinned_by_user) if ids.any? { |id| pinned_ids.include?(id) }
       if ids.any? { |id| kept_reads.include?(id) }
         return LLMContextBatch::Refused.text(:step_read, steps: "#{protect_steps} step#{"s" unless protect_steps == 1}")
@@ -234,13 +237,11 @@ module Samagotchi
       nil
     end
 
-    # Saves +plan+'s refs as one staged forget batch (LLMContextBatch),
-    # after the big-wipe check: weighed first (a dry run), then asked
-    # (+guard+) when the turn's forgets would stop sending more than half of
-    # what it sent at its first forget. A dry run (+request+'s) saves nothing.
+    # Saves +plan+'s refs as one staged forget batch (LLMContextBatch). A
+    # dry run (+request+'s) saves nothing.
     # @return [Forgotten, String] what was saved, or the whole answer (a
-    #   dry run, a refused or denied wipe)
-    def forget(turn, plan, request, llm_context, now, guard, turn_context)
+    #   dry run)
+    def forget(turn, plan, request, llm_context, now)
       none = Forgotten.new(refs: [], refused: plan.refused, batch_id: nil, freed_chars: 0, tail_chars: 0,
                            counts: plan.counts)
       return none if plan.refs.empty? && !request.dry_run
@@ -248,82 +249,24 @@ module Samagotchi
 
       conversation = turn.conversation
       layers = llm_context.active_layers
-      batch = lambda do |dry_run|
-        LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
-          ops: [LLMContextBatch::Op.new(kind: :forget, refs: plan.refs, keep: plan.keep, keep_offset: plan.keep_offset)],
-          note: request.note, dry_run: dry_run
-        ),
-                             actor: BY, now: now,
-                             weigh: ->(pairs) { LLMContextApply.weigh(conversation, layers: layers, edits: pairs) })
-      end
-      trial = batch.call(true)
-      tally = turn.tally
-      tally.started_chars ||= LLMContextView.chars(LLMContextView.new(strategy: layers).messages(conversation))
-      # Without a seat (a bare tool host, the bench, a direct call) nothing is
-      # asked: the Engine always gives its host one.
-      wipe = guard && LLMContextBatch::Guard.wipe?(started: tally.started_chars,
-                                                   stopped: stopped_chars(conversation, layers, tally.batches,
-                                                                          trial.places, now))
-      refused = plan.refused.merge(trial.refused.to_h { |item| [item.id, item.why] })
-      return dry_line(plan, trial, wipe, refused) if request.dry_run
+      result = LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
+        ops: [LLMContextBatch::Op.new(kind: :forget, refs: plan.refs, keep: plan.keep, keep_offset: plan.keep_offset)],
+        note: request.note, dry_run: request.dry_run
+      ),
+                                    actor: BY, now: now,
+                                    weigh: ->(pairs) { LLMContextApply.weigh(conversation, layers: layers, edits: pairs) })
+      refused = plan.refused.merge(result.refused.to_h { |item| [item.id, item.why] })
+      return dry_line(plan, result, refused) if request.dry_run
 
-      if wipe
-        facts = LLMContextBatch::Guard::Wipe.new(what: LLMContextBatch::Guard.what(**plan.counts),
-                                                 turns: turns_words(conversation, trial.places), note: request.note,
-                                                 freed_chars: trial.freed_chars, tail_chars: trial.tail_chars)
-        answer = guard.wipe(facts, turn_context)
-        if answer
-          Log.info(:model, "llm_context_edit", kind: "forget", by: BY, why: "wipe", refused: plan.refs.size)
-          return [answer, *refused_lines(refused)].join("\n")
-        end
-      end
-
-      result = batch.call(false)
-      tally.batches << result.batch_id
-      Forgotten.new(refs: result.stored, refused: plan.refused.merge(result.refused.to_h { |item| [item.id, item.why] }),
-                    batch_id: result.batch_id, freed_chars: result.freed_chars, tail_chars: result.tail_chars,
-                    counts: plan.counts)
-    end
-
-    # What the turn's forgets stop sending, in chars: the view of
-    # +conversation+ without the edits of the turn's +batches+, less the
-    # view with them and the new +places+ applied. Public, as #turns_words:
-    # a plugin's wipe count is the same (LLMContextPlugin).
-    def stopped_chars(conversation, layers, batches, places, now)
-      view = LLMContextView.new(strategy: layers)
-      without = conversation.dup
-      with = conversation.dup
-      conversation.each_with_index do |entry, index|
-        own = LLMContextEdit.on(entry).values.select { |edit| edit.batch && batches.include?(edit.batch) }
-        next if own.empty?
-
-        without[index] = entry.dup
-        with[index] = entry.dup
-        own.each do |edit|
-          LLMContextEdit.remove(without[index], edit.id)
-          LLMContextEdit.store(with[index], edit.with(applied_at: edit.applied_at || now))
-        end
-      end
-      places.each do |index, edit|
-        with[index] = with[index].dup if with[index].equal?(conversation[index])
-        LLMContextEdit.store(with[index], edit.with(applied_at: now))
-      end
-      LLMContextView.chars(view.messages(without)) - LLMContextView.chars(view.messages(with))
-    end
-
-    # "turn 4", "turns 1–6": the turns the built edits reach.
-    def turns_words(conversation, places)
-      numbers = LLMContextListing.turn_numbers(conversation)
-      reached = places.map { |index, _| numbers[index] }.uniq.minmax
-      reached.first == reached.last ? "turn #{reached.first}" : "turns #{reached.first}–#{reached.last}"
+      Forgotten.new(refs: result.stored, refused: refused, batch_id: result.batch_id, freed_chars: result.freed_chars,
+                    tail_chars: result.tail_chars, counts: plan.counts)
     end
 
     # A dry run's answer: what the call would forget, what it frees and
     # what a send now would read again; nothing saved.
-    def dry_line(plan, trial, wipe, refused)
+    def dry_line(plan, trial, refused)
       line = "dry run, nothing saved: would forget #{LLMContextBatch::Guard.what(**plan.counts)} · " \
              "frees ~#{tokens(trial.freed_chars)} tokens · now it would read #{tokens(trial.tail_chars)} again"
-      line = "#{line}\nit would stop sending more than half of what this turn sent at its first forget: the user is asked first" if wipe
       [line, *refused_lines(refused)].join("\n")
     end
 
@@ -354,13 +297,14 @@ module Samagotchi
     # Why +output+ can't go (a String for the result), nil when it can.
     # +last+: the call's own step; the protect_steps steps before it are
     # the model's latest outputs.
-    def refusal(conversation, output, keep, last, protect_steps, kept_reads, pinned_ids)
+    def refusal(conversation, output, keep, last, protect_steps, kept_reads, pinned_ids, user_answers)
       return "no output with that id in context (ids look like t42)" unless output
 
       held = LLMContextEdit.on(conversation[output.index])[output.ref.id]
       return WorkingSetSteer::Refused.text(:dropped, by: held.by) if held&.kind == LLMContextEdit::DROP
       return WorkingSetSteer::Refused.text(:pinned_by_user) if pinned_ids.include?(output.ref.id)
       return "already forgotten or stubbed" if held
+      return LLMContextBatch::Refused.text(:user_answer) if user_answers.include?(output.ref.id)
       if protect_steps.positive? && output.step >= last - protect_steps
         return "from your last #{protect_steps} step#{"s" unless protect_steps == 1}; you may still need it, forget it later"
       end

@@ -596,9 +596,7 @@ module Samagotchi
                                  "list: true lists your context, the biggest first, with refs, sizes, tails (what " \
                                  "a change there makes the server read again) and states; list: \"turn:7\" one " \
                                  "turn. dry_run: true says what a call would do. One call is one edit with one " \
-                                 "note; restore takes its id (like b3f9a) too. Forgetting more than half of what " \
-                                 "this turn sent at its first forget asks the user first. A step-limit Continue " \
-                                 "counts with the turn it continues."
+                                 "note; restore takes its id (like b3f9a) too."
 
     module_function
 

@@ -20,6 +20,10 @@ RSpec.describe Samagotchi::ToolDeclarations do
       .to match_array(Samagotchi::Tools::Builtins::CLASSES.map { |t| t::NAME })
   end
 
+  it "doesn't tell the model that a big forget asks the user" do
+    expect(described_class::FORGET_OUTPUTS_SCHEMA[:description]).to end_with("restore takes its id (like b3f9a) too.")
+  end
+
   it "keeps execute's description byte-identical when both task tools are declared" do
     expected = "Run any shell command in a working directory (defaults to the project root) and see stdout, stderr, and " \
                "exit code. Large output may be truncated to a head+tail preview with metadata. A command still running " \

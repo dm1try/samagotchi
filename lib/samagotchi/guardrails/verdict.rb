@@ -24,10 +24,10 @@ module Samagotchi
       # a schedule's condition set from the shell (chi-schedule-if: a shell
       # command chi's tick runs later, ungated); and the agent's own ask to
       # load plugin code into its session (plugin-switch, Plugin::AgentSwitch:
-      # the code runs inside chi, outside every tool approval); and the
-      # agent's forget of more than half of its conversation in one turn
-      # (llm-context-wipe, LLMContextBatch::Guard), and a plugin's change of
-      # a message that is not the model's (llm-context-edit).
+      # the code runs inside chi, outside every tool approval); and a
+      # plugin's edits that stop sending more than half of the conversation
+      # in one turn (llm-context-wipe, LLMContextBatch::Guard) or change a
+      # message that is not the model's (llm-context-edit).
       # A parent agent may never allow them (ParentApprovals.protected?,
       # ParentPolicy's user_only); System 1 may, only if the user lists the
       # rule by name in guardrails.system_one.rules, and never for the

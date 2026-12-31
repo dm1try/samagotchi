@@ -98,6 +98,34 @@ RSpec.describe "A plugin's ctx.conversation in an Engine" do
     expect(events.select { |event| event[:type] == :llm_context_edited }.size).to eq(1)
   end
 
+  # payoff holds the forget (it frees less than it makes the server read
+  # again); at the turn's end nothing of the outputs would be left.
+  it "asks for a hook's drop of the outputs the agent's staged forget left" do
+    with_env("SAMAGOTCHI_LLM_CONTEXT_STRATEGY" => "forget", "SAMAGOTCHI_LLM_CONTEXT_APPLY" => "payoff") do
+      output = (1..2000).map { |n| "line #{n} of the log" }.join("\n")
+      session.messages = [{ role: "system", content: "base" }, { role: "user", content: "look" }] + (1..8).flat_map do |n|
+        [{ role: "model", content: "", tool_calls: [{ id: "c#{n}", name: "execute", arguments: { "command" => "log #{n}" } }] },
+         { role: "tool_response", content: "[execute]\n#{output}", tool_call_id: "c#{n}", tool_ids: ["t#{n}"] }]
+      end + [{ role: "model", content: "Seen." }]
+      server.enqueue("/v1/messages", sse: tool_use("toolu_1", "forget_outputs", { steps: %w[t1 t2 t3 t4], note: "read" }))
+      server.enqueue("/v1/messages", sse: text_reply)
+      rules = []
+      engine.set_question_sync_handler do |pending|
+        rules << pending.dig(:approval, :rule)
+        { selected: [pending[:options].last], selected_indices: [pending[:options].size - 1] }
+      end
+      done = nil
+      on(:after_tool_call) { |_| done = ctx.conversation.edit([{ op: :drop, refs: %w[step:t5 step:t6 step:t7 step:t8] }], note: "old logs") }
+
+      engine.run_turn(session, "go")
+
+      forgot = session.messages.reverse.find { |m| m[:role].to_s == "tool_response" }[:content]
+      expect(forgot).to include("staged until the turn ends")
+      expect(rules).to eq(["llm-context-wipe"])
+      expect(done.stored).to eq([])
+    end
+  end
+
   it "from after_turn edits the stored messages the turn kept, and leaves the answer's entry as it was" do
     session
     two_reads

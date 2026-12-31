@@ -1,7 +1,11 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "json"
 require "samagotchi/llm_context_plugin"
+require "samagotchi/llm_context_forget"
+require "samagotchi/llm_context_strategy"
+require "samagotchi/tools/builtin_calls"
 require "samagotchi/prompt"
 require "samagotchi/guardrails/verdict"
 
@@ -39,8 +43,8 @@ RSpec.describe Samagotchi::LLMContextPlugin do
     Samagotchi::LLMContextBatch::Guard.new(approve: approve, session: -> { session }, interface: -> { interface })
   end
 
-  def place(entries, where: :stored, guard: self.guard, commit: nil, tally: nil, emit: nil)
-    fields = { where: where, conversation: entries, layers: [], guard: guard, commit: commit, emit: emit }
+  def place(entries, where: :stored, guard: self.guard, commit: nil, tally: nil, emit: nil, layers: [])
+    fields = { where: where, conversation: entries, layers: layers, guard: guard, commit: commit, emit: emit }
     fields[:tally] = tally if tally
     described_class::Place.new(**fields)
   end
@@ -172,7 +176,7 @@ RSpec.describe Samagotchi::LLMContextPlugin do
 
     it "asks before a wipe of more than half (rule llm-context-wipe), counting the turn's earlier edits" do
       entries = conversation
-      tally = Samagotchi::LLMContextForget::Tally.new(started_chars: nil, batches: [])
+      tally = Samagotchi::LLMContextForget::Tally.new(batches: [])
       first = described_class.edit(place(entries, where: :turn, tally: tally), [{ op: :drop, refs: ["step:t1"] }], note: "a",
                                                                                                                    actor: actor)
       expect(first.stored).to eq(["step:t1"])
@@ -183,6 +187,131 @@ RSpec.describe Samagotchi::LLMContextPlugin do
       expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
       expect(asked.first.reason).to start_with("tidy wants to stop sending more than half of what the model is sent: 2 steps")
       expect(second.stored).to be_empty
+    end
+
+    # The agent's forget (forget_outputs) on the same turn as the plugin's
+    # edits: its own turn, or a step-limit Continue that got its tally.
+    def agent_forgets(entries, steps, tally, rule: :next_request)
+      resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[forget], strategy: %i[forget], source: :config,
+                                                              apply: rule, protect_steps: 0)
+      call = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "steps" => steps, "note" => "done" })
+      apply = lambda do
+        Samagotchi::LLMContextApply.run!(entries, layers: %i[forget], rule: rule, moment: :request,
+                                                  protect_steps: 0, root: Dir.pwd, now: now)
+      end
+      turn = Samagotchi::LLMContextForget::Turn.new(conversation: entries, context: nil, tally: tally)
+      Samagotchi::LLMContextForget.call(turn, call, llm_context: resolved, apply: apply, now: now)
+    end
+
+    def long_conversation
+      conversation[0...-1] + (4..14).flat_map { |n| step(n, "execute", { "command" => "make #{n}" }, log) } +
+        [{ role: "model", content: "Fixed." }]
+    end
+
+    describe "in a turn where the agent forgets too" do
+      let(:entries) { long_conversation }
+      let(:tally) { Samagotchi::LLMContextForget::Tally.new(batches: []) }
+
+      def drop(*refs)
+        described_class.edit(place(entries, where: :turn, layers: %i[forget], tally: tally, guard: guard(decision: :deny)),
+                             [{ op: :drop, refs: refs }], note: "tidy", actor: actor).stored
+      end
+
+      def steps(range) = range.map { |n| "step:t#{n}" }
+
+      it "doesn't ask for a small edit after the agent's big forget" do
+        expect(drop("t14")).to eq(["t14"])
+        expect(agent_forgets(entries, (1..8).map { |n| "t#{n}" }, tally)).to start_with("forgot 8 steps")
+        expect(drop("t13")).to eq(["t13"])
+        expect(asked).to be_empty
+      end
+
+      it "asks before it drops nearly all that the agent's forget left" do
+        expect(drop("step:t14")).to eq(["step:t14"])
+        agent_forgets(entries, (1..8).map { |n| "t#{n}" }, tally)
+
+        expect(drop(*steps(9..13))).to eq([])
+        expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+      end
+
+      it "counts a dropped stub as the stub, not as the output the agent had forgotten" do
+        agent_forgets(entries, (1..8).map { |n| "t#{n}" }, tally)
+        expect(drop(*steps(1..5)).size).to eq(5)
+        # A second hand of the plugin on its own edit: the forget is under both.
+        expect(drop("t1")).to eq(["t1"])
+
+        expect(drop("t14")).to eq(["t14"])
+        expect(asked).to be_empty
+      end
+
+      it "counts its edits made before a step-limit Continue" do
+        expect(drop(*steps(1..6)).size).to eq(6)
+        # The Continue runs on the saved session, with the same tally.
+        entries.replace(JSON.parse(JSON.generate(entries)).map { |entry| entry.transform_keys(&:to_sym) })
+        agent_forgets(entries, %w[t14], tally)
+        expect(asked).to be_empty
+
+        expect(drop(*steps(7..9))).to eq([])
+        expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+      end
+
+      # llm_context.apply: payoff may hold a forget until the turn's end: it
+      # is still sent whole now, and won't be then.
+      describe "with the forget staged (llm_context.apply: payoff)" do
+        def staged_forget(range)
+          result = agent_forgets(entries, range.map { |n| "t#{n}" }, tally, rule: :payoff)
+          expect(result).to include("staged until the turn ends")
+          result
+        end
+
+        it "asks before it drops all the rest, and leaves the forget staged" do
+          staged_forget(1..7)
+          before = JSON.generate(entries)
+
+          expect(drop(*steps(8..14))).to eq([])
+          expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+          expect(JSON.generate(entries)).to eq(before)
+        end
+
+        it "asks after a step-limit Continue too, its earlier edits counted" do
+          staged_forget(1..7)
+          expect(drop(*steps(8..10)).size).to eq(3)
+          entries.replace(JSON.parse(JSON.generate(entries)).map { |entry| entry.transform_keys(&:to_sym) })
+
+          expect(drop(*steps(11..12))).to eq([])
+          expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+        end
+
+        it "doesn't count a forget the agent took back before" do
+          batch = staged_forget(1..7)[/\((b\h{4})\)/, 1]
+          call = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "restore" => [batch] })
+          resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[forget], strategy: %i[forget], source: :config,
+                                                                  apply: :payoff, protect_steps: 0)
+          turn = Samagotchi::LLMContextForget::Turn.new(conversation: entries, context: nil, tally: tally)
+          Samagotchi::LLMContextForget.call(turn, call, llm_context: resolved, apply: -> {}, now: now)
+
+          expect(drop(*steps(8..12)).size).to eq(5)
+          expect(asked).to be_empty
+        end
+
+        it "doesn't ask for a small edit, nor for a drop of what is forgotten" do
+          staged_forget(1..7)
+
+          expect(drop(*steps(1..5)).size).to eq(5)
+          expect(drop("t14")).to eq(["t14"])
+          expect(asked).to be_empty
+        end
+
+        # A turn that was stopped or ran out of steps leaves it staged.
+        it "asks between turns too" do
+          staged_forget(1..7)
+          done = described_class.edit(place(entries, layers: %i[forget], guard: guard(decision: :deny), commit: ->(_) { raise "saved" }),
+                                      [{ op: :drop, refs: steps(8..14) }], note: "tidy", actor: actor)
+
+          expect(done.stored).to eq([])
+          expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+        end
+      end
     end
 
     it "refuses what holds the user's drop or another plugin's replace, a whole step's part, and a ref that changed" do
