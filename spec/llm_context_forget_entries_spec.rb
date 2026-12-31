@@ -10,6 +10,8 @@ require "samagotchi/prompt"
 require "samagotchi/tools/builtin_calls"
 require "samagotchi/llm/chat_loop"
 require "samagotchi/engine"
+require "samagotchi/question_answer"
+require "samagotchi/question_desk"
 require_relative "support/fake_chat_adapter"
 require_relative "support/test_backend"
 
@@ -290,6 +292,99 @@ RSpec.describe Samagotchi::LLMContextForget do
 
       expect(result).to match(/\Adry run, nothing saved: would forget 2 steps · frees ~[\d.]+k? tokens · now it would read [\d.]+k again\z/)
       expect(entries.none? { |entry| entry[:edits] }).to be(true)
+    end
+  end
+
+  describe "the user's answer to a question (ask_user_question)" do
+    let(:reply) { JSON.generate(Samagotchi::QuestionAnswer.new(id: "q1", selected: ["Vendor it"], freeform: "keep it at 2.1").to_h) }
+    let(:stays) { "the user's answer to your question: it stays" }
+    let(:step_stays) { "it holds the user's answer to your question; forget its other outputs by their ids" }
+
+    # The conversation with +entries+ put in as its first step.
+    def with_first(*entries) = conversation.insert(2, *entries)
+
+    def asked(output, name: "ask_user_question", args: {})
+      entries = step(20, name, args, output)
+      entries.last[:content] = "[ask_user_question]\n#{output}"
+      entries
+    end
+
+    def chat_batch(*results)
+      calls = results.map.with_index(20) { |(name, _), n| { id: "c#{n}", name: name, arguments: {} } }
+      [{ role: "model", content: "", tool_calls: calls }] + results.map.with_index(20) do |(name, output), n|
+        { role: "tool_response", content: "[#{name}]\n#{output}", tool_call_id: "c#{n}", tool_ids: ["t#{n}"] }
+      end
+    end
+
+    it "is not forgotten, by its id or with its step, and a dry run says so" do
+      entries = with_first(*asked(reply))
+
+      result = forget(entries, { "ids" => ["t20"], "steps" => %w[t20 t1], "note" => "vendored" })
+      expect(result).to start_with("forgot 1 step (b").and include("- t20: #{stays}", "- step:t20: #{stays}")
+      expect(forget(entries, { "steps" => ["t20"], "note" => "vendored", "dry_run" => true }))
+        .to eq("nothing to forget\nnot done:\n- step:t20: #{stays}")
+      expect(sent(entries).map { |entry| entry[:content] }.join).to include("keep it at 2.1")
+    end
+
+    it "keeps its step whole beside other outputs, which can go by their ids" do
+      entries = with_first(*chat_batch(["execute", log], ["ask_user_question", reply]))
+
+      expect(forget(entries, { "steps" => ["t20"], "note" => "noise" })).to include("- step:t20: #{step_stays}")
+      expect(forget(entries, { "ids" => %w[t20 t21], "note" => "noise" })).to start_with("forgot t20").and include("- t21: #{stays}")
+    end
+
+    it "is known when the question came through call_tool, or its result can't be paired with its call" do
+      reached = with_first(*asked(reply, name: "call_tool", args: { "tool" => "chi/ask_user_question", "args" => {} }))
+      expect(forget(reached, { "ids" => ["t20"], "note" => "n" })).to include("- t20: #{stays}")
+
+      unpaired = with_first(*asked(reply))
+      unpaired[3][:content] = "The call was changed.\n#{unpaired[3][:content]}"
+      expect(forget(unpaired, { "steps" => ["t20"], "note" => "n" })).to include("- step:t20: #{stays}")
+    end
+
+    it "is known in a native batch, whose results are one entry" do
+      calls = [["execute", { "command" => "make" }], ["ask_user_question", { "question" => "Vendor it?" }]].map do |name, args|
+        body = args.map { |key, value| "<parameter=#{key}>\n#{value}\n</parameter>" }.join("\n")
+        "<tool_call>\n<function=#{name}>\n#{body}\n</function>\n</tool_call>"
+      end
+      runs = ["[execute]\n#{log}", "[ask_user_question]\n#{reply}"].join(Samagotchi::ToolResponse::SEPARATOR)
+      entries = with_first({ role: "model", content: calls.join("\n") },
+                           { role: "tool_response", content: runs, tool_ids: %w[t20 t21] })
+
+      expect(forget(entries, { "ids" => ["t21"], "steps" => ["t20"], "note" => "n" }))
+        .to include("- t21: #{stays}", "- step:t20: #{step_stays}")
+    end
+
+    it "is not listed, nor is its step's call; the step's other outputs are" do
+      listed = forget(with_first(*chat_batch(["execute", log], ["ask_user_question", reply])), { "list" => true })
+
+      expect(listed).to include("\nt20 · output").and include("\nstep:t1 ·")
+      expect(listed).not_to match(/^(t21|step:t20) /)
+    end
+
+    it "lets a question nobody answered go" do
+      dismissed = JSON.generate({ dismissed: true, id: "q1", note: Samagotchi::QuestionDesk::DISMISSED_NOTE })
+      [dismissed, "Error: ask_user_question requires 2-8 options (got 1)."].each do |output|
+        expect(forget(with_first(*asked(output)), { "steps" => ["t20"], "note" => "n" })).to start_with("forgot 1 step (b")
+      end
+    end
+
+    it "is brought back when an older chi let it go" do
+      entries = with_first(*asked(reply))
+      Samagotchi::LLMContextBatch.call(entries, Samagotchi::LLMContextBatch::Request.new(
+        ops: [Samagotchi::LLMContextBatch::Op.new(kind: :forget, refs: ["step:t20"])], note: "n"
+      ), actor: "model")
+
+      expect(forget(entries, { "restore" => ["step:t20"] })).to start_with("restored step:t20")
+    end
+
+    it "is the user's to drop" do
+      entries = with_first(*asked(reply))
+      result = Samagotchi::LLMContextBatch.call(entries, Samagotchi::LLMContextBatch::Request.new(
+        ops: [Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: ["step:t20"])], note: ""
+      ), actor: "user")
+
+      expect(result.stored).to eq(["step:t20"])
     end
   end
 

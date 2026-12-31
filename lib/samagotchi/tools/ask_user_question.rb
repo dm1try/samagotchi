@@ -55,6 +55,12 @@ module Samagotchi
         }.compact
       end
 
+      # Whether a tool result's +text+ holds an answer (QuestionAnswer as
+      # JSON, QuestionDesk#request): not an error, a dismissed or cancelled
+      # question or a denied call. Read by its field, not parsed: a hook may
+      # have added to the text.
+      def self.answered?(text) = text.to_s.match?(/"selected":\s*\[/)
+
       # Booleans the way models send them (Gemma passes "true"/"false").
       def self.to_bool(value)
         return value if [true, false].include?(value)

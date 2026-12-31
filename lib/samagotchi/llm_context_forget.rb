@@ -43,6 +43,7 @@ module Samagotchi
   # - a keep that holds all of the output, an output too small for a stub
   #   to free anything (SMALL), an output already stubbed or forgotten, an
   #   id nothing in context has;
+  # - the user's answer to a question of the model's (ask_user_question);
   # - an output the user dropped (WorkingSetSteer): neither forgotten nor
   #   restored by the model, in WorkingSetSteer::Refused's words;
   # - an output of an item the user pinned (+pinned+: WorkingSet.pinned_ids
@@ -179,18 +180,20 @@ module Samagotchi
       # The steps before the call's own: protected_ids counts that one too.
       kept_reads = LLMContextStale.protected_ids(conversation, steps: protect_steps.positive? ? protect_steps + 1 : 0,
                                                                root: root)
+      user_answers = LLMContextListing.user_answers(conversation)
       refused = {}
       steps = request.steps.filter_map do |ref|
         target = LLMContextRefs.resolve(conversation, ref)
         why = if !ref.start_with?(Tools::ForgetOutputs::STEP_PREFIX) then NOT_A_STEP
               elsif target.is_a?(LLMContextRefs::Refusal) then target.why
-              else step_refusal(conversation, target, last, protect_steps, kept_reads, pinned_ids)
+              else step_refusal(conversation, target, last, protect_steps, kept_reads, pinned_ids, user_answers)
               end
         why ? (refused[ref] = why) && nil : target
       end
       in_steps = steps.flat_map { |step| step.results.map(&:last) }.to_set
       ids = request.ids.reject { |id| in_steps.include?(id) }.select do |id|
-        why = refusal(conversation, outputs[id], request.keep[id], last, protect_steps, kept_reads, pinned_ids)
+        why = refusal(conversation, outputs[id], request.keep[id], last, protect_steps, kept_reads, pinned_ids,
+                      user_answers)
         refused[id] = why if why
         why.nil?
       end
@@ -206,21 +209,26 @@ module Samagotchi
                counts: { outputs: ids.size, steps: steps.size, answers: entries.size })
     end
 
-    # Why the step +target+ can't go, nil when it can: from the last
+    # Why the step +target+ can't go, nil when it can: it holds the user's
+    # answer to a question (LLMContextListing.user_answers), is from the last
     # protect_steps steps (as an output), one of its results pinned or
     # held by the protect_steps rule's reads, or a part edited already
     # (LLMContextBatch::Guard.refusal). The small-output rule is an
     # output's only.
-    def step_refusal(conversation, target, last, protect_steps, kept_reads, pinned_ids)
+    def step_refusal(conversation, target, last, protect_steps, kept_reads, pinned_ids, user_answers)
+      why = LLMContextBatch::Guard.refusal(conversation, target)
+      return why if why
+
+      ids = target.results.map(&:last)
+      if ids.any? { |id| user_answers.include?(id) }
+        return LLMContextBatch::Refused.text(ids.one? ? :user_answer : :step_answer)
+      end
+
       step = LLMContextStale.step_count(conversation[0..target.model])
       if protect_steps.positive? && step >= last - protect_steps
         return "from your last #{protect_steps} step#{"s" unless protect_steps == 1}; you may still need it, forget it later"
       end
 
-      why = LLMContextBatch::Guard.refusal(conversation, target)
-      return why if why
-
-      ids = target.results.map(&:last)
       return WorkingSetSteer::Refused.text(:pinned_by_user) if ids.any? { |id| pinned_ids.include?(id) }
       if ids.any? { |id| kept_reads.include?(id) }
         return LLMContextBatch::Refused.text(:step_read, steps: "#{protect_steps} step#{"s" unless protect_steps == 1}")
@@ -289,13 +297,14 @@ module Samagotchi
     # Why +output+ can't go (a String for the result), nil when it can.
     # +last+: the call's own step; the protect_steps steps before it are
     # the model's latest outputs.
-    def refusal(conversation, output, keep, last, protect_steps, kept_reads, pinned_ids)
+    def refusal(conversation, output, keep, last, protect_steps, kept_reads, pinned_ids, user_answers)
       return "no output with that id in context (ids look like t42)" unless output
 
       held = LLMContextEdit.on(conversation[output.index])[output.ref.id]
       return WorkingSetSteer::Refused.text(:dropped, by: held.by) if held&.kind == LLMContextEdit::DROP
       return WorkingSetSteer::Refused.text(:pinned_by_user) if pinned_ids.include?(output.ref.id)
       return "already forgotten or stubbed" if held
+      return LLMContextBatch::Refused.text(:user_answer) if user_answers.include?(output.ref.id)
       if protect_steps.positive? && output.step >= last - protect_steps
         return "from your last #{protect_steps} step#{"s" unless protect_steps == 1}; you may still need it, forget it later"
       end

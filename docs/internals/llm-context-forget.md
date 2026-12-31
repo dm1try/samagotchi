@@ -35,6 +35,12 @@ on frontier models" (both layers with a budget). The pieces:
   the result can say whether the batch goes with the next request or waits for the turn's end (never under
   `hard_edge`: a model forget applies at once there, taking the whole staged queue with it). `LLMContextApply`'s
   protect_steps hold covers stale's stubs only: a forget was checked when it was made.
+- **The user's answers.** The result of an answered `ask_user_question` holds the user's words, so it stays like their
+  messages: `LLMContextListing.user_answers` finds the outputs (through `call_tool` and in a native batch too; an
+  entry whose runs can't be paired counts whole), and the output, or a step that holds one, is refused
+  (`LLMContextBatch::Refused` `:user_answer`, `:step_answer`). The step's other outputs can go by their ids. A question
+  nobody answered (dismissed, cancelled, an error) can go. A restore is not checked, and a plugin's edits and `/edits`
+  have their own rules.
 - **Restore** takes the forget off the entry (`LLMContextEdit.remove`, a new edits Hash); the next request sends the
   output again, outside the apply rule (the result says the tail the server reads again, and `ContextStatus#edited!`
   restarts the estimate). A read whose stub was sent isn't restored; a staged one is.
@@ -149,7 +155,8 @@ on frontier models" (both layers with a budget). The pieces:
   it reads 70k again" or "staged until the turn ends: now it would read 70k again"; a dry run says "dry run, nothing
   saved: would forget …" (and "would restore b3f9a (2 steps)" when it restores too). `list` answers
   `LLMContextListing`: a head line (tokens sent, steps, turns), the biggest turns, then at most 30 rows, the biggest first: `t41 · output · turn 4 · 12 steps ago · 8.2k tokens · tail 70k ·
-  sent`; a step's row counts its call only (its outputs have rows), the newest answer is not listed, a row's state names
+  sent`; a step's row counts its call only (its outputs have rows), the newest answer, the user's answers and
+  the call of a step that holds one are not listed, a row's state names
   an edit and its batch ("forgotten (b3f9a)", "dropped by the user (b1c2d)"). Never the texts. The tool's tail is
   computed in one pass over the view.
 - **Your edits** (messages-edit P4a): `/edits` and the edits route, the user's own way to list, drop, replace and

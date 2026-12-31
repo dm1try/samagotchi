@@ -375,7 +375,7 @@ there runs as a person's; the rule is a pattern, so it holds accidents, not a de
 Under the `forget` layer the agent's `forget_outputs` forgets its own outputs, whole steps and old answers without a
 card, however much it forgets, in every session: yours, one another agent or a schedule started, a delegate's, a
 one-turn run (docs/internals/llm-context-forget.md). It covers only the model's own work, never a message of yours, a
-participant's or a peer's, nor the newest answer. You see its row in the conversation, and `/edits restore ID` brings
+participant's or a peer's, your answer to its question (`ask_user_question`), or the newest answer. You see its row in the conversation, and `/edits restore ID` brings
 the text back. The tool itself is a normal tool: a `config.yml` rule by its name (`forget_outputs`) adds an ask or a
 deny as for any tool.
 

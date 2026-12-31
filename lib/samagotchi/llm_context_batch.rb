@@ -95,6 +95,11 @@ module Samagotchi
         not_yours: "not yours: the user's messages and notes stay (forget your own outputs, steps and old answers)",
         # The newest answer of the conversation (design 4: never its last one).
         last_answer: "your last answer: it stays",
+        # The user's answer to the model's question (ask_user_question), and
+        # a step that holds one beside other outputs: the user's words, like
+        # their messages (LLMContextListing.user_answers).
+        user_answer: "the user's answer to your question: it stays",
+        step_answer: "it holds the user's answer to your question; forget its other outputs by their ids",
         # Copied from LLMContextForget's refusal and restore words.
         already: "already forgotten or stubbed",
         not_forgotten: "not forgotten",

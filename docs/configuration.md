@@ -2139,7 +2139,8 @@ models:
   forget keeps lines of it; a keep outside the output's lines, of a big file's head/tail preview, or holding all of
   it; an output too small for a stub to free anything; one already stubbed or forgotten; an unknown id, or one whose
   output chi can't pair with its call for sure (it shows no id). The system prompt, user messages, steers and context
-  notes have no ids. An output you dropped, or one of an item you pinned, is refused too (`dropped by the user`,
+  notes have no ids. Your answer to a question of the agent's (`ask_user_question`) stays, and so does a step that holds
+  one (`the user's answer to your question: it stays`). An output you dropped, or one of an item you pinned, is refused too (`dropped by the user`,
   `pinned by the user: it stays in your context`).
 - **Steps, old answers, the list.** `forget_outputs(steps: ["t52", "t53"], note: "…")` forgets whole steps (a call
   and its outputs): the first keeps its call and carries the note, the others are left out. An old answer's ref from
