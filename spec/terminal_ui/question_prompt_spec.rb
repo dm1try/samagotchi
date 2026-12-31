@@ -112,6 +112,27 @@ RSpec.describe Samagotchi::TerminalUI::QuestionPrompt, "approval" do
     expect(described_class.new(unnamed).summary("Deny")).to eq("! p_0123abcd's turn: execute: rm -rf build → Deny")
   end
 
+  describe "a question that closes by itself (closes_after)" do
+    let(:question) { { "id" => "q1", "question" => "Which one?", "options" => %w[A B], "closes_after" => 45 } }
+    let(:approval) { { id: "q2", question: "execute: ls", options: ["Allow once", "Deny"], kind: "approval", closes_after: 1 } }
+
+    def last_row(pending) = described_class.new(pending).slot.fit(width: 300, height: nil).last
+
+    it "says how long it waits, at the end of the hint; nothing for one that waits for good" do
+      expect(last_row(question)).to end_with("Enter alone cancels; closes 45 min after it was asked if nobody answers]")
+      expect(last_row(approval)).to end_with("Enter alone denies; closes 1 min after it was asked if nobody answers]")
+      expect(last_row(question.except("closes_after"))).not_to include("closes")
+    end
+
+    it "says that nobody answered once it closed, and that an approval's call was not run" do
+      expect(described_class.new(question).closed_text("unanswered")).to eq("(nobody answered in 45 min)")
+      expect(described_class.new(approval).closed_text("unanswered")).to eq("(nobody answered in 1 min: not run)")
+      expect(described_class.new(question.except("closes_after")).closed_text("unanswered")).to eq("(nobody answered in time)")
+      relayed = question.merge("relay" => { "child_id" => "ab12cd34-0000", "chain" => ["ab12cd34"] })
+      expect(described_class.new(relayed).closed_text("unanswered")).to eq("(nobody answered in 45 min)")
+    end
+  end
+
   describe "a relayed approval (the approval relay)" do
     let(:relayed) do
       { "id" => "pq", "kind" => "approval", "header" => "Approve delegate ab12cd34's tool call?",
@@ -138,7 +159,7 @@ RSpec.describe Samagotchi::TerminalUI::QuestionPrompt, "approval" do
 
     it "says where it went when it closed with no answer here, never a deny unless dismissed" do
       prompt = described_class.new(relayed)
-      expect(prompt.closed_text("answered_on_child")).to eq("(answered in ab12cd34)")
+      expect(prompt.closed_text("answered_on_child")).to eq("(closed in ab12cd34)")
       expect(prompt.closed_text("child_gone")).to eq("(ab12cd34's worker is gone)")
       expect(prompt.closed_text("user")).to eq("(left open in ab12cd34)")
       expect(prompt.closed_text("dismissed")).to eq("(denied)")
@@ -163,7 +184,7 @@ RSpec.describe Samagotchi::TerminalUI::QuestionPrompt, "approval" do
       expect(prompt.slot.fit(width: 80, height: nil).first(2))
         .to eq(["delegate ab12cd34 asks: Cost cap", "  delegate ab12cd34 · push it"])
       expect(prompt.closed_text("dismissed")).to eq("(dismissed)")
-      expect(prompt.closed_text("answered_on_child")).to eq("(answered in ab12cd34)")
+      expect(prompt.closed_text("answered_on_child")).to eq("(closed in ab12cd34)")
     end
 
     it "on the delegate's own side says it waits in the parent too, until the mark clears" do

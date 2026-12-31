@@ -323,6 +323,36 @@ RSpec.describe Samagotchi::QuestionDesk, "with two askers" do
     end
   end
 
+  describe "a question asked from inside the announcement of a dismiss" do
+    # Dismisses the open question on a thread of its own; a listener asks
+    # +fields+ on that thread before the close is announced to the end.
+    def dismiss_and_ask(fields)
+      box = {}
+      on_event << ->(e) { box[:result] ||= desk.open_question(fields) if e[:reason] == "dismissed" }
+      thread = Thread.new { desk.cancel("dismissed", id: desk.pending.id) }
+      (@askers ||= []) << thread
+      QuestionLineAsker.new(thread, box)
+    end
+
+    it "opens: the dismissed question doesn't wait for the one that waits on it" do
+      first = ask_open(approval)
+      dismiss = dismiss_and_ask(command)
+      answer_open(command, "Red")
+      [first, dismiss].each { |a| join!(a.thread, "both questions") }
+      expect(dismiss.result.to_h).to include(selected: ["Red"])
+    end
+
+    it "opens after one that was in line before it" do
+      first = ask_open(approval)
+      second = ask_behind(command)
+      dismiss = dismiss_and_ask(command.merge(question: "Which size?"))
+      answer_open(command, "Red")
+      answer_open({ question: "Which size?" }, "Blue")
+      [first, second, dismiss].each { |a| join!(a.thread, "every question") }
+      expect(dismiss.result.to_h).to include(selected: ["Blue"])
+    end
+  end
+
   it "refuses a question asked by the thread that waits on one, instead of blocking it forever" do
     inner = nil
     first = ask_open(approval, watch: lambda {

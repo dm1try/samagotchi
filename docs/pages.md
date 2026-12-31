@@ -296,7 +296,8 @@ text fails, only the kind of the error and its line are saved and shown: an erro
     stands before the session's first message), `via_send` (it came through `chi send`), `counted` (it started in the days,
     or at no known time, and is no copy a fork made), `skills` (the system memories' skills its message names) and `calls`.
   - **A call**: `tool`, `step` (the calls of one step share it), `outcome` (`ok`, `error`, `stopped`, `blocked` by a guard,
-    `declined` by you or a parent agent, `none`: no result found), `guard` (named as `guard_blocks` does; nil unless
+    `declined` by you or a parent agent, `unanswered`: an approval or a question that nobody answered, `none`: no result
+    found), `guard` (named as `guard_blocks` does; nil unless
     blocked), `alike` (the same calls of a session share a number), `counted` (as the turn's, for this call: a fork copies
     a turn, then goes on in it), `started_at` and `ended_at`.
   - **With `include_text: true`** a turn has `message` and `answer` (its last), a call `args` and `result` (a blocked

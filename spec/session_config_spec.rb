@@ -69,7 +69,10 @@ RSpec.describe Samagotchi::SessionConfig do
       {
         "recap.enabled=maybe" => '--set recap.enabled: recap.enabled takes true or false, not "maybe"',
         "recap.sentences=11" => '--set recap.sentences: recap.sentences takes N or N-M (1-10), not "11"',
-        "recap.sentences=4-2" => '--set recap.sentences: recap.sentences takes N or N-M (1-10), not "4-2"'
+        "recap.sentences=4-2" => '--set recap.sentences: recap.sentences takes N or N-M (1-10), not "4-2"',
+        "session.unanswered_minutes=-1" => '--set session.unanswered_minutes: session.unanswered_minutes takes 0 or more, not "-1"',
+        "session.unanswered_minutes=soon" =>
+          '--set session.unanswered_minutes: session.unanswered_minutes takes an integer, not "soon"'
       }.each do |arg, message|
         expect { parse(arg) }.to raise_error(described_class::Error, message), arg
       end
@@ -78,14 +81,14 @@ RSpec.describe Samagotchi::SessionConfig do
     it "refuses a core key no session sets, naming the ones it may (not a bundle error)" do
       expect { parse("guardrails.mode=strict") }
         .to raise_error(described_class::Error, "--set guardrails.mode: guardrails.mode is not a session setting " \
-                                                "(session settings: recap.enabled, recap.sentences)")
+                                                "(session settings: recap.enabled, recap.sentences, session.unanswered_minutes)")
       expect { parse("web.port=1") }.to raise_error(described_class::Error, /\A--set web\.port: web\.port is not a session setting/)
     end
 
     it "takes a dotless key as core only: an unknown one names the session settings and the bundles that take --set" do
       expect { parse("foo=1") }
         .to raise_error(described_class::Error, "--set foo: no session setting foo (session settings: recap.enabled, " \
-                                                "recap.sentences; bundles that take --set: cost-cap)")
+                                                "recap.sentences, session.unanswered_minutes; bundles that take --set: cost-cap)")
       expect { parse("skip_agents_md=true") }
         .to raise_error(described_class::Error, /\A--set skip_agents_md: skip_agents_md is not a session setting/)
     end
@@ -95,7 +98,7 @@ RSpec.describe Samagotchi::SessionConfig do
         .to raise_error(described_class::Error, "--set recap.enable: no session setting recap.enable (did you mean recap.enabled?)")
       expect { described_class.check!(parse("recap.zzz=1"), bundles: offered) }
         .to raise_error(described_class::Error, "--set recap.zzz: no session setting recap.zzz " \
-                                                "(session settings: recap.enabled, recap.sentences)")
+                                                "(session settings: recap.enabled, recap.sentences, session.unanswered_minutes)")
     end
 
     it "keeps BUNDLE.KEY for a bundle named like a core section when the key isn't a core one" do

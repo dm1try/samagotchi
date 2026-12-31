@@ -185,11 +185,24 @@ module Samagotchi
         { error: "cancelled", reason: "answer_mismatch" }
       end
 
+      # What the model gets for an approval nobody answered in time, and for
+      # a later one of that turn, which never opened (a result with no id).
+      UNANSWERED = 'Nobody answered this approval in time, so the call was not run. This is not a "no" from the user: ' \
+                   "they may not have seen it."
+      NOT_OPENED = "Nobody is answering in this turn, so the user was not asked; the call was not run."
+      UNANSWERED_ADVICE = "Do not try it again in this turn, and do not reach the same result another way. #{Verdict::GO_ON}".freeze
+
       # Settle +verdict+ from open_question's result.
       # @param answer [QuestionAnswer, Hash, String] the answer, or {error:} (anything else is a cancel)
       # @param scopes [Array<String>] the offered scopes, in option order
       # @return [Verdict]
       def settle(verdict, answer, scopes)
+        # Required here, not at load: the testing kit's budget of files (spec/samagotchi/testing/sandbox_spec.rb).
+        require_relative "../unanswered_limit"
+        if answer.is_a?(Hash) && answer[:reason] == UnansweredLimit::REASON
+          return verdict.settle!(:deny, decided_by: "no one", note: answer[:id] ? UNANSWERED : NOT_OPENED,
+                                        advice: UNANSWERED_ADVICE, note_first: true)
+        end
         unless answer.is_a?(QuestionAnswer)
           return verdict.settle!(:deny, decided_by: "user", note: "The approval was cancelled.")
         end

@@ -28,7 +28,7 @@ module Samagotchi
       context_added: %i[note_id source],
       reminder_injected: [],
       question_answered: %i[id],
-      question_cancelled: %i[id reason],
+      question_cancelled: %i[id reason kind waited_s],
       question_relay: %i[id reason],
       generation_cancelled: %i[iteration],
       empty_answer_retry: %i[iteration attempt of finish_reason thinking_chars stopped_by malformed]

@@ -2,6 +2,7 @@
 
 require "tmpdir"
 require "samagotchi/guardrails"
+require "samagotchi/saved_calls"
 require "samagotchi/tools/registry"
 require "samagotchi/tool_activity"
 
@@ -293,7 +294,38 @@ RSpec.describe Samagotchi::Guardrails::Approval do
       expect(v.deny_text).to start_with('The user declined this call: "not now". It needed approval')
     end
 
-    it "denies a cancelled or unanswered question" do
+    describe "a card nobody answered in time" do
+      let(:tail) do
+        "It needed approval (rule git-push, bundle guardrails): git push publishes commits. Do not try it again in this turn, " \
+          "and do not reach the same result another way. Go on with the work that does not need it. " \
+          "End your reply with what was not done and what you need from the user."
+      end
+
+      def settled(**extra)
+        described_class.settle(ask, { error: "cancelled", reason: Samagotchi::UnansweredLimit::REASON, **extra }, scopes)
+      end
+
+      it "denies, never as the user's no, and tells the model to go on without the call" do
+        v = settled(id: "q1")
+        expect([v.decision, v.scope, v.decided_by]).to eq([:deny, nil, "no one"])
+        expect(v.deny_text).to eq("Nobody answered this approval in time, so the call was not run. This is not a \"no\" from the user: " \
+                                  "they may not have seen it. #{tail}")
+      end
+
+      it "says the user was not asked for a later one of the turn, which never opened (no id)" do
+        expect(settled.deny_text).to eq("Nobody is answering in this turn, so the user was not asked; the call was not run. #{tail}")
+      end
+
+      it "is no guard's block, and a call that was not run, in a saved conversation" do
+        [settled(id: "q1"), settled].each do |v|
+          text = "Error: #{v.deny_text}"
+          expect(Samagotchi::SavedCalls::DENIED.match?(text)).to be(false), text
+          expect(Samagotchi::ToolActivity.guardrail_denied?(text)).to be(true), text
+        end
+      end
+    end
+
+    it "denies a cancelled question" do
       v = described_class.settle(ask, { error: "cancelled" }, scopes)
       expect(v.deny_text).to eq("The approval was cancelled. It needed approval (rule git-push, bundle guardrails): " \
                                 "git push publishes commits. Do not retry it or reach the same result another way; " \

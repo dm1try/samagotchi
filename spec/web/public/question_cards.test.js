@@ -187,6 +187,18 @@ test("a question leaves a history scrolled up where it is", () => {
   assert.equal(scrolled(), 0);
 });
 
+test("a card that closes by itself says when, until it is resolved; one that waits for good says nothing", () => {
+  const { cards } = setup();
+  cards.renderQuestion({ ...PQ, closes_after: 30 });
+  const line = cards.questionCard().querySelector(".question-closes");
+  assert.equal(line.textContent, "Closes 30 min after it was asked if nobody answers");
+  cards.resolveQuestion("q1", { cancelled: true, reason: "unanswered" });
+  assert.equal(line.classList.contains("hidden"), true);
+  const other = setup();
+  other.cards.renderQuestion(PQ);
+  assert.ok(other.cards.questionCard().querySelector(".question-closes") === null);
+});
+
 test("the same question again is one card", () => {
   const { cards, history } = setup();
   cards.renderQuestion(PQ);

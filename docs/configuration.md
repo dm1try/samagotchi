@@ -174,6 +174,7 @@ or `chi web` restart.
 | `toolkit.suggest.mode`, `toolkit.suggest.threshold`, `toolkit.suggest.defer_turns`, `toolkit.suggest.defer_tokens` | Worker start | Suggestion settings are config-only and are resolved when the worker runs its audit or on-mode ask. |
 | `skip_agents_md` | Prompt rebuild | A running engine caches its built prompt; a new worker or `/model` rebuild uses the changed value. |
 | `context.*` except `context.every_seconds`, `peer.turns`, `peer.quiet_minutes`, `objectives.*`, `llm_context.*` except `llm_context.policy`, `steer.cut_after`, `memory.index_warn_tokens`, `memory.entry_warn_tokens`, `status.line`, `web.participants.*` | Next matching turn, display, poll or write | Readers resolve these settings when they perform that operation. Session-specific LLM context and thinking values remain saved in the session. A participant's grant keeps the expiry and cap it was issued with; `web.participants.*` is what the next invite gets, and the cap and queue of a grant from before caps. |
+| `session.unanswered_minutes` | Next tool call or approval | Each question reads it when it is asked, in a running session too; an open one keeps the limit it was asked with. |
 | `context.every_seconds` | Next context poll | The poller checks it for each source that has no explicit interval. |
 | `guardrails.*` | Next tool call or approval | Guardrail rules and disable lists are reloaded when the config file changes; rule settings take effect on that evaluation. `guardrails.parent_answers` is checked when a parent answers a question. |
 | `system_one.host`, `system_one.model`, `system_one.timeout_ms`, `system_one.runs`, `system_one.judgments` | Next tool call or approval | Each ask reads them. |
@@ -206,6 +207,8 @@ worker respawn, a continue and a fork keep it; a delegate child starts without i
 - `recap.enabled`: `true` or `false` (also `yes`/`on`/`1`, `no`/`off`/`0`); `true` turns the recap on for the
   session even under `recap: false`.
 - `recap.sentences`: `N` or `N-M` (1–10).
+- `session.unanswered_minutes`: how long an approval or the model's question waits for you, in minutes; `0` = it never
+  closes by itself (see [Guardrails: When nobody answers](guardrails.md#when-nobody-answers)).
 
 A value is typed by its key and checked when given: `--set recap.enabled=maybe` is refused (`recap.enabled takes
 true or false, not "maybe"`), and so is a key no session sets (`--set guardrails.mode=strict`: not a session
@@ -2771,6 +2774,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `session.delegate_reports` | `wake` | | When a delegate child ends a turn, its reply reaches the parent: `wake` runs an idle parent's turn for it, `queue` waits for the parent's next turn, `off` leaves it to `delegate_result`. |
 | `session.task_wakes` | `wake` | | When a background task the session started (`task_create`, an `execute` handed over at its limit) finishes and the model hasn't seen it finish: `wake` runs an idle session's turn opened by a `TASK FINISHED` note, `queue` leaves the note for the next turn, `off` leaves it to `task_wait`. See [Finish wake](internals/background-tasks.md#finish-wake). The result of a plugin switch the agent asked for (`plugin_reload`) follows it too: `wake` starts a turn, `queue` and `off` leave a plain note for the next turn ([sessions.md](sessions.md)). |
 | `session.max_wakes` | `10` | | Wake turns a session runs in a row with no human input: for delegate reports, finished background tasks, attached context and peer answers, and a visitor's turns (an agent's message in a session it doesn't drive, another session's `ask_session`); past it reports wait for the next turn, task finishes and context updates arrive as notes, and a visitor's message is refused (`max_wakes`). Your message, or the session's driver's, resets it. |
+| `session.unanswered_minutes` | none | | Minutes an approval or the model's question waits for an answer before it closes by itself (nothing is approved: the call isn't run). Not set: 30 in a turn a schedule started, or one no person started in a session a schedule runs against; never in a turn you started. `N`: every turn. `0` (or less), or no whole number (`off`): never. Caps, bundles' questions and the step limit always wait. Per session too: `--set session.unanswered_minutes=60`. See [When nobody answers](guardrails.md#when-nobody-answers). |
 | `session.retention_days` | `14` | yes | Delete sessions not updated for N days; `0` = forever. See [Sessions](sessions.md). |
 | `session.max_count` | `500` | yes | Keep the newest N; `0` = uncapped. |
 | `session.keep_status` | none | yes | Comma list of statuses never pruned (a session a worker or `chi` has open is never pruned anyway). |

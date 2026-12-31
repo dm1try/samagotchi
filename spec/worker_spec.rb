@@ -782,6 +782,25 @@ RSpec.describe Samagotchi::Worker do
     end
 
     describe "#pending_input_drain" do
+      it "tells the question desk that somebody is there only for a person's line" do
+        heard = []
+        allow(engine).to receive(:person_here) { heard << :here }
+        allow(engine).to receive(:run_turn) do |_session, prompt, **kwargs|
+          counts = ["plugin", "delegate:abcd1234", "agent:claude", "web:x"].map do |client_id|
+            Samagotchi::SessionInbox.write_input(session_dir, prompt: "line", client_id: client_id)
+            waiting = kwargs[:input_waiting].call(person: true)
+            kwargs[:pending_input].call
+            [waiting, heard.size]
+          end
+          turns << [prompt, mono, counts]
+          result
+        end
+        start_worker(poll_interval: 0.02)
+        Samagotchi::SessionManager.write_turn_input(session.id, prompt: "task", client_id: "schedule:s1", state_dir: tmpdir)
+
+        expect(next_turn&.last).to eq([[false, 0], [false, 0], [false, 0], [true, 1]])
+      end
+
       it "keeps each merged line's sender as a Steer::Line source, and the merge saves it" do
         senders = ["cli:send", "delegate:abcd1234", "web:x", "plugin", nil]
         allow(engine).to receive(:run_turn) do |_session, prompt, **kwargs|

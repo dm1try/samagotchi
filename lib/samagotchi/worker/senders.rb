@@ -17,7 +17,7 @@ module Samagotchi
     # the one seat for refusing a queued turn (#refuse_queued_turn), and the
     # first prompt, run as its creator's (#run_initial_prompt). Writes
     # @initial_turn. Reads @session, @session_id, @state_dir, @session_dir,
-    # @wakes, @child_reports, @inbound and @event_log.
+    # @wakes, @engine, @child_reports, @inbound and @event_log.
     module SendersPart
       private
 
@@ -54,6 +54,8 @@ module Samagotchi
       # It also resets the wakes (budget and pause); input typed in the web or
       # a TUI the peer wakes too (chi send doesn't: a peer can run it).
       def user_input(client_id)
+        # Also a message that joins the running turn: its questions show again.
+        @engine.person_here if ClientId.human?(client_id)
         # The session's driver (an agent: Visitor.driver?) resets the wake
         # budget and releases held reports as chi send's input did, but never
         # brings back an archived session.

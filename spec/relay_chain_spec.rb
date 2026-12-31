@@ -153,7 +153,7 @@ RSpec.describe "approval relay, two hops" do
     # The leaf is answered on its own: the middle's card closes, then the parent's.
     leaf_engine.answer_question(id: leaf_engine.pending_question.id, selected: ["Deny"])
     wait_for("both relays to end", timeout: 5) { middle_outcome.key?(:value) && top_outcome.key?(:value) }
-    expect(middle_outcome[:value].line).to end_with("→ answered on the child")
-    expect(top_outcome[:value].line).to end_with("→ answered on the child")
+    expect(middle_outcome[:value].line).to end_with("→ closed on the child")
+    expect(top_outcome[:value].line).to end_with("→ closed on the child")
   end
 end

@@ -43,8 +43,8 @@ module Samagotchi
   # handled by ConfigFile (same file, below), which reads the *same* parsed YAML
   # through ConfigFile.read_yaml so the file is parsed once per change.
   module Config
-    # invalid: what an enum's invalid value falls to, when not the default
-    # (guardrails.parent_answers: the strictest).
+    # invalid: what an enum's or an integer's invalid value falls to, when not
+    # the default (guardrails.parent_answers: the strictest).
     # session: true for a key a session may set for itself (chi --set KEY=VALUE,
     # SessionConfig; its value is read through Config.get(key, session:)),
     # check: a lambda that takes a typed value and returns nil, or the
@@ -170,6 +170,8 @@ module Samagotchi
       Entry.new(key: "session.task_wakes",            yaml_path: %w[session task_wakes],            type: :enum,    default: "wake", expose: %i[env config], enum_values: %w[wake queue off], lifecycle: :next_lifecycle_decision),
       # Turns a parent runs for delegate reports in a row with no human input; past it reports wait for the next turn.
       Entry.new(key: "session.max_wakes",             yaml_path: %w[session max_wakes],             type: :integer, default: 10,    expose: %i[env config], lifecycle: :next_lifecycle_decision),
+      # Minutes an approval or the model's question waits; 0 = never closes; unset: 30 in a turn nobody is there for (UnansweredLimit).
+      Entry.new(key: "session.unanswered_minutes",    yaml_path: %w[session unanswered_minutes],    type: :integer, default: nil,   expose: %i[env config], lifecycle: :next_tool_or_approval, invalid: 0, session: true, check: ->(value) { "0 or more" unless value >= 0 }),
 
       # Durable schedules (docs/scheduling.md): chi schedule tick, run by
       # cron/systemd, or by chi web's hub when schedule.auto_tick is on.
@@ -579,14 +581,14 @@ module Samagotchi
 
       # +raw+ as +entry+'s type (#coerce!), leniently: a value of another
       # shape warns and falls back (the default; false for a bool; an
-      # enum's +invalid+ when it has one).
+      # enum's or an integer's +invalid+ when it has one).
       def coerce(entry, raw)
         coerce!(entry, raw)
       rescue SessionConfig::Error
         case entry.type
         when :integer
-          Log.warn(:config, "invalid_value", echo: "Warning: invalid integer for #{entry.key} (#{entry.env_key}): #{raw.inspect} — using default", key: entry.key)
-          entry.default
+          Log.warn(:config, "invalid_value", echo: "Warning: invalid integer for #{entry.key} (#{entry.env_key}): #{raw.inspect} — using #{entry.invalid || "default"}", key: entry.key)
+          entry.invalid || entry.default
         when :float
           Log.warn(:config, "invalid_value", echo: "Warning: invalid float for #{entry.key}: #{raw.inspect}", key: entry.key)
           entry.default

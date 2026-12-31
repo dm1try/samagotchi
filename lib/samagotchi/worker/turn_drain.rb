@@ -120,9 +120,9 @@ module Samagotchi
 
       # Whether a person's message waits that the next boundary merges
       # (SessionInbox.steer_waiting?): a running task_wait ends on it. In a
-      # participant's turn only their own.
-      def input_waiting?
-        SessionInbox.steer_waiting?(@session_dir, running_author: @turn_author)
+      # participant's turn only their own. +person+: SessionInbox.steer_waiting?'s.
+      def input_waiting?(person: false)
+        SessionInbox.steer_waiting?(@session_dir, running_author: @turn_author, person: person)
       end
 
       # A participant's author fields (Engine#author_fields), {} for the owner.

@@ -243,7 +243,7 @@ module Samagotchi
         # as --tool's negation); this is its help line.
         opts.separator "        --no-tool NAME               Leave this tool out of the toolkit (repeatable; a comma list too)"
         opts.on("--set KEY=VALUE", "A setting for this session, saved in it (repeatable): a core key a session may set " \
-                                   "(recap.enabled, recap.sentences; typed by the key, over CLI, env and config.yml), or BUNDLE.KEY over " \
+                                   "(recap.enabled, recap.sentences, session.unanswered_minutes; typed by the key, over CLI, env and config.yml), or BUNDLE.KEY over " \
                                    "config.yml's bundles: (a key the bundle's manifest lists in session_settings:; numbers and booleans " \
                                    "(true, off, no) are typed, the rest is text). A wrong key or value is refused: " \
                                    "--set recap.enabled=false, --set cost-cap.cap=3") do |v|

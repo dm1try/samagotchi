@@ -74,7 +74,7 @@ Who answers:
 - A session's worker (plain `chi`, `chi -p …`, the web): any attached TUI or web page. With none attached,
   the approval waits (in the session file) and shows on attach.
 - `-p … --non-interactive`: nobody; the call is denied ("No one to approve it
-  (non-interactive run)").
+  (non-interactive run)"), and the model is told to go on with the rest and to end with what was not done.
 - A delegated child session (the `delegate` tool), while its parent waits:
   the parent's user, on the parent's own card (the approval relay; see
   [Sessions: Delegating](sessions.md#delegating)). The child's card stays
@@ -90,6 +90,44 @@ The model gets one line on a deny. A rule's or hook's deny reads
 When the user picks Deny on an ask, it leads with the user's answer (a parent
 agent's Deny says `The parent agent declined this call`):
 `[execute] Error: The user declined this call: "open a PR instead". It needed approval (rule git-push, bundle guardrails): git push publishes commits. Do not retry it or reach the same result another way; ask the user how to proceed.`
+
+### When nobody answers
+
+An approval or the model's own question in a turn nobody is there for closes by itself after 30 minutes, and the turn
+goes on without the call. **No answer is never an approval.** Nobody is there for a turn when
+
+- a schedule started it, or
+- a sender that is no person started it (another agent, a peer, a finished task, a child's report) in a session an
+  enabled schedule runs against. Schedules chi can't read count as none.
+
+A turn a person started waits for as long as it takes, and so does a Continue a person answered. The step-limit question,
+a cap and any other question of a hook or a bundle always wait.
+
+**A child session's card has no limit yet.** While a turn waits for a child (`delegate`), the child's approval is shown
+in the parent session. That card waits for you as long as it takes, also when a schedule started the parent's turn. The
+parent's turn goes on only when the child's question is closed: by you, or by a limit you set in config.yml
+(`session.unanswered_minutes`), which holds in the child's turns too.
+
+[`session.unanswered_minutes`](configuration.md#per-session-settings) changes it: `N` is the limit in every turn, yours
+too; `0` means never, and so does anything that is no whole number (`off`; chi warns about it). It is read at each question, so an edit of config.yml counts from the next one, in a running
+session too. The card says how long it waits (`PendingQuestion#closes_after`, from `UnansweredLimit.minutes`), in chi web and the
+terminal, and once closed "Nobody answered in 30 min" (an approval's adds "not run").
+
+The model reads that nobody answered, not a "no" (`Approval.settle`; decided by `no one`, and no guard's block in the
+counts):
+`[execute] Error: Nobody answered this approval in time, so the call was not run. This is not a "no" from the user: they may not have seen it. It needed approval (rule git-push, bundle guardrails): git push publishes commits. Do not try it again in this turn, and do not reach the same result another way. Go on with the work that does not need it. End your reply with what was not done and what you need from the user.`
+After that, later approvals and questions of the same turn aren't opened, so an unattended turn doesn't wait 30 minutes
+for each. The text of such an approval, in its tool row too, starts `Nobody is answering in this turn, so the user was
+not asked; the call was not run.` System 1 still runs first and may allow the call. Cards are shown again, with their
+full time, as soon as somebody is there: any card is answered or dismissed, or a person's message joins the turn (or waits to
+join it; an agent's doesn't count). The next turn starts afresh. System 1 gets no label from a closed approval or from one that wasn't opened.
+
+- **The time is counted, not read from the clock**: at most 5 s for each look at it, so a machine that slept doesn't
+  close a card as it wakes.
+- **An answer or a Stop always wins** over a limit reached at the same moment; an answer after it is refused as no longer
+  pending.
+- **An approval that waits behind another open question** has the same limit there, and ends as one that wasn't opened;
+  the open question stays. If it opens in time, it gets the full time again.
 
 ## Approvals
 

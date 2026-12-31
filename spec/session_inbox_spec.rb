@@ -227,6 +227,16 @@ RSpec.describe Samagotchi::SessionInbox do
         expect(waiting_after(prompt: " \n", client_id: "web:1")).to be(false)
       end
 
+      it "with person: counts only a person's line, also behind an agent's" do
+        %w[agent:claude delegate:abc plugin schedule:s1].each do |client_id|
+          described_class.write_input(session_dir, prompt: "hi", client_id: client_id)
+        end
+        expect(described_class.steer_waiting?(session_dir)).to be(true)
+        expect(described_class.steer_waiting?(session_dir, person: true)).to be(false)
+        described_class.write_input(session_dir, prompt: "hi", client_id: "web:1")
+        expect(described_class.steer_waiting?(session_dir, person: true)).to be(true)
+      end
+
       it "answers false for an empty inbox, an unreadable file and one claimed meanwhile" do
         expect(described_class.steer_waiting?(session_dir)).to be(false)
         FileUtils.mkdir_p(input_dir)

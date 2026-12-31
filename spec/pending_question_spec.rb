@@ -34,6 +34,12 @@ RSpec.describe Samagotchi::PendingQuestion do
     expect(question.with(relayed_to: { relay_id: "r" }).to_h.keys.last).to eq(:relayed_to)
   end
 
+  it "keeps the minutes it waits, last, over a save (closes_after)" do
+    question = described_class.new(id: "q1", refs: [], closes_after: 30)
+    expect(question.to_h.to_a.last).to eq([:closes_after, 30])
+    expect(described_class.from_file(JSON.parse(JSON.generate(question.to_file))).closes_after).to eq(30)
+  end
+
   it "reads symbol keys, keeps a PendingQuestion as it is, is nil for anything but a Hash, drops an unknown key" do
     question = described_class.from_file({ id: "q1", kind: "hook", from_the_future: 1 })
     expect(question).to eq(described_class.new(id: "q1", kind: "hook"))

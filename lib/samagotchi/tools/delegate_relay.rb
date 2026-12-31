@@ -43,6 +43,10 @@ module Samagotchi
       # Kinds a relay may carry.
       HOOK_KIND = "hook"
 
+      # The outcome when the child's question is no longer pending: answered,
+      # dismissed or stopped there, or nobody answered it in time.
+      CLOSED_ON_CHILD = "closed on the child"
+
       # @param relay [#open_question, #relay_desk] Peers#relay
       # @param strategy [Guardrails::ParentPolicy::Strategy] the child's
       #   (ParentPolicy.for_session(child))
@@ -133,7 +137,7 @@ module Samagotchi
 
       def closed(reason, label, client:, relay_id:, qid:)
         case reason
-        when "answered_on_child" then Outcome.new(line: line(label, "answered on the child"), stopped: false)
+        when "answered_on_child" then Outcome.new(line: line(label, CLOSED_ON_CHILD), stopped: false)
         when "child_gone"
           Outcome.new(line: line(label, "not delivered (the child's worker is gone)"), stopped: false)
         else
@@ -158,7 +162,7 @@ module Samagotchi
           return dismissed ? "dismissed" : answer.selected.join(", ") if hook
 
           dismissed ? "dismissed (denied)" : verdict(answer, fields)
-        when 409 then "answered on the child"
+        when 409 then CLOSED_ON_CHILD
         when 403
           "refused by the child (a parent agent may not #{hook ? "pick it" : "allow it"}); it waits for the user there"
         else "not delivered (#{response.json&.fetch("error", nil) || response.status})"

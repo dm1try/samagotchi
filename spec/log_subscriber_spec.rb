@@ -236,6 +236,14 @@ RSpec.describe Samagotchi::LogSubscriber do
     expect(File.read(path)).not_to include("private words", "queued text")
   end
 
+  it "says of a question that nobody answered what it was and how long it waited" do
+    feed({ type: :question_cancelled, id: "q1", reason: "unanswered", kind: "approval", waited_s: 1800 },
+         { type: :question_cancelled, id: "q2", reason: "user" })
+
+    expect(records.map(&:fields)).to eq([{ "id" => "q1", "reason" => "unanswered", "kind" => "approval", "waited_s" => "1800" },
+                                         { "id" => "q2", "reason" => "user" }])
+  end
+
   it "writes announced events with their ids, not their text, and skips the noisy ones" do
     feed({ type: :turn_enqueued, enqueued_id: "e1", client_id: "tui:1", prompt: "queued text" },
          { type: :command_started, command_id: "c1", client_id: "web:1", line: "!cat a-secret", at: "T1" },

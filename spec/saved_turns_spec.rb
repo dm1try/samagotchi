@@ -303,6 +303,18 @@ RSpec.describe Samagotchi::SavedTurns do
       expect(text_calls.map { |call| [call.tool, call.outcome, call.guard, call.alike] }).to eq([["execute", "ok", nil, 1], ["read", "blocked", "hook", 2]])
     end
 
+    it "calls an approval and a question nobody answered unanswered, not declined or ok" do
+      nobody = ["Nobody answered this approval in time, so the call was not run. It needed approval (rule x): y.",
+                "Nobody is answering in this turn, so the user was not asked; the call was not run. It needed approval (rule x): y."]
+      no = "The user declined this call. It needed approval (rule x): y."
+      asked = [%({"unanswered":true,"id":"q1","note":"Nobody answered in time"}), %({"unanswered":true,"note":"not asked"}), %({"dismissed":true,"id":"q1"})]
+      steps = [*[*nobody, no].map { |text| step(["execute", { "command" => "ls" }, "Error: #{text}"]) },
+               *asked.map { |json| step(["ask_user_question", { "question" => "?" }, json]) },
+               step(["read", { "path" => "a" }, asked.first])]
+      write(1, [user("a"), *steps.flatten, said("b")])
+      expect(calls.map(&:outcome)).to eq(%w[unanswered unanswered declined unanswered unanswered ok ok])
+    end
+
     it "gives no text of a turn a participant wrote a line into" do
       write(1, [user("a"), *run("x"), user("MARK", nil, kind: "input", source: "participant", author: "p:p1"), *run("MARK", "MARK"), said("MARK")])
       expect_no_mark

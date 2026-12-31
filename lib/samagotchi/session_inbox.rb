@@ -428,12 +428,14 @@ module Samagotchi
     # a file the drain or a dequeue claims meanwhile (ENOENT) or one that
     # doesn't parse is skipped.
     # In a participant's turn (+running_author+) only their own message
-    # counts.
-    def self.steer_waiting?(session_dir, running_author: nil)
+    # counts. With +person+ only a person's does (ClientId.human?), not an
+    # agent's or a delegating parent's.
+    def self.steer_waiting?(session_dir, running_author: nil, person: false)
       find_new_input_files(session_dir).any? do |file|
         data = JSON.parse(File.read(file).force_encoding(Encoding::UTF_8))
         data.is_a?(Hash) && !turn_end_data?(data, running_author: running_author) && !data["prompt"].to_s.strip.empty? &&
-          (running_author || Steer.cuts?(Steer.source_for_client(data["client_id"])))
+          (running_author || Steer.cuts?(Steer.source_for_client(data["client_id"]))) &&
+          (!person || ClientId.human?(data["client_id"]))
       rescue JSON::ParserError, SystemCallError
         false
       end

@@ -95,6 +95,17 @@ RSpec.describe Samagotchi::Engine, "turn state" do
       expect(seen.last(2)).to eq([false, false])
     end
 
+    it "asks the probe for a person's message alone with person: true" do
+      seen = []
+      allow(backend).to receive(:complete) do
+        seen << engine.input_waiting? << engine.input_waiting?(person: true)
+        loop_result
+      end
+
+      engine.run_turn(session, "hi", input_waiting: ->(person: false) { !person })
+      expect(seen).to eq([true, false])
+    end
+
     it "is false when the probe raises, warned once a turn" do
       allow(Samagotchi::Log).to receive(:warn).and_call_original
       seen = []

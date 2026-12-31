@@ -239,7 +239,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "questions" do
       wait_for("the turn prompt") { prompts.last == "> " }
       finish
       expect(screen.lines).to include("! execute: git push → (question cancelled)",
-                                      "! cccc1111: execute: git push → (answered in cccc1111)")
+                                      "! cccc1111: execute: git push → (closed in cccc1111)")
     end
 
     it "sends n with a reason, and says denied on an empty answer" do
@@ -310,7 +310,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "questions" do
     wait_for("the turn prompt") { prompts.last == "> " }
     finish
 
-    expect(screen.lines).to include("? Which one? → (already answered in another UI)")
+    expect(screen.lines).to include("? Which one? → (already closed)")
   end
 
   it "dismisses the question on an empty answer" do
@@ -339,7 +339,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "questions" do
     wait_for("the turn prompt") { prompts.last == "> " }
     finish
 
-    expect(screen.lines).to include("? Which one? → (question already closed in another UI)")
+    expect(screen.lines).to include("? Which one? → (already closed)")
   end
 
   it "keeps the question open when the worker can't dismiss it" do

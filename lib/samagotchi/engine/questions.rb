@@ -2,6 +2,8 @@
 
 require_relative "../output_formatter"
 require_relative "../question_asked"
+require_relative "../question_desk"
+require_relative "../unanswered_limit"
 
 module Samagotchi
   class Engine
@@ -20,12 +22,15 @@ module Samagotchi
       # Ask the model's question (ask_user_question): the tool host's
       # Services#question_handler, called on the turn thread with the payload
       # Tools::AskUserQuestion.validate made (QuestionDesk#request), after
-      # the :question_asked hooks (QuestionAsked) gave the step its refs; a
-      # --non-interactive run has no one to ask, so they don't fire there.
+      # the :question_asked hooks (QuestionAsked) gave the step its refs, with
+      # how long the turn's questions wait (UnansweredLimit). A
+      # --non-interactive run has no one to ask: no hooks, no limit there.
       # @param payload [Hash] {question:, options:, header:, multi_select:, allow_freeform:}
       # @return [String] normalized answer JSON
       def request_question(payload)
-        payload = question_asked(QuestionAsked::KIND_QUESTION, payload) unless interface == :non_interactive
+        unless interface == :non_interactive
+          payload = question_asked(QuestionAsked::KIND_QUESTION, payload).merge(closes_after: UnansweredLimit.minutes(turn_context))
+        end
         @question_desk.request(payload)
       end
 
@@ -90,12 +95,35 @@ module Samagotchi
         @question_desk.sync_handler = block
       end
 
+      # A person's message came in: the next questions are shown again
+      # after one that nobody answered (QuestionDesk#person_here).
+      def person_here
+        @question_desk.person_here
+      end
+
       # Cancel the pending question (QuestionDesk#cancel).
       # @return [Boolean] whether it was cancelled
       # @raise [QuestionDesk::NotDismissable] +id+ names a standing question
       def cancel_question(reason = "user", id: nil)
         @question_desk.cancel(reason, id: id)
       end
+
+      # The question flow (built in Engine#initialize).
+      def build_question_desk
+        QuestionDesk.new(
+          session: -> { @session },
+          state_dir: -> { session_state_dir },
+          emit: ->(event) { emit_event(nil, event) },
+          # An init task's question ends with its task, not with a turn.
+          cancel_controller: -> { (task = current_init_task) ? task.cancel : active_cancel_controller },
+          interface: -> { interface },
+          user_input: ->(sid) { ArchiveStore.user_input(sid, state_dir: session_state_dir) },
+          notify: ->(text) { hook_notify(text, :info, "guardrails") },
+          turn_id: -> { turn_context&.id },
+          person_waiting: -> { input_waiting?(person: true) }
+        )
+      end
+      private :build_question_desk
     end
   end
 end

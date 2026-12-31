@@ -536,6 +536,13 @@ KernelLoop has its own `Turn` struct, a run's.
   `model_name` (the gate's rules' `models:`) and `surface`. They are set after the `before_turn` hook that may switch
   the model. `turn.prepared_settings` (before the hooks) give sampling and thinking, so a hook's switch gets the old
   model's for those; the vision follows the switch (`turn.vision_key`, the model a refusal of images is kept under).
+- **`unattended`**: whether nobody is there for the turn (`UnansweredLimit.unattended?`, asked once in
+  `new_turn_context`): a schedule started it, or a sender that is no person (`ClientId.human?`) did in a session a
+  schedule runs against (`Schedules.runs_against?`: an enabled entry's `head`, or any entry's `pending_session_id`; one
+  quiet read of `schedules.json`, no session listing, false when it can't be read). A person's Continue of such a turn
+  is a person's turn. The two askers whose questions may close by themselves, `GuardrailWiring#request_approval` and
+  `Engine#request_question`, turn it into the question's `closes_after` (`UnansweredLimit.minutes(turn)`, minutes; nil:
+  it waits for good, always so with no turn). A hook's `ask_user`, a cap, a relayed card and the step limit give none.
 - The live bits are objects it holds, not copies: `session` (working-set pins read at call time), `controller`,
   `git` (`Guardrails::GitInfo`, the per-turn git cache).
 - **Down the tool path it is an argument**: `ModelBackend#complete(context:)` → `KernelLoop#run` / `ChatLoop::Run` →
@@ -859,6 +866,14 @@ answer, a dismiss or a watch's close is only ever the open one's.
   its `watch:`, or when the worker leaves (`QuestionDesk#leave`, from `Engine#shutdown`: `worker_left`; from then on no
   question opens at all). An init task's question ends with its task, not with a turn. An approval in line for a second
   tells the owner once (`LINE_NOTICE`, a `:hook_notice` of `guardrails`).
+- **A question with a limit** (`closes_after:`, minutes, from its asker: `UnansweredLimit.minutes`) ends with reason
+  `unanswered`. One `UnansweredLimit::Countdown` counts its time in line and a new one once it is open; the look at it is
+  under the question lock, after an answer and after a Stop. A result **with an id** was shown and closed, one
+  **without** was never shown (`Approval.settle` and `QuestionDesk#request` give the model other words for each).
+- **After one ended so**, the desk remembers the turn's id: that turn's later questions with a limit aren't opened
+  (`#nobody_answers?`, asked before the line and again with the floor; the log says `question_not_opened`). An answer, a
+  UI's dismiss or a person's message (`Engine#person_here`, from `Worker::SendersPart#user_input`) forgets it, and
+  `Engine#input_waiting?(person: true)` exempts; an agent's or a delegating parent's message does neither. Caps, hooks' questions and `#post` have no limit and always show.
 - **The open question may be older than the running turn** (a command asked while the session was idle): a UI that joins
   draws the snapshot's top-level `pending_question` when `current_turn` has none.
 - **A close is announced before the next question opens**, also one made on another thread (a dismiss, a standing

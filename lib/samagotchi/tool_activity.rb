@@ -33,13 +33,28 @@ module Samagotchi
     # A call the guardrails denied, as its saved text reads after the
     # "[tool]" lead (ToolRunner#denied, Guardrails::Verdict#deny_text): a
     # rule's or hook's deny, a legacy hook veto, or the user or a parent agent
-    # declining (or cancelling) the approval.
-    GUARDRAIL_DENIED = /\AError: (?:(?:denied|blocked) by guardrail\b|The (?:(?:user|parent agent) declined this call|approval was cancelled)\b.*? It needed approval \()/m
+    # declining (or cancelling) the approval, or nobody answering it.
+    GUARDRAIL_DENIED = /\AError:[ ](?:(?:denied|blocked)[ ]by[ ]guardrail\b|
+                                  (?:The[ ](?:(?:user|parent[ ]agent)[ ]declined[ ]this[ ]call|approval[ ]was[ ]cancelled)|
+                                     Nobody[ ](?:answered[ ]this[ ]approval|is[ ]answering[ ]in[ ]this[ ]turn))\b.*?[ ]It[ ]needed[ ]approval[ ]\()/mx
 
     # Whether a saved result text (#saved_result_text) is a guardrail's
     # deny: "blocked" as live (its activity's status), not "error", for a
     # call with no saved tool record.
     def guardrail_denied?(text) = text.to_s.scrub.match?(GUARDRAIL_DENIED)
+
+    NOBODY_ANSWERED = /\AError: Nobody (?:answered this approval|is answering in this turn)\b/
+    NOBODY_ANSWERED_QUESTION = /\A\{"unanswered":true\b/
+
+    # Whether a saved result text (#saved_result_text) is an approval's, or
+    # the model's question's, that nobody answered (Guardrails::Approval.settle,
+    # QuestionDesk#request).
+    def unanswered?(text, tool_name)
+      text = text.to_s.scrub
+      return text.match?(NOBODY_ANSWERED_QUESTION) if tool_name == ToolNames::AskUserQuestion::NAME
+
+      text.match?(NOBODY_ANSWERED) && guardrail_denied?(text)
+    end
 
     # @param registry [Tools::Registry, nil] the session's tools
     # @param cwd [String, nil] what a file tool's title is relative to (the

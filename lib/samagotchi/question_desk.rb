@@ -14,6 +14,7 @@ require_relative "pending_question"
 require_relative "question_answer"
 require_relative "tools/ask_user_question"
 require_relative "guardrails/parent_policy"
+require_relative "unanswered_limit"
 
 module Samagotchi
   # An Engine's question flow: the one open question (ask_user_question, a
@@ -90,12 +91,24 @@ module Samagotchi
                         "asked about, or anything else that changes files or state. Finish your reply with " \
                         "what you found and what you would do."
 
+    # What the model gets when nobody answered its question in time, and for
+    # a later one of that turn, which was never shown.
+    UNANSWERED_NOTE = "Nobody answered in time; the user may be away. Do not do what you asked about, or anything " \
+                      "else that depends on the answer. Go on with work that does not need it, and end your reply " \
+                      "with the question."
+    NOT_ASKED_NOTE = "Nobody is answering in this turn, so the user was not asked. Do not do what you wanted to ask " \
+                     "about, or anything else that depends on the answer. Go on with work that does not need it, and " \
+                     "end your reply with the question."
+
     # The end of a question that never opened: asked while the worker leaves,
     # or by the thread that already waits on the open one.
     LEFT_REASON = "worker_left"
     NESTED_REASON = "nested"
     # The cancel reason of an open question whose asking thread was killed.
     ASKER_GONE_REASON = "asker_gone"
+
+    # A waiting question looks this often for a Stop and at its limit.
+    LOOK_INTERVAL = 0.2
 
     # An approval in line this long tells the owner so, once: the turn stands
     # still, and nothing else says what for.
@@ -110,7 +123,11 @@ module Samagotchi
     # @param interface         [#call] → Symbol, the Engine's interface
     # @param user_input        [#call] (session_id) → a human answered (ArchiveStore)
     # @param notify            [#call] (text) → a line to the user
-    def initialize(session:, state_dir:, emit:, cancel_controller:, interface:, user_input:, notify: ->(_text) {})
+    # @param turn_id           [#call] → String, nil: the running turn's id
+    # @param person_waiting    [#call] → Boolean: a person's message waits for the turn (Engine#input_waiting?)
+    # @param clock             [#call] → monotonic seconds
+    def initialize(session:, state_dir:, emit:, cancel_controller:, interface:, user_input:, notify: ->(_text) {},
+                   turn_id: -> {}, person_waiting: -> { false }, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
       @session_lookup = session
       @state_dir_lookup = state_dir
       @emit = emit
@@ -118,6 +135,9 @@ module Samagotchi
       @interface_lookup = interface
       @user_input = user_input
       @notify = notify
+      @turn_id_lookup = turn_id
+      @person_waiting = person_waiting
+      @clock = clock
       # A Monitor: re-entered by the specs from the same thread.
       @lock = Monitor.new
       @cv = @lock.new_cond
@@ -141,6 +161,9 @@ module Samagotchi
       @line = []
       @announcing = []
       @left = false
+      # The turn in which a question ended unanswered: its later ones with a
+      # limit aren't opened (#nobody_answers?), until somebody is there.
+      @unanswered_turn = nil
     end
 
     # @return [Integer] how many questions wait for the open one to close
@@ -157,6 +180,12 @@ module Samagotchi
       end
     end
 
+    # Somebody is there (a person's message came in): the running turn's
+    # next questions are shown again after one that nobody answered.
+    def person_here
+      @lock.synchronize { @unanswered_turn = nil }
+    end
+
     # @return [PendingQuestion, nil] the question pending now (a value: it
     #   never changes once read)
     def pending
@@ -168,16 +197,19 @@ module Samagotchi
     # Tools::AskUserQuestion.validate made. Opens it (#open_question) and
     # returns the answer as JSON for the tool result.
     # @param payload [Hash] {question:, options:, header:, multi_select:, allow_freeform:},
-    #   and refs: (the asking step's, QuestionAsked) when it has any
+    #   refs: (the asking step's, QuestionAsked) when it has any, and
+    #   closes_after: (minutes, UnansweredLimit)
     # @return [String] normalized answer JSON
     def request(payload)
-      result = open_question(payload.slice(:question, :options, :header, :refs)
+      result = open_question(payload.slice(:question, :options, :header, :refs, :closes_after)
                                     .merge(multi_select: !!payload[:multi_select], allow_freeform: !!payload[:allow_freeform]))
       # Dismissed (the card's dismiss, Esc): an answer of its own, not a
       # tool failure the model learns to avoid the tool from.
       if result.is_a?(Hash) && result[:error] == "no answer"
         note = result[:reason] == UNANSWERABLE_REASON ? UNANSWERABLE_NOTE : DISMISSED_NOTE
         result = { dismissed: true, id: result[:id], note: note }
+      elsif result.is_a?(Hash) && result[:reason] == UnansweredLimit::REASON
+        result = { unanswered: true, id: result[:id], note: result[:id] ? UNANSWERED_NOTE : NOT_ASKED_NOTE }.compact
       end
       # Who answered is for the relay, not the model's tool result.
       result = result.to_h.except(:by) if result.is_a?(QuestionAnswer)
@@ -189,6 +221,10 @@ module Samagotchi
     # answer / cancel wakes it (or the turn is cancelled). While another
     # question is open it waits for that one to close first; one that ends
     # in line was never shown: {error: "cancelled", reason:} with no id.
+    # One with closes_after: (minutes) ends by itself, reason "unanswered",
+    # when nobody answers it in time: open, or in line (its time starts
+    # again when it opens). After that the turn's later ones with a limit
+    # end the same way at once, never shown (#nobody_answers?).
     # The fields become the PendingQuestion as given (no cleaning): any of
     # its members (kind:, approval:, …); a key it doesn't have raises
     # ArgumentError.
@@ -196,18 +232,20 @@ module Samagotchi
     # @param watch [#call, nil] asked every WATCH_INTERVAL seconds while the
     #   question waits (outside the lock): a String closes the question with
     #   that reason, announced and returned as a cancel; nil keeps waiting.
-    #   An answer recorded first wins. Asked in line too; not on the
+    #   An answer or a Stop that came first wins. Asked in line too; not on the
     #   sync-handler path once the question is open.
     # @return [QuestionAnswer, Hash, String] the answer, or {error:, …}; a
     #   String when a sync handler returned text itself
     def open_question(fields, watch: nil)
       # The turn it is asked in: that one's Stop ends it, also when the turn
       # is gone before this thread looks again.
-      controller = cancel_controller
-      ended = take_floor(fields, watch, controller)
+      asker = Asker.new(fields: fields, watch: watch, controller: cancel_controller, turn: (@turn_id_lookup.call if fields[:closes_after]))
+      ended = nobody_answers?(asker) ? UnansweredLimit::REASON : take_floor(asker)
       return { error: "cancelled", reason: ended } if ended
+      # Again with the floor: the question it waited for may have ended so.
+      return { error: "cancelled", reason: UnansweredLimit::REASON } if nobody_answers?(asker)
 
-      ask(fields, watch, controller)
+      ask(asker)
     ensure
       # A nested ask leaves the floor to the question it was asked in.
       yield_floor unless ended
@@ -270,8 +308,8 @@ module Samagotchi
       true
     end
 
-    private def ask(fields, watch, controller)
-      pending = publish(fields)
+    private def ask(asker)
+      pending = publish(asker.fields)
       id = pending.id
 
       # If a synchronous UI handler is registered (TUI), invoke it inline on the
@@ -329,18 +367,20 @@ module Samagotchi
       end
 
       # Block until answered/cancelled (cross-thread path: WEB/Bridge/background worker)
-      closed_reason = wait_for_answer(watch, controller)
+      limit = countdown(asker)
+      closed_reason = wait_for_answer(asker, limit)
       answer = nil
       cancelled_reason = nil
       @lock.synchronize do
         answer = @answer
-        cancelled_reason = closed_reason || stop_reason(controller) if answer.nil?
+        cancelled_reason = closed_reason || stop_reason(asker.controller) if answer.nil?
         @pending = nil
       end
       # Saved and announced outside the question lock (see the sync path).
       clear_saved_question
       if cancelled_reason
-        emit({ type: :question_cancelled, id: id, reason: cancelled_reason })
+        waited = { kind: pending.kind, waited_s: limit.waited.round } if cancelled_reason == UnansweredLimit::REASON
+        emit({ type: :question_cancelled, id: id, reason: cancelled_reason, **waited.to_h })
         return { error: "cancelled", reason: cancelled_reason, id: id }
       end
 
@@ -382,6 +422,7 @@ module Samagotchi
         raise NotPending, "question #{pending.status}" unless pending.status.to_s == "pending"
 
         answer = validated_answer(pending, sel, fm, parent_agent: parent_agent, strategy: strategy)
+        @unanswered_turn = nil
 
         if @standing
           # No waiter: cleared here, so a second answer finds none.
@@ -454,6 +495,8 @@ module Samagotchi
 
         @pending = pending.with(status: "cancelled")
         @cancel_reason = reason.to_s
+        # A UI dismissed the card it showed: somebody is there.
+        @unanswered_turn = nil if id
         @announcing << Thread.current
         @cv.broadcast
         pending.id
@@ -502,6 +545,29 @@ module Samagotchi
 
     private
 
+    # Who opens a question: its fields, its watch, what stops it (the turn's
+    # controller), and for one with a limit the id of the turn it is asked in.
+    Asker = Data.define(:fields, :watch, :controller, :turn) do
+      def kind = fields[:kind]
+    end
+    private_constant :Asker
+
+    # Whether +asker+'s question has a limit and one of its turn already ended
+    # unanswered, so it isn't shown. Not while a person's message waits.
+    def nobody_answers?(asker)
+      return false if asker.turn.nil? || @lock.synchronize { @unanswered_turn != asker.turn } || @person_waiting.call
+
+      Log.info(:turn, "question_not_opened", kind: asker.kind, reason: UnansweredLimit::REASON)
+      true
+    end
+
+    # Its question ended unanswered. Under the question lock.
+    def mark_unanswered(asker)
+      @unanswered_turn = asker.turn if asker.turn
+    end
+
+    def countdown(asker) = UnansweredLimit::Countdown.new(asker.fields[:closes_after], clock: @clock)
+
     # Make +fields+ the pending question: set under the lock, saved to the
     # session file (the web's stub, a resume, the lists) and announced as
     # :question_requested to every UI. Observers that stash the event (e.g.
@@ -533,8 +599,9 @@ module Samagotchi
     # floor (#yield_floor gives it back). A standing question gives way in the
     # same step: withdrawn, reason "superseded", shelved until the line is empty.
     # @return [String, nil] why it ended in line instead; nil: it has the floor
-    def take_floor(fields, watch, controller)
+    def take_floor(asker)
       me = Thread.current
+      limit = countdown(asker)
       standing = nil
       behind = @lock.synchronize do
         next :self if @floor.equal?(me)
@@ -543,25 +610,30 @@ module Samagotchi
         @pending&.id || true unless floor_free?
       end
       if behind == :self
-        Log.warn(:turn, "question_nested", kind: fields[:kind])
+        Log.warn(:turn, "question_nested", kind: asker.kind)
         return NESTED_REASON
       end
-      Log.info(:turn, "question_in_line", kind: fields[:kind], behind: behind) if behind
+      Log.info(:turn, "question_in_line", kind: asker.kind, behind: behind) if behind
 
-      ended = poll(line_watch(fields, watch)) do
+      ended = poll(line_watch(asker)) do
         next LEFT_REASON if @left
 
         # Checked first: a stopped question shows no card. One that needn't
         # wait opens (and closes at once) as it always did.
-        stopped = behind && stop_reason(controller)
+        stopped = behind && stop_reason(asker.controller)
         next stopped if stopped
-        next unless floor_free?
 
-        @floor = me
-        standing = shelve_standing
-        :floor
+        if floor_free?
+          @floor = me
+          standing = shelve_standing
+          next :floor
+        end
+        next unless limit.over?
+
+        mark_unanswered(asker)
+        UnansweredLimit::REASON
       end
-      Log.info(:turn, "question_left_line", kind: fields[:kind], reason: ended) unless ended == :floor
+      Log.info(:turn, "question_left_line", kind: asker.kind, reason: ended) unless ended == :floor
       if standing
         clear_saved_question
         emit({ type: :question_cancelled, id: standing, reason: "superseded" })
@@ -575,10 +647,11 @@ module Samagotchi
       end
     end
 
-    # +watch+ for a question in line; an approval's also tells the owner once
+    # The watch of a question in line; an approval's also tells the owner once
     # that it waits, after LINE_NOTICE_AFTER.
-    def line_watch(fields, watch)
-      return watch unless fields[:kind] == Guardrails::Approval::KIND
+    def line_watch(asker)
+      watch = asker.watch
+      return watch unless asker.kind == Guardrails::Approval::KIND
 
       due = monotonic + LINE_NOTICE_AFTER
       lambda do
@@ -591,10 +664,17 @@ module Samagotchi
     end
 
     # Whether this thread may open its question: nobody has the floor, it is
-    # the first in line, and no close is still being announced (its own
-    # thread's is no reason to wait). Under the question lock.
+    # the first in line, and no close is still being announced. Under the
+    # question lock.
     def floor_free?
-      @floor.nil? && @line.first.equal?(Thread.current) && @announcing.all?(Thread.current)
+      @floor.nil? && @line.first.equal?(Thread.current) && announcements_out?
+    end
+
+    # Whether no other thread is still announcing. One that waits in line (a
+    # listener of its announcement asked a question) doesn't count: it can't
+    # finish before the threads that would wait for it. Under the question lock.
+    def announcements_out?
+      @announcing.all? { |thread| thread.equal?(Thread.current) || @line.include?(thread) }
     end
 
     # The question closed and was announced; one whose thread was killed
@@ -611,7 +691,7 @@ module Samagotchi
         next unless mine
 
         # A dismiss still being announced goes out before what comes next.
-        @cv.wait(0.2) until @announcing.all?(Thread.current)
+        @cv.wait(0.2) until announcements_out?
         @pending = nil
         @floor = nil
         @cv.broadcast
@@ -696,16 +776,23 @@ module Samagotchi
                          by: parent_agent ? "parent_agent" : nil)
     end
 
-    # Wait until the question is answered, cancelled or closed by +watch+.
-    # @return [String, nil] the watch's close reason
-    def wait_for_answer(watch, controller)
+    # Wait until the question is answered, cancelled or closed: by its watch,
+    # or by its +limit+ (UnansweredLimit::Countdown). Decided under the lock:
+    # an answer first, then a Stop, then these.
+    # @return [String, nil] the close reason
+    def wait_for_answer(asker, limit)
       loop do
-        reason = poll(watch) { :done if @answer || stop_reason(controller) || @pending.nil? || @pending.status != "pending" }
+        reason = poll(asker.watch) do
+          next :done if over?(asker)
+
+          UnansweredLimit::REASON if limit.over?
+        end
         return nil if reason == :done
 
         closed = @lock.synchronize do
-          next false if @answer || @pending.nil? || @pending.status != "pending"
+          next false if over?(asker)
 
+          mark_unanswered(asker) if reason == UnansweredLimit::REASON
           @pending = @pending.with(status: "cancelled")
           true
         end
@@ -713,17 +800,22 @@ module Samagotchi
       end
     end
 
+    # Whether the open question needs no close: answered, cancelled, or its
+    # asker stopped. Under the question lock.
+    def over?(asker)
+      @answer || @pending.nil? || @pending.status != "pending" || stop_reason(asker.controller)
+    end
+
     # Look, under the question lock, until the block gives something, or
     # +watch+ (asked every WATCH_INTERVAL seconds, outside the lock) gives a
-    # reason. A change wakes it; a Stop is seen within 0.2 s.
+    # reason. A change wakes it; a Stop is seen within LOOK_INTERVAL.
     # @return [Object] what the block gave, or the watch's reason
     def poll(watch)
       next_watch = monotonic + WATCH_INTERVAL
       loop do
         found = @lock.synchronize do
           yield || begin
-            # Wait with timeout to check cancel; 0.2s matches reminder poll
-            @cv.wait([0.2, watch ? next_watch - monotonic : 0.2].min.clamp(0.0, 0.2))
+            @cv.wait((watch ? next_watch - monotonic : LOOK_INTERVAL).clamp(0.0, LOOK_INTERVAL))
             nil
           end
         end
@@ -753,7 +845,7 @@ module Samagotchi
       nil
     end
 
-    def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    def monotonic = @clock.call
 
     def session = @session_lookup.call
     def state_dir = @state_dir_lookup.call

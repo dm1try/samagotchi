@@ -92,6 +92,7 @@ require_relative "session_bundles"
 require_relative "used_memories"
 require_relative "turn_state"
 require_relative "turn_context"
+require_relative "unanswered_limit"
 require_relative "engine/turn"
 require_relative "steer_cut"
 require_relative "engine_peers"
@@ -623,21 +624,6 @@ module Samagotchi
     end
     private :build_turn_endings
 
-    # The question flow (see #initialize for when).
-    def build_question_desk
-      QuestionDesk.new(
-        session: -> { @session },
-        state_dir: -> { session_state_dir },
-        emit: ->(event) { emit_event(nil, event) },
-        # An init task's question ends with its task, not with a turn.
-        cancel_controller: -> { (task = current_init_task) ? task.cancel : active_cancel_controller },
-        interface: -> { interface },
-        user_input: ->(sid) { ArchiveStore.user_input(sid, state_dir: session_state_dir) },
-        notify: ->(text) { hook_notify(text, :info, "guardrails") }
-      )
-    end
-    private :build_question_desk
-
     # The plugins' init tasks and staged tool sets (see #initialize for when).
     def build_plugin_tasks
       PluginTasks.new(
@@ -1050,6 +1036,7 @@ module Samagotchi
       start = @guardrail_wiring.begin_turn(origin, session: session)
       TurnContext.new(id: id, session: session, origin: origin, author: origin.participant_author,
                       participant_mode: start.mode, participant: start.participant, controller: controller,
+                      unattended: UnansweredLimit.unattended?(origin, session_id: session.id, state_dir: session_state_dir),
                       cwd: session.working_directory, session_dir: turn_session_dir(session),
                       state_dir: session_state_dir, git: start.git, settings: nil, model_key: nil,
                       fallback_model_key: nil, model_name: nil, surface: nil)

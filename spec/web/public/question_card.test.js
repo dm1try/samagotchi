@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isApproval, approvalView, approvalAsker, relayView, resultText, approvalAllowed, answerErrorText, nextCardAction, summaryText, truncate, keepsAskingText, isRecommended, optionText } from "../../../lib/samagotchi/web/public/question_card.js";
+import { closesText } from "../../../lib/samagotchi/web/public/question_limit.js";
 
 const approval = {
   id: "a1",
@@ -214,8 +215,25 @@ test("a delegate's approval shows who asks and its task; a grandchild's names th
   assert.equal(approvalView(approval).delegate, undefined);
 });
 
+test("a card nobody answered in time says so with its own minutes, never a deny", () => {
+  const q = { question: "Which?", options: ["A", "B"], closes_after: 45 };
+  const closed = { cancelled: true, reason: "unanswered" };
+  assert.equal(resultText(q, closed), "Nobody answered in 45 min");
+  assert.equal(resultText({ ...approval, closes_after: 1 }, closed), "Nobody answered in 1 min: not run");
+  assert.equal(resultText({ ...relayed, closes_after: 30 }, closed), "Nobody answered in 30 min: not run");
+  assert.equal(resultText({ ...q, closes_after: undefined }, closed), "Nobody answered in time");
+  assert.equal(summaryText({ ...approval, closes_after: 30 }, closed), "execute: git push → Nobody answered in 30 min: not run");
+});
+
+test("closesText: how long an open card waits, from its own field; none for one that waits for good", () => {
+  assert.equal(closesText({ closes_after: 30 }), "Closes 30 min after it was asked if nobody answers");
+  assert.equal(closesText({}), "");
+  assert.equal(closesText({ closes_after: 0 }), "");
+  assert.equal(closesText(null), "");
+});
+
 test("a relayed card closed without an answer here says where the question went, never a deny", () => {
-  assert.equal(resultText(relayed, { cancelled: true, reason: "answered_on_child" }), "Answered in ab12cd34");
+  assert.equal(resultText(relayed, { cancelled: true, reason: "answered_on_child" }), "Closed in ab12cd34");
   assert.equal(resultText(relayed, { cancelled: true, reason: "child_gone" }), "ab12cd34's worker is gone");
   assert.equal(resultText(relayed, { cancelled: true, reason: "user" }), "Left open in ab12cd34 (user)");
   // A dismiss here denied it, as for the session's own approvals.

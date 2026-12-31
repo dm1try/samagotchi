@@ -95,7 +95,8 @@ module Samagotchi
     # One tool call. +step+ is its message's place in the session (the calls
     # of one step share it); +outcome+ "ok", "error", "stopped", "blocked" (a
     # rule or a hook denied it: +guard+ names it), "declined" (you or a parent
-    # agent) or "none" (no result found); +alike+ a number the same calls of
+    # agent), "unanswered" (an approval or question nobody answered) or
+    # "none" (no result found); +alike+ a number the same calls of
     # the session share; +counted+ as its turn's, but for the call itself.
     class Call
       include Printed
@@ -361,6 +362,7 @@ module Samagotchi
       def outcome(result, call = nil)
         return "none" if result.nil?
         return "blocked" if SavedCalls::DENIED.match?(result)
+        return "unanswered" if ToolActivity.unanswered?(result, call&.name)
         return "declined" if ToolActivity.guardrail_denied?(result)
 
         ToolActivity.tool_activity_status(result, call&.name, command: call&.args.is_a?(Hash) ? call.args["command"] : nil)
