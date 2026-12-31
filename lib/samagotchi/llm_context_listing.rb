@@ -149,7 +149,7 @@ module Samagotchi
     end
 
     # Per entry, its turn's number (0 before the first opener; public: the
-    # wipe card names the turns it reaches): a turn
+    # card of a plugin's edit names the turns it reaches): a turn
     # opens at a user message with no kind or an entry that starts one
     # (as LLMContextView reads a turn's start).
     def turn_numbers(conversation)

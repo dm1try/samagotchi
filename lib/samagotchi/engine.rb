@@ -500,7 +500,7 @@ module Samagotchi
         gate: @guardrail_wiring.gate(hooks: @hooks, tools: @tools),
         warmup: @prompt_warmup,
         # A pair turn stops once its participant passed their cap.
-        generation_guard: ->(context) { guard_participant_spend(context) }, plugin_switch: agent_switch, edit_guard: edit_guard
+        generation_guard: ->(context) { guard_participant_spend(context) }, plugin_switch: agent_switch
       )
       # A given kernel (specs) comes with its own host, which gets the same
       # services as the one built here.

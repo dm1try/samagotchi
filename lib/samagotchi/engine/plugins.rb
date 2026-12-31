@@ -223,8 +223,9 @@ module Samagotchi
       end
       private :agent_switch
 
-      # The agent's big-wipe card seat for forget_outputs
-      # (LLMContextBatch::Guard, messages-edit design 6): it asks the user
+      # The seat for the asks of a plugin's ctx.conversation edits
+      # (LLMContextBatch::Guard, messages-edit design 6;
+      # #plugin_conversation_place hands it over): it asks the user
       # on the approval card (GuardrailWiring#request_approval, directly),
       # as #agent_switch does; its bracket prices the turn's model.
       # @return [LLMContextBatch::Guard]

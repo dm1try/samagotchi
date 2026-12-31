@@ -101,9 +101,7 @@ module Samagotchi
         # A step whose read the protect_steps rule keeps (LLMContextStale.protected_ids).
         step_read: "it holds a read of a file you edited in your last %<steps>s; forget that output with keep " \
                    "(the lines you edit against) or forget the step later",
-        # After a Deny of the wipe card (design 6), behind the deny text.
-        nothing_forgotten: "Nothing was forgotten.",
-        # A wipe where nobody can be asked (design 6: refused instead).
+        # The agent's big forget in a participant's turn (LLMContextForget#forget).
         wipe_not_here: "not done: it would stop sending more than half of what this turn sent at its first forget, " \
                        "and %<where>s; nothing was forgotten; forget less in one call",
         participant: "a participant's turn can't ask the owner",
@@ -379,39 +377,34 @@ module Samagotchi
 
     # Who may edit what (messages-edit design 4 and 6): one place asked on
     # every way in. P3 has the agent's way (forget_outputs): its refusals
-    # (#refusal, #restore_refusal: words on LLMContextBatch::Refused, the
-    # older ones reused where they live) and the big-wipe ask (#wipe).
+    # (.refusal, .restore_refusal: words on LLMContextBatch::Refused, the
+    # older ones reused where they live). It never asks; a participant's
+    # turn is refused a big forget (.wipe?, LLMContextForget#forget).
     #
-    # The ask: when the agent's edits in one turn would stop sending more
-    # than half of what the turn sent at its first forget (.wipe?), the user gets the
-    # approval card of rule llm-context-wipe (Allow once or Deny), asked
+    # A plugin's way (P5, ctx.conversation: LLMContextPlugin): its rules
+    # (.plugin_refusal, .plugin_restore_refusal) and two asks (#plugin_ask):
+    # rule llm-context-wipe, when the plugins' edits in one turn would stop
+    # sending more than half of what the turn sent at the first of them
+    # (.wipe?), and rule llm-context-edit, an edit of an entry that is not
+    # the model's or a tool's (a message of the user's, a participant's or a
+    # peer's, a note). Each is the approval card (Allow once or Deny), asked
     # fresh each time as the agent's plugin_reload card is
     # (Plugin::AgentSwitch, GuardrailWiring#request_approval called
     # directly). Only the user answers it (Guardrails::Verdict::PROTECTED_RULES,
     # SystemOne::SelfProtect::NEVER_AUTO). Where nobody can be asked (a
-    # participant's turn, a delegate's session, a one-turn run, no seat) the
-    # wipe is refused instead. Trust model: a guard against an accident of
-    # a trusted model, not a wall.
-    #
-    # A plugin's way (P5, ctx.conversation: LLMContextPlugin): its rules
-    # (.plugin_refusal, .plugin_restore_refusal) and two asks (#plugin_ask):
-    # the same wipe, and rule llm-context-edit, an edit of an entry that is
-    # not the model's or a tool's (a message of the user's, a participant's
-    # or a peer's, a note), each asked fresh, only the user answers.
+    # delegate's session, a one-turn run, no seat) the edit is refused
+    # instead. Trust model: a guard against an accident, not a wall.
     class Guard
       RULE = "llm-context-wipe"
       EDIT_RULE = "llm-context-edit"
       SOURCE = "chi"
-      TOOL = "forget_outputs"
       # The call a plugin's card is about (no tool of that name: the card's
       # line names the plugin).
       PLUGIN_CALL = "conversation_edit"
-      # The facts a wipe card says: what the batch names ("3 steps and 1
-      # output"), the turns it reaches ("turns 1–6"), its note, the chars it
-      # frees and the tail it makes the server read again.
-      Wipe = Data.define(:what, :turns, :note, :freed_chars, :tail_chars)
-      # A plugin's card: +who+ (the plugin's name), +between_turns+ (the
-      # cost says "the next turn"), the rest as a Wipe's.
+      # The facts a plugin's card says: +who+ (the plugin's name), what the
+      # batch names ("3 steps and 1 output"), the turns it reaches ("turns
+      # 1–6"), its note, the chars it frees, the tail it makes the server
+      # read again and +between_turns+ (the cost says "the next turn").
       PluginAsk = Data.define(:who, :what, :turns, :note, :freed_chars, :tail_chars, :between_turns)
 
       # Whether +stopped+ chars, of the +started+ the turn began with, is
@@ -543,19 +536,6 @@ module Samagotchi
         @price = price
       end
 
-      # Asks the user before a wipe. +turn+: the call's TurnContext.
-      # @param wipe [Wipe]
-      # @return [String, nil] nil when allowed; else what the tool answers
-      def wipe(wipe, turn)
-        where = not_here(turn)
-        return Refused.text(:wipe_not_here, where: Refused.text(where)) if where
-
-        approval = @approve.call(verdict(TOOL, RULE, "forget #{wipe.what} from #{wipe.turns}", reason(wipe)), turn)
-        return nil if approval.allow?
-
-        "#{approval.deny_text} #{Refused.text(:nothing_forgotten)}"
-      end
-
       # Asks the user before a plugin's edit: +rule+ RULE (it would stop
       # sending more than half) or EDIT_RULE (an entry not the model's or a
       # tool's). +turn+: the running turn's TurnContext, nil between turns.
@@ -566,7 +546,7 @@ module Samagotchi
         return Refused.text(:plugin_not_here, where: Refused.text(where)) if where
 
         line = "#{ask.who}: #{rule == RULE ? "stop sending" : "change"} #{ask.what} from #{ask.turns}"
-        approval = @approve.call(verdict(PLUGIN_CALL, rule, line, plugin_reason(rule, ask)), turn)
+        approval = @approve.call(verdict(rule, line, plugin_reason(rule, ask)), turn)
         return nil if approval.allow?
 
         "#{approval.deny_text} #{Refused.text(:nothing_changed)}"
@@ -584,16 +564,16 @@ module Samagotchi
         nil
       end
 
-      # Tool +tool+, rule +rule+, a fresh once-only ask (no stored approval,
+      # A plugin's call, rule +rule+, a fresh once-only ask (no stored approval,
       # no System 1); its targets carry the card's +line+, its +reason+ the
       # facts.
-      def verdict(tool, rule, line, reason)
-        verdict = Guardrails::Verdict.new(call: { name: tool, args: {} })
+      def verdict(rule, line, reason)
+        verdict = Guardrails::Verdict.new(call: { name: PLUGIN_CALL, args: {} })
         verdict.ask!(reason, scopes: %w[once], rule: rule, source: SOURCE, decided_by: "core")
         verdict.fresh_ask = true
         cwd = @session.call&.working_directory
         verdict.context = Guardrails::Context.new(cwd: cwd || Dir.pwd)
-        verdict.targets = Guardrails::Targets.new(tool: tool, command: line, paths: [], cwd: cwd,
+        verdict.targets = Guardrails::Targets.new(tool: PLUGIN_CALL, command: line, paths: [], cwd: cwd,
                                                   repo_root: cwd && verdict.context.repo_root(cwd))
         verdict
       end
@@ -608,14 +588,6 @@ module Samagotchi
           "#{ask.who} wants to change what the model is sent of messages that are not the model's: #{ask.what} " \
             "from #{ask.turns}. Its note: \"#{ShownText.escape(ask.note)}\". What was sent before stays sent. #{cost}"
         end
-      end
-
-      def reason(wipe)
-        price = @price&.call
-        "The agent wants to forget more than half of what this turn sent at its first forget: #{wipe.what} from " \
-          "#{wipe.turns}. " \
-          "Its note: \"#{ShownText.escape(wipe.note)}\". " \
-          "#{self.class.cost_sentence(wipe.freed_chars, wipe.tail_chars, price: price)}"
       end
     end
   end

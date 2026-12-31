@@ -2,6 +2,9 @@
 
 require "spec_helper"
 require "samagotchi/llm_context_plugin"
+require "samagotchi/llm_context_forget"
+require "samagotchi/llm_context_strategy"
+require "samagotchi/tools/builtin_calls"
 require "samagotchi/prompt"
 require "samagotchi/guardrails/verdict"
 
@@ -39,8 +42,8 @@ RSpec.describe Samagotchi::LLMContextPlugin do
     Samagotchi::LLMContextBatch::Guard.new(approve: approve, session: -> { session }, interface: -> { interface })
   end
 
-  def place(entries, where: :stored, guard: self.guard, commit: nil, tally: nil, emit: nil)
-    fields = { where: where, conversation: entries, layers: [], guard: guard, commit: commit, emit: emit }
+  def place(entries, where: :stored, guard: self.guard, commit: nil, tally: nil, emit: nil, layers: [])
+    fields = { where: where, conversation: entries, layers: layers, guard: guard, commit: commit, emit: emit }
     fields[:tally] = tally if tally
     described_class::Place.new(**fields)
   end
@@ -183,6 +186,55 @@ RSpec.describe Samagotchi::LLMContextPlugin do
       expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
       expect(asked.first.reason).to start_with("tidy wants to stop sending more than half of what the model is sent: 2 steps")
       expect(second.stored).to be_empty
+    end
+
+    # The agent's forget (forget_outputs) on the same turn as the plugin's
+    # edits: its own turn, or a step-limit Continue that got its tally.
+    def agent_forgets(entries, steps, tally)
+      resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[forget], strategy: %i[forget], source: :config,
+                                                              apply: :next_request, protect_steps: 0)
+      call = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "steps" => steps, "note" => "done" })
+      apply = lambda do
+        Samagotchi::LLMContextApply.run!(entries, layers: %i[forget], rule: :next_request, moment: :request,
+                                                  protect_steps: 0, root: Dir.pwd, now: now)
+      end
+      turn = Samagotchi::LLMContextForget::Turn.new(conversation: entries, context: nil, tally: tally)
+      Samagotchi::LLMContextForget.call(turn, call, llm_context: resolved, apply: apply, now: now, turn_context: run_context)
+    end
+
+    def long_conversation
+      conversation[0...-1] + (4..9).flat_map { |n| step(n, "execute", { "command" => "make #{n}" }, log) } +
+        [{ role: "model", content: "Fixed." }]
+    end
+
+    it "doesn't ask for a small edit after the agent's big forget in the same turn" do
+      entries = long_conversation
+      tally = Samagotchi::LLMContextForget::Tally.new(started_chars: nil, batches: [])
+      small = lambda do |ref|
+        described_class.edit(place(entries, where: :turn, layers: %i[forget], tally: tally, guard: guard(decision: :deny)),
+                             [{ op: :drop, refs: [ref] }], note: "small", actor: actor)
+      end
+
+      expect(small.call("t9").stored).to eq(["t9"])
+      expect(agent_forgets(entries, %w[t1 t2 t3 t4 t5 t6], tally)).to start_with("forgot 6 steps")
+      expect(small.call("t8").stored).to eq(["t8"])
+      expect(asked).to be_empty
+    end
+
+    it "still asks for the plugin's own wipe after the agent's forget, its edits before a Continue counted" do
+      entries = long_conversation
+      tally = Samagotchi::LLMContextForget::Tally.new(started_chars: nil, batches: [])
+      drop = lambda do |refs|
+        described_class.edit(place(entries, where: :turn, layers: %i[forget], tally: tally, guard: guard(decision: :deny)),
+                             [{ op: :drop, refs: refs }], note: "tidy", actor: actor)
+      end
+
+      expect(drop.call(%w[step:t1 step:t2 step:t3]).stored.size).to eq(3)
+      agent_forgets(entries, %w[t9], tally)
+      expect(asked).to be_empty
+
+      expect(drop.call(%w[step:t4 step:t5 step:t6]).stored).to be_empty
+      expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
     end
 
     it "refuses what holds the user's drop or another plugin's replace, a whole step's part, and a ref that changed" do

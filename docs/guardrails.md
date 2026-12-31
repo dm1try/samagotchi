@@ -260,8 +260,9 @@ other user-only rules (`chi-context-cmd`, `chi-broadcast`, `chi-send-edits`,
 `chi-command-http`, a session command or edit posted as if the user typed it,
 `chi-schedule-if`, a schedule's condition the tick runs unattended), and core's
 `bundle-secrets-shell` (a command naming a bundle's secrets),
-`plugin-switch` (the agent's `plugin_reload`, below), `llm-context-wipe` (the agent's
-big forget, below) and `llm-context-edit` (a plugin changing what the model is sent of a user's message, below).
+`plugin-switch` (the agent's `plugin_reload`, below), `llm-context-wipe` (a plugin
+that stops sending more than half of the conversation, below) and `llm-context-edit` (a plugin changing what the model
+is sent of a user's message, below).
 
 `child-boundary` isn't one of them: an ask before a delegate child acts outside
 its folder follows the level, so a `soft` parent may give Allow once. If that
@@ -367,33 +368,40 @@ line that edits an installed plugin). One accident rule is new beside it: `chi-c
 bundle) asks the user before a shell line posts to a session's `/command`, `/turn` or `/ask` route (a `/reload` line
 there runs as a person's; the rule is a pattern, so it holds accidents, not a determined agent).
 
-## The agent's big forget: `llm-context-wipe`
+## What the model is sent: `llm-context-wipe` and `llm-context-edit`
+
+### The agent's forget never asks
 
 Under the `forget` layer the agent's `forget_outputs` forgets its own outputs, whole steps and old answers without a
-card (docs/internals/llm-context-forget.md). One case asks: when its forgets in one turn would stop sending more than
-half of what the turn's sent context was when its first forget came (a fixed bound, no setting; the turn's earlier
-forgets count, so two calls can't slip past it). The card has rule `llm-context-wipe` (source `chi`, decided by core,
-`Allow once` or `Deny`, a fresh ask every time) and says what the call forgets, from which turns, its note, and the
-cost ("Frees about 118k tokens. The next request reads what comes after the first change again (about 74k tokens,
-≈$0.37)."). The seat (`LLMContextBatch::Guard`, the kernel's `edit_guard` service) calls
-`GuardrailWiring#request_approval` itself, as `plugin-switch` does. The rule is user-only (`Verdict::PROTECTED_RULES`)
-and never System 1's (`SelfProtect::NEVER_AUTO`). After a Deny nothing is forgotten and the agent reads the denied
-answer then "Nothing was forgotten.". Where nobody can be asked (a participant's turn, a delegate's session, a one-turn
-run) the forget is refused instead: "not done: …, and a one-turn run has nobody to ask; nothing was forgotten; forget
-less in one call". A step-limit Continue keeps the count from the turn it continues; any other turn or a worker restart
-starts a new count. A bare kernel (no Engine: specs, the bench) has no seat and is not checked. The tool itself is a
-normal tool: a `config.yml` rule by its name adds an ask or a deny as for any tool.
+card, however much it forgets, in every session: yours, one another agent or a schedule started, a delegate's, a
+one-turn run (docs/internals/llm-context-forget.md). It covers only the model's own work, never a message of yours, a
+participant's or a peer's, nor the newest answer. You see its row in the conversation, and `/edits restore ID` brings
+the text back. The tool itself is a normal tool: a `config.yml` rule by its name (`forget_outputs`) adds an ask or a
+deny as for any tool.
 
-### A plugin's edit: `llm-context-edit`
+One case is refused: in a participant's turn, a forget that would stop sending more than half of what the turn's sent
+context was when its first forget came (a fixed bound, no setting; the turn's earlier forgets count, so two calls can't
+slip past it). A participant should not talk your agent into forgetting its work. The agent reads "not done: …, and a
+participant's turn can't ask the owner; nothing was forgotten; forget less in one call". A step-limit Continue keeps
+the count from the turn it continues; any other turn or a worker restart starts a new count.
+
+### A plugin's edits
 
 A plugin's `ctx.conversation` ([plugins.md](plugins.md#editing-what-the-model-is-sent-ctxconversation)) drops and
-replaces without a card, except two cases, through the same seat: a change to an entry that is not the model's (the
-user's message, a participant's, a note) asks with rule `llm-context-edit`, and a batch that would stop sending more
-than half asks `llm-context-wipe` (the turn's forgets and plugin edits count together; the card names the bundle).
-Both are user-only and never System 1's, `Allow once` or `Deny`, a fresh ask every time. After a Deny nothing is
-changed and the plugin's call returns its refs refused with the deny's words then "Nothing was changed.". Where nobody
-can be asked (a delegate's session, a one-turn run) the edit is refused; in a participant's turn a plugin edits
-nothing at all.
+replaces without a card, except two cases:
+
+- `llm-context-edit`: a change to an entry that is not the model's (the user's message, a participant's, a note).
+- `llm-context-wipe`: a batch that would stop sending more than half of what the turn's sent context was when its first
+  plugin edit came (a fixed bound, no setting). All plugins' edits of the turn count together, across a step-limit
+  Continue too; the agent's own forgets don't count.
+
+The card (source `chi`, decided by core, `Allow once` or `Deny`, a fresh ask every time) names the bundle and says what
+the edit covers, from which turns, its note, and the cost ("Frees about 118k tokens. The next request reads what comes
+after the first change again (about 74k tokens, ≈$0.37)."). The seat (`LLMContextBatch::Guard`, `Engine#edit_guard`)
+calls `GuardrailWiring#request_approval` itself, as `plugin-switch` does. Both rules are user-only
+(`Verdict::PROTECTED_RULES`) and never System 1's (`SelfProtect::NEVER_AUTO`). After a Deny nothing is changed and the
+plugin's call returns its refs refused with the deny's words then "Nothing was changed.". Where nobody can be asked (a
+delegate's session, a one-turn run) the edit is refused; in a participant's turn a plugin edits nothing at all.
 
 ## Protected paths
 
@@ -1329,8 +1337,8 @@ ask](#approvals) on the call, is judged and logged but always goes to the user):
    questions — `chi-answer-piped`, `chi-answer-http`, `chi-command-http`,
    `chi-broadcast`, `chi-send-edits` — nor `chi-schedule-if` (a schedule's condition, which the
    tick runs unattended, is the owner's), nor `plugin-switch` (plugin code the
-   agent asks to load), nor `llm-context-wipe` (the agent forgetting more than half
-   of its context in one turn), nor `llm-context-edit` (a plugin changing what the model is sent of a user's
+   agent asks to load), nor `llm-context-wipe` (a plugin that stops sending more
+   than half of the context in one turn), nor `llm-context-edit` (a plugin changing what the model is sent of a user's
    message): these are never auto-allowed, even when listed
    (`SystemOne::SelfProtect::NEVER_AUTO`);
 4. the call does not change chi itself (`SystemOne::SelfProtect.refuse?`), by

@@ -121,9 +121,9 @@ Trust model: senders name themselves, as for `/reload`; this guards a trusted ag
 - **Rules** (`LLMContextBatch::Guard.plugin_refusal`, `plugin_restore_refusal`): ops are `drop` and `replace` only;
   an entry another hand dropped or replaced is refused (`WorkingSetSteer::Refused` `:dropped`'s words, or "edited
   by …"); a restore takes back the plugin's own edits only ("made by …: a plugin takes back its own edits only").
-- **Asks** (`Guard#plugin_ask`, through `GuardrailWiring#request_approval` as the agent's wipe does): a change to an
+- **Asks** (`Guard#plugin_ask`, through `GuardrailWiring#request_approval` as the agent's `plugin_reload` card does): a change to an
   entry that is not the model's or a tool's asks rule `llm-context-edit`; a batch over half of the turn's sent
-  context (`Tally#started_chars`, shared with the agent's forgets) asks `llm-context-wipe`. Both user-only
+  context (`Tally#started_chars`, set at the turn's first plugin edit; the agent's forgets don't count) asks `llm-context-wipe`. Both user-only
   (`Verdict::PROTECTED_RULES`, `SelfProtect::NEVER_AUTO`). A dry run asks nothing and saves nothing.
 - **Log**: `llm_context_edit` / `llm_context_restore` with `via: "plugin"` and `where` (`turn`, `stored`).
 - **The test kit**: `Testing::Host`'s seat runs the same `LLMContextPlugin` on the recorder's `conversation`

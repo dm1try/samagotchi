@@ -14,8 +14,8 @@ module Samagotchi
     # - A hook on the running turn's own thread, once the loop's turn has
     #   started (its first before_generation on): the turn's own copy
     #   (ToolHost#llm_context_turn, the one forget_outputs edits), so the
-    #   next request sends the edit; its ✂ row, its wipe tally shared with
-    #   the agent's forgets.
+    #   next request sends the edit; its ✂ row, its wipe tally (the
+    #   plugins' edits of the turn).
     # - A command between turns, or a hook after the turn's end event
     #   (after_turn, session_end: #end_turn has kept the turn): the stored
     #   messages, edited on a copy that #replace_messages puts in place (a
@@ -63,7 +63,7 @@ module Samagotchi
       end
 
       # After the turn's end (after_turn, session_end): the ended turn's wipe
-      # tally, so its hooks' edits count with its forgets (design 6); nil
+      # tally, so its hooks' edits count with the turn's others (design 6); nil
       # when the tool host's copy is another turn's.
       def post_tally
         turn = @tool_host.llm_context_turn

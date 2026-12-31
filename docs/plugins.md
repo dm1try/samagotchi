@@ -1280,9 +1280,9 @@ done.refused  # => [{ ref:, why: }]: refs chi kept as they were, with why
 - **Text.** `text` is what the model reads: a hidden or masked entry gives its masked form, never the original.
 - **Asks.** A plugin's edit is the user's to see, so some ask first, as a card (rule `llm-context-edit`): a change to
   a message that is not the model's (the user's, a participant's, a note). So does a batch that would stop sending
-  more than half of what the model is sent this turn (`llm-context-wipe`, counted with the agent's forgets). A Deny
-  raises nothing: the call returns with every ref in `refused`. Where nobody can be asked (a delegate's session, a
-  one-turn run) such an edit is refused. A dry run never asks.
+  more than half of what the model is sent this turn (`llm-context-wipe`: all plugins' edits of the turn count, the
+  agent's own forgets don't). A Deny raises nothing: the call returns with every ref in `refused`. Where nobody can be
+  asked (a delegate's session, a one-turn run) such an edit is refused. A dry run never asks.
 - **Others' edits.** An entry another hand dropped or replaced (the user, the model, another bundle) is theirs:
   your edit of it is refused (`dropped by the user`, `edited by tidy`).
 - **Where it runs.** From a hook on the running turn (`before_generation`, `after_tool_call` and later), an edit

@@ -51,8 +51,8 @@ module Samagotchi
       # runs later, outside every gate, which only the owner sets.
       # And plugin-switch: plugin code an agent asked to load into its own
       # session (Plugin::AgentSwitch), which tool approvals never see again.
-      # And llm-context-wipe: the agent forgetting more than half of its
-      # conversation in one turn (LLMContextBatch::Guard), and
+      # And llm-context-wipe: a plugin that stops sending more than half
+      # of the conversation in one turn (LLMContextBatch::Guard), and
       # llm-context-edit: a plugin changing a message that is not the model's.
       NEVER_AUTO = %w[chi-answer-piped chi-answer-http chi-command-http chi-broadcast chi-send-edits chi-schedule-if plugin-switch
                       llm-context-wipe llm-context-edit].freeze

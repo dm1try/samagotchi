@@ -29,9 +29,9 @@ module Samagotchi
   #   (LLMContextBatch::Guard.plugin_refusal: what holds another's drop or
   #   replace is theirs), then the asks: an entry that is not the model's or
   #   a tool's (rule llm-context-edit), and the big wipe (more than half of
-  #   what the model is sent, counted with the turn's other edits: the
-  #   agent's forgets share the tally). A dry run asks nothing and saves
-  #   nothing.
+  #   what the model is sent, counted with the turn's other plugin edits;
+  #   the agent's forgets don't count: LLMContextForget::Tally). A dry run
+  #   asks nothing and saves nothing.
   # - #restore: its own edits only (Guard.plugin_restore_refusal).
   #
   # In a turn (Place#where :turn) the edits go on the turn's own copy (the
@@ -46,8 +46,8 @@ module Samagotchi
     # +layers+ the strategy's; +guard+ the LLMContextBatch::Guard that asks
     # (nil: nobody is asked, an ask is refused); +turn_context+ the running
     # turn's (nil between turns); +emit+ the turn's stream (the ✂ row);
-    # +tally+ the turn's LLMContextForget::Tally (the wipe count, shared
-    # with the agent's forgets; a fresh one between turns); +turn_id+ and
+    # +tally+ the turn's LLMContextForget::Tally (the wipe count of
+    # its plugins' edits; a fresh one between turns); +turn_id+ and
     # +model+ for the log; +notice+ (:stored) is called with the list after
     # the commit and the LLMContextBatch::Result once a change is in place:
     # its ✂ row between turns (Engine#announce_stored_edit; nil: none).

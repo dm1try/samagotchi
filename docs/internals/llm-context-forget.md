@@ -15,7 +15,7 @@ on frontier models" (both layers with a budget). The pieces:
   (`ToolIds`, `tool_ids` on the entry) is sent as `[name]` lead, then `[#tN] `, then its text; derived ids of legacy
   entries are never shown or forgettable.
 - **The schema** is `ToolDeclarations.forget_outputs_schema(policy:)` (not in `TOOL_SCHEMAS`, which every turn
-  declares; `BUILTIN_SCHEMAS` adds it for `BuiltinCalls`). Its description (about 535 tokens by chars/4, 836 with the
+  declares; `BUILTIN_SCHEMAS` adds it for `BuiltinCalls`). Its description (about 520 tokens by chars/4, 820 with the
   parameters, since messages-edit P3) carries the spike's refined text, `llm_context.policy` (read when the Engine
   builds its registry), the note contract, the cost lesson and the words for steps, old answers and the list.
   Parameters: `ids`, `note`, `keep` (`"t42:12-40"`: forget t42 except those lines; a read's are file lines, kept
@@ -154,13 +154,16 @@ on frontier models" (both layers with a budget). The pieces:
   computed in one pass over the view.
 - **Your edits** (messages-edit P4a): `/edits` and the edits route, the user's own way to list, drop, replace and
   restore, and the list they share (`LLMContextBatch.list`), are in [llm-context-edits.md](llm-context-edits.md).
-- **The big-wipe card** (design 6): before a forget is saved it is weighed (a dry run); when the turn's forgets
-  (`LLMContextForget::Turn#tally`: the sent chars when the turn's first forget came, and the batches its calls saved)
-  would stop sending more than half of that, `LLMContextBatch::Guard#wipe` asks the user (rule `llm-context-wipe`,
-  [guardrails.md](../guardrails.md#the-agents-big-forget-llm-context-wipe)). A step-limit Continue keeps the tally
-  of the turn it continues; any other turn or a worker restart starts a new tally.
-  Deny, or nobody to ask, saves nothing.
-  The seat is the kernel's `edit_guard` service (`Engine#edit_guard`); without one nothing is checked.
+- **A big forget** never asks (a card nobody is there to answer would hold the turn). It goes
+  through in every turn, a delegate's and a one-turn run's too: it covers only the model's own work and can be
+  restored. One case is refused, a participant's turn (`TurnContext#participant?`): there the forget is weighed first
+  (a dry run), and when the turn's counted edits (`LLMContextForget::Turn#tally`: the sent chars when the first came,
+  and their batches) would stop sending more than half of that, `LLMContextForget#forget` saves nothing and answers
+  `LLMContextBatch::Refused` `:wipe_not_here`
+  ([guardrails.md](../guardrails.md#the-agents-forget-never-asks)). A step-limit Continue keeps the tally of the turn
+  it continues; any other turn or a worker restart starts a new one. The tally also counts a plugin's edits, which do
+  ask ([llm-context-edits.md](llm-context-edits.md)). Forgets of any other turn never write to it, else a big one would
+  make a plugin's small edit after it ask.
 - **The user's pins**: an item the user pinned in the working set (`Session#working_set_pins`,
   [working-set.md](working-set.md#steering-pin-and-unpin)) is guarded against the model's forget only: forget_outputs
   refuses an output of it, in `WorkingSetSteer::Refused`'s words ("pinned by the user: it stays in your context").
