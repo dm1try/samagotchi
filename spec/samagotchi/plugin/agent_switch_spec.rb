@@ -663,7 +663,7 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       wiring.interface = :worker
       wiring.instance_variable_set(:@ask, lambda { |payload|
         questions << payload
-        Samagotchi::QuestionAnswer.new(id: "q#{questions.size}", selected: ["Allow once"], selected_indices: [0])
+        Samagotchi::QuestionAnswer.new(id: payload[:id], selected: ["Allow once"], selected_indices: [0])
       })
       seat(engine, session: session, approve: ->(verdict, turn) { wiring.request_approval(verdict, turn) })
     end

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "securerandom"
+
 require_relative "../session"
 require_relative "../bridge_client"
 require_relative "../worker_link"
@@ -86,7 +88,10 @@ module Samagotchi
         Log.info(:turn, "relay_opened", child: child_id[0, 8], id: qid)
 
         fields = Relay.card(child, question, relay_id: relay_id, more: more)
-        answer = relay.open_question(fields, watch: watch(child_id, qid, state_dir))
+        # Only an answer to this very card is passed on (Approval.own_answer).
+        card_id = SecureRandom.uuid
+        answer = relay.open_question({ id: card_id, **fields }, watch: watch(child_id, qid, state_dir))
+        answer = Guardrails::Approval.own_answer(answer, card_id)
         settle(answer, fields, label: label(question), client: client, desk: desk, relay_id: relay_id, qid: qid,
                         child_id: child_id)
       ensure

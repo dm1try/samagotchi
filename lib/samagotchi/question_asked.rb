@@ -40,7 +40,7 @@ module Samagotchi
     # @param conversation [Array<Hash>, nil] the running turn's live
     #   conversation (Engine#live_conversation)
     # @param kind [String] KIND_QUESTION or KIND_APPROVAL
-    # @param fields [Hash] the question's fields (no id yet)
+    # @param fields [Hash] the question's fields (an approval's with its id)
     # @param cwd [String, nil] the session's folder, for file refs
     # @param synchronize [#call, nil] runs the step's change under the
     #   event lock (a snapshot reads the conversation under it)

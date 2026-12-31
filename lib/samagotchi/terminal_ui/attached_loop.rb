@@ -620,8 +620,10 @@ module Samagotchi
           sync_continue_slot
         end
         render_current_turn(snapshot[:current_turn])
-        # A question between turns (the step-limit one) belongs to no turn.
-        ask(snapshot[:pending_question]) if snapshot[:current_turn].nil? && snapshot[:pending_question]
+        # A question of no turn's: the step-limit one, or a command's opened
+        # before the running turn (whose approval then waits behind it).
+        open = snapshot[:pending_question]
+        ask(open) if open && open[:status] != "cancelled" && !snapshot.dig(:current_turn, :pending_question)
         @join_replay.render_snapshot_cards(cards.select { |card| card[:current] }, joining: !reset)
         queued.each do |entry|
           next if own?(entry[:client_id])

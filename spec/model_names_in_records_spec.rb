@@ -43,7 +43,7 @@ RSpec.describe "Model names in chi's records, on main:served" do
   def approve(engine)
     wiring = engine.instance_variable_get(:@guardrail_wiring)
     wiring.interface = :worker
-    wiring.instance_variable_set(:@ask, ->(_) { Samagotchi::QuestionAnswer.new(id: "q1", selected: ["Allow once"], selected_indices: [0]) })
+    wiring.instance_variable_set(:@ask, ->(q) { Samagotchi::QuestionAnswer.new(id: q[:id], selected: ["Allow once"], selected_indices: [0]) })
     verdict = Samagotchi::Guardrails::Verdict.new(call: { name: "execute", content: "git push" })
     verdict.ask!("pushes commits", rule: "git-push", source: "config", scopes: %w[once])
     verdict.context = Samagotchi::Guardrails::Context.new(cwd: Dir.pwd, session_id: engine.session.id)

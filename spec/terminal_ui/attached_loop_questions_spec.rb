@@ -184,6 +184,28 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "questions" do
       end
     end
 
+    it "asks, on a join, a question opened before the running turn: once, also when its event comes too" do
+      allow(client).to receive(:answer).and_return(Samagotchi::BridgeClient::Response.new(status: 200))
+      first = snapshot
+      first["snapshot"]["pending_question"] = question.merge("status" => "pending")
+      start(first: first)
+      wait_for("the question prompt") { prompts.last == "? " }
+      push("type" => "question_requested", "pending_question" => question)
+      typed << "2"
+      wait_for("the turn prompt") { prompts.last == "> " }
+      finish
+      expect(client).to have_received(:answer).once.with(id: "q1", selected: ["Banana"], freeform: nil)
+      expect(screen.lines.grep(/Which one\?/).size).to eq(1)
+    end
+
+    it "asks no question of the snapshot's that is closing" do
+      first = snapshot
+      first["snapshot"]["pending_question"] = question.merge("status" => "cancelled")
+      start(first: first)
+      finish
+      expect(prompts).to all(eq("> "))
+    end
+
     it "prints an edit's diff above the slot once, when the snapshot and the event both bring it" do
       allow(client).to receive(:dismiss_question).and_return(Samagotchi::BridgeClient::Response.new(status: 200))
       edit = approval.merge("question" => "edit: /k.conf\n  change: +1 \u22121",

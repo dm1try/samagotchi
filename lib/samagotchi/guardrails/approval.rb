@@ -2,6 +2,7 @@
 
 require "json"
 
+require_relative "../log"
 require_relative "../question_answer"
 require_relative "verdict"
 
@@ -171,6 +172,17 @@ module Samagotchi
           facts[:description] = description unless description.to_s.strip.empty?
         end
         facts
+      end
+
+      # +answer+ when it is one to the question +question_id+; an answer to
+      # any other question is none (so #settle denies the call), and logged.
+      # @param answer [QuestionAnswer, Hash, String, nil] open_question's result
+      # @return [QuestionAnswer, Hash, String, nil]
+      def own_answer(answer, question_id)
+        return answer unless answer.is_a?(QuestionAnswer) && answer.id.to_s != question_id.to_s
+
+        Log.warn(:guardrails, "approval_answer_mismatch", id: question_id, answer_id: answer.id)
+        { error: "cancelled", reason: "answer_mismatch" }
       end
 
       # Settle +verdict+ from open_question's result.

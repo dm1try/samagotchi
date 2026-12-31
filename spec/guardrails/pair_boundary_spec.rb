@@ -1087,7 +1087,7 @@ RSpec.describe "GuardrailWiring: a participant's boundary by the turn's mode" do
                                         cancelled: -> { false }, participant: ->(_a) { pair_entry },
                                         ask: lambda { |payload|
                                           asked << payload
-                                          Samagotchi::QuestionAnswer.new(id: "q", selected: ["Deny"], selected_indices: [1])
+                                          Samagotchi::QuestionAnswer.new(id: payload[:id], selected: ["Deny"], selected_indices: [1])
                                         })
     w.state_dir = File.join(base, "state")
     w.interface = :worker

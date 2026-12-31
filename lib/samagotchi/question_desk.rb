@@ -6,6 +6,8 @@ require "securerandom"
 require "time"
 
 require_relative "client_id"
+require_relative "degrade"
+require_relative "guardrails/approval"
 require_relative "hook_question"
 require_relative "log"
 require_relative "pending_question"
@@ -28,6 +30,13 @@ module Samagotchi
   # once that one closes the standing one is offered again
   # (on_superseded_close); one posted while another is open waits for it
   # the same way.
+  #
+  # Two threads may ask at once (the turn's, for an approval; an anytime
+  # command's ctx.ask_user on its own). The second one waits in line
+  # (#take_floor) until the first has closed, been saved and been announced,
+  # so @pending, @answer and @cancel_reason are always one question's. A
+  # question in line has no id and no card yet; a Stop of its turn, its
+  # watch or the worker leaving (#leave) ends it there.
   #
   # What it needs from the Engine comes through lookups, read at call time.
   class QuestionDesk
@@ -81,19 +90,34 @@ module Samagotchi
                         "asked about, or anything else that changes files or state. Finish your reply with " \
                         "what you found and what you would do."
 
+    # The end of a question that never opened: asked while the worker leaves,
+    # or by the thread that already waits on the open one.
+    LEFT_REASON = "worker_left"
+    NESTED_REASON = "nested"
+    # The cancel reason of an open question whose asking thread was killed.
+    ASKER_GONE_REASON = "asker_gone"
+
+    # An approval in line this long tells the owner so, once: the turn stands
+    # still, and nothing else says what for.
+    LINE_NOTICE_AFTER = 1.0
+    LINE_NOTICE = "An approval is waiting. It shows once the open question is answered."
+
     # @param session           [#call] → Session, nil
     # @param state_dir         [#call] → String, the session's state dir
     # @param emit              [#call] (event) → emits an event to the turn sink + observers
-    # @param cancel_controller [#call] → CancellationController, nil (the running turn's)
+    # @param cancel_controller [#call] → CancellationController, nil: what stops the calling
+    #   thread's question (the running turn's; an init task's own on its thread)
     # @param interface         [#call] → Symbol, the Engine's interface
     # @param user_input        [#call] (session_id) → a human answered (ArchiveStore)
-    def initialize(session:, state_dir:, emit:, cancel_controller:, interface:, user_input:)
+    # @param notify            [#call] (text) → a line to the user
+    def initialize(session:, state_dir:, emit:, cancel_controller:, interface:, user_input:, notify: ->(_text) {})
       @session_lookup = session
       @state_dir_lookup = state_dir
       @emit = emit
       @cancel_controller_lookup = cancel_controller
       @interface_lookup = interface
       @user_input = user_input
+      @notify = notify
       # A Monitor: re-entered by the specs from the same thread.
       @lock = Monitor.new
       @cv = @lock.new_cond
@@ -109,6 +133,28 @@ module Samagotchi
       # posted during) another question, offered again when that closes.
       @standing = nil
       @shelved = nil
+      # The thread whose #open_question has the floor, from before its
+      # question opens until its close is announced; the threads in line for
+      # it, first come first; those announcing a change made without it (a
+      # standing question, a cancel): nobody takes the floor meanwhile.
+      @floor = nil
+      @line = []
+      @announcing = []
+      @left = false
+    end
+
+    # @return [Integer] how many questions wait for the open one to close
+    def waiting = @lock.synchronize { @line.size }
+
+    # The worker leaves: from now on no question opens (a waiting or a new
+    # one ends, reason "worker_left") and no standing one is posted or offered
+    # again, as nobody will be there to answer it. The open one is left as it is.
+    def leave
+      @lock.synchronize do
+        @left = true
+        @shelved = nil
+        @cv.broadcast
+      end
     end
 
     # @return [PendingQuestion, nil] the question pending now (a value: it
@@ -140,7 +186,9 @@ module Samagotchi
 
     # Open a question for the UIs and wait for its answer. Emits
     # :question_requested, persists it to the session, and BLOCKS until
-    # answer / cancel wakes it (or the turn is cancelled).
+    # answer / cancel wakes it (or the turn is cancelled). While another
+    # question is open it waits for that one to close first; one that ends
+    # in line was never shown: {error: "cancelled", reason:} with no id.
     # The fields become the PendingQuestion as given (no cleaning): any of
     # its members (kind:, approval:, …); a key it doesn't have raises
     # ArgumentError.
@@ -148,13 +196,21 @@ module Samagotchi
     # @param watch [#call, nil] asked every WATCH_INTERVAL seconds while the
     #   question waits (outside the lock): a String closes the question with
     #   that reason, announced and returned as a cancel; nil keeps waiting.
-    #   An answer recorded first wins. Not on the sync-handler path.
+    #   An answer recorded first wins. Asked in line too; not on the
+    #   sync-handler path once the question is open.
     # @return [QuestionAnswer, Hash, String] the answer, or {error:, …}; a
     #   String when a sync handler returned text itself
     def open_question(fields, watch: nil)
-      supersede_standing
-      ask(fields, watch)
+      # The turn it is asked in: that one's Stop ends it, also when the turn
+      # is gone before this thread looks again.
+      controller = cancel_controller
+      ended = take_floor(fields, watch, controller)
+      return { error: "cancelled", reason: ended } if ended
+
+      ask(fields, watch, controller)
     ensure
+      # A nested ask leaves the floor to the question it was asked in.
+      yield_floor unless ended
       offer_shelved
     end
 
@@ -170,19 +226,22 @@ module Samagotchi
     # @param on_superseded_close [#call, nil] called when a question that
     #   superseded it closes (its poster posts it again if it still
     #   stands); nil: posted again as it was
-    # @return [PendingQuestion, nil] the pending question; nil when it waits for another
+    # @return [PendingQuestion, nil] the pending question; nil when it waits
+    #   for another, or the worker leaves
     def post(fields, on_answer:, on_superseded_close: nil)
       standing = { fields: fields, on_answer: on_answer, on_superseded_close: on_superseded_close }
-      shelved = @lock.synchronize do
-        next false unless @pending && !@standing
+      up = @lock.synchronize do
+        next if @left
 
-        @shelved = standing
-        true
+        # One in line, with nobody on the floor, takes its place when it opens.
+        @floor ? (@shelved = standing) && nil : @announcing << Thread.current
       end
-      return nil if shelved
+      return nil unless up
 
-      withdraw("replaced")
-      publish(fields, standing: standing)
+      announced do
+        withdraw("replaced")
+        publish(fields, standing: standing)
+      end
     end
 
     # Withdraw the standing question (its poster's close: the offer went,
@@ -199,16 +258,19 @@ module Samagotchi
 
         @standing = nil
         @pending = nil
+        @announcing << Thread.current
         standing[:id]
       end
       return false unless withdrawn
 
-      clear_saved_question
-      emit({ type: :question_cancelled, id: withdrawn, reason: reason.to_s })
+      announced do
+        clear_saved_question
+        emit({ type: :question_cancelled, id: withdrawn, reason: reason.to_s })
+      end
       true
     end
 
-    private def ask(fields, watch)
+    private def ask(fields, watch, controller)
       pending = publish(fields)
       id = pending.id
 
@@ -267,15 +329,12 @@ module Samagotchi
       end
 
       # Block until answered/cancelled (cross-thread path: WEB/Bridge/background worker)
-      closed_reason = wait_for_answer(watch)
+      closed_reason = wait_for_answer(watch, controller)
       answer = nil
       cancelled_reason = nil
       @lock.synchronize do
         answer = @answer
-        controller = cancel_controller
-        if answer.nil?
-          cancelled_reason = closed_reason || (controller.reason.to_s if controller&.cancelled?)
-        end
+        cancelled_reason = closed_reason || stop_reason(controller) if answer.nil?
         @pending = nil
       end
       # Saved and announced outside the question lock (see the sync path).
@@ -329,6 +388,7 @@ module Samagotchi
           standing = @standing
           @standing = nil
           @pending = nil
+          @announcing << Thread.current
         else
           @answer = answer
           @cv.broadcast
@@ -394,12 +454,13 @@ module Samagotchi
 
         @pending = pending.with(status: "cancelled")
         @cancel_reason = reason.to_s
+        @announcing << Thread.current
         @cv.broadcast
         pending.id
       end
       return id.nil? && self.pending.nil? unless cancelled_id
 
-      emit({ type: :question_cancelled, id: cancelled_id, reason: reason.to_s }) rescue nil
+      announced { emit({ type: :question_cancelled, id: cancelled_id, reason: reason.to_s }) } rescue nil
       true
     end
 
@@ -468,24 +529,124 @@ module Samagotchi
       pending
     end
 
-    # A question is about to open: a standing one gives way (withdrawn,
-    # reason "superseded") and is shelved until the new one closes.
-    def supersede_standing
-      standing = @lock.synchronize do
-        next nil unless @standing
+    # Wait in line until this thread may open its question, then have the
+    # floor (#yield_floor gives it back). A standing question gives way in the
+    # same step: withdrawn, reason "superseded", shelved until the line is empty.
+    # @return [String, nil] why it ended in line instead; nil: it has the floor
+    def take_floor(fields, watch, controller)
+      me = Thread.current
+      standing = nil
+      behind = @lock.synchronize do
+        next :self if @floor.equal?(me)
 
-        @shelved = @standing
-        @standing = nil
-        @pending = nil
-        @shelved[:id]
+        @line << me
+        @pending&.id || true unless floor_free?
       end
-      emit({ type: :question_cancelled, id: standing, reason: "superseded" }) if standing
+      if behind == :self
+        Log.warn(:turn, "question_nested", kind: fields[:kind])
+        return NESTED_REASON
+      end
+      Log.info(:turn, "question_in_line", kind: fields[:kind], behind: behind) if behind
+
+      ended = poll(line_watch(fields, watch)) do
+        next LEFT_REASON if @left
+
+        # Checked first: a stopped question shows no card. One that needn't
+        # wait opens (and closes at once) as it always did.
+        stopped = behind && stop_reason(controller)
+        next stopped if stopped
+        next unless floor_free?
+
+        @floor = me
+        standing = shelve_standing
+        :floor
+      end
+      Log.info(:turn, "question_left_line", kind: fields[:kind], reason: ended) unless ended == :floor
+      if standing
+        clear_saved_question
+        emit({ type: :question_cancelled, id: standing, reason: "superseded" })
+      end
+      ended unless ended == :floor
+    ensure
+      @lock.synchronize do
+        # Out of line (also when killed there): the next one may go.
+        @line.delete(me)
+        @cv.broadcast
+      end
     end
 
-    # The question that superseded a standing one closed: offer it again.
+    # +watch+ for a question in line; an approval's also tells the owner once
+    # that it waits, after LINE_NOTICE_AFTER.
+    def line_watch(fields, watch)
+      return watch unless fields[:kind] == Guardrails::Approval::KIND
+
+      due = monotonic + LINE_NOTICE_AFTER
+      lambda do
+        if due && monotonic >= due
+          due = nil
+          Degrade.call(:turn, "question_line_notice_failed") { @notify.call(LINE_NOTICE) }
+        end
+        watch&.call
+      end
+    end
+
+    # Whether this thread may open its question: nobody has the floor, it is
+    # the first in line, and no close is still being announced (its own
+    # thread's is no reason to wait). Under the question lock.
+    def floor_free?
+      @floor.nil? && @line.first.equal?(Thread.current) && @announcing.all?(Thread.current)
+    end
+
+    # The question closed and was announced; one whose thread was killed
+    # closes here. Not while the worker leaves: a save then could write over
+    # a stop's status, and the next worker drops the question.
+    def yield_floor
+      mine, left_open = @lock.synchronize { [@floor.equal?(Thread.current), (@pending unless @left)] }
+      if mine && left_open
+        clear_saved_question
+        emit({ type: :question_cancelled, id: left_open.id, reason: ASKER_GONE_REASON }) if left_open.status == "pending"
+      end
+    ensure
+      @lock.synchronize do
+        next unless mine
+
+        # A dismiss still being announced goes out before what comes next.
+        @cv.wait(0.2) until @announcing.all?(Thread.current)
+        @pending = nil
+        @floor = nil
+        @cv.broadcast
+      end
+    end
+
+    # Save and announce a change this thread made (and joined @announcing
+    # for, in the same step of the lock) without the floor: the next question
+    # opens after it, so no UI closes a new card on an old one's end.
+    def announced
+      yield
+    ensure
+      @lock.synchronize do
+        mine = @announcing.rindex(Thread.current)
+        @announcing.delete_at(mine) if mine
+        @cv.broadcast
+      end
+    end
+
+    # The standing question, if one is up, goes on the shelf. Under the lock.
+    # @return [String, nil] its id
+    def shelve_standing
+      return nil unless @standing
+
+      @shelved = @standing
+      @standing = nil
+      @pending = nil
+      @shelved[:id]
+    end
+
+    # The question that superseded a standing one closed, and none waits:
+    # offer it again.
     def offer_shelved
       shelved = @lock.synchronize do
-        next nil if @pending || @shelved.nil?
+        next nil if @floor || @line.any? || @pending || @shelved.nil?
 
         @shelved.tap { @shelved = nil }
       end
@@ -503,8 +664,10 @@ module Samagotchi
     # A standing question's answer: cleared from the file, announced, then
     # handed to its poster with who answered.
     def settle_standing(standing, answer, client_id)
-      clear_saved_question
-      emit({ type: :question_answered, id: answer.id, answer: answer.to_h })
+      announced do
+        clear_saved_question
+        emit({ type: :question_answered, id: answer.id, answer: answer.to_h })
+      end
       standing[:on_answer].call(answer, client_id: client_id)
     rescue StandardError => e
       Log.warn(:turn, "standing_answer_failed", error: e.class.name, message: e.message)
@@ -535,23 +698,10 @@ module Samagotchi
 
     # Wait until the question is answered, cancelled or closed by +watch+.
     # @return [String, nil] the watch's close reason
-    def wait_for_answer(watch)
-      next_watch = monotonic + WATCH_INTERVAL
+    def wait_for_answer(watch, controller)
       loop do
-        done = @lock.synchronize do
-          next true if @answer || cancel_controller&.cancelled?
-          next true if @pending.nil? || @pending.status != "pending"
-
-          # Wait with timeout to check cancel; 0.2s matches reminder poll
-          @cv.wait([0.2, watch ? next_watch - monotonic : 0.2].min.clamp(0.0, 0.2))
-          false
-        end
-        return nil if done
-        next unless watch && monotonic >= next_watch
-
-        next_watch = monotonic + WATCH_INTERVAL
-        reason = run_watch(watch)
-        next unless reason
+        reason = poll(watch) { :done if @answer || stop_reason(controller) || @pending.nil? || @pending.status != "pending" }
+        return nil if reason == :done
 
         closed = @lock.synchronize do
           next false if @answer || @pending.nil? || @pending.status != "pending"
@@ -561,6 +711,37 @@ module Samagotchi
         end
         return reason if closed
       end
+    end
+
+    # Look, under the question lock, until the block gives something, or
+    # +watch+ (asked every WATCH_INTERVAL seconds, outside the lock) gives a
+    # reason. A change wakes it; a Stop is seen within 0.2 s.
+    # @return [Object] what the block gave, or the watch's reason
+    def poll(watch)
+      next_watch = monotonic + WATCH_INTERVAL
+      loop do
+        found = @lock.synchronize do
+          yield || begin
+            # Wait with timeout to check cancel; 0.2s matches reminder poll
+            @cv.wait([0.2, watch ? next_watch - monotonic : 0.2].min.clamp(0.0, 0.2))
+            nil
+          end
+        end
+        return found if found
+        next unless watch && monotonic >= next_watch
+
+        next_watch = monotonic + WATCH_INTERVAL
+        reason = run_watch(watch)
+        return reason if reason
+      end
+    end
+
+    # Why this question's asker was stopped: by the turn it was asked in, or
+    # the one that runs now.
+    # @return [String, nil]
+    def stop_reason(controller)
+      stopped = [controller, cancel_controller].compact.find(&:cancelled?)
+      stopped.reason.to_s if stopped
     end
 
     # The watch's close reason; one that raises closes nothing.

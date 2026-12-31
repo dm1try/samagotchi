@@ -65,6 +65,10 @@ The card also carries the ask's facts as `approval:` (tool, command or paths, wh
 checks read in the worker; the card and the session file get its `to_h`, the same hash every UI reads, and a saved
 card comes back through `ApprovalFacts.from_h` (string or symbol keys, missing fields nil).
 
+A call is allowed only by an answer to its own card. One question is open at a time: a command's question
+(`ctx.ask_user` in an `anytime: true` command) asked while an approval is open shows once that one is closed, and an
+approval waits the same way behind a command's open question (after a second, a line says that an approval is waiting).
+
 Who answers:
 
 - A session's worker (plain `chi`, `chi -p …`, the web): any attached TUI or web page. With none attached,

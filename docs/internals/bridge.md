@@ -476,7 +476,8 @@ The Bridge exposes:
   `/recap off` turned it off); a new recap is asked for at once and
   arrives as `:recap_ready`. Answers mid-turn too.
 - `POST /session/:id/answer` — answer the pending question; `200`, `409` when another client
-  answered first or it is gone, `400` for an invalid selection. With `client_id: "cli:answer"`
+  answered first or it is gone, `400` for an invalid selection. It reaches only the question its `id` names; one asked
+  meanwhile waits its turn ([engine.md](engine.md#two-questions-at-once)). With `client_id: "cli:answer"`
   (`chi answer`, a parent agent) the answer is checked by `Guardrails::ParentPolicy` in
   `QuestionDesk#answer`: the question carries each option's effect (`effects`, set by its asker:
   `Approval.payload`, `ContinueOffer`, `Relay.card`; derived for an untagged one) and `user_only`,

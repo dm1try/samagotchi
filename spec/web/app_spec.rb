@@ -1660,6 +1660,23 @@ RSpec.describe Samagotchi::Web::App do
       expect(JSON.parse(body.first)["pending_question"]).to eq(question)
     end
 
+    it "draws a question opened before the running turn (a command's), which its approval waits behind" do
+      app = build_app(manager: FakeResponsesManager.new, state_dir: Dir.mktmpdir)
+      question = { "id" => "q9", "kind" => "hook", "status" => "pending" }
+      own = { "id" => "q10", "kind" => "approval", "status" => "pending" }
+      shown = lambda do |turn_question, top|
+        stub_worker(app, { "snapshot" => { "messages" => [], "current_turn" => { "turn_id" => "t1", "prompt" => "go", "parts" => [],
+                                                                                 "pending_question" => turn_question },
+                                           "pending_question" => top, "event_seq" => 3, "event_id" => "3-e1" },
+                           "session_state_snapshot" => { "status" => "running", "event_seq" => 3 } })
+        JSON.parse(app.call(env_for("/api/sessions/s1"))[2].first)["pending_question"]
+      end
+
+      expect(shown.call(nil, question)).to eq(question)
+      expect(shown.call(own, own)).to eq(own)
+      expect(shown.call(nil, nil)).to be_nil
+    end
+
     describe "a pending question's refs (the asking reply's, QuestionAsked)" do
       let(:good) do
         { "match" => "DEMO-1", "kind" => "issue", "target" => { "id" => "DEMO-1" }, "label" => "DEMO DEMO-1",

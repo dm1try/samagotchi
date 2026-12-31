@@ -131,6 +131,18 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     end
   end
 
+  it "never gives a participant the question the owner's page draws, one opened before the turn too" do
+    question = { "id" => "q9", "kind" => "hook", "question" => "SECRET?", "options" => %w[A B], "status" => "pending" }
+    snapshot["snapshot"]["current_turn"].delete("pending_question")
+    snapshot["snapshot"]["pending_question"] = question
+    stub_snapshot_get(app, session.id, snapshot)
+
+    expect(read(owner_token).last["pending_question"]).to include("id" => "q9")
+    body = read(issued.token).last
+    expect(body["pending_question"]).to be_nil
+    expect(JSON.generate(body)).not_to include("SECRET?")
+  end
+
   it "gives the conversation, the running turn, its replay and the cursor from their audience, never the owner's snapshot" do
     body = read(issued.token).last
     expect(body["messages"].map { |m| m["content"] }).to eq(%w[earlier ok])
