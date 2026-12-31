@@ -95,7 +95,7 @@ module Samagotchi
         @question_desk.sync_handler = block
       end
 
-      # The owner's message came in: the next questions are shown again
+      # A person's message came in: the next questions are shown again
       # after one that nobody answered (QuestionDesk#person_here).
       def person_here
         @question_desk.person_here
@@ -120,7 +120,7 @@ module Samagotchi
           user_input: ->(sid) { ArchiveStore.user_input(sid, state_dir: session_state_dir) },
           notify: ->(text) { hook_notify(text, :info, "guardrails") },
           turn_id: -> { turn_context&.id },
-          input_waiting: -> { input_waiting? }
+          person_waiting: -> { input_waiting?(person: true) }
         )
       end
       private :build_question_desk

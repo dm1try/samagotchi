@@ -54,6 +54,8 @@ module Samagotchi
       # It also resets the wakes (budget and pause); input typed in the web or
       # a TUI the peer wakes too (chi send doesn't: a peer can run it).
       def user_input(client_id)
+        # Also a message that joins the running turn: its questions show again.
+        @engine.person_here if ClientId.human?(client_id)
         # The session's driver (an agent: Visitor.driver?) resets the wake
         # budget and releases held reports as chi send's input did, but never
         # brings back an archived session.
@@ -65,8 +67,6 @@ module Samagotchi
         return unless ClientId.owner?(client_id)
 
         ArchiveStore.user_input(@session_id, state_dir: @state_dir)
-        # Also a message that joins the running turn: its questions show again.
-        @engine.person_here
         @wakes.human_input!(interactive: ClientId.interactive?(client_id))
         @child_reports&.release_holds
       end

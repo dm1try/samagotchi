@@ -117,9 +117,11 @@ module Samagotchi
       # (PeerView#input_waiting?). False outside a turn, for a turn given no
       # probe, and when the probe raises (warned once a turn; the tool never
       # fails for it).
-      def input_waiting?
+      # @param person [Boolean] only a person's, not an agent's or a
+      #   delegating parent's (the question desk's: is somebody there?)
+      def input_waiting?(person: false)
         probe = @turn_state.input_waiting
-        !!probe&.call
+        !!(person ? probe&.call(person: true) : probe&.call)
       rescue StandardError => e
         Log.warn(:turn, "input_waiting_failed", error: e.class.name, msg: e.message) if @turn_state.input_waiting_failed!
         false

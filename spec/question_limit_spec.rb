@@ -16,7 +16,7 @@ RSpec.describe Samagotchi::QuestionDesk, "a question nobody answers" do
   let(:on_event) { [] }
   # The seconds each read of the clock adds: 0 stands still.
   let(:pace) { { step: 0.0, now: 100.0 } }
-  let(:turn) { { id: "turn-1", input_waiting: false } }
+  let(:turn) { { id: "turn-1", person_waiting: false } }
   let(:session) do
     Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: "/w").tap { |s| s.save(state_dir: tmpdir) }
   end
@@ -27,7 +27,7 @@ RSpec.describe Samagotchi::QuestionDesk, "a question nobody answers" do
                           seen << e
                         },
                         cancel_controller: -> { Thread.current[:controller] }, interface: -> { :worker }, user_input: ->(_) {},
-                        turn_id: -> { turn[:id] }, input_waiting: -> { turn[:input_waiting] },
+                        turn_id: -> { turn[:id] }, person_waiting: -> { turn[:person_waiting] },
                         clock: -> { pace[:step].zero? ? pace[:now] : pace[:now] += pace[:step] })
   end
   let(:approval) do
@@ -178,7 +178,7 @@ RSpec.describe Samagotchi::QuestionDesk, "a question nobody answers" do
     end
 
     it "are shown, with the full time, while a person's message waits" do
-      turn[:input_waiting] = true
+      turn[:person_waiting] = true
       asker = ask_open(second_approval)
       expect(desk.pending.closes_after).to eq(1)
       answer_open("Allow once")

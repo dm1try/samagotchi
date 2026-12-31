@@ -124,10 +124,10 @@ module Samagotchi
     # @param user_input        [#call] (session_id) → a human answered (ArchiveStore)
     # @param notify            [#call] (text) → a line to the user
     # @param turn_id           [#call] → String, nil: the running turn's id
-    # @param input_waiting     [#call] → Boolean: a person's message waits for the turn (Engine#input_waiting?)
+    # @param person_waiting    [#call] → Boolean: a person's message waits for the turn (Engine#input_waiting?)
     # @param clock             [#call] → monotonic seconds
     def initialize(session:, state_dir:, emit:, cancel_controller:, interface:, user_input:, notify: ->(_text) {},
-                   turn_id: -> {}, input_waiting: -> { false }, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
+                   turn_id: -> {}, person_waiting: -> { false }, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
       @session_lookup = session
       @state_dir_lookup = state_dir
       @emit = emit
@@ -136,7 +136,7 @@ module Samagotchi
       @user_input = user_input
       @notify = notify
       @turn_id_lookup = turn_id
-      @input_waiting = input_waiting
+      @person_waiting = person_waiting
       @clock = clock
       # A Monitor: re-entered by the specs from the same thread.
       @lock = Monitor.new
@@ -180,7 +180,7 @@ module Samagotchi
       end
     end
 
-    # Somebody is there (the owner's message came in): the running turn's
+    # Somebody is there (a person's message came in): the running turn's
     # next questions are shown again after one that nobody answered.
     def person_here
       @lock.synchronize { @unanswered_turn = nil }
@@ -555,7 +555,7 @@ module Samagotchi
     # Whether +asker+'s question has a limit and one of its turn already ended
     # unanswered, so it isn't shown. Not while a person's message waits.
     def nobody_answers?(asker)
-      return false if asker.turn.nil? || @lock.synchronize { @unanswered_turn != asker.turn } || @input_waiting.call
+      return false if asker.turn.nil? || @lock.synchronize { @unanswered_turn != asker.turn } || @person_waiting.call
 
       Log.info(:turn, "question_not_opened", kind: asker.kind, reason: UnansweredLimit::REASON)
       true

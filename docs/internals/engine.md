@@ -872,8 +872,8 @@ answer, a dismiss or a watch's close is only ever the open one's.
   **without** was never shown (`Approval.settle` and `QuestionDesk#request` give the model other words for each).
 - **After one ended so**, the desk remembers the turn's id: that turn's later questions with a limit aren't opened
   (`#nobody_answers?`, asked before the line and again with the floor; the log says `question_not_opened`). An answer, a
-  UI's dismiss or the owner's message (`Engine#person_here`, from `Worker::SendersPart#user_input`) forgets it, and
-  `Engine#input_waiting?` exempts. Caps, hooks' questions and `#post` have no limit and always show.
+  UI's dismiss or a person's message (`Engine#person_here`, from `Worker::SendersPart#user_input`) forgets it, and
+  `Engine#input_waiting?(person: true)` exempts; an agent's or a delegating parent's message does neither. Caps, hooks' questions and `#post` have no limit and always show.
 - **The open question may be older than the running turn** (a command asked while the session was idle): a UI that joins
   draws the snapshot's top-level `pending_question` when `current_turn` has none.
 - **A close is announced before the next question opens**, also one made on another thread (a dismiss, a standing

@@ -222,7 +222,7 @@ RSpec.describe "Engine ask_user_question (cross-thread path)" do
       waiting = false
       allow(Samagotchi::UnansweredLimit).to receive(:minutes).and_return(0.0005)
       allow(engine).to receive_messages(turn_context: Samagotchi::TurnContext.none(unattended: true).with(id: "t1"))
-      allow(engine).to receive(:input_waiting?) { waiting }
+      allow(engine).to receive(:input_waiting?).with(person: true) { waiting }
       events = []
       engine.subscribe(observer: ->(e) { events << e[:type] if e[:type].to_s.start_with?("question_") })
 
