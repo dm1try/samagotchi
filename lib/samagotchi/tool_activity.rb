@@ -43,6 +43,19 @@ module Samagotchi
     # call with no saved tool record.
     def guardrail_denied?(text) = text.to_s.scrub.match?(GUARDRAIL_DENIED)
 
+    NOBODY_ANSWERED = /\AError: Nobody (?:answered this approval|is answering in this turn)\b/
+    NOBODY_ANSWERED_QUESTION = /\A\{"unanswered":true\b/
+
+    # Whether a saved result text (#saved_result_text) is an approval's, or
+    # the model's question's, that nobody answered (Guardrails::Approval.settle,
+    # QuestionDesk#request).
+    def unanswered?(text, tool_name)
+      text = text.to_s.scrub
+      return text.match?(NOBODY_ANSWERED_QUESTION) if tool_name == ToolNames::AskUserQuestion::NAME
+
+      text.match?(NOBODY_ANSWERED) && guardrail_denied?(text)
+    end
+
     # @param registry [Tools::Registry, nil] the session's tools
     # @param cwd [String, nil] what a file tool's title is relative to (the
     #   worker runs in its session's working directory)
