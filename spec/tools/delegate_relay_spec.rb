@@ -34,7 +34,8 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "approval relay" do
   # plays the user (an answer hash) or the watch (calls it until it closes).
   class FakeRelay
     attr_reader :cards, :relay_desk
-    attr_accessor :answer
+    # foreign: the answer keeps its own id (another question's).
+    attr_accessor :answer, :foreign
 
     def initialize
       @cards = []
@@ -43,7 +44,9 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "approval relay" do
 
     def open_question(fields, watch:)
       @cards << fields
-      answer.call(fields, watch)
+      # As the desk's: an answer carries its question's id.
+      given = answer.call(fields, watch)
+      given.is_a?(Samagotchi::QuestionAnswer) && !foreign ? given.with(id: fields[:id]) : given
     end
   end
 
@@ -144,6 +147,16 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "approval relay" do
     relay_id = client.posts.first[:relay_id]
     expect(relay.relay_desk.status(relay_id)).to include(state: "answered", by: "user",
                                                          answer: { selected_indices: [0], freeform: nil, dismissed: false })
+  end
+
+  it "passes on no answer to another question: the child's approval stays open there" do
+    update(child, pending_question: approval)
+    user_answers("Allow once", 0)
+    relay.foreign = true
+
+    expect(wait).to include("still open")
+    expect(client.posts.map { |p| p[:action] }).to eq(%w[opened closed])
+    expect(relay.relay_desk.status(client.posts.first[:relay_id])).to include(state: "closed", answer: nil)
   end
 
   it "says denied with the user's reason, and a dismiss as dismissed (denied)" do

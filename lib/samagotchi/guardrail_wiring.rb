@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "securerandom"
 require "yaml"
 
 require_relative "answered_model"
@@ -356,7 +357,10 @@ module Samagotchi
       end
 
       # The card and the session file carry the facts as the hash they were.
-      answer = @ask.call(payload.merge(approval: payload[:approval].to_h))
+      # Its id is given here, so only an answer to this very question counts.
+      question_id = SecureRandom.uuid
+      answer = @ask.call(payload.merge(id: question_id, approval: payload[:approval].to_h))
+      answer = Guardrails::Approval.own_answer(answer, question_id)
       system_one_label(judgment, answer, payload)
       Guardrails::Approval.settle(verdict, answer, payload[:approval].scopes)
     end

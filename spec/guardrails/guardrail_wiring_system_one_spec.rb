@@ -23,8 +23,14 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
   after { FileUtils.rm_rf(base) }
 
   def wiring(system_one: client, ask: ->(_payload) { answer }, cancelled: -> { false })
+    # As the desk's: an answer carries its question's id.
+    own = lambda { |payload|
+      @asked_id = payload[:id]
+      given = ask.call(payload)
+      given.is_a?(Samagotchi::QuestionAnswer) ? given.with(id: payload[:id]) : given
+    }
     Samagotchi::GuardrailWiring.new(scratch: false, tools: -> {}, session: -> { session },
-                                    cancelled: cancelled, ask: ask,
+                                    cancelled: cancelled, ask: own,
                                     system_one: -> { system_one }, cancel_controller: -> {}).tap do |w|
       w.state_dir = state_dir
       w.interface = :worker
@@ -124,7 +130,19 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
     expect(lines[1]).to include("kind" => "label", "id" => lines[0]["id"], "answer" => "allow_once")
     # The card's id: the judgment was written before the card existed, and
     # `chi guardrails replay` skips the ask by it.
-    expect(lines[1]["question_id"]).to eq("q1")
+    expect(@asked_id).to match(/\A\h{8}-/)
+    expect(lines[1]["question_id"]).to eq(@asked_id)
+  end
+
+  it "denies on an answer to another question, whatever it picked, and labels it none" do
+    allow(Samagotchi::Log).to receive(:warn).and_call_original
+    w = wiring
+    w.instance_variable_set(:@ask, ->(_) { answer })
+    verdict = w.request_approval(verdict_for)
+    expect(verdict).to be_deny
+    expect(verdict.scope).to be_nil
+    expect(log_lines.last).to include("kind" => "label", "answer" => "none")
+    expect(Samagotchi::Log).to have_received(:warn).with(:guardrails, "approval_answer_mismatch", hash_including(answer_id: "q1"))
   end
 
   describe "the judge a line names, with system_one.model: served" do
@@ -202,7 +220,7 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
                                         cancelled: -> { false },
                                         ask: lambda { |payload|
                                           asked << payload
-                                          answer
+                                          answer.with(id: payload[:id])
                                         },
                                         system_one: -> { on }, cancel_controller: -> {},
                                         participant: lambda { |author|

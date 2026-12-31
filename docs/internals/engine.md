@@ -863,6 +863,9 @@ answer, a dismiss or a watch's close is only ever the open one's.
 - **The step-limit question** (`#post`) never waits in line: it gives way to any other and comes back when the line is empty.
 - A thread that asks while its own question is open gets `{error: "cancelled", reason: "nested"}` at once: it could
   never answer the first.
+- **Second safety**: `GuardrailWiring#request_approval` and `Tools::DelegateRelay` give their question its id, and
+  `Guardrails::Approval.own_answer` drops an answer with another one (logged as `approval_answer_mismatch`): the call is
+  denied, a delegate's approval stays open on the child.
 
 ## Shared loop behaviors
 
