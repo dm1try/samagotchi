@@ -2242,8 +2242,8 @@ Every edit is shown; the session keeps the originals.
   `next_request`) and how many stubs stay staged. chi's own cut is one row with its reason:
   `✂ chi shortened 109 old outputs · frees ~126.0k tokens (the context window was full)`, or
   `(the budget of 200k was reached)`, or `(after a context overflow)`. In the
-  web, the row's hover lists each output (its id, tool and path or command; a cut's only their count), a stale stub's reason, a forget's note once
-  with the lines it keeps, the tokens it frees and the tail the server reads again. A batch held back, the warm-up's
+  web, the row's hover lists each output (its id, tool and path or command; of a cut only their count), a stale
+  stub's reason, a forget's note once with the lines it keeps, the tokens it frees and the tail the server reads again. A batch held back, the warm-up's
   own copy and a restore show no row (the `forget_outputs` row says what a restore did). A reload puts the rows back
   where they were (`cards.json`, its own cap of 20, apart from hook notices).
 - **A ✂ mark** on a tool row after a reload, above its output, when the model is sent a stub for it:

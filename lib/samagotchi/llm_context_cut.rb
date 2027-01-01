@@ -337,7 +337,7 @@ module Samagotchi
       return :user_answer if protection.user_answers.include?(id)
       return :pinned if protection.pinned.include?(id)
       return :protected_read if protection.reads.include?(id)
-      return :edited if LLMContextEdit.on(conversation[run.index]).key?(id)
+      return :already_edited if LLMContextEdit.on(conversation[run.index]).key?(id)
       return :images if images?(conversation[run.index], run)
       # A task's id can be anywhere in the text (task_list, a hand-over).
       return :running_task if protection.running_tasks.any? { |task| run.text.include?(task) }

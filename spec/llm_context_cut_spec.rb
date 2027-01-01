@@ -95,7 +95,7 @@ RSpec.describe Samagotchi::LLMContextCut do
       Samagotchi::LLMContextEdit.store(entries[3], edit)
       result = plan(entries)
       expect(result.outputs.map(&:id)).not_to include("t1")
-      expect(result.protected[:edited]).to eq(1)
+      expect(result.protected[:already_edited]).to eq(1)
     end
 
     it "keeps an output with images, a read's too" do
