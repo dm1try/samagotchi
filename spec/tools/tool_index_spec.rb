@@ -281,9 +281,9 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
 
     it "are a keyword answer's matches: a built-in by name, a source tool by acts_as, never a refused or odd name" do
       expect(index.find("echo", surface: now).loaded).to eq(%w[mcp_fs_echo])
-      expect(index.find("sessions", surface: now).loaded).to eq(%w[list_sessions ask_session schedule_task list_projects send_note])
+      expect(index.find("sessions", surface: now).loaded).to eq(%w[list_sessions ask_session schedule_task send_note delegate])
       expect(index.find("sessions", server: "fs", surface: now)).to start_with("(searched every group)")
-      expect(index.find("sessions", server: "fs", surface: now).loaded).to eq(%w[list_sessions ask_session schedule_task list_projects send_note])
+      expect(index.find("sessions", server: "fs", surface: now).loaded).to eq(%w[list_sessions ask_session schedule_task send_note delegate])
     end
 
     it "are none for the names listing, a miss or an unknown group" do

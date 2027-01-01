@@ -65,7 +65,7 @@
       "plugin_reload",
       "forget_outputs"
     ],
-    "digest": "sha256:e95d1d356c9b5f91d672dd47f1be2f9d3305eb51622325157e25ca3902d21ede"
+    "digest": "sha256:c72c59e4d17c5bd99a884ac0afe9e4738db88efc4c83891527ef2a4ac2c12f72"
   },
   "tool_choice": "auto",
   "chat_template_kwargs": {

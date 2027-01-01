@@ -20,6 +20,12 @@ RSpec.describe Samagotchi::ToolDeclarations do
       .to match_array(Samagotchi::Tools::Builtins::CLASSES.map { |t| t::NAME })
   end
 
+  it "describes list_projects without the sessions search keyword" do
+    schema = described_class::TOOL_SCHEMAS.find { |tool| tool[:name] == "list_projects" }
+
+    expect(schema[:description]).to eq("List your user's projects: name, folder, last activity, open questions and a one-line card.")
+  end
+
   it "doesn't tell the model that a big forget asks the user" do
     expect(described_class::FORGET_OUTPUTS_SCHEMA[:description]).to end_with("restore takes its id (like b3f9a) too.")
   end

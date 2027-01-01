@@ -64,7 +64,7 @@
       "objectives",
       "plugin_reload"
     ],
-    "digest": "sha256:802e4e20cab5cc995e528174f096585f7f86db94163714fbddfafd1aa0379a5c"
+    "digest": "sha256:6126c5aff2f66d8f05ad24eb23ace9ee7b85c1f9ce1b055afbb910f7971192b3"
   },
   "tool_choice": {
     "type": "auto"
