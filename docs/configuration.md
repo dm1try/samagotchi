@@ -1855,6 +1855,8 @@ toolkit:
 | `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `send_note`, the knowledge bundle's `knowledge_add`, `knowledge_list`, `knowledge_remove`, and the peer bundles' `claude_send` and `codex_send` (declared by the coordinator bundle; a tool whose bundle isn't installed is not declared) |
 | `coding` | `child`, with the prompt text `- Be concise in your responses` / `- Show file paths clearly when working with files` (declared by the coordinator bundle, for build and fix children) |
 
+`full` declares `list_projects` and `project_memory`. `lean`, `child`, and `coordinator` leave them reachable through `find_tools` and `call_tool` unless removed.
+
 - **The defaults.** With nothing set, a new session is on `lean` and a delegate child on `child`. Each request then
   carries about half the tool text of `full`, and the model reaches the other tools with `find_tools` and `call_tool`
   (*Left out*, below). A child can't write memories, start children, ask other sessions or switch a plugin. A blank
