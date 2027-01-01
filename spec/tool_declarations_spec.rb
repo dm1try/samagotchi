@@ -2,6 +2,7 @@
 
 require "samagotchi/tool_declarations"
 require "samagotchi/toolkit"
+require "samagotchi/tools/builtins"
 
 # The rendered texts are pinned byte-for-byte by prompt_snapshot_spec; this
 # checks the schema table itself: the built-ins' (plugin tools' schemas are
@@ -18,6 +19,15 @@ RSpec.describe Samagotchi::ToolDeclarations do
     expect(Samagotchi::Tools::ToolSurface.for(Samagotchi::Tools::Builtins.default).schemas).to eq(described_class::TOOL_SCHEMAS)
     expect(described_class::TOOL_SCHEMAS.map { |s| s[:name] })
       .to match_array(Samagotchi::Tools::Builtins::CLASSES.map { |t| t::NAME })
+  end
+
+  it "describes forward in a few short sentences, without the word sessions are searched by" do
+    schema = described_class::TOOL_SCHEMAS.find { |tool| tool[:name] == "forward" }
+
+    expect(schema[:description]).to eq("Your user's message is for another project? Pass it on with this, word for word, also after they " \
+                                       "told you which project: don't work in that project's folder from here, unless they ask you to. " \
+                                       "It runs there and nothing comes back: tell your user where it went. At most 3 a turn.")
+    expect(schema[:description]).not_to match(/session/i)
   end
 
   it "describes list_projects without the sessions search keyword" do
@@ -124,6 +134,11 @@ RSpec.describe Samagotchi::ToolDeclarations, ".chat_schemas" do
       scope = schemas.find { |schema| schema[:name] == name }[:parameters][:properties][:scope]
       expect(scope[:enum]).to eq(%w[project system])
     end
+  end
+
+  it "limits a forward's message to the three it can send" do
+    message = schemas.find { |schema| schema[:name] == "forward" }[:parameters][:properties][:message]
+    expect(message[:enum]).to eq(Samagotchi::Tools::Forward::MESSAGES)
   end
 
   it "lets memory_write go without content (the description-only form)" do

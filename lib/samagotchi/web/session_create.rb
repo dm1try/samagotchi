@@ -45,11 +45,12 @@ module Samagotchi
         # A create that answers its first turn (AskCreate) draws on one
         # deadline from the request's start, as an ask does.
         deadline = ask_clock + AskRoutes::ASK_MAX_SECONDS
+        asked_at = Time.now
         body = parse_json(request_body(req, RequestBody::OWNER_TURN_BODY_LIMIT))
         unless body.is_a?(Hash)
           return error_response(400, "invalid_json", "invalid JSON body")
         end
-        return handle_ask_create(body, deadline) if AskCreate.inline?(body)
+        return handle_ask_create(body, deadline, asked_at) if AskCreate.inline?(body)
 
         prompt = body["prompt"]
         # idle: a session with no first turn, for a first message with

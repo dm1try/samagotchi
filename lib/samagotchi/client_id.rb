@@ -32,6 +32,12 @@ module Samagotchi
     # session:<id8>. As an agent's, and always a visitor (Visitor); no
     # session command, never merged into a running turn.
     SESSION_PREFIX = "session:"
+    # The owner's own words another chi session's model passed on (its
+    # forward tool): forward:<id8> of that session. Delivered as an agent's
+    # (a model chose where they go), a visitor for its header; but the owner
+    # wrote them: never counted toward session.max_wakes, drawn open, and the
+    # owner is there for the turn (UnansweredLimit).
+    FORWARD_PREFIX = "forward:"
     # chi restart.
     CLI_RESTART = "cli:restart"
     # A delegating parent's task or follow-up: delegate:<parent8>, with
@@ -104,7 +110,8 @@ module Samagotchi
     #                 (ClientId.closed?, docs/internals/web-frontend.md, How
     #                 each kind starts): by default what no human typed in a
     #                 chi screen (!human); chi send's too (the desktop helper
-    #                 and scripts send as it).
+    #                 and scripts send as it), and a forward's isn't (its
+    #                 words are the owner's).
     Sender = Data.define(:match, :human, :owner, :interactive, :wake, :origin, :source, :label, :closed) do
       def initialize(closed: nil, **fields) = super(closed: closed.nil? ? !fields[:human] : closed, **fields)
 
@@ -121,6 +128,8 @@ module Samagotchi
                        source: :named, label: "agent")
     # Another chi session's question: delivered as an agent's is.
     session_question = agent.with(match: SESSION_PREFIX, origin: "session", label: "session")
+    # The owner's words another session's model passed on.
+    forwarded = agent.with(match: FORWARD_PREFIX, origin: "forward", label: "forwarded", closed: false)
 
     # A participant: a human's input, never the owner's.
     participant = Sender.new(match: PARTICIPANT_PREFIX, human: true, owner: false, interactive: false, wake: :participant,
@@ -163,6 +172,7 @@ module Samagotchi
       Sender.new(match: RELAY_PREFIX, **unattended),
       agent,
       session_question,
+      forwarded,
       participant
     ].freeze
 
@@ -195,7 +205,8 @@ module Samagotchi
     # What sent a turn: "delegate" (a delegating parent), "delegate_report"
     # (a child's report), "context" (a context wake), "peer" (a peer's
     # message, a mail wake), "task" (a task finish
-    # wake), "switch" (a plugin switch's wake), "participant", "reminder", "schedule" (a durable
+    # wake), "switch" (a plugin switch's wake), "forward" (the owner's words
+    # from another session), "participant", "reminder", "schedule" (a durable
     # schedule's firing), else "client" (the owner, chi send, a plugin, nil).
     # @return [String]
     def origin(client_id) = sender(client_id).origin
@@ -214,6 +225,11 @@ module Samagotchi
     # of TYPED_FORMS and nothing else. A button's line adds a suffix to its
     # tab's id (web:<tab>:objectives), so it is not, and no form to come is.
     def typed?(client_id) = TYPED_FORMS.any? { |form| form.match?(client_id.to_s) }
+
+    # Whether a page's button wrote the line: the page's Restart, or a
+    # button's suffix on its tab's id (web:<tab>:objectives). The owner
+    # pressed it, but the words are the page's.
+    def button?(client_id) = client_id == WEB_RESTART || client_id.to_s.match?(/\Aweb:[^:]+:/)
 
     # Whether +client_id+ (a turn's or a line's origin) is a human's input.
     def human?(client_id) = sender(client_id).human
@@ -255,8 +271,9 @@ module Samagotchi
 
     # Whether chi web draws an opening from +client_id+ closed (one row, as
     # a delegate report's): any sender but the owner typing in a chi screen
-    # (a web tab, a chi TUI, a participant), a worker's own first prompt and
-    # none (an older chi's, a one-shot's). An id chi doesn't know is closed.
+    # (a web tab, a chi TUI, a participant), their words another session
+    # passed on (forward:), a worker's own first prompt and none (an older
+    # chi's, a one-shot's). An id chi doesn't know is closed.
     def closed?(client_id) = sender(client_id).closed
 
     # The client id another session's question carries: session:<id8>.
@@ -268,11 +285,24 @@ module Samagotchi
     # The id8 in a session question's id, cleaned again as a header or a
     # label reads it ("?" when nothing is left); nil for another id.
     def session_name(client_id)
-      return nil unless session?(client_id)
+      session?(client_id) ? id8_of(client_id, SESSION_PREFIX) : nil
+    end
 
-      name = client_id.to_s.delete_prefix(SESSION_PREFIX).gsub(/[^A-Za-z0-9_-]/, "")[0, 8]
+    # The client id the owner's words carry into another session:
+    # forward:<id8> of the session whose model passed them on.
+    def forward(session_id) = "#{FORWARD_PREFIX}#{session_id.to_s[0, 8]}"
+
+    # Whether +client_id+ is the owner's words another session passed on.
+    def forward?(client_id) = sender(client_id).match == FORWARD_PREFIX
+
+    # The id8 in a forward's id, cleaned as #session_name's; nil for another id.
+    def forward_name(client_id) = forward?(client_id) ? id8_of(client_id, FORWARD_PREFIX) : nil
+
+    def id8_of(client_id, prefix)
+      name = client_id.to_s.delete_prefix(prefix).gsub(/[^A-Za-z0-9_-]/, "")[0, 8]
       name.empty? ? "?" : name
     end
+    private_class_method :id8_of
 
     # The name in an agent's id, cleaned again as a header or a label
     # reads it (a thin client's id comes as it typed it): "agent" when

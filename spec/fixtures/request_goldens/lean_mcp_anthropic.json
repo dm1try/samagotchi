@@ -464,7 +464,7 @@
       },
       {
         "name": "find_tools",
-        "description": "Search tools this session doesn't declare, by keywords. It answers up to 5 tools, each with its name (<group>/<tool>) and inputSchema; call one with call_tool. An empty query lists every tool's name.\nGroups:\n- chi: chi's and its bundles' tools not declared in this session (15 tools)\n- fs: files (2 tools)",
+        "description": "Search tools this session doesn't declare, by keywords. It answers up to 5 tools, each with its name (<group>/<tool>) and inputSchema; call one with call_tool. An empty query lists every tool's name.\nGroups:\n- chi: chi's and its bundles' tools not declared in this session (16 tools)\n- fs: files (2 tools)",
         "input_schema": {
           "type": "object",
           "properties": {
@@ -713,6 +713,42 @@
             "token": {
               "type": "string",
               "description": "A still-running answer's token, from an earlier call: wait on it (no session or question)"
+            }
+          },
+          "additionalProperties": false
+        },
+        "defer_loading": true
+      },
+      {
+        "name": "forward",
+        "description": "Your user's message is for another project? Pass it on with this, word for word, also after they told you which project: don't work in that project's folder from here, unless they ask you to. It runs there and nothing comes back: tell your user where it went. At most 3 a turn.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "type": "string",
+              "description": "An existing session to run it in: id or prefix (from list_sessions, cwd \"/\" for every project)"
+            },
+            "project": {
+              "type": "string",
+              "description": "Or a project from list_projects: starts a new session there"
+            },
+            "message": {
+              "type": "string",
+              "description": "One word, never the text itself. this (default): the message you are answering. previous: the one before, when this one only answers you (\"yes\"). both: the two",
+              "enum": [
+                "this",
+                "previous",
+                "both"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "description": "One line of yours they need to understand it (optional, up to 300 characters)"
+            },
+            "start": {
+              "type": "boolean",
+              "description": "true only after your user said yes to starting a session they stopped"
             }
           },
           "additionalProperties": false

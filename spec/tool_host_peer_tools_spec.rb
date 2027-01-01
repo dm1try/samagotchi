@@ -30,6 +30,10 @@ RSpec.describe "list_sessions, send_note and the delegate tools on a tool host" 
     expect(result[:output]).to start_with("[send_note]\nQueued a note for session #{other.id[0, 8]}")
     expect(result[:activity]).to include(action: "sending a note", tool: "send_note", status: "ok")
     expect(result[:activity][:params]).to eq("session=#{other.id[0, 8].inspect} text=\"api moved\"")
+    sent_on = tool_host.dispatch_tool_call(name: "forward", session: other.id[0, 8], message: "previous")
+    expect(sent_on[:output]).to include("Error: forward sends your user's own message, and this turn has none")
+    expect(sent_on[:activity]).to include(action: "forwarding your message",
+                                          params: "session=#{other.id[0, 8].inspect} message=\"previous\"")
     listed = tool_host.dispatch_tool_call(name: "list_sessions", content: "")
     expect(listed[:output]).to include(other.id[0, 8])
     expect(listed[:activity]).to include(action: "listing sessions")

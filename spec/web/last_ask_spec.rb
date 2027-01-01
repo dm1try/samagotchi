@@ -6,6 +6,8 @@ require "json"
 require "fileutils"
 
 require "samagotchi/web/last_ask"
+require "samagotchi/last_forward"
+require "samagotchi/session_inbox"
 require "samagotchi/session"
 require "samagotchi/archive_store"
 
@@ -113,6 +115,66 @@ RSpec.describe Samagotchi::Web::LastAsk do
       damage_saved_messages(broken.id, state_dir: state_dir)
 
       expect(described_class.target(state_dir: state_dir)).to eq(mine.id)
+    end
+
+    describe "after the recorded session forwarded a message" do
+      let(:asked_at) { Time.now - 60 }
+      let(:asked) { make }
+      let(:target) { make(updated_at: Time.now - 300) }
+
+      def forwarded(from: asked, to: target, at: asked_at + 10)
+        Samagotchi::LastForward.record(from: from.id, to: to.id, state_dir: state_dir, at: at)
+      end
+
+      def last(**) = described_class.target(state_dir: state_dir, **)
+
+      it "is where that message went, when it was forwarded since the last ask came" do
+        described_class.record(asked.id, state_dir: state_dir, asked_at: asked_at)
+        forwarded
+        expect(last).to eq(target.id)
+
+        forwarded(at: asked_at - 1)
+        expect(last).to eq(asked.id)
+        forwarded(from: make)
+        expect(last).to eq(asked.id)
+      end
+
+      it "stays with a record of an older chi web, which has no asked_at" do
+        described_class.record(asked.id, state_dir: state_dir)
+        forwarded(at: Time.now + 60)
+        expect(last).to eq(asked.id)
+      end
+
+      it "keeps the target's id when it was continued, and stays when it is archived or gone" do
+        described_class.record(asked.id, state_dir: state_dir, asked_at: asked_at)
+        forwarded
+        Samagotchi::ArchiveStore.archive(target.id, state_dir: state_dir)
+        expect(last).to eq(asked.id)
+        newer = make(continues: target.id)
+        expect(last).to eq(target.id)
+        File.delete(Samagotchi::Session.session_file(newer.id, state_dir: state_dir))
+        File.delete(Samagotchi::Session.session_file(target.id, state_dir: state_dir))
+        expect(last).to eq(asked.id)
+      end
+
+      it "stays for a turn the recorded session ran already: a retry never runs the message a second time" do
+        described_class.record(asked.id, state_dir: state_dir, asked_at: asked_at)
+        forwarded
+        Samagotchi::SessionInbox.write_output(Samagotchi::Session.session_dir(asked.id, state_dir: state_dir), "sent on", enqueued_id: "E")
+        expect(last(turn: "E")).to eq(asked.id)
+        expect(last(turn: "F")).to eq(target.id)
+      end
+
+      it "follows by the newest ask of that session; a retried one doesn't count as new" do
+        described_class.record(asked.id, state_dir: state_dir, asked_at: asked_at)
+        forwarded
+        described_class.record(asked.id, state_dir: state_dir, asked_at: asked_at + 20, retried: true)
+        expect(last).to eq(target.id)
+        described_class.record(asked.id, state_dir: state_dir, asked_at: asked_at + 20)
+        expect(last).to eq(asked.id)
+        described_class.record(asked.id, state_dir: state_dir, asked_at: asked_at) # the older ask, answered last
+        expect(last).to eq(asked.id)
+      end
     end
 
     it "is nil with no session to ask" do

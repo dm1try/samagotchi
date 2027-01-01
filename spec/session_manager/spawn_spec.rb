@@ -772,5 +772,49 @@ RSpec.describe Samagotchi::SessionManager do
     ensure
       Samagotchi::Config.reload!(cli_overrides: {})
     end
+
+    # What forward starts from a worker of a `chi --model X`.
+    describe "without_cli_model:" do
+      around do |example|
+        Dir.mktmpdir("cli-model") do |home|
+          FileUtils.mkdir_p(File.join(home, "samagotchi"))
+          File.write(File.join(home, "samagotchi", "config.yml"), "default: {model: theirs}\n")
+          with_config_home(home) { example.run }
+        end
+      end
+
+      def spawned_env
+        env = nil
+        allow(Process).to receive(:spawn) do |*args, **_opts|
+          env = args.first
+          12_345
+        end
+        session = spawn_session_for_spec(described_class, prompt: nil, state_dir: tmpdir, without_cli_model: true)
+        [session.model_name, env]
+      end
+
+      it "starts on config's model, with the run's --model in neither the session nor its worker's environment" do
+        with_env("SAMAGOTCHI_DEFAULT_MODEL" => "run-only", "SAMAGOTCHI_DEFAULT_MODEL_FROM_CLI" => "1") do
+          model, env = spawned_env
+          expect(model).to eq("theirs")
+          expect(env).to include("SAMAGOTCHI_DEFAULT_MODEL" => nil, "SAMAGOTCHI_DEFAULT_MODEL_FROM_CLI" => nil)
+        end
+      end
+
+      it "keeps a default the user exported" do
+        with_env("SAMAGOTCHI_DEFAULT_MODEL" => "exported", "SAMAGOTCHI_DEFAULT_MODEL_FROM_CLI" => nil) do
+          model, env = spawned_env
+          expect(model).to eq("exported")
+          expect(env.keys).not_to include("SAMAGOTCHI_DEFAULT_MODEL")
+        end
+      end
+
+      it "raises when config names no model, rather than take the run's" do
+        File.write(Samagotchi::ConfigFile.global_path, "{}\n")
+        with_env("SAMAGOTCHI_DEFAULT_MODEL" => "run-only", "SAMAGOTCHI_DEFAULT_MODEL_FROM_CLI" => "1") do
+          expect { spawned_env }.to raise_error(Samagotchi::ModelProfile::MissingModel)
+        end
+      end
+    end
   end
 end

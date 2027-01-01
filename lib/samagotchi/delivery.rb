@@ -83,6 +83,15 @@ module Samagotchi
       "error" => "ask_unavailable",
       "detail" => "this session's worker predates ask_session; restart it (chi sessions restart ID, or the web's update badge)"
     }.freeze
+    # A worker (Bridge::FEATURES) that runs the owner's words another session
+    # passed on (ClientId::FORWARD_PREFIX, forward) with their header, as a turn
+    # of their own. One without it is refused (FORWARD_UNAVAILABLE), as a
+    # question is: it would take them for an unknown sender's.
+    FORWARD_FEATURE = "forward"
+    FORWARD_UNAVAILABLE = {
+      "error" => "forward_unavailable",
+      "detail" => "this session's worker predates forward; restart it (chi sessions restart ID, or the web's update badge)"
+    }.freeze
     # The one sentence for a live worker without PAIR_FEATURE; each caller
     # adds what to do (PAIR_UNAVAILABLE, ShareTerms::OLDER_WORKER_REFUSAL).
     OLDER_THAN_PAIR = "this session's worker is too old to run a participant's turn"

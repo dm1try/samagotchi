@@ -57,6 +57,7 @@
       "project_memory",
       "send_note",
       "ask_session",
+      "forward",
       "context_read",
       "delegate",
       "delegate_result",
@@ -64,7 +65,7 @@
       "objectives",
       "plugin_reload"
     ],
-    "digest": "sha256:6126c5aff2f66d8f05ad24eb23ace9ee7b85c1f9ce1b055afbb910f7971192b3"
+    "digest": "sha256:c3af8ff74f435f14bd559bf9cd9348da2194ee55544dd156c4324dddeff6fc0c"
   },
   "tool_choice": {
     "type": "auto"

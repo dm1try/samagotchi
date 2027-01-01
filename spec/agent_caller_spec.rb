@@ -88,6 +88,7 @@ RSpec.describe "ClientId.parent_line? / the agent row" do
     expect([ids.session_name("session:0b9e]\n1c"), ids.session_name("session:"), ids.session_name("agent:x")]).to eq(["0b9e1c", "?", nil])
     expect(Samagotchi::Steer.cuts?("session:0b9e1c2a")).to be(false)
     expect(Samagotchi::SessionInbox.turn_end_data?({ "client_id" => "session:0b9e1c2a", "prompt" => "q" })).to be(true)
+    expect(Samagotchi::SessionInbox.turn_end_data?({ "client_id" => "forward:0b9e1c2a", "prompt" => "q" })).to be(true)
     expect(Samagotchi::Visitor.of?("session:0b9e1c2a", nil)).to be(true)
   end
 

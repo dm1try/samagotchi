@@ -304,12 +304,13 @@ module Samagotchi
 
     # A session a person started: not a delegate, and its first prompt's
     # sender is none (an older file, an idle start, a continue, chi send)
-    # or the owner's (a web tab, a TUI: ClientId.owner?).
+    # or the owner's (a web tab, a TUI: ClientId.owner?), also when another
+    # session's model passed their words on (forward:).
     def person_started?(summary)
       return false if summary.delegate?
 
       sender = summary.first_turn_client_id
-      sender.nil? || ClientId.owner?(sender)
+      sender.nil? || ClientId.owner?(sender) || ClientId.forward?(sender)
     end
 
     def project_of(root, count) = Project.new(name: File.basename(root), path: Paths.tilde(root), session_count: count)

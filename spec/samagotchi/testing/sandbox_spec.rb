@@ -206,7 +206,8 @@ RSpec.describe Samagotchi::Testing::Sandbox do
   #  way since 2026-12-30; stdlib json, over session.rb and atomic_file.rb): under 325.
   #  326 with ListProjects (list_projects.rb and its project/session requires): under 327.
   #  327 with ProjectMemory (project_memory.rb): under 328.
-  it "requires no Engine with the kit, in under 328 chi files" do
+  #  328 with Forward (forward.rb; its backend loads on the first call): under 329.
+  it "requires no Engine with the kit, in under 329 chi files" do
     lib = File.expand_path("../../../lib", __dir__)
     script = 'lib = ARGV.fetch(0); require "samagotchi/testing"; ' \
              'print [$LOADED_FEATURES.count { |f| f.start_with?(lib + "/samagotchi/") }, ' \
@@ -215,6 +216,6 @@ RSpec.describe Samagotchi::Testing::Sandbox do
     expect(status).to be_success, err
     count, engine = out.split
     expect(engine).to eq("nil")
-    expect(Integer(count)).to be < 328
+    expect(Integer(count)).to be < 329
   end
 end

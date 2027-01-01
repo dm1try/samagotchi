@@ -26,6 +26,7 @@ require_relative "list_projects"
 require_relative "project_memory"
 require_relative "send_note"
 require_relative "ask_session"
+require_relative "forward"
 require_relative "context_read"
 require_relative "delegate"
 require_relative "delegate_result"
@@ -69,6 +70,7 @@ module Samagotchi
         ProjectMemory,
         SendNote,
         AskSession,
+        Forward,
         ContextRead,
         Delegate,
         DelegateResult,
@@ -139,6 +141,10 @@ module Samagotchi
         SendNote::NAME => ->(call, kctx) { SendNote.call(call[:content], session: call[:session], peers: kctx.peers) },
         AskSession::NAME => lambda do |call, kctx|
           AskSession.call(call[:content], session: call[:session], token: call[:token], peers: kctx.peers)
+        end,
+        Forward::NAME => lambda do |call, kctx|
+          Forward.call(session: call[:session], project: call[:project], note: call[:note], message: call[:message],
+                       start: truthy?(call[:start]), peers: kctx.peers, turn: kctx.turn)
         end,
         ContextRead::NAME => lambda do |call, kctx|
           ContextRead.call(call[:content], offset: call[:offset], limit: call[:limit], peers: kctx.peers)
@@ -212,9 +218,7 @@ module Samagotchi
       # The unsets that keep a `chi --model X` worker's default from passing
       # for the default of a chi run here (nothing when it wasn't the CLI's).
       def cli_model_unset(env = ENV)
-        return {} unless env[ModelProfile::MODEL_FROM_CLI_ENV]
-
-        { ModelProfile::MODEL_ENV => nil, ModelProfile::MODEL_FROM_CLI_ENV => nil }
+        ModelProfile.cli_model_unset(env)
       end
 
       SESSION_MODEL_ENV = "SAMAGOTCHI_SESSION_MODEL"

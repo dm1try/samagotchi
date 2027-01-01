@@ -261,7 +261,9 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
                                   ["call_tool", { "tool" => "chi/list_projects", "args" => {} }],
                                   ["call_tool", { "tool" => "chi/project_memory", "args" => { "project" => "alpha", "name" => "notes" } }],
                                   ["call_tool", { "tool" => "chi/list_reminders", "args" => {} }],
-                                  ["context_read", {}]])
+                                  ["context_read", {}],
+                                  ["call_tool", { "tool" => "chi/forward", "args" => { "project" => "alpha" } }]])
+      expect(results[5]).to denied(format(pair::OWNER_ONLY, "forward"))
       expect(results[0]).to denied(format(pair::OWNER_READS, "list_sessions"))
       expect(results[1]).to denied(format(pair::OWNER_READS, "list_projects"))
       expect(results[2]).to denied(format(pair::OWNER_READS, "project_memory"))

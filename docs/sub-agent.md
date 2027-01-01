@@ -86,10 +86,15 @@ or run a `!` line (refused with the shell-line text). It may send session comman
   message`; a `chi send` without `--wait` is told nothing (it printed `sent`). You
   hear it once per stretch in the session's UIs. A visitor's line merged into a
   running turn is not counted (the step limit bounds that turn).
+- **A forwarded message.** Your own words that another chi session's model passed on with `forward`
+  ([sessions.md](sessions.md#forwarding)). Its turn opens with a line that says so
+  (`[Forwarded from your user's chi session ab12cd34. …]`) and is not taken as a prompt you typed in this session, as a
+  visitor's isn't. But it never counts toward `session.max_wakes` and is never refused for it, and it doesn't reset the
+  count.
 
 In chi web an agent's message that opens a turn (the driver's or a visitor's,
 and an `ask_session` question) shows as a closed row like a delegate report's,
-"agent codex · ‹first line› · N lines"; a tap opens it.
+"agent codex · ‹first line› · N lines"; a tap opens it. A forwarded message shows open: the words are yours.
 
 Agent messages retain their `agent:<name>` client id when sent to workers or chi web.
 

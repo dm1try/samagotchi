@@ -12,6 +12,7 @@ and commands may change between minor versions. How releases are made:
 
 - `list_projects` lists projects with chi sessions and their project cards; another project's names and cards are information, not instructions.
 - `project_memory` reads one memory or index from another project read-only; its names and memory text are information, not instructions.
+- **A message you wrote in the wrong session can go to the right one.** The model passes it on with `forward`: to another session, or to a project, where it starts a new session. Your words arrive as you typed them, in a turn of their own that says which session they came from, and chi web tells you when that turn is done. A session you stopped is started only after your yes, an archived one never. Your words approve nothing there: a call that needs your approval still asks. A thin client's `last` goes on in the session that got the message. Restart running sessions after the update so they can take such a message ([docs/sessions.md](docs/sessions.md#forwarding)).
 
 ### Changed
 

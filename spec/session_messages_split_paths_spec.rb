@@ -41,7 +41,7 @@ RSpec.describe "Split sessions through chi's paths" do
   def metadata(id) = JSON.parse(File.read(Samagotchi::Session.session_file(id, state_dir: state_dir)))
 
   it "continues a split session: the new link saves its own log, the previous link's stays as it was" do
-    allow(manager).to receive(:spawn_worker_for_session) do |session, state_dir:|
+    allow(manager).to receive(:spawn_worker_for_session) do |session, state_dir:, **|
       Samagotchi::StartingMarker.clear(session.id, state_dir: state_dir)
     end
     source = saved([head, { role: "user", content: "hi" }, { role: "model", content: "hello" }])

@@ -1851,15 +1851,15 @@ toolkit:
 |---|---|
 | `full` | every built-in and every plugin tool (a bundle's `chi.tool`, such as `claude_send`) |
 | `lean` (the default for new sessions) | `execute`, `read`, `write`, `edit`, `memory_read`, `memory_write`, `task_create`, `task_wait`, `task_get`, `task_list`, `task_stop`, `ask_user_question`, `web_fetch`, `context_read` |
-| `child` (the default for delegate children) | `lean` plus `send_note`, without `memory_write`, `delegate`, `delegate_result`, `ask_session`, `plugin_reload` |
+| `child` (the default for delegate children) | `lean` plus `send_note`, without `memory_write`, `delegate`, `delegate_result`, `ask_session`, `forward`, `plugin_reload` |
 | `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `send_note`, the knowledge bundle's `knowledge_add`, `knowledge_list`, `knowledge_remove`, and the peer bundles' `claude_send` and `codex_send` (declared by the coordinator bundle; a tool whose bundle isn't installed is not declared) |
 | `coding` | `child`, with the prompt text `- Be concise in your responses` / `- Show file paths clearly when working with files` (declared by the coordinator bundle, for build and fix children) |
 
-`full` declares `list_projects` and `project_memory`. `lean`, `child`, and `coordinator` leave them reachable through `find_tools` and `call_tool` unless removed.
+`full` declares `list_projects`, `project_memory` and `forward`. `lean` and `coordinator` leave them reachable through `find_tools` and `call_tool` unless removed; `child` the first two.
 
 - **The defaults.** With nothing set, a new session is on `lean` and a delegate child on `child`. Each request then
   carries about half the tool text of `full`, and the model reaches the other tools with `find_tools` and `call_tool`
-  (*Left out*, below). A child can't write memories, start children, ask other sessions or switch a plugin. A blank
+  (*Left out*, below). A child can't write memories, start children, ask other sessions, forward to them or switch a plugin. A blank
   value counts as unset. To declare every tool, set `toolkit: {default: full, child: full}` (the two keys are
   separate), or start one session with `chi --toolkit full`. A kit with no `base:` still builds on `full`.
 - **Plugin tools** (a bundle's `chi.tool`, such as claude-peer's `claude_send`) follow a kit's list as built-ins do:
@@ -2776,7 +2776,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `session.max_children` | `4` | | Running delegated sessions one session may have. |
 | `session.delegate_reports` | `wake` | | When a delegate child ends a turn, its reply reaches the parent: `wake` runs an idle parent's turn for it, `queue` waits for the parent's next turn, `off` leaves it to `delegate_result`. |
 | `session.task_wakes` | `wake` | | When a background task the session started (`task_create`, an `execute` handed over at its limit) finishes and the model hasn't seen it finish: `wake` runs an idle session's turn opened by a `TASK FINISHED` note, `queue` leaves the note for the next turn, `off` leaves it to `task_wait`. See [Finish wake](internals/background-tasks.md#finish-wake). The result of a plugin switch the agent asked for (`plugin_reload`) follows it too: `wake` starts a turn, `queue` and `off` leave a plain note for the next turn ([sessions.md](sessions.md)). |
-| `session.max_wakes` | `10` | | Wake turns a session runs in a row with no human input: for delegate reports, finished background tasks, attached context and peer answers, and a visitor's turns (an agent's message in a session it doesn't drive, another session's `ask_session`); past it reports wait for the next turn, task finishes and context updates arrive as notes, and a visitor's message is refused (`max_wakes`). Your message, or the session's driver's, resets it. |
+| `session.max_wakes` | `10` | | Wake turns a session runs in a row with no human input: for delegate reports, finished background tasks, attached context and peer answers, and a visitor's turns (an agent's message in a session it doesn't drive, another session's `ask_session`; a message of yours that `forward` brought is never counted or refused); past it reports wait for the next turn, task finishes and context updates arrive as notes, and a visitor's message is refused (`max_wakes`). Your message, or the session's driver's, resets it. |
 | `session.unanswered_minutes` | none | | Minutes an approval or the model's question waits for an answer before it closes by itself (nothing is approved: the call isn't run). Not set: 30 in a turn nobody is there for (a schedule started it, or a parent session's turn that a schedule started, or no person did and the session's turns are a schedule's); never in a turn you started. Each session reads its own: a child's card in its parent closes after the shorter of the two. `N`: every turn. `0` (or less), or no whole number (`off`): never. Caps, bundles' questions and the step limit always wait. Per session too: `--set session.unanswered_minutes=60`. See [When nobody answers](guardrails.md#when-nobody-answers). |
 | `session.retention_days` | `14` | yes | Delete sessions not updated for N days; `0` = forever. See [Sessions](sessions.md). |
 | `session.max_count` | `500` | yes | Keep the newest N; `0` = uncapped. |

@@ -27,6 +27,7 @@ RSpec.describe Samagotchi::CommandIntake do
       "participant:p_0123abcd" => false,
       "agent:claude" => true,
       "session:ab12cd34" => false,
+      "forward:ab12cd34" => false,
       "other" => false
     }
   end

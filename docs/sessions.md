@@ -46,7 +46,7 @@ Retention and manual prune/clean silently stop each deleted session's verified b
 
 **Always attached:** every interactive `chi` (plain, `-p`, `--resume ID`, `--attach ID`, `chi scratch`) runs its session in a background worker and attaches to it; there is no setting for it. The worker runs in the session's `working_directory`, so `!commands` and tools see the directory the session was started in. Only `chi -p TEXT --non-interactive` runs its one turn in this process; while it does, the session can't be attached ("in use by a one-turn chi --non-interactive run or an older chi's terminal"). See [CLI: Sharing a session](cli.md#sharing-a-session).
 
-**Who may wake a session:** every turn delivery names its sender (`SessionManager.deliver_turn` requires `client_id`), and the sender's kind picks what it may do to the worker (`ClientId.wake_kind`, `InboxDelivery::WakePolicy.for_sender`). A person — `chi send`, a web tab, an attached terminal — starts an idle session, un-stops a stopped one and brings back an archived link. Nobody's message goes into a session being deleted (409 `session_deleting`, *Deleting a session* above), nor into one a transition holds right now (a continue's critical part: 409 `link_continued` naming the new link, else `transition_busy`; chi send and an ask try again, a schedule skips; docs/internals/session-lifecycle.md, Arrivals declare their hold). A schedule's firing, a plugin's `ctx.sessions.send`, a `delegate` follow-up, a participant's turn, an agent's `chi send` (`agent:<name>`, [driver and visitor](sub-agent.md#an-agents-messages-driver-and-visitor)), another session's `ask_session` and any sender chi doesn't name start an idle session only: a session its owner stopped or archived refuses them (409 `session_stopped`, "the session is stopped; only its owner's message starts it again", or `session_archived`, "…brings it back"), nothing written. A schedule counts that as a skip (and skips a stopped session at its check, [scheduling.md](scheduling.md)); `delegate` says it as `Error: session <id8> refused: …`; a plugin gets `Error`; an agent's `chi send` adds how its user starts it again ("ask your user to start it: `chi --resume ID`, …", `ChiInvocation#start_stopped`), and `chi sessions restart` on it is refused for an agent with the same "ask your user …", while a person's restart (and the web's Restart) starts it again (*Restart fallback* below); chi web's restart after an update leaves it stopped. A peer's say to a stopped session is not refused: it is received and written, only its wake waits, and its line names `chi --resume` (`chi is stopped: it reads this when its user starts it (chi --resume <id8>)`). A turn already handed to a live worker is that worker's, as before. chi web's owner turn and command routes name a body that carries no `client_id` as `web:unnamed` (a web tab's rights).
+**Who may wake a session:** every turn delivery names its sender (`SessionManager.deliver_turn` requires `client_id`), and the sender's kind picks what it may do to the worker (`ClientId.wake_kind`, `InboxDelivery::WakePolicy.for_sender`). A person — `chi send`, a web tab, an attached terminal — starts an idle session, un-stops a stopped one and brings back an archived link. Nobody's message goes into a session being deleted (409 `session_deleting`, *Deleting a session* above), nor into one a transition holds right now (a continue's critical part: 409 `link_continued` naming the new link, else `transition_busy`; chi send and an ask try again, a schedule skips; docs/internals/session-lifecycle.md, Arrivals declare their hold). A schedule's firing, a plugin's `ctx.sessions.send`, a `delegate` follow-up, a participant's turn, an agent's `chi send` (`agent:<name>`, [driver and visitor](sub-agent.md#an-agents-messages-driver-and-visitor)), another session's `ask_session`, a message another session forwarded (`forward:<id8>`, [Forwarding](#forwarding)) and any sender chi doesn't name start an idle session only: a session its owner stopped or archived refuses them (409 `session_stopped`, "the session is stopped; only its owner's message starts it again", or `session_archived`, "…brings it back"), nothing written. A schedule counts that as a skip (and skips a stopped session at its check, [scheduling.md](scheduling.md)); `delegate` says it as `Error: session <id8> refused: …`; a plugin gets `Error`; an agent's `chi send` adds how its user starts it again ("ask your user to start it: `chi --resume ID`, …", `ChiInvocation#start_stopped`), and `chi sessions restart` on it is refused for an agent with the same "ask your user …", while a person's restart (and the web's Restart) starts it again (*Restart fallback* below); chi web's restart after an update leaves it stopped. A peer's say to a stopped session is not refused: it is received and written, only its wake waits, and its line names `chi --resume` (`chi is stopped: it reads this when its user starts it (chi --resume <id8>)`). A turn already handed to a live worker is that worker's, as before. chi web's owner turn and command routes name a body that carries no `client_id` as `web:unnamed` (a web tab's rights).
 
 **A plugin switch's wake:** a plugin switch the agent asked for with `plugin_reload` and the user approved runs when the agent's turn ends ([plugins.md](plugins.md#loading-and-when-it-fails)); its answer waits in the worker's memory and, with `session.task_wakes: wake`, starts a short turn from client `switch:NAME` (labelled `plugin switch`) opened by a context note from `plugins` that ends `chi started this turn because the plugin switch you asked for was done; your user didn't write anything`. It counts toward `session.max_wakes` like every wake, waits while a continue offer is open or after a failed wake, and a message you send first takes it as a plain note. With `queue` or `off` it is a plain note for the next turn (a switch changed the code the session runs, so the agent is told even with `off`). A canceled or failed turn loads nothing and leaves a plain note saying so; no wake. Lost if the worker leaves first.
 
@@ -331,6 +331,38 @@ OSA
 )
 [ -n "$picked" ] && pbpaste | "$chi" note --source clipboard $(print -r -- "$picked" | cut -f1)
 ```
+
+## Forwarding
+
+You write a message in one session and it belongs to another project: "add 1 bag of Brazil" in the session you have
+open on the phone. The model passes your message on with `forward`. To tell a session something as background it has
+`send_note`, to ask one something `ask_session` ([Context notes](#context-notes)); `forward` is for your own words.
+
+- **The words are yours.** `forward` takes them from your turn, never from the model. `message: "this"` (the default) is
+  the message of this turn, `"previous"` the one that opened the turn just before (you answered "yes" or "the coffee
+  one"), `"both"` the two with their times. A message that was forwarded here counts as such a one, so a wrong place is
+  put right with "send it to coffee". If anything else came just before (an agent's turn, a line you added to the running
+  turn), it isn't sure what you mean, and the model asks you to write the message again. The result quotes how the sent
+  message starts. Lines you add while the turn runs are not in it, and images stay here (the result says how many). The
+  model may add one line of up to 300 characters, sent as "Note from that session's model: …". Together at most 16 KiB.
+- **Only your own turn can forward**: one you started in chi web, a terminal or with `chi send`. An agent's turn, a
+  schedule's, a delegate's, a wake and a one-turn run have no message of yours. At most 3 a turn.
+- **Where it goes.** `session:` names a session (a continued one's message goes to its newest link); `project:`, a name or
+  folder from `list_projects`, starts a new session there, on the default model, toolkit and bundles of your config. The
+  result names the newest session that project has already, if it was used in the last 7 days or you stopped it.
+- **How it runs.** As a turn of its own, after a running one. Its bubble and terminal line say `forwarded <id8>` with the
+  session it came from, and the model there reads, above your words, that they are yours, that another session's model chose
+  the place and may be wrong, and that it should stop if they are not for this project. It never counts toward
+  `session.max_wakes`. You count as there for that turn ([When nobody answers](guardrails.md#when-nobody-answers)), but
+  your words approve nothing in it ([Asked for in your message](guardrails.md#asked-for-in-your-message)).
+- **Nothing comes back.** The model tells you where your message went, and chi web notifies you when that turn is done,
+  however short it was. A thin client's `last` goes on there ([thin-clients.md](thin-clients.md#your-last-session)).
+- **A session you stopped** is not started: the model asks you, and after your yes calls again with `start: true`. An
+  archived session, a `chi scratch` one and one a one-turn run holds refuse it. So does a worker older than `forward`:
+  restart that session.
+
+`forward` is declared on the `full` toolkit, and found with `find_tools` on `lean`. A delegate child, a scratch session and
+a participant's turn don't have it. A message that `/` or `!` starts is not run as a command there.
 
 ## Objectives
 

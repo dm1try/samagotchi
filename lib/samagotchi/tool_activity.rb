@@ -233,6 +233,7 @@ module Samagotchi
       when ToolNames::ProjectMemory::NAME then "reading project memory"
       when ToolNames::SendNote::NAME then "sending a note"
       when ToolNames::AskSession::NAME then "asking a session"
+      when ToolNames::Forward::NAME then "forwarding your message"
       when ToolNames::ContextRead::NAME then "reading attached context"
       when ToolNames::Delegate::NAME then "delegating"
       when ToolNames::DelegateResult::NAME then "waiting for a delegate"
@@ -456,6 +457,11 @@ module Samagotchi
       when ToolNames::AskSession::NAME
         next_token = call[:token].to_s.strip
         next_token.empty? ? "session=#{preview_tool_param(call[:session])} question=#{preview_tool_param(call[:content])}" : "token"
+      when ToolNames::Forward::NAME
+        parts = %i[session project message].filter_map do |key|
+          "#{key}=#{preview_tool_param(call[key])}" unless call[key].to_s.strip.empty?
+        end
+        parts.join(" ")
       when ToolNames::ContextRead::NAME
         parts = []
         parts << "name=#{preview_tool_param(call[:content])}" unless call[:content].to_s.strip.empty?

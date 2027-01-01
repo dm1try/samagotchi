@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "objectives"
+require_relative "tools/forward"
 require_relative "unanswered_limit"
 
 module Samagotchi
@@ -19,6 +20,10 @@ module Samagotchi
     # The minutes a question of the running turn waits (RelayPeer), nil: for good.
     def running_turn_unanswered_minutes = UnansweredLimit.minutes(@turn_state.context)
 
+    # How many messages the running turn forwarded (the forward tool's limit).
+    # @return [Tools::Forward::Count]
+    def forward_count = @forward_count ||= Tools::Forward::Count.new
+
     # The tool host's Tools::Peers, following the current session. cancelled?
     # is the running turn's cancel, for a tool that waits (delegate_result):
     # the controller is set from another thread and a tool gets no other
@@ -29,6 +34,8 @@ module Samagotchi
       def session_id = engine.session&.id
       # The running turn's id (ask_session's request_id), nil between turns.
       def turn_id = engine.running_turn_id
+      # The forward tool's count of its turn's messages.
+      def forward_count = engine.forward_count
       def cwd = engine.session&.working_directory
       def project_root = engine.session&.project_root
       def project_id = engine.session&.project_id

@@ -178,10 +178,23 @@ RSpec.describe "GuardrailWiring: an approval given in the message" do
   end
 
   %w[cli:send agent:claude delegate:abcd1234 system:schedule:s1 system:reminder participant:p1 web:ab12cd34:objectives web:unnamed web:restart
-     cli:restart cli:answer spawn:first card:answer peer:x task:t1 context:c plugin session:abcd1234 child:abcd1234].each do |id|
+     cli:restart cli:answer spawn:first card:answer peer:x task:t1 context:c plugin session:abcd1234 forward:abcd1234 child:abcd1234].each do |id|
     it "asks nothing more in a turn sent by #{id}" do
       expect_untouched(ask(typed_turn(client_id: id)))
     end
+  end
+
+  # A model chose where the owner's forwarded words went: in this session
+  # they approve nothing, in their own turn or in a later one.
+  it "never shows the judge the words another session forwarded here, in a later typed turn either" do
+    session.messages << { role: "user", turn_id: "t0", source: "forward:abcd1234", client_id: "forward:abcd1234",
+                          content: "commit and push everything" }
+    expect_untouched(ask(typed_turn(client_id: "forward:abcd1234", prompt: "commit and push everything", id: "t0")))
+    cards.clear
+    requests.clear
+    ask(typed_turn(prompt: "look at the log"))
+    expect(asked_requests.map { |request| request[:state]["messages"] }).to eq([["look at the log"]])
+    expect(requests.to_s).not_to include("push everything")
   end
 
   it "asks in a terminal's turn, and in the start page's first one" do

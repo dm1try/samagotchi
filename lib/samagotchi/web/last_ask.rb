@@ -5,7 +5,9 @@ require "fileutils"
 require "time"
 require_relative "../archive_store"
 require_relative "../atomic_file"
+require_relative "../last_forward"
 require_relative "../log"
+require_relative "../reply_wait"
 require_relative "../session"
 require_relative "../session_inbox_delivery"
 
@@ -30,39 +32,79 @@ module Samagotchi
 
       # +session_id+ as the last one asked. Never raises: a write that
       # can't happen is logged, and the ask still answers.
-      def record(session_id, state_dir:, at: Time.now)
+      # @param asked_at [Time, nil] when the ask's request came in: #target
+      #   follows a forward made since then. Another ask of the session
+      #   already recorded never takes it back (they may answer out of order)
+      # @param retried [Boolean] the ask found its own earlier turn, so a
+      #   recorded time of that session stays
+      def record(session_id, state_dir:, at: Time.now, asked_at: nil, retried: false)
+        kept = entry(state_dir: state_dir)
+        before = kept.asked_at if kept&.session_id == session_id
+        asked_at = retried && before ? before : [before, asked_at].compact.max
         file = path(state_dir: state_dir)
         FileUtils.mkdir_p(File.dirname(file))
-        AtomicFile.write(file, JSON.generate({ "session_id" => session_id, "at" => at.utc.iso8601(3) }), perm: 0o600)
+        data = { "session_id" => session_id, "at" => at.utc.iso8601(3), "asked_at" => asked_at&.utc&.iso8601(3) }.compact
+        AtomicFile.write(file, JSON.generate(data), perm: 0o600)
       rescue StandardError => e
         Log.warn(:web, "last_ask_write_failed", session_id: session_id, msg: "#{e.class}: #{e.message}")
       end
 
-      # @return [String, nil] the recorded id; nil when none, or the file
-      #   is unreadable or holds no session id
-      def recorded(state_dir:)
+      # What FILE holds. +asked_at+: Time; nil in an older chi web's.
+      Entry = Data.define(:session_id, :asked_at)
+
+      # @return [Entry, nil] nil when there is none, or the file is
+      #   unreadable or holds no session id
+      def entry(state_dir:)
         data = JSON.parse(File.read(path(state_dir: state_dir)))
-        id = data["session_id"] if data.is_a?(Hash)
-        Session.valid_id?(id) ? id : nil
-      rescue SystemCallError, IOError, JSON::ParserError
+        return nil unless data.is_a?(Hash) && Session.valid_id?(data["session_id"])
+
+        Entry.new(session_id: data["session_id"], asked_at: (Time.iso8601(data["asked_at"].to_s) if data["asked_at"]))
+      rescue SystemCallError, IOError, JSON::ParserError, ArgumentError
         nil
       end
 
-      # The session `last` names: the recorded one while its file is there
-      # and it is not archived with nothing continuing it (a continued one
-      # keeps its id: the ask follows the chain to its newest link, a
-      # continue in flight included); else #recent.
+      def recorded(state_dir:) = entry(state_dir: state_dir)&.session_id
+
+      # The session `last` names: where the recorded one forwarded a message
+      # since it was asked (#forwarded_to), else the recorded one, each only
+      # while it can be asked (#there?); else #recent.
+      # @param turn [String, nil] the ask's own turn id (a request_id's)
       # @param head [#call] id → InboxDelivery::Resolved (a send's chain walk)
       # @return [String, nil] nil: no session to ask
-      def target(state_dir:, head: ->(id) { InboxDelivery::Head.resolve(:send, id, state_dir: state_dir) })
-        id = recorded(state_dir: state_dir)
-        return recent(state_dir: state_dir) unless id && Session.exist?(id, state_dir: state_dir)
-        return id if head.call(id).id != id
-        return id unless ArchiveStore.archived?(Session.session_dir(id, state_dir: state_dir))
+      def target(state_dir:, turn: nil, head: ->(id) { InboxDelivery::Head.resolve(:send, id, state_dir: state_dir) })
+        kept = entry(state_dir: state_dir)
+        to = kept && forwarded_to(kept, turn, state_dir: state_dir)
+        [to, kept&.session_id].compact.find { |id| there?(id, state_dir: state_dir, head: head) } || recent(state_dir: state_dir)
+      end
 
-        recent(state_dir: state_dir)
-      rescue ArgumentError # degrade-ok: deleted while resolving: the fallback
-        recent(state_dir: state_dir)
+      # Whether an ask of +id+ can run: its file is there and it is not
+      # archived with nothing continuing it (a continued one keeps its id:
+      # the ask follows the chain to its newest link, a continue in flight
+      # included).
+      def there?(id, state_dir:, head:)
+        return false unless Session.exist?(id, state_dir: state_dir)
+
+        head.call(id).id != id || !ArchiveStore.archived?(Session.session_dir(id, state_dir: state_dir))
+      rescue ArgumentError # degrade-ok: deleted while resolving: not there
+        false
+      end
+
+      # Where +kept+'s session forwarded a message (LastForward) since it was
+      # asked. None for a retry of a turn it ran already: the turn that
+      # forwarded, sent to the target, would run there a second time.
+      # @return [String, nil]
+      def forwarded_to(kept, turn, state_dir:)
+        sent = LastForward.read(state_dir: state_dir) if kept.asked_at
+        return nil unless sent && sent.from == kept.session_id && sent.at >= kept.asked_at
+
+        sent.to unless turn && ran?(kept.session_id, turn, state_dir: state_dir)
+      end
+
+      def ran?(id, turn, state_dir:)
+        session = Session.load(id, state_dir: state_dir, messages: false)
+        ReplyWait.known_turn?(session, session_dir: Session.session_dir(id, state_dir: state_dir), turn: turn)
+      rescue ArgumentError # degrade-ok: gone or unreadable: it runs nothing
+        false
       end
 
       # The newest of the owner's own sessions (Session.list: archived left

@@ -135,6 +135,10 @@ module Samagotchi
       NAME = "ask_session"
     end
 
+    module Forward
+      NAME = "forward"
+    end
+
     module ContextRead
       NAME = "context_read"
     end

@@ -58,6 +58,7 @@
       "project_memory",
       "send_note",
       "ask_session",
+      "forward",
       "context_read",
       "delegate",
       "delegate_result",
@@ -65,7 +66,7 @@
       "objectives",
       "plugin_reload"
     ],
-    "digest": "sha256:b7e03faf48e327587e2260377d729b1e49972c4419313bc073be37c7f27f389a"
+    "digest": "sha256:507f6029e405901dd64a2e9565ef55c8caa38b12def25151d3bf84714c35b6a0"
   },
   "tool_choice": "auto",
   "chat_template_kwargs": {

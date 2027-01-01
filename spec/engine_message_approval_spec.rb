@@ -48,7 +48,7 @@ RSpec.describe Samagotchi::Engine, "an approval given in the message" do
   # the +first+ steps: what the judge was asked is in #judged, the questions
   # that opened in #cards. Each is answered with the next of +answers+ (an
   # option's text, or :dismiss), then with its first option.
-  def run(prompt = "touch it", calls: 1, first: [], answers: [], drains: [], **options)
+  def run(prompt = "touch it", calls: 1, first: [], answers: [], drains: [], origin: tab, **options)
     steps = first + Array.new(calls) { |index| step("touch #{base}/f#{index}") }
     engine = chat_engine(FakeChatAdapter.new(*steps, FakeChatAdapter.text("done")), model_name: "m")
     engine.guardrail_state_dir = File.join(base, "samagotchi", "sessions")
@@ -60,7 +60,7 @@ RSpec.describe Samagotchi::Engine, "an approval given in the message" do
 
       { selected: [picked], selected_indices: [question[:options].index(picked)] }
     end
-    engine.run_turn(session, prompt, origin: tab, pending_input: -> { drains.shift.to_a }, **options)
+    engine.run_turn(session, prompt, origin: origin, pending_input: -> { drains.shift.to_a }, **options)
     engine
   end
 
@@ -111,6 +111,17 @@ RSpec.describe Samagotchi::Engine, "an approval given in the message" do
     run(input_waiting: ->(**) { raise Errno::EACCES })
     expect(second_asks).to be_empty
     expect(cards.size).to eq(1)
+  end
+
+  it "never shows the judge a message another session forwarded here, in its turn or in a later typed one" do
+    forward = "forward:abcd1234"
+    run("touch every file", origin: Samagotchi::TurnOrigin.new(client_id: forward), opener_source: forward)
+    expect(second_asks).to be_empty
+    expect(cards.size).to eq(1)
+    expect(session.messages.find { |message| message[:source] == forward }).to include(content: "touch every file")
+
+    run("look around")
+    expect(second_asks).to eq([["asked", ["look around"]]])
   end
 
   it "takes no continue's, Verify's or Revise's text as typed" do

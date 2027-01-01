@@ -901,7 +901,7 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
     denied = described_class::TOOL_CLASSES.reject { |_tool, kind| kind == :checked }
     expect(denied.group_by { |_tool, kind| kind }.transform_values { |pairs| pairs.map(&:first).sort }).to eq(
       owner_voiced: %w[ask_session cancel_reminder cancel_schedule delegate delegate_result find_tools forget_outputs
-                       objectives plugin_reload register_reminder schedule_task send_note task_create task_stop],
+                       forward objectives plugin_reload register_reminder schedule_task send_note task_create task_stop],
       owner_tasks: %w[task_get task_list task_wait],
       owner_reader: %w[context_read list_projects list_reminders list_schedules list_sessions project_memory],
       memory_write: %w[memory_write],
@@ -916,7 +916,7 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
     # (pinned by "denies exactly these tools, by kind") and a few named
     # ones again, so this one fails too when one is dropped.
     named = %w[schedule_task cancel_schedule register_reminder send_note]
-    (tools_of(:owner_voiced) + named + %w[objectives cancel_reminder task_stop find_tools delegate_result
+    (tools_of(:owner_voiced) + named + %w[objectives cancel_reminder task_stop find_tools forward delegate_result
                                           delegate_research]).each do |tool|
       verdict = verdict_for({ name: tool, content: "x" })
       expect(verdict).to be_deny, tool

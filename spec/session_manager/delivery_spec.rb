@@ -366,6 +366,25 @@ RSpec.describe Samagotchi::SessionManager do
         expect(input_files).to be_empty
       end
 
+      it "refuses a forwarded message to a worker without forward, one that runs ask_session's too; posts it to one with" do
+        stub_const("Samagotchi::SessionManager::HOLDER_WAIT", 0.3)
+        own("worker")
+        old = client_naming(%w[delivery ask_session])
+        expect(old).not_to receive(:post_turn)
+        forward = { client_id: "forward:ab12cd34", prompt: "add coffee", delivery: "queue", state_dir: tmpdir }
+        refused = described_class.deliver_turn(session.id, **forward, bridge: -> { old })
+        expect(refused).to have_attributes(status: :refused, code: 409, ack: Samagotchi::Delivery::FORWARD_UNAVAILABLE)
+        expect(refused.refusal_text).to eq("refused: this session's worker predates forward; restart it " \
+                                           "(chi sessions restart ID, or the web's update badge)")
+        posting = client_naming(%w[delivery forward])
+        allow(posting).to receive(:post_turn).and_return(Samagotchi::BridgeClient::Response.new(status: 202, body: '{"status":"accepted"}'))
+        expect(described_class.deliver_turn(session.id, **forward, bridge: -> { posting }).status).to eq(:accepted)
+        expect(Samagotchi::Bridge::FEATURES).to include(Samagotchi::Delivery::FORWARD_FEATURE)
+        # No readable Bridge while a worker holds it: an older one may read the file, so not sent.
+        expect(described_class.deliver_turn(session.id, **forward, bridge: -> {})).to have_attributes(status: :timeout)
+        expect(input_files).to be_empty
+      end
+
       # A current worker's Bridge that can't take the body (a big piped chi
       # send: 413), a 5xx or a socket error: the file keeps the agent's id,
       # never the owner's (which would run a ! line and reset the budget).
