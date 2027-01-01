@@ -159,6 +159,26 @@ module Samagotchi
       stripped.empty? ? nil : stripped
     end
 
+    # The unsets that take a `chi --model X`'s default (MODEL_FROM_CLI_ENV)
+    # out of +env+; {} when there is none.
+    # @return [Hash{String=>nil}]
+    def self.cli_model_unset(env = ENV)
+      env[MODEL_FROM_CLI_ENV] ? { MODEL_ENV => nil, MODEL_FROM_CLI_ENV => nil } : {}
+    end
+
+    # The default model with no `chi --model X` in it: what a session apart
+    # from this run starts on (SessionManager.spawn_session's without_cli_model).
+    # @return [String]
+    # @raise [MissingModel]
+    def self.default_without_cli(env: ENV)
+      require_relative "config"
+      file = Samagotchi::ConfigFile.read_yaml(path: Samagotchi::ConfigFile.global_path)
+      name = Samagotchi::Config.resolve("default.model", file_data: file, env: env.to_h.except(*cli_model_unset(env).keys)).to_s.strip
+      raise MissingModel, missing_model_message if name.empty?
+
+      name
+    end
+
     def self.required_model_name(model_name = nil)
       value = model_name.to_s.strip
       if value.empty?

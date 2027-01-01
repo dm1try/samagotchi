@@ -82,6 +82,10 @@ module Samagotchi
       # @param scratch [Boolean] a `chi scratch` session (its terminal's
       #   AttachLauncher): its worker runs a scratch Engine and deletes it
       #   once its last client is gone
+      # @param without_cli_model [Boolean] a session apart from the run this
+      #   process belongs to (forward's): config's default model, and a
+      #   `chi --model X` of that run in neither the session nor its worker's
+      #   environment; not with +model_name+
       # @param client_id [String, nil] who sent +prompt+ (a ClientId); required
       #   even when nil is intentional for a session with no initial prompt
       # @param session_id [String, nil] an id reserved by a durable operation
@@ -98,7 +102,8 @@ module Samagotchi
                         setup: SessionSetup.new, continues: nil, note: nil, note_source: "chi", before_spawn: nil,
                         review: nil, verify_fresh: nil, scratch: false, session_id: nil, driver: :creator,
                         notices: nil, create_notice_result: false,
-                        resolved_model_name: nil, model_typed: nil, kit_bundles: nil, bundles: [])
+                        resolved_model_name: nil, model_typed: nil, kit_bundles: nil, bundles: [],
+                        without_cli_model: false)
         sd = state_dir || Session.default_state_dir
         raise ArgumentError, "invalid session id #{session_id.inspect}" if session_id && !Session.valid_id?(session_id)
         raise IdTaken, "existing session id #{session_id.inspect}" if session_id && Session.exist?(session_id, state_dir: sd)
@@ -107,6 +112,7 @@ module Samagotchi
         # alias is retargeted), with the name as typed beside it. Continue can
         # supply both after its one alias resolution; fresh spawns resolve here.
         requested_model = model_name.to_s.strip
+        model_name = ModelProfile.default_without_cli if without_cli_model
         parsed = nil
         if model_typed
           typed = model_typed
@@ -191,7 +197,7 @@ module Samagotchi
               CreateNoticeResult.write(session, state_dir: sd)
             end
           end
-          spawn_worker_for_session(session, state_dir: sd)
+          spawn_worker_for_session(session, state_dir: sd, without_cli_model: without_cli_model)
         rescue StandardError
           # Nothing is starting: a caller's cleanup (a continue's failed link) may delete it.
           StartingMarker.clear(session.id, state_dir: sd)
@@ -436,7 +442,7 @@ module Samagotchi
         session.save(state_dir: state_dir)
       end
 
-      private def spawn_worker_for_session(session, state_dir:)
+      private def spawn_worker_for_session(session, state_dir:, without_cli_model: false)
         session_dir = Session.session_dir(session.id, state_dir: state_dir)
         FileUtils.mkdir_p(session_dir)
         FileUtils.mkdir_p(File.join(session_dir, SessionInbox::INPUT_DIR))
@@ -444,6 +450,7 @@ module Samagotchi
 
         opts = spawn_options(session)
         env = opts.delete(:env)
+        env = env.to_h.merge(ModelProfile.cli_model_unset(ENV.to_h.merge(env.to_h))) if without_cli_model
         command = worker_command(session.id, state_dir: state_dir)
         # Starting from here (WorkerPresence#starting?), for as long as this
         # process runs, until the spawn below names its starter.

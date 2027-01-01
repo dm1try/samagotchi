@@ -212,9 +212,7 @@ module Samagotchi
       # The unsets that keep a `chi --model X` worker's default from passing
       # for the default of a chi run here (nothing when it wasn't the CLI's).
       def cli_model_unset(env = ENV)
-        return {} unless env[ModelProfile::MODEL_FROM_CLI_ENV]
-
-        { ModelProfile::MODEL_ENV => nil, ModelProfile::MODEL_FROM_CLI_ENV => nil }
+        ModelProfile.cli_model_unset(env)
       end
 
       SESSION_MODEL_ENV = "SAMAGOTCHI_SESSION_MODEL"
