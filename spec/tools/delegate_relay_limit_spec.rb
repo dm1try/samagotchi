@@ -180,6 +180,19 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "a child's card nobody answers" 
       sleep(0.5) # sleep-ok: past the turn's limit, which must not close it
       expect(parent_engine.pending_question&.id).to eq(card.id)
     end
+
+    it "shows no card of a child it doesn't wait for: that question stays open there" do
+      other = new_session(parent_id: top.id)
+      other_engine = worker(other)
+      ask(other_engine, approval(command: "rm -rf tmp"))
+      finish_child("done")
+
+      expect(wait(timeout: 5)).to eq("session: #{child.id}\nstatus: answered\n---\ndone")
+      update_running(child)
+      expect(wait).to include("no reply yet after 1 s")
+      expect(cards).to eq([])
+      expect(other_engine.pending_question).to have_attributes(status: "pending", relayed_to: nil)
+    end
   end
 
   context "in a person's turn" do
@@ -205,5 +218,11 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "a child's card nobody answers" 
       @threads << Thread.new { wait }
       expect(wait_for("the next card") { parent_engine.pending_question }.closes_after).to eq(5)
     end
+  end
+
+  def update_running(session)
+    saved = Samagotchi::Session.load(session.id, state_dir: state_dir)
+    saved.status = "running"
+    saved.save(state_dir: state_dir)
   end
 end

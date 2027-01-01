@@ -68,7 +68,9 @@ module Samagotchi
         message_waiting = -> { !!peers.input_waiting? }
         relay = peers.relay
         reports = reports_mode(peers)
-        others = relay && others_for(peers.session_id, child_id, relay, sd)
+        # A turn nobody is there for shows only the card of the child it
+        # waits for: another child's question stays on that child.
+        others = others_for(peers.session_id, child_id, relay, sd) if relay && !peers.unattended?
         cursor = DelegateCursors.get(peers.session_id, child_id, state_dir: sd)
         report_claim = cursor.report_claim
         if report_claim
