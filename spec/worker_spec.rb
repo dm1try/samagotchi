@@ -781,6 +781,20 @@ RSpec.describe Samagotchi::Worker do
       end
     end
 
+    # A crash before the turn's next save keeps it (TurnCheckpoint's save).
+    it "saves the mark of a turn nobody is there for before the turn runs" do
+      allow(engine).to receive(:run_turn) do |_session, prompt, **|
+        turns << [prompt, mono, Samagotchi::Session.load(session.id, state_dir: tmpdir).unattended]
+        result
+      end
+      start_worker(poll_interval: 0.02)
+      marks = ["system:schedule:s1", "task:t1", "web:x"].map do |client_id|
+        Samagotchi::SessionManager.write_turn_input(session.id, prompt: "task", client_id: client_id, state_dir: tmpdir)
+        next_turn&.last
+      end
+      expect(marks).to eq([true, true, nil])
+    end
+
     describe "#pending_input_drain" do
       it "tells the question desk that somebody is there only for a person's line" do
         heard = []
