@@ -62,6 +62,8 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
     expect(File.binread(File.join(@state_dir, session.id, ref[:file]))).to eq(File.binread(shot))
     expect(sent.last.except(:turn_id)).to eq({ role: "user", content: "what's this?", images: [ref], at: message_at })
     expect(session.messages[-2]).to include(images: [ref])
+    expect(turn_context).to have_attributes(image_count: 1)
+    expect(Samagotchi::MessageTime.iso(turn_context.wall)).to eq(started[:at])
     expect(turn_context.settings.vision.session_dir).to eq(File.join(@state_dir, session.id))
   end
 

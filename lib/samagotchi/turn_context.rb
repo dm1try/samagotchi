@@ -25,6 +25,8 @@ module Samagotchi
   #   its questions get the short limit
   # +prompt+     the text the turn was sent with, nil when nobody typed one for it: a continue, a wake,
   #   a Verify or Revise turn (GuardrailWiring: did the owner's message ask for this call?)
+  # +image_count+ how many images came with that text; +wall+ when the turn started
+  #   (MessageTime.now), nil outside an Engine (the forward tool passes the text on)
   # +controller+ the turn's CancellationController (live: its cancel state); a thread
   #   off the turn cancels through TurnState#controller, never through this
   # +cwd+        the session's working directory (nil: the process's, Dir.pwd)
@@ -44,7 +46,9 @@ module Samagotchi
   # Engine#last_turn_context).
   TurnContext = Data.define(:id, :session, :origin, :author, :participant_mode, :participant, :unattended, :prompt, :controller,
                             :cwd, :session_dir, :state_dir, :git, :settings, :model_key, :fallback_model_key, :model_name,
-                            :surface) do
+                            :surface, :image_count, :wall) do
+    def initialize(image_count: 0, wall: nil, **) = super
+
     # A context outside an Engine turn (a bare tool host, a spec, the bundle
     # test kit's Gate): no session, the owner's, no controller, a fresh
     # GitInfo, the settings given (LLM::TurnSettings.none by default).
