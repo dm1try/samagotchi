@@ -415,6 +415,13 @@
     "groupRows",
     "isGroup"
   ],
+  "continue_line.js": [
+    "PARTICIPANT_WORDS",
+    "START_PAGE_WORDS",
+    "STEP_LIMIT_WORDS",
+    "answersStepLimit",
+    "continueTask"
+  ],
   "copy.js": [
     "COPY_SOURCE_ATTR",
     "bubbleCopyText",
@@ -1592,6 +1599,10 @@
   ],
   "shown_texts.js": [
     "createShownTexts"
+  ],
+  "slow_open.js": [
+    "SLOW_OPEN_MS",
+    "createSlowOpen"
   ],
   "stage_answer.js": [
     "createStageAnswer"

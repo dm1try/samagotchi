@@ -21,6 +21,7 @@
       "ask",
       "ask_last",
       "ask_create",
+      "ask_follow",
       "mcp",
       "agent_sender",
       "reply_for",
@@ -33,7 +34,7 @@
     "restart": "idle",
     "start_dir": "/compat-fixture",
     "update_blocked": null,
-    "version": "0.228.0"
+    "version": "0.231.0"
   },
   "request": null,
   "status": 200

@@ -7,7 +7,6 @@ trust_level: reviewed
 # models: in small-models.yml (guardrails.small_models) needs 0.8.1; git: in rules.yml needs 0.17.0;
 # a rule's memory: key (memory-remove) needs 0.36.0, and its overlay and prompt values (model-overlay-write,
 # prompt-memory-write) need 0.41.0: an older chi refuses the rule set, so every guarded call would be refused
-requires_chi: ">= 0.41.0"
-requires_chi_next: "path: git_hooks (git-hooks-path-write) is a glob that matches nothing for an older chi"
+requires_chi: ">= 0.231.0"
 files:
   guardrails.md: sha256:04207fd1738aeeeef3b7a8053fc57597565bddd7862f01acaba784419cbd909b

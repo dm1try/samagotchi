@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.231.0] - 2027-01-01
+
 ### Added
 
 - **A session that opens slowly in the browser now says why in chi's log.** When opening takes a second or more, one `open_slow` line has the time spent waiting, receiving and drawing; `show_slow` says when chi web or the session's worker was the slow part. Numbers only, no text of yours ([docs/configuration.md](docs/configuration.md#debug-log-file)).
@@ -34,7 +36,7 @@ and commands may change between minor versions. How releases are made:
 - **With git's `core.hooksPath` set, the guardrails now watch both hooks folders**: the one it names and the repo's own. Before, only the one it names counted as the repo's hooks, so a shell write to the own one went through without a question in a repo under a tmp folder or with a git folder not called `.git`; and `write` and `edit` in the folder it names were never asked about. They now ask (`git-hooks-path-write`, only you can answer), a submodule's hooks too, and a participant's turn is denied them. A `core.hooksPath` of `/dev/null` no longer makes every `> /dev/null` ask ([docs/guardrails.md](docs/guardrails.md#the-guardrails-bundle)).
 - **A text chi puts back in the terminal's input no longer gets lost**, such as a message taken back with `/unqueue` or a failed prompt. If the input line was just starting again, the text could vanish; what you type in that moment stays too.
 
-Update with `chi update` (guardrails 0.10.3, loop-guard 0.4.5).
+Update with `chi update` (guardrails 0.10.3, loop-guard 0.4.5, reflect 0.4.3, the core profile 0.4.8).
 
 ## [0.230.0] - 2027-01-01
 
@@ -8418,7 +8420,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.230.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.231.0...HEAD
+[0.231.0]: https://github.com/dm1try/samagotchi/compare/v0.230.0...v0.231.0
 [0.230.0]: https://github.com/dm1try/samagotchi/compare/v0.229.0...v0.230.0
 [0.229.0]: https://github.com/dm1try/samagotchi/compare/v0.228.0...v0.229.0
 [0.228.0]: https://github.com/dm1try/samagotchi/compare/v0.227.0...v0.228.0
