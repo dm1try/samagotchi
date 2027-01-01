@@ -2224,9 +2224,12 @@ llm_context:
   takes less, and keeps only the last step whole.
 - **Why it isn't done earlier.** In chi's tests a model sometimes stated false details of a text it could no longer
   see. While everything fits, a cut brings that risk and little gain.
+- **For one session.** `/llm-context budget 200k cut budget` cuts at 200,000 tokens in this session, for example a
+  long-running one that should stay small. Turned on when the context is already over the budget, the next turn starts
+  with a cut. A very small budget makes a session slower: each cut makes the server read the rest again.
 - **Taking it back.** `/edits` lists a cut as one edit; `/edits restore ID` (or Restore in the page) sends all its
-  outputs whole again. If the context is still over the limit, the next request cuts them again. Your page and the
-  session file always keep the originals.
+  outputs whole again. If the context is still over the limit, the next request cuts them again: set `/llm-context cut
+  window` or a larger budget first. Your page and the session file always keep the originals.
 
 ## LLM context: what you see (✂)
 
@@ -2251,28 +2254,30 @@ Every edit is shown; the session keeps the originals.
 
 ## LLM context: a session's own strategy
 
-A session can set its own `llm_context` strategy, apply rule and budget, which come before the model's, its host's
+A session can set its own `llm_context` strategy, apply rule, budget and cut, which come before the model's, its host's
 and the global ones (resolution: the session, `models.<key>`, `hosts.<name>`, then `llm_context.*`; each value on
 its own). The first target is a long session such as a day-long coordinator, where `stale` pays off across many turns.
 
 - **Set it** at start with `chi --llm-context stale,forget --llm-context-apply turn_end --llm-context-budget 64k`
-  (the same flags on `chi send --new`), in the session with `/llm-context strategy … apply … budget …`
+  (and `--llm-context-cut budget`; the same flags on `chi send --new`), in the session with
+  `/llm-context strategy … apply … budget … cut …`
   (docs/cli.md, "Session commands"), or from the Context row of the web's ⚙ panel in the session bar.
 - **A new web chat:** the start page's ⚙ panel (beside the model picker; a bottom sheet on a phone) holds the new
   session's rarely used settings, each a row of segments that applies at once: **Thinking** and **Context** (the
-  strategy; **Apply and budget ▸** opens the other two fields, with their own Set), the first segment following the
+  strategy; **Apply, budget and cut ▸** opens the other three fields, with their own Set), the first segment following the
   picked model (`default (high)`). A row the picked model
   has no values for is hidden. What is set shows on the row as an accent chip (`think high`, `ctx stale`)
   that opens the panel; on a phone ⚙ carries a dot and its label names them. The create sends
   the context choice as `POST /api/sessions`'s `llm_context` (`{"strategy": "stale,forget", "apply": "turn_end",
-  "budget": "64k"}`, each a word as `/llm-context` takes it, `default` for unset; anything else answers
+  "budget": "64k", "cut": "budget"}`, each a word as `/llm-context` takes it, `default` for unset; anything else answers
   `400 invalid_llm_context` and starts nothing), so the session file holds it before the first turn runs. Nothing
   is remembered: the choices reset after a create, on a reload and when you open a session (a failed create keeps
   them); a choice made before picking a model without that row stays (its chip says it is sent anyway), and nothing
   set sends nothing (the model's values apply).
 - **Values:** `none` and a budget of `off` are values the session sets on purpose (they win over the model's);
-  `default` (or `/llm-context reset` for all three) unsets one, back to following the model. A budget is 4k to
-  10M tokens (`4000`–`10000000`, or `4k`–`10000k`). The layers are kept in chi's order (`stale`, then `forget`).
+  `default` (or `/llm-context reset` for all four) unsets one, back to following the model. A budget is 4k to
+  10M tokens (`4000`–`10000000`, or `4k`–`10000k`). A cut is `window`, `budget` or `off`; `budget` with no budget
+  set works as `window`, and `/llm-context` says so. The layers are kept in chi's order (`stale`, then `forget`).
   A value in the session file chi can't read (an unknown layer) follows the model and is saved back as written.
 - **Kept:** in the session file (`llm_context`), so `--resume` and a respawned worker keep it; a plugin's fork
   copies its parent's; a delegate child starts without one (it follows its own model).
@@ -2290,8 +2295,8 @@ its own). The first target is a long session such as a day-long coordinator, whe
   session keeps the originals and the edits, so turning the layer back on brings the same stubs back.
 - **Asks first:** once the session has a model reply, `/llm-context` from a web tab or a TUI asks before the two that
   break the cache now: `forget` on or off, and a layer with applied stubs turned off (the reply names the
-  `/llm-context … --yes` line; "Changes that restart the prompt cache"). Turning `stale` on, the apply rule and the
-  budget don't ask: they only decide when a batch goes in, and each batch's break comes as designed (`next_request`
+  `/llm-context … --yes` line; "Changes that restart the prompt cache"). Turning `stale` on, the apply rule, the
+  budget and the cut don't ask: they only decide when a batch goes in, and each batch's break comes as designed (`next_request`
   with staged edits pending moves a break the old rule makes by the end of the next turn anyway). Switching from
   `hard_edge` to another rule leaves the held backlog to that rule, with no question: it goes in as one cache break at
   the next request, or by the end of the next turn (`payoff` may hold it until then, `turn_end` does). The chip's Set and

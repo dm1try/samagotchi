@@ -162,7 +162,7 @@ module Samagotchi
     end
 
     # chi send --new's setup flags as typed, for a Remote: +llm_context+
-    # {strategy:, apply:, budget_tokens:} words, +thinking+ and
+    # {strategy:, apply:, budget_tokens:, cut:} words, +thinking+ and
     # +parent_answers+ level words, +toolkit+ a name, +tools+ and
     # +no_tools+ names, +settings+ {"KEY" => "VALUE"} as --set gave them,
     # +bundles+ --bundle's names.

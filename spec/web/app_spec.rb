@@ -3227,10 +3227,12 @@ RSpec.describe Samagotchi::Web::App do
       manager = FakeResponsesManager.new
       expect(create(manager, { "strategy" => "stale,forget", "apply" => "turn_end", "budget" => "64k" }).first).to eq(201)
       expect(create(manager, { "strategy" => "none", "budget" => "off" }).first).to eq(201)
+      expect(create(manager, { "budget" => "200k", "cut" => "budget" }).first).to eq(201)
 
       expect(manager.spawn_calls.map { |c| c[:extra][:setup].llm_context }).to eq(
         [Samagotchi::LLMContextOverride.new(strategy: %i[stale forget], apply: :turn_end, budget_tokens: 64_000),
-         Samagotchi::LLMContextOverride.new(strategy: [], budget_tokens: 0)]
+         Samagotchi::LLMContextOverride.new(strategy: [], budget_tokens: 0),
+         Samagotchi::LLMContextOverride.new(budget_tokens: 200_000, cut: :budget)]
       )
     end
 
@@ -3249,7 +3251,7 @@ RSpec.describe Samagotchi::Web::App do
 
     it "answers 400 invalid_llm_context for a bad word, an unknown key or a value that isn't a word, and spawns nothing" do
       manager = FakeResponsesManager.new
-      [{ "strategy" => "sideways" }, { "budget" => "12" }, { "budget_tokens" => "64000" }, { "strategy" => %w[stale] },
+      [{ "strategy" => "sideways" }, { "budget" => "12" }, { "cut" => "on" }, { "budget_tokens" => "64000" }, { "strategy" => %w[stale] },
        { "budget" => 64_000 }, "stale", ["stale"]].each do |bad|
         status, payload = create(manager, bad)
         expect([status, payload["error"]]).to eq([400, "invalid_llm_context"]), bad.inspect

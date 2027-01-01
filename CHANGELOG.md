@@ -16,6 +16,8 @@ and commands may change between minor versions. How releases are made:
 
 - **A turn that fills the context window goes on.** When the next request would not fit the model's window, or the server refuses it as too long, chi now shortens old tool outputs in what it sends: the model reads a short pointer that says where the whole text is. Before, such a turn failed and its work was lost. A ✂ line says what was shortened, and `/edits restore` takes it back. Your messages, the model's answers and the newest steps stay whole, and nothing changes while the conversation fits. It is on by default; `llm_context.cut: off` turns it off, and `budget` also cuts at your context budget ([docs/configuration.md](docs/configuration.md#llm-context-chis-own-cut)).
 
+- **A session can stay under a budget you choose.** `/llm-context budget 200k cut budget` shortens old tool outputs each time the context reaches 200,000 tokens, which suits a session that runs for days. Also at start with `--llm-context-budget 200k --llm-context-cut budget` (`chi` and `chi send --new`), and in the page's ⚙ panel under Context. Without `cut budget` a budget only warns, as before ([docs/configuration.md](docs/configuration.md#llm-context-chis-own-cut)).
+
 ### Changed
 
 - **`/more` goes on after the step limit**, in place of `/continue` (`/more no` stops, `/more no, <reason>` says why). `/continue` now starts a new session (above), so while the step-limit question waits it only tells you to type `/more`, as `/continue yes` and `/continue no` always do; the buttons and `chi answer` are as before. Scripts and agents that send `/continue yes` must send `/more yes`.

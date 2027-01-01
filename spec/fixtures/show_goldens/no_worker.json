@@ -343,7 +343,7 @@
     },
     {
       "name": "/llm-context",
-      "description": "show or set this session's LLM context strategy, apply rule and budget",
+      "description": "show or set this session's LLM context strategy, apply rule, budget and cut",
       "anytime": false,
       "mid_turn": "depends",
       "local": false,

@@ -2151,7 +2151,7 @@ test("the start page's ⚙ panel and 🧰 list start the new session under the t
   const pop = page.locator("#startSettingsPopover");
   await expect(pop.locator(".sset-seg [aria-pressed=true]").first()).toBeFocused();
   // A budget chi wouldn't take is said under the fields; an edit clears it.
-  await pop.getByRole("button", { name: /Apply and budget/ }).click();
+  await pop.getByRole("button", { name: /Apply, budget and cut/ }).click();
   await pop.locator('input[name="budget"]').fill("12");
   await pop.locator(".llmctx-set").click();
   await expect(pop.locator(".sset-ctx-form .ctx-pop-error")).toContainText("A budget is a number of tokens");
@@ -2304,7 +2304,7 @@ test("the info bar's ⚙ panel sets the session's own settings through its worke
     await expect(ctx.getByRole("button", { name: "default", exact: true })).toBeVisible();
 
     // The disclosure's Set sends the apply rule alone: the session's own strategy stays (D2).
-    await pop.getByRole("button", { name: /Apply and budget/ }).click();
+    await pop.getByRole("button", { name: /Apply, budget and cut/ }).click();
     await pop.locator('select[name="apply"]').selectOption("turn_end");
     await pop.locator(".llmctx-set").click();
     await expect(page.locator("#history .bubble.command").last()).toContainText("/llm-context apply turn_end");

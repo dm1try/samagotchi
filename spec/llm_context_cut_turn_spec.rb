@@ -4,6 +4,7 @@ require "spec_helper"
 require "json"
 require "tmpdir"
 require "samagotchi/engine"
+require "samagotchi/edits_command"
 require "samagotchi/session"
 require_relative "support/cut_lanes"
 
@@ -100,6 +101,64 @@ RSpec.describe "chi's own cut in a turn" do
       saved = paths.map { |path| File.read(path) }
       expect(saved).to all(match(/item_\d+_1 = price.*item_\d+_100 = price/m))
       expect(paths).to all(start_with(File.join(Samagotchi::Session.session_dir(session.id), "tool_output", "cut")))
+    end
+
+    describe "the session's own budget" do
+      def budget(tokens, cut: :budget) = session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: tokens, cut: cut)
+
+      it "is where it cuts under cut: budget, a fifth of it at least each time" do
+        budget(30_000)
+        expect(turn("read the carts", reading(60)).output).to eq("Done.")
+
+        expect(rows.size).to be >= 2
+        expect(rows.map { |row| row[:text] }).to all(end_with("(the budget of 30k was reached)"))
+        expect(rows.map { |row| row[:freed_tokens] }).to all(be >= 6000)
+        expect(lane.sizes.max).to be_between(25_000, 33_000)
+      end
+
+      it "only warns under cut: window" do
+        budget(30_000, cut: :window)
+        turn("read the carts", reading(25))
+
+        expect(rows).to be_empty
+        expect(lane.sizes.max).to be > 33_000
+        expect(lane.texts(lane.requests.last).join).to match(/\[CONTEXT: [^\]]*30/)
+      end
+
+      it "over the window, it cuts at the window" do
+        budget(90_000)
+        expect(turn("read the carts", reading(45)).output).to eq("Done.")
+
+        expect(lane.refused).to be_empty
+        expect(rows.map { |row| row[:why] }.uniq).to eq(["window"])
+      end
+
+      it "turned on over it already, cuts once, at the next turn's first request" do
+        turn("read the carts", reading(25))
+        expect(rows).to be_empty
+        budget(20_000)
+        turn("thanks", [])
+
+        expect(rows.size).to eq(1)
+        expect(pointers(lane.requests.last)).not_to be_empty
+      end
+
+      it "cuts the same outputs to the same pointers again after /edits restore" do
+        turn("read the carts", reading(25))
+        budget(20_000)
+        turn("thanks", [])
+        first = pointers(lane.requests.last)
+        edit = Samagotchi::LLMContextBatch.list(session.messages, strategy: nil).turns.flat_map(&:edits).find { |found| found.by == "chi" }
+        request = Samagotchi::EditsCommand.line_request("restore", edit.id)
+        Samagotchi::EditsCommand.apply(session.messages, request, strategy: nil)
+        budget(nil, cut: :window)
+        turn("once more", [])
+        expect(pointers(lane.requests.last)).to be_empty
+
+        budget(20_000)
+        turn("and again", [])
+        expect(pointers(lane.requests.last)).to eq(first)
+      end
     end
 
     context "when the context is mostly the model's own text" do

@@ -18,7 +18,7 @@ const RH_OWN = { level: "all", source: "session", own: "all" };
 const CTX_MODEL = {
   strategy: "none", strategy_source: "config", strategy_where: "llm_context.strategy",
   apply: "payoff", apply_source: "config", apply_where: "llm_context.apply",
-  budget_tokens: null, budget_source: "config", budget_where: "llm_context.budget_tokens", own: null,
+  budget_tokens: null, budget_source: "config", budget_where: "llm_context.budget_tokens", cut: "window", own: null,
 };
 // The session set its own apply rule only: the strategy still follows.
 const CTX_OWN_APPLY = { ...CTX_MODEL, apply: "turn_end", apply_source: "session", apply_where: "session",
@@ -41,7 +41,7 @@ test("the chip: ⚙ alone while the session follows the model, its tooltip each 
   assert.equal(chip.own, false);
   assert.equal(chip.label, "Session settings");
   assert.equal(chip.title, "Thinking: high (models: qwen). Reasoning history: turn (hosts.splash). " +
-    "LLM context: none (llm_context.strategy); apply payoff (llm_context.apply); budget off (llm_context.budget_tokens). " +
+    "LLM context: none (llm_context.strategy); apply payoff (llm_context.apply); budget off (llm_context.budget_tokens); cut window. " +
     "Click to change them for this session.");
   const markup = markupOf(chipTemplate({ thinking: THINK_MODEL, reasoningHistory: null, llmContext: CTX_MODEL }));
   assert.match(markup, /class="model settings-chip" title="Thinking: high/);
@@ -192,6 +192,9 @@ test("the disclosure's Set sends the apply rule or budget that changed alone; a 
   assert.deepEqual(moreLine({ apply: "default", budget: "" }, CTX_OWN_APPLY), { line: "/llm-context apply default --yes" });
   assert.deepEqual(moreLine({ apply: "default", budget: "64000" }, CTX_OWN), { line: null });
   assert.deepEqual(moreLine({ apply: "default", budget: "12" }, CTX_OWN), { error: BUDGET_ERROR });
+  assert.deepEqual(moreLine({ apply: "default", budget: "64000", cut: "budget" }, CTX_OWN), { line: "/llm-context cut budget --yes" });
+  assert.deepEqual(moreLine({ apply: "default", budget: "200k", cut: "budget" }, CTX_MODEL),
+                   { line: "/llm-context budget 200k cut budget --yes" });
 });
 
 // A control on the shim's document: the chip inside +el+, a stub window
@@ -236,6 +239,19 @@ test("a tap runs its line at once and the panel stays open; the pressed segment 
   assert.equal(c.ran.at(-1), "/llm-context strategy none --yes");
   c.tap("think:low");
   assert.equal(c.ran.length, 3);
+  c.done();
+});
+
+test("the disclosure opens with an own cut; a pick in it and Set run /llm-context cut", () => {
+  const state = { summaries: { thinking: null, reasoningHistory: null, llmContext: { ...CTX_MODEL, cut: "off", own: { cut: "off" } } } };
+  const c = control(state);
+  assert.match(c.chip().textContent, /ctx cut off/);
+  c.chip().click();
+  const form = c.pop.querySelector(".sset-ctx-form");
+  assert.equal(form.querySelector("[name=cut] option[selected]").value, "off");
+  form.elements.cut.value = "budget";
+  form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  assert.deepEqual(c.ran, ["/llm-context cut budget --yes"]);
   c.done();
 });
 

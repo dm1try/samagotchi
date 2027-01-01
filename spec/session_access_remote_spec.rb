@@ -979,7 +979,7 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
 
     it "--new starts the same session as on this machine: its folder, model and setup flags as typed" do
       flags = ["--new", "--dir", folder, "--model", "m2", "--toolkit", "lean", "--tool", "delegate", "--no-tool", "web_fetch",
-               "--thinking", "high", "--llm-context", "stale,forget", "--llm-context-budget", "64k",
+               "--thinking", "high", "--llm-context", "stale,forget", "--llm-context-budget", "64k", "--llm-context-cut", "budget",
                "--set", "recap.enabled=off", "--set", "cost-cap.cap=3", "--parent-answers", "hard", "-m", "hi"]
       expect(send_command(*flags, access: nil)).to eq(0), err.string
       expect(send_command(*flags)).to eq(0), err.string

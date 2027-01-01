@@ -918,7 +918,7 @@ module Samagotchi
 
       # SetupWords' llm_context fields as the create route names them
       # (LLMContextOverride::COMMAND_WORDS).
-      LLM_CONTEXT_KEYS = { strategy: "strategy", apply: "apply", budget_tokens: "budget" }.freeze
+      LLM_CONTEXT_KEYS = { strategy: "strategy", apply: "apply", budget_tokens: "budget", cut: "cut" }.freeze
       private_constant :LLM_CONTEXT_KEYS
 
       def view_of(json, pending)

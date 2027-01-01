@@ -116,7 +116,7 @@ RSpec.describe Samagotchi::RunOptions do
       expect(described_class.switches).to include("-p", "--prompt", "--attach", "--resume",
                                                   "--model", "--thinking", "--toolkit", "--tool", "--no-tool", "--set",
                                                   "--parent-answers", "--memory", "--mute", "--append-system-prompt",
-                                                  "--llm-context", "--llm-context-apply", "--llm-context-budget",
+                                                  "--llm-context", "--llm-context-apply", "--llm-context-budget", "--llm-context-cut",
                                                   "--no-interrupt", "--non-interactive", "-v", "--verbose",
                                                   "--no-default-input", "--port", "--open", "--new-token", "--scope",
                                                   "--profile", "--version", "-h", "--help", "--web-markdown",
