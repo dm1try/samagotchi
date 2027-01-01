@@ -14,7 +14,7 @@ module Samagotchi
   module RunOptions
     # The flags an underscored spelling is refused for (--recap_base_url),
     # with the config registry's.
-    KNOWN = %w[--prompt --resume --attach --model --thinking --toolkit --tool --no-tool --set --bundle --parent-answers --memory --mute --append-system-prompt --dir --llm-context --llm-context-apply --llm-context-budget --no-interrupt --non-interactive --verbose --no-default-input --port --open --new-token --tunnel --start-dir].freeze
+    KNOWN = %w[--prompt --resume --attach --model --thinking --toolkit --tool --no-tool --set --bundle --parent-answers --memory --mute --append-system-prompt --dir --llm-context --llm-context-apply --llm-context-budget --llm-context-cut --no-interrupt --non-interactive --verbose --no-default-input --port --open --new-token --tunnel --start-dir].freeze
 
     # An OptionParser that also records each switch it took, as the
     # normalized [flag] or [flag, value] (a --[no-]x as --x or --no-x; an
@@ -264,6 +264,7 @@ module Samagotchi
                                        "before the model's; /llm-context changes it)") { |v| (options[:llm_context] ||= {})[:strategy] = v }
         opts.on("--llm-context-apply RULE", "This session's own apply rule for it: payoff|next_request|turn_end|hard_edge") { |v| (options[:llm_context] ||= {})[:apply] = v }
         opts.on("--llm-context-budget TOKENS", "This session's own context budget: tokens (64000, 64k) or off") { |v| (options[:llm_context] ||= {})[:budget_tokens] = v }
+        opts.on("--llm-context-cut WHEN", "When chi shortens old tool outputs by itself in this session: window (when the model's window is full), budget (at the budget too) or off") { |v| (options[:llm_context] ||= {})[:cut] = v }
         opts.on("--no-interrupt", "Raise the tool call limit to 1000 iterations (useful for long tasks)") { options[:no_interrupt] = true; cli_overrides["no_interrupt"] = true }
         opts.on("--non-interactive", "Run the -p prompt in this process, one turn, and exit (implies --no-interrupt)") { options[:non_interactive] = true }
         opts.on("-v", "--verbose", "Show the session's debug records (raw LLM responses, tool calls/results) as they come; " \

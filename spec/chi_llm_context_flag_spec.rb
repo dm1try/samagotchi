@@ -32,11 +32,13 @@ RSpec.describe "chi --llm-context" do
     expect(plain[:request].body).not_to include("forget_outputs")
     expect(plain[:saved]["llm_context"]).to be_nil
 
-    run = chi_turn("--llm-context", "stale,forget", "--llm-context-apply", "turn_end", "--llm-context-budget", "64k", spawn: true)
+    run = chi_turn("--llm-context", "stale,forget", "--llm-context-apply", "turn_end", "--llm-context-budget", "64k",
+                   "--llm-context-cut", "budget", spawn: true)
 
     expect(run[:status]).to be_success
     expect(run[:request].tool_names).to include("forget_outputs")
-    expect(run[:saved]["llm_context"]).to eq("strategy" => %w[stale forget], "apply" => "turn_end", "budget_tokens" => 64_000)
+    expect(run[:saved]["llm_context"]).to eq("strategy" => %w[stale forget], "apply" => "turn_end", "budget_tokens" => 64_000,
+                                             "cut" => "budget")
   end
 
   it "saves the flag on a --resume'd session at once, though no turn runs (-p /help, which saves nothing)" do

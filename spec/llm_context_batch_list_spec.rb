@@ -188,4 +188,14 @@ RSpec.describe Samagotchi::LLMContextBatch::List do
       expect(answer[:cost]).to start_with("The next turn reads")
     end
   end
+
+  it "lists chi's cut as one edit of chi's, under none too" do
+    EditCases.cut!(chat, "t1" => "(cut)", "t2" => "(cut)")
+
+    made = list.edits
+    expect(made.size).to eq(1)
+    expect(made.first).to have_attributes(kind: "cut", who: "chi", what: "2 outputs", note: "")
+    expect(made.first.freed).to be_positive
+    expect(list.stubs.number).to eq(0)
+  end
 end

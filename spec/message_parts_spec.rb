@@ -455,6 +455,17 @@ RSpec.describe Samagotchi::MessageParts do
         .to eq(kind: "drop", by: "user", tokens: 1002)
     end
 
+    it "marks an output chi cut, with what it frees" do
+      cut = { "kind" => "cut", "note" => "", "by" => "chi", "staged_at" => "s3", "applied_at" => "s3", "text" => "(removed)" }
+      shortened = messages.dup
+      shortened[2] = messages[2].merge(edits: { "t1" => cut })
+      marks = described_class.edit_marks(shortened)
+
+      expect(marks["t1"]).to eq(kind: "cut", by: "chi")
+      expect(described_class.for_message(shortened[1], [shortened[2]], marks: marks)[:tools].first[:edit])
+        .to eq(kind: "cut", by: "chi", tokens: 1002)
+    end
+
     [nil, "", "dup"].each do |id|
       it "pairs results by position when their tool_call_id is #{id.inspect} (omitted, empty or repeated)" do
         message = { role: "model", content: "", tool_calls: [{ id: id, name: "read", arguments: { "path" => "a.txt" } },

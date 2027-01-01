@@ -18,8 +18,9 @@ module Samagotchi
   # Under +none+ (the default) nothing changes: #messages returns the
   # conversation it was given, the same Array of the same entries, so the
   # prompt is byte for byte what it was before the view existed. The one
-  # exception is the always-on layer: an applied edit (today the user's
-  # :drop, WorkingSetSteer, the working set's drop) is sent as its stub
+  # exception is the edits sent whatever the strategy
+  # (LLMContextEdit::ALWAYS_SENT: a drop, a replace, chi's own cut): an
+  # applied one is sent as its stub
   # under every strategy, none too; a conversation without one is still
   # returned as it is.
   #
@@ -183,7 +184,7 @@ module Samagotchi
     # @return [Array<Hash>] the entries to format
     def messages(conversation)
       conversation = LLM::Utf8Scrub.messages(conversation)
-      return conversation if none? && conversation.none? { |entry| LLMContextEdit.drop_on?(entry) }
+      return conversation if none? && conversation.none? { |entry| LLMContextEdit.always_sent_on?(entry) }
 
       group = Group.new
       group.paired = forget? ? LLMContextStale.paired_runs(conversation).to_set { |run| run.ref.id } : Set.new
@@ -200,9 +201,9 @@ module Samagotchi
     def forget? = layers.include?(:forget)
 
     # Whether +edit+ (an LLMContextEdit) is sent: the one rule for which
-    # edits the view applies, applied and of one of the layers, or an
-    # always-on kind (LLMContextEdit::ALWAYS_ON: the user's drop today).
-    def sends?(edit) = edit.applied? && (LLMContextEdit::ALWAYS_ON.include?(edit.kind) || layers.include?(edit.kind))
+    # edits the view applies, applied and of one of the layers, or a kind
+    # sent whatever the strategy (LLMContextEdit::ALWAYS_SENT).
+    def sends?(edit) = edit.applied? && (LLMContextEdit::ALWAYS_SENT.include?(edit.kind) || layers.include?(edit.kind))
 
     # The forget whose stub carries the note the next forgotten output of
     # the same call points to: its first id and its note, author and stamp.

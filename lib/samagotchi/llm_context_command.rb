@@ -10,11 +10,11 @@ require_relative "session"
 
 module Samagotchi
   # /llm-context, the session's own LLM context values
-  # (LLMContextOverride): with no arguments, the strategy, apply rule and
-  # budget the next turn runs under and where each came from (the session,
+  # (LLMContextOverride): with no arguments, the strategy, apply rule,
+  # budget and cut the next turn runs under and where each came from (the session,
   # models: <key>, a hosts entry, llm_context.*); with
-  # `strategy <layers|none>`, `apply <rule>` and `budget <N|off>` (any of
-  # them, in one line; `default` unsets one) it sets the session's own, and
+  # `strategy <layers|none>`, `apply <rule>`, `budget <N|off>` and
+  # `cut <window|budget|off>` (any of them, in one line; `default` unsets one) it sets the session's own, and
   # `reset` unsets them all. A change takes effect at the next turn's
   # start (the worker runs it between turns), and the reply
   # says what it costs: forget on or off changes the tool list and the
@@ -27,7 +27,7 @@ module Samagotchi
   class LLMContextCommand
     NAME = LLMContextOverride::COMMAND
     USAGE = "usage: #{NAME} [strategy <none|stale,forget|default>] [apply <payoff|next_request|turn_end|hard_edge|default>] " \
-            "[budget <tokens|64k|off|default>] | #{NAME} reset".freeze
+            "[budget <tokens|64k|off|default>] [cut <window|budget|off|default>] | #{NAME} reset".freeze
     RESET = "reset"
     FIELDS = LLMContextOverride::COMMAND_WORDS.invert.freeze
 
@@ -68,7 +68,7 @@ module Samagotchi
     # the tool list and the system prompt (:full); a layer turned off while
     # it has applied stubs sends them whole again (:history). Stale turned
     # on only stages a batch under the apply rule (its break comes later,
-    # as designed), and the apply rule and budget only decide when a break
+    # as designed), and the apply rule, the budget and the cut only decide when a break
     # comes: a switch to next_request with staged edits pending applies
     # them at the next request, a break the old rule makes by the end of
     # the next turn anyway; a switch away from hard_edge leaves the held
@@ -96,6 +96,7 @@ module Samagotchi
         "llm context: #{strategy_word(resolved)} (#{explained.strategy.where})",
         "  apply:  #{resolved.apply} (#{explained.apply.where})",
         "  budget: #{resolved.budget_tokens ? "#{resolved.budget_tokens} tokens" : "off"} (#{explained.budget_tokens.where})",
+        "  cut:    #{resolved.cut} (#{explained.cut.where})#{"; no budget is set, so as window" if budgetless_cut?(resolved)}",
         "  this session's own: #{set.to_s.empty? ? "none (follows the model, its host, then llm_context.*)" : set}"
       ].join("\n")
     end
@@ -158,6 +159,7 @@ module Samagotchi
       notes = ["From the next turn's start (a running turn keeps its own)."]
       notes << forget_note(now.include?(:forget)) if was.include?(:forget) != now.include?(:forget)
       notes << stale_note(session, after) if now.include?(:stale) && !was.include?(:stale)
+      notes << cut_note(after) if after.cut != before.cut || (after.cut == :budget && after.budget_tokens != before.budget_tokens)
       (was - now).each do |layer|
         count = applied_count(session.messages, layer)
         next if count.zero?
@@ -166,6 +168,20 @@ module Samagotchi
                  "from the first; the originals stay in the session, and turning #{layer} back on brings the stubs back)."
       end
       notes
+    end
+
+    def budgetless_cut?(resolved) = resolved.cut == :budget && resolved.budget_tokens.nil?
+
+    # When chi shortens old tool outputs by itself now (LLMContextCut).
+    def cut_note(resolved)
+      window = "chi shortens old tool outputs only when the next request wouldn't fit the model's window."
+      return "cut off: a turn that outgrows the model's window fails, and its work is rolled back." if resolved.cut == :off
+      return "cut budget: no budget is set, so #{window} Set one with #{NAME} budget 200k." if budgetless_cut?(resolved)
+      return "cut window: #{window}" if resolved.cut == :window
+
+      "cut budget: chi shortens old tool outputs once the context reaches #{resolved.budget_tokens} tokens, and when it " \
+        "wouldn't fit the model's window. Over it already, the next turn starts with that. After each cut the server reads " \
+        "the rest of the conversation again."
     end
 
     def forget_note(on)

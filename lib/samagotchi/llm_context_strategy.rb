@@ -33,6 +33,13 @@ module Samagotchi
   # When set, ContextStatus counts its bands against it instead of the
   # window (the smaller of the two), so the forget layer's offers come
   # under it.
+  #
+  # Whether chi shortens old tool outputs by itself (LLMContextCut),
+  # llm_context.cut, and per model or host the flat key llm_context_cut,
+  # resolved as the apply rule is: window (the default: only when the next
+  # request wouldn't fit the model's window, or was refused as too long),
+  # budget (at the context budget too) or off (never). An unknown value
+  # warns and is window.
   module LLMContextStrategy
     SETTING = "llm_context.strategy"
     KEY = "llm_context_strategy"
@@ -53,17 +60,21 @@ module Samagotchi
     STALE_EDITS_SETTING = "llm_context.stale_edits"
     BUDGET_SETTING = "llm_context.budget_tokens"
     BUDGET_KEY = "llm_context_budget_tokens"
+    CUT_SETTING = "llm_context.cut"
+    CUT_KEY = "llm_context_cut"
+    CUTS = %i[window budget off].freeze
+    DEFAULT_CUT = :window
 
     # A turn's strategy: the layers as configured, the strategy the view
     # gets (NONE, or the layers), and where it was set (:session,
     # :model_setting, :host_setting, :config); the apply rule
     # (LLMContextApply), the steps whose edited files' reads are kept
     # (protect_steps), whether an edit or write makes a read stale
-    # (stale_edits; off: later reads only), and the context budget in
-    # tokens (budget_tokens; nil: off).
-    Resolved = Data.define(:layers, :strategy, :source, :apply, :protect_steps, :stale_edits, :budget_tokens) do
+    # (stale_edits; off: later reads only), the context budget in
+    # tokens (budget_tokens; nil: off), and when chi cuts by itself (cut).
+    Resolved = Data.define(:layers, :strategy, :source, :apply, :protect_steps, :stale_edits, :budget_tokens, :cut) do
       def initialize(apply: DEFAULT_APPLY, protect_steps: DEFAULT_PROTECT_STEPS, stale_edits: false, budget_tokens: nil,
-                     **fields) = super
+                     cut: DEFAULT_CUT, **fields) = super
 
       def forget? = active_layers.include?(:forget)
 
@@ -104,6 +115,20 @@ module Samagotchi
 
       warn_once "Warning: #{where}: unknown llm_context apply #{raw} (#{APPLIES.join(", ")}); using #{DEFAULT_APPLY}"
       DEFAULT_APPLY
+    end
+
+    # +raw+ as written, when chi cuts; nil for unset. YAML reads a bare off
+    # as false, which is off. An unknown one warns, naming +where+, and is
+    # window.
+    # @return [Symbol, nil]
+    def parse_cut(raw, where)
+      word = raw.to_s.strip.downcase
+      return nil if word.empty?
+      return :off if word == "false"
+      return word.to_sym if CUTS.include?(word.to_sym)
+
+      warn_once "Warning: #{where}: unknown llm_context cut #{raw} (#{CUTS.join(", ")}); using #{DEFAULT_CUT}"
+      DEFAULT_CUT
     end
 
     # +raw+ as written in config (llm_context.budget_tokens, a models: or
@@ -158,9 +183,9 @@ module Samagotchi
     Origin = Data.define(:source, :where)
     SESSION_ORIGIN = Origin.new(source: :session, where: "session")
 
-    # What a turn's strategy, apply rule and budget are, each with its
+    # What a turn's strategy, apply rule, budget and cut are, each with its
     # Origin (/llm-context, /stats, the web's info bar).
-    Explained = Data.define(:resolved, :strategy, :apply, :budget_tokens) do
+    Explained = Data.define(:resolved, :strategy, :apply, :budget_tokens, :cut) do
       # The plain form /stats, the snapshot and the web read: each value
       # with its source and place, and +own+, the session's own values
       # (LLMContextOverride#to_file; nil without any).
@@ -170,7 +195,7 @@ module Samagotchi
         { strategy: layers.empty? ? NONE.to_s : layers.join(","), strategy_source: strategy.source.to_s,
           strategy_where: strategy.where, apply: resolved.apply.to_s, apply_source: apply.source.to_s,
           apply_where: apply.where, budget_tokens: resolved.budget_tokens, budget_source: budget_tokens.source.to_s,
-          budget_where: budget_tokens.where, own: own&.to_file }
+          budget_where: budget_tokens.where, cut: resolved.cut.to_s, own: own&.to_file }
       end
     end
 
@@ -179,22 +204,22 @@ module Samagotchi
     # @param session [Array<Symbol>, nil] the session's own layers ([]: none)
     # @param session_apply [Symbol, nil] the session's own apply rule
     # @param session_budget [Integer, nil] the session's own budget (0: off)
+    # @param session_cut [Symbol, nil] the session's own cut
     # @return [Resolved]
-    def resolve(lookup, session: nil, session_apply: nil, session_budget: nil)
-      explain(lookup, session: session, session_apply: session_apply, session_budget: session_budget).resolved
-    end
+    def resolve(lookup, **) = explain(lookup, **).resolved
 
     # #resolve, with where each value came from.
     # @return [Explained]
-    def explain(lookup, session: nil, session_apply: nil, session_budget: nil)
+    def explain(lookup, session: nil, session_apply: nil, session_budget: nil, session_cut: nil)
       layers, source, where = layers_for(lookup, session)
       apply, apply_origin = apply_for(lookup, session_apply)
       budget, budget_origin = budget_for(lookup, session_budget)
+      cut, cut_origin = cut_for(lookup, session_cut)
       resolved = resolved(layers, source, where).with(apply: apply, protect_steps: protect_steps,
                                                       stale_edits: Config.get(STALE_EDITS_SETTING) == true,
-                                                      budget_tokens: budget)
+                                                      budget_tokens: budget, cut: cut)
       Explained.new(resolved: resolved, strategy: Origin.new(source: source, where: where), apply: apply_origin,
-                    budget_tokens: budget_origin)
+                    budget_tokens: budget_origin, cut: cut_origin)
     end
 
     # [the budget, its Origin]: the session's own first (0 there is off,
@@ -240,6 +265,20 @@ module Samagotchi
        Origin.new(source: :config, where: APPLY_SETTING)]
     end
 
+    # [when chi cuts, its Origin].
+    def cut_for(lookup, session_cut)
+      return [session_cut, SESSION_ORIGIN] if session_cut
+
+      if (setting = lookup.model(:llm_context_cut))
+        return [setting.value, Origin.new(source: :model_setting, where: "models: #{setting.key}")]
+      end
+
+      cut = lookup.host(:llm_context_cut)
+      return [cut, Origin.new(source: :host_setting, where: "hosts.#{lookup.host_name}")] if cut
+
+      [parse_cut(lookup.global(CUT_SETTING).first, CUT_SETTING) || DEFAULT_CUT, Origin.new(source: :config, where: CUT_SETTING)]
+    end
+
     # llm_context.protect_steps: 0 or more (a negative one is the default).
     def protect_steps
       steps = Config.get(PROTECT_SETTING)
@@ -256,6 +295,6 @@ module Samagotchi
 
     def warn_once(message) = ConfigFile.warn_once(message)
 
-    private_class_method :resolved, :warn_once, :layers_for, :apply_for, :budget_for
+    private_class_method :resolved, :warn_once, :layers_for, :apply_for, :budget_for, :cut_for
   end
 end

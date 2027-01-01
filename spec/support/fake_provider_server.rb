@@ -109,6 +109,7 @@ class FakeProviderServer
     @mutex = Mutex.new
     @queues = Hash.new { |hash, key| hash[key] = [] }
     @defaults = {}
+    @responders = {}
     @requests = []
     @released = Queue.new
     @holding = 0
@@ -171,6 +172,13 @@ class FakeProviderServer
     self
   end
 
+  # Every request to +path+ with an empty queue is answered by the block:
+  # the request → #enqueue's options (a server that looks at what it gets).
+  def respond(path, &block)
+    @mutex.synchronize { @responders[path] = block }
+    self
+  end
+
   # How many streams are held now (sent their chunks, waiting for #release).
   def holding = @mutex.synchronize { @holding }
 
@@ -194,8 +202,9 @@ class FakeProviderServer
   end
 
   def handle(req, res)
-    record(req)
-    response = @mutex.synchronize { @queues[req.path].shift || @defaults[req.path] }
+    request = record(req)
+    response, responder = @mutex.synchronize { [@queues[req.path].shift || @defaults[req.path], @responders[req.path]] }
+    response ||= answered(responder.call(request)) if responder
     unless response
       res.status = 404
       res["Content-Type"] = "application/json"
@@ -230,5 +239,10 @@ class FakeProviderServer
     request = Request.new(method: req.request_method, path: req.path, headers: headers, body: req.body.to_s,
                           query_string: req.query_string)
     @mutex.synchronize { @requests << request }
+    request
+  end
+
+  def answered(options)
+    build(*{ status: 200, sse: nil, json: nil, body: nil, headers: {}, delay: nil, hold: false, drop: false }.merge(options).values)
   end
 end

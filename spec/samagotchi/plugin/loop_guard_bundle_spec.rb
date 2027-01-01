@@ -10,6 +10,7 @@ require "samagotchi/tool_call_parser"
 require "samagotchi/memory_bundle/installer"
 require "samagotchi/testing/rspec"
 require "samagotchi/tools/builtin_calls"
+require_relative "../../support/edit_cases"
 
 # The shipped loop-guard bundle (lib/samagotchi/bundles/loop-guard),
 # installed as a user would and loaded by an Engine; its hooks vote through
@@ -138,5 +139,78 @@ RSpec.describe "The loop-guard bundle's call key", :bundle do
       end
     end
     expect(collapsed).to eq([])
+  end
+end
+
+# A result the model is no longer sent (chi's own cut, a forget, a drop) may
+# be asked for again: a deny would say "you already have it".
+RSpec.describe "The loop-guard bundle and a result taken out of the context", :bundle do
+  let(:settings) { {} }
+  let(:guard) { load_bundle(File.expand_path("../../../lib/samagotchi/bundles/loop-guard", __dir__), settings: settings) }
+  let(:list) { { name: "execute", content: "ls lib" } }
+  let(:conversation) { [{ role: "system", content: "s" }, { role: "user", content: "go" }] }
+
+  before do
+    guard.set(conversation: conversation)
+    guard.fire(:before_turn, prompt: "go")
+  end
+
+  # One step: the call, and its result in the conversation when it ran.
+  # @return [Boolean] whether it was denied
+  def step(id, output = "cart.rb")
+    verdict = Samagotchi::Testing::Verdict.new(call: list)
+    guard.tool_call(list, verdict: verdict)
+    return true if verdict.deny?
+
+    guard.fire(:after_tool_call, tool: "execute", output: "[execute]\n#{output}", tool_id: id)
+    conversation.push({ role: "model", content: "", tool_calls: [{ id: "c#{id}", name: "execute", arguments: { "command" => "ls lib" } }] },
+                      { role: "tool_response", content: "[execute]\n#{output}", tool_call_id: "c#{id}", tool_ids: [id] })
+    false
+  end
+
+  def cut!(*ids) = EditCases.cut!(conversation, ids.to_h { |id| [id, "[execute] (removed by chi)"] })
+
+  it "lets the call run again once none of its results is sent whole, then counts from zero" do
+    expect([step("t1"), step("t2"), step("t3")]).to eq([false, false, true])
+    cut!("t1")
+    expect(step("t3")).to be(true) # t2 is still sent whole
+    cut!("t2")
+    expect([step("t3"), step("t4"), step("t5")]).to eq([false, false, true])
+  end
+
+  it "asks about the result it would quote: another one, still whole, doesn't count" do
+    step("t1", "other.rb")
+    step("t2")
+    step("t3")
+    cut!("t2", "t3")
+    expect(step("t4")).to be(false)
+  end
+
+  it "denies while an edit only waits: a staged forget is still sent whole" do
+    step("t1")
+    step("t2")
+    request = Samagotchi::LLMContextBatch::Request.new(ops: [Samagotchi::LLMContextBatch::Op.new(kind: :forget, refs: %w[t1 t2])], note: "done")
+    Samagotchi::LLMContextBatch.call(conversation, request, actor: "agent")
+    expect(step("t3")).to be(true)
+  end
+
+  it "denies as before when the conversation can't be read (a participant's turn)" do
+    step("t1")
+    step("t2")
+    cut!("t1", "t2")
+    guard.set(turn_author: { id: "p1", name: "Alice", role: "participant" })
+    expect(step("t3")).to be(true)
+  end
+
+  context "with mode: notify" do
+    let(:settings) { { "mode" => "notify" } }
+
+    it "warns only about a result the model still has" do
+      step("t1")
+      step("t2")
+      cut!("t1", "t2")
+      step("t3")
+      expect(guard.notices).to be_empty
+    end
   end
 end

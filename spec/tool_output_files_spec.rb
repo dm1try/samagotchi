@@ -58,6 +58,21 @@ RSpec.describe Samagotchi::ToolOutputFiles do
     expect(paths.map { |p| File.exist?(p) }).to eq([false, true, false])
   end
 
+  it "saves what a cut takes out in tool_output/cut, under the same name rule, and never prunes it" do
+    stub_const("#{described_class}::MAX_FILES", 1)
+    planned = described_class.planned_cut(session_dir, "one", tool: "execute")
+    expect(File.exist?(planned.path)).to be(false)
+
+    saved = %w[one two one].map { |text| described_class.save_cut(session_dir, text, tool: "execute") }
+    described_class.save(session_dir, "three", tool: "execute")
+    described_class.save(session_dir, "four", tool: "execute")
+
+    expect(saved.first).to eq(planned)
+    expect(saved.first.path).to match(%r{/tool_output/cut/execute-\h{12}\.txt\z})
+    expect(saved.map { |file| File.read(file.path) }).to eq(%w[one two one])
+    expect(Dir.children(File.join(session_dir, "tool_output", "cut")).size).to eq(2)
+  end
+
   it "raises when it can't write" do
     allow(Samagotchi::AtomicFile).to receive(:write).and_raise(Errno::ENOSPC)
     expect { described_class.save(session_dir, "x", tool: "execute") }.to raise_error(Errno::ENOSPC)

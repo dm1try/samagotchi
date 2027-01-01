@@ -380,4 +380,21 @@ RSpec.describe Samagotchi::ContextStatus do
       expect(line(again)).to be_nil
     end
   end
+
+  describe "#prompt_size" do
+    it "gives the estimated tokens and the real window, with context.status off too" do
+      ENV["SAMAGOTCHI_CONTEXT_STATUS"] = "false"
+      expect(described_class.new.prompt_size(2_000, window: window, image_tokens: 100)).to eq([600, 1_000])
+    end
+
+    it "gives no window for chi's own guess or none at all, and the server's own when it counts one" do
+      guess = Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :default)
+      tracker = described_class.new
+      expect([guess, nil].map { |unknown| tracker.prompt_size(2_000, window: unknown) }).to eq([[500, nil], [500, nil]])
+
+      tracker.capture({ "usage" => { "prompt_tokens" => 300 }, "n_ctx" => 8_000 })
+      tracker.generation_done(tracker.server_usage, prompt_chars: 2_000, image_tokens: 0, window: guess)
+      expect(tracker.prompt_size(2_400, window: guess)).to eq([400, 8_000])
+    end
+  end
 end

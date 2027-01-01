@@ -44,7 +44,7 @@ RSpec.describe Samagotchi::Engine, "turn-end warm-up", :warmup do
 
   def explained(resolved)
     origin = Samagotchi::LLMContextStrategy::Origin.new(source: resolved.source, where: "x")
-    Samagotchi::LLMContextStrategy::Explained.new(resolved: resolved, strategy: origin, apply: origin, budget_tokens: origin)
+    Samagotchi::LLMContextStrategy::Explained.new(resolved: resolved, strategy: origin, apply: origin, budget_tokens: origin, cut: origin)
   end
 
   def sent_warmups

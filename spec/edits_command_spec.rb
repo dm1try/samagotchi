@@ -8,6 +8,7 @@ require "samagotchi/turn_flow"
 require "tmpdir"
 require_relative "support/fake_chat_adapter"
 require_relative "support/test_backend"
+require_relative "support/edit_cases"
 
 # /edits (messages-edit P4a) through the real Engine and its
 # ChatLoop: the list, a drop and a restore between turns (the next request is
@@ -108,6 +109,35 @@ RSpec.describe Samagotchi::EditsCommand do
 
     expect(result.output).to start_with("restored b")
     expect(session.messages.none? { |entry| entry[:edits] }).to be(true)
+  end
+
+  describe "chi's own cut" do
+    before do
+      adapter.enqueue(FakeChatAdapter.tools(["c2", "read", { "path" => path }]), FakeChatAdapter.text("Read it again."))
+      run_turn("read it again")
+      messages = engine.clone_messages(session.messages)
+      EditCases.cut!(messages, "t1" => "(removed by chi: one)", "t2" => "(removed by chi: two)")
+      session.messages = messages
+    end
+
+    def kinds = session.messages.flat_map { |entry| Samagotchi::LLMContextEdit.on(entry).values.map(&:kind) }
+
+    it "is listed, and one output's id restores the whole cut" do
+      expect(commands.run("/edits").output).to match(/^  b\h{4}  chi          2 outputs/)
+      expect(commands.run("/edits restore t2", yours: true).output).to match(/\Arestored b\h{4}: 2 outputs are sent again$/)
+      expect(kinds).to be_empty
+    end
+
+    it "comes back when a drop of a cut output is restored" do
+      commands.run("/edits drop t2", yours: true)
+      expect(kinds).to eq(%i[cut drop])
+      commands.run("/edits restore t2", yours: true)
+      expect(kinds).to eq(%i[cut cut])
+    end
+
+    it "is no op of the change route" do
+      expect { described_class.request("ops" => [{ "op" => "cut", "refs" => ["t1"] }]) }.to raise_error(ArgumentError, /op: one of/)
+    end
   end
 
   it "refuses a change that isn't the user's own, and runs nothing: an agent's way in is forget_outputs" do

@@ -23,7 +23,7 @@ module Samagotchi
   HostConfig = Data.define(:name, :host, :port, :scheme, :url, :api, :api_key_env, :auth, :dialect, :profile,
                            :first_token_timeout, :stream_idle_timeout, :vision, :sampling, :thinking, :reasoning_history, :remote,
                            :window_tokens, :steer_cut_after, :llm_context_strategy, :llm_context_apply, :llm_context_budget_tokens,
-                           :control_tokens, :models) do
+                           :llm_context_cut, :control_tokens, :models) do
     # Every field but name may be left out: nil, models {}.
     def initialize(**fields)
       super(**members.to_h { |m| [m, nil] }, models: {}, **fields)
@@ -140,7 +140,8 @@ module Samagotchi
         llm_context_strategy: LLMContextStrategy.parse(value.call(LLMContextStrategy::KEY), where),
         llm_context_apply: LLMContextStrategy.parse_apply(value.call(LLMContextStrategy::APPLY_KEY), where),
         models: HostModel.parse_map(value.call(:models), name),
-        llm_context_budget_tokens: LLMContextStrategy.parse_budget(value.call(LLMContextStrategy::BUDGET_KEY), where)
+        llm_context_budget_tokens: LLMContextStrategy.parse_budget(value.call(LLMContextStrategy::BUDGET_KEY), where),
+        llm_context_cut: LLMContextStrategy.parse_cut(value.call(LLMContextStrategy::CUT_KEY), where)
       }
       %i[first_token_timeout stream_idle_timeout].each do |key|
         timeout = fields[key]

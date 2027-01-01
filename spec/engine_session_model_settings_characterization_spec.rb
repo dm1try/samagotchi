@@ -65,7 +65,7 @@ RSpec.describe "Engine session model settings (characterization)" do
     own_values!(engine, session_for(engine, "oai:gpt-x"))
 
     expect(readers(engine)).to eq(
-      own: [:medium, :drop, { strategy: [:forget], apply: nil, budget_tokens: 64_000 }],
+      own: [:medium, :drop, { strategy: [:forget], apply: nil, budget_tokens: 64_000, cut: nil }],
       thinking: ["medium (session)", own_thinking, :medium],
       reasoning_history: ["drop (session)", own_drop, own_drop, :history],
       llm_context: own_llm_context,
@@ -81,7 +81,7 @@ RSpec.describe "Engine session model settings (characterization)" do
     own_values!(engine, session_for(engine, "box:qwen-small"))
 
     expect(readers(engine)).to eq(
-      own: [:medium, :drop, { strategy: [:forget], apply: nil, budget_tokens: 64_000 }],
+      own: [:medium, :drop, { strategy: [:forget], apply: nil, budget_tokens: 64_000, cut: nil }],
       thinking: ["medium (session)", own_thinking, :medium],
       reasoning_history: [nil, nil, own_drop, nil],
       llm_context: own_llm_context,

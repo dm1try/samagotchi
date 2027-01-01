@@ -113,10 +113,14 @@ both loops):
   `ChatResponse#window_exceeded`, Anthropic's `model_context_window_exceeded`). Any other reply clears it, a malformed
   or empty one too; an error, a Stop and a plugin's cut leave it, and a turn end and the warm-up neither read nor
   clear it. The row and the log say "after a context overflow" for a cut reply as well.
-- A request refused as too long while trims wait doesn't fail the turn: they all go in and the same step is asked once
+- chi's own cut ([llm-context-edits.md](llm-context-edits.md), "chi's own cut") asks `ContextStatus#prompt_size`: the
+  same estimate, in tokens, and the real window. It answers with `context.status` off too (that hides a display), and
+  gives no window for chi's default guess (`source: :default`) unless the server reported one with its counts.
+- A request refused as too long doesn't fail the turn when something can go: the waiting trims all go in, chi cuts
+  old outputs, and the same step is asked once
   more ([engine.md](engine.md#a-too-long-request)). Its `:context_status` is fresh, but the
   model gets no second line (`ContextStatus#observe`'s `line: false`), and counts the refused stream reported are
-  dropped (`#server_usage=`). The log has `llm_context_apply … why=overflow`, then
+  dropped (`#server_usage=`). The log has `llm_context_apply … why=overflow` or `llm_context_cut … why=overflow`, then
   `generation_retrying … reason=context_overflow`; a retry that failed is followed by `turn_failed`.
 - The forget layer replaces the guidance with tiered offers of `forget_outputs`, each line a readout,
   `[CONTEXT: ~52k/64k tokens in use (bucket=60plus). …]`: the readout alone in the guided buckets below the top two

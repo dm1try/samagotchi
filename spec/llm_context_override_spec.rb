@@ -39,6 +39,17 @@ RSpec.describe Samagotchi::LLMContextOverride do
       expect { Samagotchi::LLMContextStrategy.budget_tokens("10001k") }.to raise_error(ArgumentError, /out of range/)
     end
 
+    it "reads when chi cuts: window, budget or off; default unsets it" do
+      updated = described_class.update(nil, cut: "Budget", budget_tokens: "200k")
+      expect(updated).to eq(described_class.new(budget_tokens: 200_000, cut: :budget))
+      expect(updated.resolve_args).to include(session_budget: 200_000, session_cut: :budget)
+      expect(described_class.update(updated, cut: "off").cut).to eq(:off)
+      expect(described_class.update(updated, cut: "default").cut).to be_nil
+      expect { described_class.update(nil, cut: "always") }
+        .to raise_error(ArgumentError, "unknown llm_context cut always (window, budget, off)")
+      expect(described_class.command_line(budget_tokens: "200k", cut: "budget")).to eq("/llm-context budget 200k cut budget --yes")
+    end
+
     it "refuses a word that isn't a value, saying what is" do
       expect { described_class.update(nil, strategy: "stale,summarize") }
         .to raise_error(ArgumentError, /unknown llm_context strategy summarize \(none, or a list of stale, forget\)/)
@@ -63,6 +74,9 @@ RSpec.describe Samagotchi::LLMContextOverride do
     end
 
     it "leaves a field it can't read unset, without a warning, and names it as unread" do
+      expect(described_class.from_file("cut" => "off")).to eq(described_class.new(cut: :off))
+      expect(described_class.new(cut: :budget).to_file).to eq("cut" => "budget")
+      expect(described_class.unread("cut" => "sometimes")).to eq("cut" => "sometimes")
       data = { "apply" => "later", "budget_tokens" => 12, "strategy" => %w[forget stale] }
 
       expect { expect(described_class.from_file(data)).to eq(described_class.new(strategy: %i[stale forget])) }

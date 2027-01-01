@@ -90,6 +90,7 @@
     "budget_tokens": null,
     "budget_source": "config",
     "budget_where": "llm_context.budget_tokens",
+    "cut": "window",
     "own": null
   },
   "llm_context_explained": {
@@ -99,7 +100,8 @@
     "apply": "payoff",
     "protect_steps": 3,
     "stale_edits": false,
-    "budget_tokens": null
+    "budget_tokens": null,
+    "cut": "window"
   },
   "served_model_no_probe": [
     null,
@@ -179,6 +181,7 @@
       "budget_tokens": null,
       "budget_source": "config",
       "budget_where": "llm_context.budget_tokens",
+      "cut": "window",
       "own": null
     },
     "thinking": {
@@ -253,6 +256,7 @@
       "budget_tokens": null,
       "budget_source": "config",
       "budget_where": "llm_context.budget_tokens",
+      "cut": "window",
       "own": null
     },
     "thinking": {
@@ -286,7 +290,8 @@
         "apply": "payoff",
         "protect_steps": 3,
         "stale_edits": false,
-        "budget_tokens": null
+        "budget_tokens": null,
+        "cut": "window"
       },
       "price": null,
       "vision_sendable": true

@@ -6,30 +6,31 @@ module Samagotchi
   # A session's own llm_context values (Session#llm_context), which come
   # before the model's, the host's and the global ones
   # (LLMContextStrategy.resolve): the layers ([] is none, set on purpose),
-  # the apply rule and the budget in tokens (0 is off, set on purpose).
+  # the apply rule, the budget in tokens (0 is off, set on purpose) and when
+  # chi cuts by itself (:window, :budget or :off).
   # nil in a field is unset: that value follows the model, the host, then
   # llm_context.*, as with no override at all.
   #
-  # Set by chi --llm-context, --llm-context-apply and --llm-context-budget
-  # at start (or --resume), /llm-context in the session and the web's info
+  # Set by chi --llm-context, --llm-context-apply, --llm-context-budget
+  # and --llm-context-cut at start (or --resume), /llm-context in the session and the web's info
   # bar (which sends /llm-context). Saved in the session file, so a
   # --resume and a respawned worker keep it; a plugin's fork copies it,
   # a delegate child starts without one.
-  LLMContextOverride = Data.define(:strategy, :apply, :budget_tokens) do
-    def initialize(strategy: nil, apply: nil, budget_tokens: nil) = super
+  LLMContextOverride = Data.define(:strategy, :apply, :budget_tokens, :cut) do
+    def initialize(strategy: nil, apply: nil, budget_tokens: nil, cut: nil) = super
 
-    def empty? = strategy.nil? && apply.nil? && budget_tokens.nil?
+    def empty? = to_h.each_value.all?(&:nil?)
 
     # What the session file keeps: the set fields, nil when none is.
     # @return [Hash, nil]
     def to_file
       return nil if empty?
 
-      { "strategy" => strategy&.map(&:to_s), "apply" => apply&.to_s, "budget_tokens" => budget_tokens }.compact
+      { "strategy" => strategy&.map(&:to_s), "apply" => apply&.to_s, "budget_tokens" => budget_tokens, "cut" => cut&.to_s }.compact
     end
 
     # LLMContextStrategy.resolve's session arguments.
-    def resolve_args = { session: strategy, session_apply: apply, session_budget: budget_tokens }
+    def resolve_args = { session: strategy, session_apply: apply, session_budget: budget_tokens, session_cut: cut }
 
     # How a field reads: "stale, forget", "none", "turn_end", "64000",
     # "off"; nil when unset.
@@ -45,14 +46,15 @@ module Samagotchi
   end
 
   class LLMContextOverride
-    FIELDS = %i[strategy apply budget_tokens].freeze
+    FIELDS = %i[strategy apply budget_tokens cut].freeze
     # A field's word for "unset: follow the model" (/llm-context strategy default).
     DEFAULT_WORD = "default"
     # The start flags (chi, chi send --new), by field.
-    FLAGS = { strategy: "--llm-context", apply: "--llm-context-apply", budget_tokens: "--llm-context-budget" }.freeze
+    FLAGS = { strategy: "--llm-context", apply: "--llm-context-apply", budget_tokens: "--llm-context-budget",
+              cut: "--llm-context-cut" }.freeze
     # The session command, and its words by field.
     COMMAND = "/llm-context"
-    COMMAND_WORDS = { strategy: "strategy", apply: "apply", budget_tokens: "budget" }.freeze
+    COMMAND_WORDS = { strategy: "strategy", apply: "apply", budget_tokens: "budget", cut: "cut" }.freeze
 
     # The /llm-context line that sets +words+ (field => value as typed,
     # checked by .update first): what a flag on an existing session runs,
@@ -79,7 +81,8 @@ module Samagotchi
       data = data.transform_keys(&:to_s)
       override = new(strategy: file_value { file_strategy(data["strategy"]) },
                      apply: file_value { parse_apply(data["apply"].to_s) unless data["apply"].nil? },
-                     budget_tokens: file_value { file_budget(data["budget_tokens"]) })
+                     budget_tokens: file_value { file_budget(data["budget_tokens"]) },
+                     cut: file_value { parse_cut(data["cut"].to_s) unless data["cut"].nil? })
       override.empty? ? nil : override
     end
 
@@ -158,6 +161,13 @@ module Samagotchi
     def self.parse_apply(text)
       rule = LLMContextStrategy::APPLIES.find { |name| name.to_s.casecmp?(text) }
       rule || raise(ArgumentError, "unknown llm_context apply #{text} (#{LLMContextStrategy::APPLIES.join(", ")})")
+    end
+
+    # window, budget or off.
+    # @return [Symbol]
+    def self.parse_cut(text)
+      cut = LLMContextStrategy::CUTS.find { |name| name.to_s.casecmp?(text) }
+      cut || raise(ArgumentError, "unknown llm_context cut #{text} (#{LLMContextStrategy::CUTS.join(", ")})")
     end
 
     private_class_method :file_value, :file_strategy, :file_budget

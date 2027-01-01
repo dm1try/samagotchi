@@ -14,8 +14,13 @@ module Samagotchi
   # output gives the same path, so the cut text is the same each time
   # (loop-guard's repeat check, the prompt cache). The files go with the
   # session folder; a session keeps its newest MAX_FILES.
+  #
+  # CUT_DIR beside them holds the outputs chi took out of the context
+  # (LLMContextCut): the pointer the model reads instead names the file, so
+  # none of these is pruned.
   module ToolOutputFiles
     DIR = "tool_output"
+    CUT_DIR = File.join(DIR, "cut").freeze
     MAX_FILES = 50
     # The longest line of a wrapped text (#wrap).
     WRAP_CHARS = 500
@@ -36,27 +41,43 @@ module Samagotchi
     # @return [Saved]
     # @raise [SystemCallError] when it can't be written
     def save(session_dir, text, tool:)
-      path = planned(session_dir, text, tool: tool).path
-      dir = File.dirname(path)
-      FileUtils.mkdir_p(dir)
+      saved = planned(session_dir, text, tool: tool)
       # Already there (the same output again): newest now, not rewritten.
-      # An empty one (cut short) is written again.
-      if File.size?(path)
-        FileUtils.touch(path)
-      else
-        AtomicFile.write(path, text)
-      end
-      prune(dir)
-      planned(session_dir, text, tool: tool)
+      write(saved, text) || FileUtils.touch(saved.path)
+      prune(File.dirname(saved.path))
+      saved
+    end
+
+    # #save for an output chi takes out of the context: in CUT_DIR, kept as
+    # long as the session.
+    # @return [Saved]
+    # @raise [SystemCallError] when it can't be written
+    def save_cut(session_dir, text, tool:)
+      planned_cut(session_dir, text, tool: tool).tap { |saved| write(saved, text) }
     end
 
     # Where #save would put +text+, and its size, with nothing written: the
     # cut checks its gap line fits before anything is saved.
     # @return [Saved]
-    def planned(session_dir, text, tool:)
-      path = File.join(session_dir, DIR, "#{file_tool(tool)}-#{Digest::SHA256.hexdigest(text)[0, 12]}.txt")
+    def planned(session_dir, text, tool:, dir: DIR)
+      path = File.join(session_dir, dir, "#{file_tool(tool)}-#{Digest::SHA256.hexdigest(text)[0, 12]}.txt")
       Saved.new(path: path, bytes: text.bytesize, lines: line_count(text))
     end
+
+    # Where #save_cut would put +text+.
+    # @return [Saved]
+    def planned_cut(session_dir, text, tool:) = planned(session_dir, text, tool: tool, dir: CUT_DIR)
+
+    # Writes +text+ at +saved+'s path; false when it is there already (the
+    # name is the content's; an empty one, cut short, is written again).
+    def write(saved, text)
+      return false if File.size?(saved.path)
+
+      FileUtils.mkdir_p(File.dirname(saved.path))
+      AtomicFile.write(saved.path, text)
+      true
+    end
+    private_class_method :write
 
     # The lines a text has, a last line with no newline counted.
     def line_count(text)

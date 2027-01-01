@@ -602,6 +602,7 @@ invalid option (exit 1).
 | `--llm-context LAYERS` | This session's own LLM context strategy: `none`, or layers such as `stale` or `stale,forget` (comma, space or `\|` separated). Saved in the session, before the model's `llm_context_strategy`. With `--resume` it is set on the resumed session; on an attached or resumed worker it runs as `/llm-context` before the first prompt (after `--model`'s `/model`). A value that isn't one is an error before anything starts. See "LLM context: a session's own strategy" in configuration.md. |
 | `--llm-context-apply RULE` | This session's own apply rule: `payoff`, `next_request`, `turn_end` or `hard_edge`. |
 | `--llm-context-budget TOKENS` | This session's own context budget: `64000`, `64k` (4k to 10M), or `off` (wins over the model's budget). |
+| `--llm-context-cut WHEN` | When chi shortens old tool outputs by itself in this session: `window` (the default: when the model's window is full), `budget` (at the budget too) or `off`. See "LLM context: chi's own cut" in configuration.md. |
 | `--no-interrupt` | Raise the tool-call limit to 1000 iterations for long tasks. |
 | `--no-default-input` | Skip the default input (`SAMAGOTCHI_DEFAULT_INPUT`) typed into a new session's first prompt. |
 | `-v`, `--verbose` | Log at debug level (raw LLM responses, tool call/result payloads). Attached, the terminal shows this session's debug records above the prompt as they come, and a worker this chi starts logs at debug too; a worker that was already running keeps its own level (a one-line note says so). `chi web -v` logs at debug too (its `/api/` requests among them) and so does every worker it starts from then on (a new session, a wake, a restart: they all take `SAMAGOTCHI_LOG_LEVEL=debug`, `Config.cli_env`), into the same log; a worker already running keeps its level. With `--non-interactive`, every log record goes to stderr too. This machine only (exit 2 with `--remote`). |
@@ -1090,17 +1091,19 @@ also offline (from the saved records). `/recap` is in
 [Session recap](#session-recap), `/model` and `/models` in [Runtime Model
 Switch](#runtime-model-switch-assist-mode).
 
-`/llm-context` shows the LLM context strategy, apply rule and budget the next
+`/llm-context` shows the LLM context strategy, apply rule, budget and cut the next
 turn runs under, each with where it came from (`session`, `models: <key>`,
 `hosts.<name>`, `llm_context.*`), and the session's own values.
 `/llm-context strategy <none|stale|stale,forget> apply <payoff|next_request|turn_end|hard_edge>
-budget <tokens|64k|off>` sets the session's own (any of the three, in one line;
+budget <tokens|64k|off> cut <window|budget|off>` sets the session's own (any of the four, in one line;
 `default` unsets one), and `/llm-context reset` unsets them all. A change is
 saved with the session and applies from the next turn's start; the reply says
 what it costs: `forget` on or off re-reads the whole prompt once, `stale` turned
 on stages the reads already superseded as one batch under the apply rule, and a
 layer turned off sends its stubs whole again (turning it back on brings them
-back). Once the session has a model reply, the two that break the cache now
+back). `cut` says when chi shortens old tool outputs by itself: `/llm-context budget 200k
+cut budget` does it each time the context reaches 200,000 tokens; the reply says
+when, and it asks nothing. Once the session has a model reply, the two that break the cache now
 (`forget` on or off, a layer with applied stubs turned off) ask first and name
 the `--yes` line that applies them; `/llm-context reset --yes` works too.
 `/llm-context` alone answers mid-turn too; a change sent while a turn runs
@@ -1172,6 +1175,8 @@ nothing of itself. A quoted word is the note's, never a ref (`/edits drop t9 "t4
 what the next turn reads again, as `/working-set drop` does. Refused, with why: what
 is dropped already, a ref from an older list (`the conversation changed: list
 again`), the system prompt, chi's stub of an outdated output (a newer copy is sent).
+chi's own cut is one edit in the list. After its restore the next turn cuts again when the
+context is still over the limit: first set `/llm-context cut window` or a larger budget.
 `/edits` alone and `/edits turn N` answer mid-turn too; a change sent while a turn
 runs waits for the turn's end. A change is yours only (a web tab, a chi TUI, your
 own `chi send`): an agent's line is refused (its way in is `forget_outputs`). The

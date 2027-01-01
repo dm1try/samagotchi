@@ -52,6 +52,7 @@ RSpec.describe Samagotchi::SessionCommands, "/llm-context" do
       llm context: stale (models: qwen3-14b)
         apply:  payoff (llm_context.apply)
         budget: 48000 tokens (models: qwen3-14b)
+        cut:    window (llm_context.cut)
         this session's own: none (follows the model, its host, then llm_context.*)
     TEXT
     expect(saved).to be_empty
@@ -68,6 +69,7 @@ RSpec.describe Samagotchi::SessionCommands, "/llm-context" do
       llm context: stale, forget (session)
         apply:  turn_end (session)
         budget: 64000 tokens (session)
+        cut:    window (llm_context.cut)
         this session's own: strategy stale, forget; apply turn_end; budget 64000
       From the next turn's start (a running turn keeps its own).
     TEXT
@@ -76,6 +78,43 @@ RSpec.describe Samagotchi::SessionCommands, "/llm-context" do
     expect(engine.llm_context_explained.resolved.forget?).to be(true)
     # /stats shows the same budget (/stats' snapshot feeds it).
     expect(engine.stats_snapshot[:llm_context]).to include(budget_tokens: 64_000, budget_where: "session")
+  end
+
+  describe "the cut" do
+    it "is set with a budget in one line, asks nothing, and says when chi shortens old outputs" do
+      session.messages = [{ role: "user", content: "go" }, *chat_read("c1", "t1")]
+      result = run("/llm-context budget 200k cut budget")
+
+      expect(session.llm_context).to eq(Samagotchi::LLMContextOverride.new(budget_tokens: 200_000, cut: :budget))
+      expect(result.output).to eq(<<~TEXT.chomp)
+        llm context: stale (models: qwen3-14b)
+          apply:  payoff (llm_context.apply)
+          budget: 200000 tokens (session)
+          cut:    budget (session)
+          this session's own: budget 200000; cut budget
+        From the next turn's start (a running turn keeps its own).
+        cut budget: chi shortens old tool outputs once the context reaches 200000 tokens, and when it wouldn't fit the model's window. Over it already, the next turn starts with that. After each cut the server reads the rest of the conversation again.
+      TEXT
+      expect(run("/llm-context budget 100k").output).to include("once the context reaches 100000 tokens")
+      expect(run("/llm-context apply turn_end").output).not_to include("cut budget: ")
+    end
+
+    it "works as window with no budget set, and says so" do
+      models.clear
+      result = run("/llm-context cut budget")
+
+      expect(result.output).to include("  cut:    budget (session); no budget is set, so as window\n",
+                                       "cut budget: no budget is set, so chi shortens old tool outputs only when the next request " \
+                                       "wouldn't fit the model's window. Set one with /llm-context budget 200k.")
+    end
+
+    it "says what window and off do" do
+      expect(run("/llm-context cut off").output)
+        .to end_with("cut off: a turn that outgrows the model's window fails, and its work is rolled back.")
+      expect(run("/llm-context cut window").output)
+        .to end_with("cut window: chi shortens old tool outputs only when the next request wouldn't fit the model's window.")
+      expect(run("/llm-context cut sometimes").output).to include("unknown llm_context cut sometimes (window, budget, off)")
+    end
   end
 
   it "takes none and off as values, unsets one with default, and goes back to the model's with reset" do

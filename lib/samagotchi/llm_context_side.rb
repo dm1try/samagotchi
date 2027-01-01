@@ -23,8 +23,8 @@ module Samagotchi
     # design 13): what you or a plugin hid or masked (a drop or a replace
     # in force, the always-on kinds) stays out of every later request to a
     # model, the recap, /btw, a plugin's ctx.messages and the objectives
-    # checks too. What the agent forgot to save space (a forget, chi's stale
-    # stubs) is not applied here: it can still be read.
+    # checks too. What only saves space (the agent's forget, chi's stale
+    # stubs and its cut) is not applied here: it can still be read.
     #
     # The entries in their places, never fewer, so every count and position
     # (the recap's covered, block fix's anchor, ToolIds' derived ids) holds.
@@ -68,7 +68,7 @@ module Samagotchi
     # recap that covers it is discarded).
     # @return [Set<Array>]
     def self.hidden_edits(conversation)
-      view = new
+      view = Side.new
       Array(conversation).each_with_index.with_object(Set.new) do |(entry, index), found|
         next unless entry.is_a?(Hash) && LLMContextEdit.drop_on?(entry)
 
@@ -129,6 +129,8 @@ module Samagotchi
     # its left-out steps marked, no note line added to a sent result (that
     # result is not hidden; it goes out as stored).
     class Side < LLMContextView
+      def sends?(edit) = edit.applied? && LLMContextEdit::ALWAYS_ON.include?(edit.kind)
+
       private
 
       def leave_out(_conversation, sent, steps, _group)

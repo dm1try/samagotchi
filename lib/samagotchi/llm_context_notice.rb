@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "cache_confirm"
 require_relative "llm_context_stale"
 require_relative "llm_context_view"
 require_relative "llm_context_refs"
@@ -40,6 +41,9 @@ module Samagotchi
   # step"); a plugin's batch on the stored messages (a command, after_turn)
   # gets the same row between turns (LLMContextBatch.stored_notice, through
   # Engine#announce_stored_edit).
+  #
+  # chi's own cut (LLMContextCut) is a {kind: "cut"} group: "✂ chi shortened
+  # 109 old outputs · frees ~126.0k tokens (the context window was full)".
   module LLMContextNotice
     TYPE = :llm_context_edited
     # A forget's note on the row, at most (the stub keeps all of it).
@@ -48,21 +52,24 @@ module Samagotchi
     # taken off, outside the agent's forget_outputs, whose own row says it).
     RESTORE = "restore"
     WHY = { payoff: "paid off", top_bucket: "the context is nearly full", turn_end: "at turn end",
-            hard_edge: "at the hard edge", overflow: "after a context overflow" }.freeze
+            hard_edge: "at the hard edge", overflow: "after a context overflow",
+            window: "the context window was full", budget: "the budget of %<budget>s was reached" }.freeze
 
     module_function
 
     # @param outcome [LLMContextApply::Outcome] an applied one
     # @param moment [Symbol] :request or :turn_end
+    # @param budget [Integer, nil] the budget a cut's why :budget names, in tokens
     # @return [Hash] the event
-    def event(conversation, outcome, moment:, cwd: Dir.pwd)
+    def event(conversation, outcome, moment:, cwd: Dir.pwd, budget: nil)
       calls = LLMContextStale.paired_runs(conversation).to_h { |run| [run.ref.id, run.call] }
       places = outcome.places.empty? ? outcome.applied.map { |edit| [nil, edit] } : outcome.places
       groups = groups(conversation, places, calls, cwd)
       freed = tokens(outcome.freed_chars)
       event = { type: TYPE, moment: moment.to_s, why: outcome.why.to_s, freed_tokens: freed,
                 tail_tokens: tokens(outcome.tail_chars), staged: outcome.staged,
-                text: text(groups, freed, outcome.why, outcome.staged), groups: groups }
+                text: text(groups, freed, WHY[outcome.why] && format(WHY[outcome.why], budget: CacheConfirm.size_text(budget)),
+                           outcome.staged), groups: groups }
       batches = batches(places)
       batches.empty? ? event : event.merge(batches: batches)
     end
@@ -181,12 +188,14 @@ module Samagotchi
       end
       stale = groups.select { |group| group[:kind] == "stale" }.sum { |group| group[:items].size }
       done << "stubbed #{count(stale, "stale read")}" if stale.positive?
+      cut = groups.select { |group| group[:kind] == "cut" }.sum { |group| group[:items].size }
+      done << "chi shortened #{count(cut, "old output")}" if cut.positive?
       # A restore frees nothing: its row says what it took back (and its
       # caller the cost, LLMContextBatch.stored_notice).
       return "✂ #{done.join(", ")}" if groups.all? { |group| group[:kind] == RESTORE }
 
       frees = freed.positive? ? "frees ~#{k(freed)}" : "frees nothing"
-      frees += " (#{WHY[why]})" if WHY.key?(why)
+      frees += " (#{why})" if why
       line = "✂ #{done.join(", ")} · #{frees}"
       staged.positive? ? "#{line} · #{staged} more staged" : line
     end

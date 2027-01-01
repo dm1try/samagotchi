@@ -167,7 +167,7 @@ RSpec.describe "llm_context_strategy on hosts: entries" do
       path = File.join(dir, "config.yml")
       File.write(path, { "hosts" => { "box" => { "host" => "box", "llm_context_strategy" => %w[stale forget],
                                                  "llm_context_apply" => "turn_end", "llm_context_budget_tokens" => 64_000 },
-                                      "off" => { "host" => "off", "llm_context_strategy" => "none" },
+                                      "off" => { "host" => "off", "llm_context_strategy" => "none", "llm_context_cut" => false },
                                       "plain" => { "host" => "plain" } } }.to_yaml)
 
       hosts = Samagotchi::HostConfig.all(env: {}, path: path)
@@ -176,6 +176,7 @@ RSpec.describe "llm_context_strategy on hosts: entries" do
                                                                    "plain" => nil)
       expect(hosts.transform_values(&:llm_context_apply)).to eq("box" => :turn_end, "off" => nil, "plain" => nil)
       expect(hosts.transform_values(&:llm_context_budget_tokens)).to eq("box" => 64_000, "off" => nil, "plain" => nil)
+      expect(hosts.transform_values(&:llm_context_cut)).to eq("box" => nil, "off" => :off, "plain" => nil)
     end
   end
 end

@@ -22,8 +22,8 @@ module Samagotchi
   # outputs and the working set's drop and undrop — the first two users
   # of what a request sends (LLMContextView, LLMContextApply).
   #
-  # One call is one batch: its ops (a forget, a drop, a replace or a
-  # restore) share a short id — e.g. "b7k2" — saved as `batch` on each edit.
+  # One call is one batch: its ops (a forget, a drop, a replace, chi's own
+  # cut or a restore) share a short id — e.g. "b7k2" — saved as `batch` on each edit.
   # An op names what it acts on by refs (LLMContextRefs): a tool result
   # ("t41"), a step ("step:t41": the usual edit on each of its results plus
   # one LLMContextEdit::SELF edit on its model entry; a forget's first step
@@ -59,19 +59,21 @@ module Samagotchi
       raise "no free edit id in #{ID_DRAWS} draws (#{taken.size} taken)"
     end
 
-    # One op: a forget, a drop, a replace or a restore.
+    # One op: a forget, a drop, a replace, a cut (chi's alone:
+    # LLMContextCut) or a restore.
     # +refs+: what it acts on (LLMContextRefs: a tool result's id "t41", a
     # step "step:t41", any other entry "#57:3fa2"; a restore also a batch
     # id); +keep+/+keep_offset+: a forget's kept line ranges, by id
     # ([[first, last], …] and the offset that turns file lines into body
     # lines); +was+: a drop's, the saved Hash of the edit the output held
     # before it, by id (without one, what the target holds now: one edit per
-    # target, the newer keeps the older); +text+: a replace's text.
-    Op = Data.define(:kind, :refs, :keep, :keep_offset, :was, :text) do
-      def initialize(keep: nil, keep_offset: nil, was: nil, text: nil, **fields) = super
+    # target, the newer keeps the older); +text+: a replace's text;
+    # +texts+: a cut's, what the model reads instead, by output id.
+    Op = Data.define(:kind, :refs, :keep, :keep_offset, :was, :text, :texts) do
+      def initialize(keep: nil, keep_offset: nil, was: nil, text: nil, texts: nil, **fields) = super
     end
 
-    KINDS = %i[forget drop replace restore].freeze
+    KINDS = %i[forget drop replace cut restore].freeze
     # The kinds that need the call's note.
     NOTED = %i[forget replace].freeze
 
@@ -205,7 +207,7 @@ module Samagotchi
       end
     end
 
-    # A forget, a drop or a replace: the edits it builds, per target.
+    # A forget, a drop, a replace or a cut: the edits it builds, per target.
     def edit_op(work, op)
       targets = op.refs.map { |ref| LLMContextRefs.resolve(work.conversation, ref) }
       # A forget's first step keeps its call (no SELF edit on its model
@@ -264,7 +266,7 @@ module Samagotchi
     end
 
     # The edit +op+ saves under +key+ on the entry at +index+: a forget
-    # staged (with its kept lines and offset), a drop or a replace applied
+    # staged (with its kept lines and offset), any other applied
     # (never staged), keeping what the target held before it (+was+).
     def build(work, op, key, index)
       fields = { id: key, note: work.request.note.to_s, by: work.actor, staged_at: work.now, batch: work.batch_id }
@@ -276,8 +278,11 @@ module Samagotchi
 
       held = work.conversation[index][:edits]
       was = op.was ? op.was[key] : (held[key] if held.is_a?(Hash))
-      LLMContextEdit.new(kind: op.kind, applied_at: work.now, was: was, text: op.kind == :replace ? op.text.to_s : nil,
-                         **fields)
+      text = case op.kind
+             when :replace then op.text.to_s
+             when :cut then op.texts.fetch(key)
+             end
+      LLMContextEdit.new(kind: op.kind, applied_at: work.now, was: was, text: text, **fields)
     end
 
     # A restore: each target's edits taken off, their +was+ put back (a

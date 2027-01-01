@@ -220,6 +220,8 @@ module Samagotchi
         LLMContextApply.apply!(conversation, llm_context, model: settings&.model_name, overflow: @tool_host.llm_context_overflow.for_apply(**), **)
       end
 
+      def llm_context_cut = @tool_host.llm_context_cut(turn_context)
+
       # The pending overflow flag after a +response+ (LLMContextOverflow#succeeded!).
       def request_succeeded!(response, window)
         @tool_host.llm_context_overflow.succeeded!(response.finish_reason, { total_tokens: response.usage&.total_tokens }, window, exceeded: response.window_exceeded)
@@ -471,7 +473,7 @@ module Samagotchi
                                                              emit: method(:emit), turn_id: @turn_context.id,
                                                              tally: wipe_tally)
           @pass = LLMContextPass.new(conversation, @context, overflow: loop.llm_context_overflow, emit: method(:emit),
-                                                             apply: loop.method(:apply_llm_context!))
+                                                             apply: loop.method(:apply_llm_context!), cut: loop.llm_context_cut)
         end
 
         def call(max_iterations:, cap:)

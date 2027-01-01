@@ -45,7 +45,8 @@ on frontier models" (both layers with a budget). The pieces:
   output again, outside the apply rule (the result says the tail the server reads again, and `ContextStatus#edited!`
   restarts the estimate). A read whose stub was sent isn't restored; a staged one is.
 - **Which edits are sent** is one predicate, `LLMContextView#sends?(edit)`: applied, and its kind one of the view's
-  layers or always on (`LLMContextEdit::ALWAYS_ON`: `:drop`, `:replace`). The view stubs by it and `WorkingSet` decides "still sent" by it. The view's layers are
+  layers or always sent (`LLMContextEdit::ALWAYS_SENT`: `:drop`, `:replace` and chi's own `:cut`; `ALWAYS_ON` is the
+  first two, what is *hidden*: a side request reads a cut output whole). The view stubs by it and `WorkingSet` decides "still sent" by it. The view's layers are
   `LLMContextStrategy::LAYERS` (`stale`, `forget`), the strategy's words, not `LLMContextEdit::KINDS`: whatever a
   caller passes as the strategy, an edit kind no strategy names never becomes a layer that `LLMContextApply.apply!` would
   hand to `LLMContextApply.run!`. Both loops build their view with `LLMContextView.for(llm_context)` (the turn's

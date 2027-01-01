@@ -218,7 +218,8 @@ module Samagotchi
         on_stream_event: on_stream_event, cancel_controller: cancel_controller, cap: cap,
         emit: emit,
         pass: LLMContextPass.new(conversation, context, overflow: @tool_host.llm_context_overflow, emit: dumping_status(emit),
-                                                        apply: @tool_host.method(:apply_llm_context!))
+                                                        apply: @tool_host.method(:apply_llm_context!),
+                                                        cut: @tool_host.llm_context_cut(@tool_host.context))
       )
     end
 
@@ -313,7 +314,7 @@ module Samagotchi
     # One streamed request, under the generation's own controller: a
     # plugin's stop_generation cuts it alone, and the turn goes on (a cut).
     # A request the host refuses as too long is asked once more when trims
-    # were waiting (the block formats it again, with them applied).
+    # were waiting or chi cut it (the block formats it again, without them).
     # Ends with its :generation_completed (and, unless cut, the
     # after_generation hook).
     def generate(turn, request)

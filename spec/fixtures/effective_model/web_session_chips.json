@@ -11,6 +11,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "thinking": {
@@ -32,6 +33,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": {
           "strategy": [
             "stale"
@@ -62,6 +64,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "thinking": {
@@ -87,6 +90,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": {
           "strategy": [
             "stale"
@@ -121,6 +125,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "thinking": {
@@ -146,6 +151,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": {
           "strategy": [
             "stale"
@@ -180,6 +186,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "thinking": {
@@ -201,6 +208,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": {
           "strategy": [
             "stale"
@@ -231,6 +239,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "thinking": {
@@ -252,6 +261,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": {
           "strategy": [
             "stale"
@@ -296,6 +306,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "thinking": {
@@ -317,6 +328,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "thinking": {

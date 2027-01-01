@@ -10,7 +10,7 @@ import {
 } from "../../../lib/samagotchi/web/public/settings_panel.js";
 import { markupOf } from "./dom_shim.js";
 
-const LLM_CONTEXT = { strategy: "stale", apply: "payoff", budget_tokens: 64000, own: null };
+const LLM_CONTEXT = { strategy: "stale", apply: "payoff", budget_tokens: 64000, cut: "window", own: null };
 const labels = (segments) => segments.map((s) => `${s.label}${s.pressed ? "*" : ""}`);
 
 test("the Thinking and Context segments: follow the model first, the choice pressed; null without the summary", () => {
@@ -20,6 +20,7 @@ test("the Thinking and Context segments: follow the model first, the choice pres
   assert.equal(thinkingSegments(null, null), null);
   assert.equal(contextSegments({ strategy: null }, null), null);
   assert.equal(contextWords({ strategy: ["stale"], apply: "turn_end" }), "stale · apply turn_end");
+  assert.equal(contextWords({ budget_tokens: 200000, cut: "budget" }), "budget 200000 · cut budget");
 });
 
 test("a row of segments: its label names the group, each segment its act and pressed state", () => {
@@ -57,6 +58,18 @@ test("the disclosure's fields: the model's apply and budget as the defaults, the
   assert.match(markupOf(sentAnywayTemplate("Gone.", "x-clear")), /Gone\.\s+<button type="button" class="sset-link" data-act="x-clear">Clear<\/button>/);
 });
 
+test("the disclosure's Cut: each choice with what it does, the model's as the default, none for an older worker", () => {
+  const markup = markupOf(contextMoreTemplate(LLM_CONTEXT, { cut: "budget" }, null));
+  assert.match(markup, /<span>Cut<\/span><span class="select-wrap"><select\s+name="cut"><option value="default">default<\/option>/);
+  assert.match(markup, /<option value="window">window: when the model's window is full<\/option>/);
+  assert.match(markup, /<option value="budget" selected="">budget: at the budget too<\/option>/);
+  assert.match(markup, /<option value="off">off: never<\/option>/);
+  assert.match(markupOf(contextMoreTemplate(LLM_CONTEXT, null, null)), /<option value="default" selected="">default \(window\)<\/option>/);
+
+  const { cut: _cut, ...older } = LLM_CONTEXT;
+  assert.doesNotMatch(markupOf(contextMoreTemplate(older, null, null)), /name="cut"/);
+});
+
 test("the panel: heading and kind, the rows in the caller's order (null skipped), the disclosure and note", () => {
   const ctx = contextSegments(LLM_CONTEXT, null);
   const rows = [
@@ -69,12 +82,12 @@ test("the panel: heading and kind, the rows in the caller's order (null skipped)
   assert.match(closed, /<strong>Session settings<\/strong><span class="ctx-pop-kind">this session<\/span>/);
   assert.ok(closed.indexOf("sset-rh-label") < closed.indexOf("sset-ctx-label"));
   assert.ok(closed.indexOf("sset-ctx-label") < closed.indexOf("Thinking low: sent anyway."));
-  assert.match(closed, /data-act="ctx-more" aria-expanded="false">Apply and budget ▸/);
+  assert.match(closed, /data-act="ctx-more" aria-expanded="false">Apply, budget and cut ▸/);
   assert.doesNotMatch(closed, /sset-ctx-form/);
   assert.match(closed, /<div class="ctx-pop-meta">Soon\.<\/div>$/);
   rows[2].more.open = true;
   const open = markupOf(settingsPanelTemplate({ heading: "New session", rows, note: "N." }));
   assert.doesNotMatch(open, /ctx-pop-kind/);
-  assert.match(open, /aria-expanded="true">Apply and budget ▾/);
+  assert.match(open, /aria-expanded="true">Apply, budget and cut ▾/);
   assert.match(open, /<form class="sset-ctx-form">/);
 });

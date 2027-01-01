@@ -644,6 +644,18 @@ test("llmContextHover: a plugin's dropped steps and a replace name who made them
   assert.match(hover, /^Dropped by loop-guard: repeated call\n  step step:t2\nEdited by the user: API key\n  message #6:3fa2\n/);
 });
 
+test("llmContextHover: chi's cut is one count line, not a name per output", () => {
+  const items = Array.from({ length: 109 }, (_, n) => ({ id: `t${n}`, tool: "read", title: `lib/cart_${n}.rb` }));
+  const hover = llmContextHover({ freed_tokens: 126000, tail_tokens: 90000, groups: [{ kind: "cut", note: "", by: "chi", items }] });
+  assert.equal(hover, [
+    "Shortened by chi: 109 old outputs, each with where to read it again",
+    "frees ~126000 tokens; the server reads ~90000 tokens again",
+    "Sent from the next request on.",
+    "The session keeps the originals.",
+  ].join("\n"));
+  assert.match(llmContextHover({ groups: [{ kind: "cut", items: items.slice(0, 1) }] }), /^Shortened by chi: 1 old output, /);
+});
+
 test("llmContextHover: a plugin's restore names who took it back", () => {
   const hover = llmContextHover({ moment: "turn_end", groups: [
     { kind: "restore", note: "", by: "plugin:loop-guard", items: [{ kind: "step", ref: "step:t2" }] },

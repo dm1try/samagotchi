@@ -161,11 +161,14 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
     expect(run("--new", "--llm-context", "stale", "--llm-context-budget=off", "-m", "hi")).to eq(0), err.string
     expect(spawned.last[:setup].llm_context).to eq(Samagotchi::LLMContextOverride.new(strategy: [:stale], budget_tokens: 0))
 
+    expect(run("--new", "--llm-context-budget", "200k", "--llm-context-cut", "budget", "-m", "hi")).to eq(0), err.string
+    expect(spawned.last[:setup].llm_context).to eq(Samagotchi::LLMContextOverride.new(budget_tokens: 200_000, cut: :budget))
+
     expect(run("--new", "--llm-context-apply", "later", "-m", "hi")).to eq(2)
     expect(err.string).to include("unknown llm_context apply later")
     expect(run("--llm-context", "stale", "-m", "hi", "3fa2")).to eq(2)
     expect(err.string).to include("--llm-context needs --new")
-    expect(spawned.size).to eq(1)
+    expect(spawned.size).to eq(2)
   end
 
   it "takes no ids: one new session per call" do

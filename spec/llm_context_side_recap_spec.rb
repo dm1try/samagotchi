@@ -205,4 +205,14 @@ RSpec.describe "The recap after a mask" do
     expect(recap.state[:text]).to eq("They pasted #{mark}.")
     expect(prompts).to be_empty
   end
+
+  it "keeps a recap when chi only cut an old output: nothing was hidden" do
+    session.messages = EditCases.chat_entries([*items, [:step, "t1", "execute", { "command" => "ls" }, "config.rb", ""], [:answer, "ok"]])
+    copy = engine.clone_messages(session.messages)
+    EditCases.cut!(copy, "t1" => "(removed by chi)")
+    engine.replace_messages(copy, expected: engine.messages_read)
+
+    expect(recap.state[:text]).to eq("They pasted #{mark}.")
+    expect(prompts).to be_empty
+  end
 end

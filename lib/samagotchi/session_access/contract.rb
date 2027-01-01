@@ -48,6 +48,7 @@ module Samagotchi
         "send --llm-context" => SUPPORTED,
         "send --llm-context-apply" => SUPPORTED,
         "send --llm-context-budget" => SUPPORTED,
+        "send --llm-context-cut" => SUPPORTED,
         "send --thinking" => SUPPORTED,
         "send --toolkit" => SUPPORTED,
         "send --tool" => SUPPORTED,
@@ -194,7 +195,7 @@ module Samagotchi
       # config: LOCAL_ONLY without being listed.
       RUN = {
         SUPPORTED => %w[--attach --resume -p --prompt --model --thinking --llm-context --llm-context-apply
-                        --llm-context-budget --toolkit --tool --no-tool --set --bundle --parent-answers --no-interrupt
+                        --llm-context-budget --llm-context-cut --toolkit --tool --no-tool --set --bundle --parent-answers --no-interrupt
                         --no-default-input --dir --version -h --help],
         LOCAL_ONLY => %w[--non-interactive -v --verbose --append-system-prompt --memory --mute --profile
                          --port --open --new-token --tunnel --start-dir --scope --web-markdown --no-web-markdown]

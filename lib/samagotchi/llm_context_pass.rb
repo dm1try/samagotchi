@@ -12,9 +12,13 @@ module Samagotchi
   # the loop measures its own request (the block), and gives its own
   # #apply_llm_context!.
   #
+  # A request that still wouldn't fit the model's window, or is at the
+  # budget where the user chose that, is cut (LLMContextCut): old tool
+  # outputs go as short pointers.
+  #
   # And after a request the host refused as too long (#after_overflow): the
-  # waiting edits all go in, so the loop can ask the same step once more
-  # instead of failing the turn and its work.
+  # waiting edits all go in and the request is cut, so the loop can ask the
+  # same step once more instead of failing the turn and its work.
   class LLMContextPass
     # One measure of the request about to be sent: its text's chars, its
     # images' estimated tokens, and the native loop's prompt, images and
@@ -28,12 +32,19 @@ module Samagotchi
     # @param overflow [LLMContextOverflow] the session's flag
     # @param emit [#call] takes the stream events (the ✂ row, :context_status)
     # @param apply [#call] the loop's #apply_llm_context! → LLMContextApply::Outcome
-    def initialize(conversation, context, overflow:, emit:, apply:)
+    # @param cut [LLMContextCut::Trigger, nil] chi's own cut (ToolHost
+    #   #llm_context_cut); nil: off
+    def initialize(conversation, context, overflow:, emit:, apply:, cut: nil)
       @conversation = conversation
       @context = context
       @overflow = overflow
       @emit = emit
       @apply = apply
+      @cut = cut
+      # The last request's estimated tokens and its real window, for a cut
+      # after its refusal.
+      @size = 0
+      @window = nil
     end
 
     # Before a request. The size is taken before the apply, so hard_edge
@@ -49,6 +60,7 @@ module Samagotchi
       outcome = @apply.call(@conversation, context: @context, emit: @emit, prompt_chars: measured.chars, window: window,
                                            image_tokens: measured.image_tokens)
       measured = yield if outcome.applied?
+      measured = yield if line && cut_before?(measured, window, iteration)
       return measured unless window
 
       event = @context.observe(measured.chars, iteration_index: iteration - 1, window: window, image_tokens: measured.image_tokens,
@@ -62,19 +74,37 @@ module Samagotchi
     end
 
     # The step's request failed with +error+. A context overflow applies
-    # every waiting edit, under every rule (the flag it sets), and says the
+    # every waiting edit, under every rule (the flag it sets), cuts, and says the
     # step starts over: what it streamed so far is void. How much it frees
     # doesn't matter: a refused request makes no answer, so asking is cheap,
     # and the window to check it against is the one just found wrong.
-    # @return [Boolean] whether something was applied, so asking again may help
+    # @return [Boolean] whether something was applied or cut, so asking again may help
     def after_overflow(error, iteration:)
       return false unless error.context_overflow?
 
       @overflow.note!(error)
-      return false unless @apply.call(@conversation, context: @context, emit: @emit).applied?
+      applied = @apply.call(@conversation, context: @context, emit: @emit).applied?
+      return false unless cut?(iteration, refused: true) || applied
 
       @emit.call({ type: :generation_retrying, iteration: iteration, restarted: true, reason: LLMContextOverflow::REASON,
                    status: error.status, error_class: error.class.name, error_message: error.message })
+      true
+    end
+
+    private
+
+    # Before a request: sizes it, and cuts when it is over the limit.
+    def cut_before?(measured, window, iteration)
+      return false unless @cut
+
+      @size, @window = @context.prompt_size(measured.chars, window: window, image_tokens: measured.image_tokens)
+      cut?(iteration)
+    end
+
+    def cut?(iteration, refused: false)
+      return false unless @cut&.call(@conversation, size: @size, window: @window, refused: refused, iteration: iteration, emit: @emit)
+
+      @context.edited!
       true
     end
   end

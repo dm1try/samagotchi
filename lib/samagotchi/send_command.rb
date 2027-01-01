@@ -65,6 +65,7 @@ module Samagotchi
       f.value "--llm-context", key: :llm_strategy
       f.value "--llm-context-apply", key: :llm_apply
       f.value "--llm-context-budget", key: :llm_budget
+      f.value "--llm-context-cut", key: :llm_cut
       f.value "--thinking"
       f.value "--toolkit"
       f.value "--tool", key: :tools, repeat: true
@@ -226,8 +227,8 @@ module Samagotchi
 
     # The --llm-context* option keys, and their fields.
     LLM_CONTEXT_FLAGS = { llm_strategy: "--llm-context", llm_apply: "--llm-context-apply",
-                          llm_budget: "--llm-context-budget" }.freeze
-    LLM_CONTEXT_FIELDS = { llm_strategy: :strategy, llm_apply: :apply, llm_budget: :budget_tokens }.freeze
+                          llm_budget: "--llm-context-budget", llm_cut: "--llm-context-cut" }.freeze
+    LLM_CONTEXT_FIELDS = { llm_strategy: :strategy, llm_apply: :apply, llm_budget: :budget_tokens, llm_cut: :cut }.freeze
     # --tool / --no-tool's option keys.
     TOOLKIT_FLAGS = { tools: "--tool", no_tools: "--no-tool" }.freeze
 

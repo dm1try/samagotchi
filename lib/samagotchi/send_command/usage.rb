@@ -45,9 +45,11 @@ module Samagotchi
                     session continued already (naming the next link) or
                     with delegates still open
         --model M   (--new) its model; default the configured one
-        --llm-context LAYERS, --llm-context-apply RULE, --llm-context-budget N
+        --llm-context LAYERS, --llm-context-apply RULE, --llm-context-budget N,
+        --llm-context-cut WHEN
                     (--new) its own LLM context strategy (none, stale,forget),
-                    apply rule and budget (64k, off), as chi takes them
+                    apply rule, budget (64k, off) and cut (window, budget,
+                    off), as chi takes them
         --thinking LEVEL
                     (--new) its own thinking level (#{Thinking::LEVELS.join(", ")};
                     default: none of its own), above a process

@@ -11,7 +11,7 @@ import {
 import { markupOf } from "./dom_shim.js";
 
 const THINKING = { level: "high", source: "models: qwen", own: null };
-const LLM_CONTEXT = { strategy: "none", apply: "payoff", budget_tokens: null, own: null };
+const LLM_CONTEXT = { strategy: "none", apply: "payoff", budget_tokens: null, cut: "window", own: null };
 
 const labels = (segments) => segments.map((s) => `${s.label}${s.pressed ? "*" : ""}`);
 
@@ -129,6 +129,17 @@ test("Apply and budget: a disclosure, open when the choice has them; a bad budge
   p.button.click();
   assert.ok(p.pop.querySelector(".sset-ctx-form")); // open: the choice has a budget
   assert.equal(p.pop.querySelector(".sset-ctx-form").elements.budget.value, "64000");
+});
+
+test("a new session's cut is set in the disclosure, which opens with it, and shows on the chip", (t) => {
+  const p = panel(t, { choice: { llmContext: { cut: "off" } } });
+  p.button.click();
+  const form = p.pop.querySelector(".sset-ctx-form");
+  form.elements.cut.value = "budget";
+  form.elements.budget.value = "200k";
+  form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  assert.deepEqual(p.state.llmContext, { cut: "budget", budget_tokens: 200000 });
+  assert.equal(overrides({ llmContext: p.state.llmContext, llmContextSummary: LLM_CONTEXT }).llmContext.text, "ctx budget 200000 · cut budget");
 });
 
 // "default" on the Context row follows the model for all of it: a set apply

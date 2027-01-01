@@ -74,7 +74,7 @@ module Samagotchi
       of(registry, ModelChoice.new(name: name, typed: session.model_typed || name))
     end
 
-    # A saved session's LLM context strategy, apply rule and budget, each
+    # A saved session's LLM context strategy, apply rule, budget and cut, each
     # with where it came from (LLMContextStrategy::Explained#summary), as
     # its worker would resolve them; nil when they can't be (an unreadable
     # config, a model that resolves nowhere). From config and the registry

@@ -82,6 +82,15 @@ RSpec.describe LLMContextBench::CLI do
     end
   end
 
+  it "reads chi's own sessions folder without one named" do
+    sessions = File.join(dir, "samagotchi", "sessions")
+    FileUtils.mkdir_p(sessions)
+    BenchFixtures.write_session(sessions, messages: BenchFixtures.chat_messages, id: "cccccccc-0000-4000-8000-000000000000")
+
+    expect(run("--json", "--no-profile", "--min-turn-tool", "0", env: { "XDG_STATE_HOME" => dir })).to eq(0), err.string
+    expect(JSON.parse(out.string)["sessions"]).to eq(1)
+  end
+
   it "refuses a folder that isn't there" do
     expect(run(File.join(dir, "missing"))).to eq(2)
     expect(err.string).to include("no sessions directory")

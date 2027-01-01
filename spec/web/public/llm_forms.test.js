@@ -22,13 +22,14 @@ const elOf = (template) => {
   return el.firstElementChild;
 };
 
-test("hasForm / formClasses: a text is a form; a drop or forget (or no kind) is a stub, a replace an edited text", () => {
+test("hasForm / formClasses: a text is a form; a drop, a forget or chi's cut (or no kind) is a stub, a replace an edited text", () => {
   assert.equal(hasForm(null), false);
   assert.equal(hasForm({ edit: "b1" }), false);
   assert.equal(hasForm({ text: "" }), true);
   assert.equal(formClasses(null), "");
   assert.equal(formClasses({ text: "x", kind: "drop" }), " llm-edited llm-stub");
   assert.equal(formClasses({ text: "x", kind: "forget" }), " llm-edited llm-stub");
+  assert.equal(formClasses({ text: "x", kind: "cut" }), " llm-edited llm-stub");
   assert.equal(formClasses({ text: "x" }), " llm-edited llm-stub");
   assert.equal(formClasses({ text: "x", kind: "replace" }), " llm-edited");
 });
