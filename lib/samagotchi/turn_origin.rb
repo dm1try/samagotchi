@@ -59,6 +59,13 @@ module Samagotchi
     # participant's author): not a schedule, an agent, or one naming no sender.
     def owner? = ClientId.owner?(client_id) && !participant?
 
+    # Whether the owner typed it on a screen: an attached terminal or a web
+    # tab. Not chi send's, a script's with no client id (web:unnamed) or a
+    # restart's (web:restart).
+    def typed?
+      owner? && ClientId.interactive?(client_id) && ![ClientId::WEB_UNNAMED, ClientId::WEB_RESTART].include?(client_id)
+    end
+
     # Whether a human sent the turn (ClientId.human?: a missing client is).
     def human? = ClientId.human?(client_id)
 

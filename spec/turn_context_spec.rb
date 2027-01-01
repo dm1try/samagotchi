@@ -7,7 +7,7 @@ RSpec.describe Samagotchi::TurnContext do
   it "none is the owner's turn outside an Engine: no session, no controller, fresh git, the given settings" do
     none = described_class.none
     expect(none).to have_attributes(session: nil, origin: Samagotchi::TurnOrigin::NONE, author: nil, controller: nil,
-                                    settings: Samagotchi::LLM::TurnSettings.none, surface: nil)
+                                    settings: Samagotchi::LLM::TurnSettings.none, surface: nil, prompt: nil)
     expect(none.git).to be_a(Samagotchi::Guardrails::GitInfo)
     expect(none.git).not_to equal(described_class.none.git)
     expect(none).to be_frozen

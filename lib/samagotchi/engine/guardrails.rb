@@ -1,11 +1,13 @@
 # frozen_string_literal: true
 
+require_relative "../speaker"
+
 module Samagotchi
   class Engine
     # The tool guardrails (GuardrailWiring, forwarded): who answers an
     # approval, the rules and approvals, their state dir, and the load
     # warnings the first turn announces. Writes @state_dir,
-    # @guardrail_failures_announced; reads @guardrail_wiring,
+    # @guardrail_failures_announced; reads @guardrail_wiring, @turn_state,
     # @guardrail_failures, @plugin_failures, @hook_routes.
     module GuardrailsPart
       # ── Guardrails ─────────────────────────────────────────────────────────────
@@ -86,6 +88,20 @@ module Samagotchi
       def request_approval(verdict)
         @guardrail_wiring.request_approval(verdict, turn_context || last_turn_context)
       end
+
+      # Whether another line came for the running +turn+ after its prompt:
+      # one merged into it, or a person's that waits for the next boundary
+      # (it may take the request back). True too when the turn's prompt isn't
+      # found in its conversation; a probe that raises, raises.
+      # @param turn [TurnContext]
+      def more_lines?(turn)
+        messages = live_conversation&.dup
+        prompt = messages&.rindex { |message| Speaker.turn_prompt?(message) && message[:turn_id] == turn.id }
+        return true if prompt.nil? || messages.drop(prompt + 1).any? { |message| Speaker.input?(message) }
+
+        !!@turn_state.input_waiting&.call(person: true)
+      end
+      private :more_lines?
     end
   end
 end

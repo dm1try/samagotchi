@@ -56,7 +56,8 @@ module Samagotchi
       attr_accessor :context, :targets
       # The scope the user allowed an ask for ("once", "session", …).
       attr_accessor :scope
-      # System 1's judgment that decided an ask, when it did: {id:, p:}.
+      # System 1's judgment that decided an ask, when it did: {id:, p:}, and
+      # {via: "message", asked_p:} when the user's own message asked for the call.
       attr_accessor :judgment
 
       # An ask no stored approval answers (Gate#settle_ask): the one a
@@ -222,6 +223,10 @@ module Samagotchi
                      note: p ? "auto-allowed by System 1 (p=#{format("%.2f", p.to_f)})" : "auto-allowed by System 1" }
         activity[:judgment_id] = facts[:id] if facts[:id]
         activity[:p] = p if p
+        if facts[:via] == "message"
+          activity.merge!(via: facts[:via], asked_p: facts[:asked_p],
+                          note: "auto-allowed: you asked for it (System 1, p=#{format("%.2f", facts[:asked_p].to_f)})")
+        end
         activity.compact
       end
 

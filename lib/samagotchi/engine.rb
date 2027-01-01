@@ -538,6 +538,13 @@ module Samagotchi
           system_one_recording(SystemOne::Client.from_config(host_registry: @host_registry, mode: Config.get("guardrails.system_one.mode")),
                                SystemOne::ApprovalQuestion::JUDGMENT, @session)
         },
+        # The same judge for the second question (an approval given in the
+        # message), its runs under their own name.
+        system_one_message: lambda {
+          system_one_recording(SystemOne::Client.from_config(host_registry: @host_registry, mode: Config.get("guardrails.system_one.mode")),
+                               SystemOne::MessageApprovalQuestion::JUDGMENT, @session)
+        },
+        more_lines: ->(turn) { more_lines?(turn) },
         system_one_runs: -> { system_one_runs },
         cancel_controller: -> { active_cancel_controller },
         # A participant's turn: their name on the owner's card, their
@@ -1000,6 +1007,8 @@ module Samagotchi
       # A participant's Verify fresh child: every turn is theirs (their
       # author, boundary and cap), whoever started it.
       origin = session.verify_fresh.origin_for(origin) if session.verify_fresh
+      # A page's button wrote a Verify's or a Revise's text.
+      typed = prompt unless continue || verify || revises
       verify = @verify_anchors.verified(session, VerifyAnchor.from(verify), state_dir: session_state_dir)
       # Track the active session for recap and status snapshot.
       @session = session
@@ -1011,7 +1020,7 @@ module Samagotchi
       effective_controller = cancel_controller || CancellationController.new
       # The turn's context, whole before the turn is published: who queued
       # it, a participant's mode (participants.json), git asked afresh.
-      context = new_turn_context(session, origin, effective_controller, id || SecureRandom.uuid)
+      context = new_turn_context(session, origin, effective_controller, id || SecureRandom.uuid, prompt: typed)
       # The turn runs, with its context, controller and sink, in one step:
       # a Stop, a plugin's card or its ctx.turn_author from another thread
       # never sees a running turn without them (or with the last turn's).
@@ -1032,10 +1041,11 @@ module Samagotchi
     # A new turn's TurnContext (#begin_turn): the gate's turn facts
     # (GuardrailWiring#begin_turn), the session's folders. Its settings and
     # model come in #generate.
-    def new_turn_context(session, origin, controller, id)
+    # @param prompt [String, nil] the text typed for it (TurnContext#prompt)
+    def new_turn_context(session, origin, controller, id, prompt: nil)
       start = @guardrail_wiring.begin_turn(origin, session: session)
       TurnContext.new(id: id, session: session, origin: origin, author: origin.participant_author,
-                      participant_mode: start.mode, participant: start.participant, controller: controller,
+                      participant_mode: start.mode, participant: start.participant, prompt: prompt, controller: controller,
                       unattended: UnansweredLimit.unattended?(origin, session_id: session.id, state_dir: session_state_dir),
                       cwd: session.working_directory, session_dir: turn_session_dir(session),
                       state_dir: session_state_dir, git: start.git, settings: nil, model_key: nil,

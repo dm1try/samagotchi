@@ -23,6 +23,8 @@ module Samagotchi
   # +participant+ that participant's Participants::Entry (participants.json), nil for none
   # +unattended+ whether nobody is there for the turn (UnansweredLimit.unattended?):
   #   its questions get the short limit
+  # +prompt+     the text the turn was sent with, nil when nobody typed one for it: a continue, a wake,
+  #   a Verify or Revise turn (GuardrailWiring: did the owner's message ask for this call?)
   # +controller+ the turn's CancellationController (live: its cancel state); a thread
   #   off the turn cancels through TurnState#controller, never through this
   # +cwd+        the session's working directory (nil: the process's, Dir.pwd)
@@ -40,7 +42,7 @@ module Samagotchi
   # Only the turn thread replaces it (TurnState#replace_context), one frozen
   # value per write; other threads read the published one (Engine#turn_context,
   # Engine#last_turn_context).
-  TurnContext = Data.define(:id, :session, :origin, :author, :participant_mode, :participant, :unattended, :controller,
+  TurnContext = Data.define(:id, :session, :origin, :author, :participant_mode, :participant, :unattended, :prompt, :controller,
                             :cwd, :session_dir, :state_dir, :git, :settings, :model_key, :fallback_model_key, :model_name,
                             :surface) do
     # A context outside an Engine turn (a bare tool host, a spec, the bundle
@@ -49,7 +51,7 @@ module Samagotchi
     # @return [TurnContext]
     def self.none(**fields)
       new(id: nil, session: nil, origin: TurnOrigin::NONE, author: nil, participant_mode: nil, participant: nil,
-          unattended: false, controller: nil, cwd: nil, session_dir: nil, state_dir: nil, git: Guardrails::GitInfo.new,
+          unattended: false, prompt: nil, controller: nil, cwd: nil, session_dir: nil, state_dir: nil, git: Guardrails::GitInfo.new,
           settings: LLM::TurnSettings.none, model_key: nil, fallback_model_key: nil, model_name: nil, surface: nil,
           **fields)
     end

@@ -717,6 +717,21 @@ RSpec.describe Samagotchi::Bridge do
       expect(lines.first).to include("run_id" => id, "value" => "should_have_asked", "by" => "user", "strength" => "strong")
     end
 
+    it "labels a call your message approved, which takes it out of the rule's record" do
+      start_bridge
+      log = Samagotchi::SystemOne::Log.new(dir: Samagotchi::Guardrails::Approvals.dir_for(state_dir))
+      ids = Array.new(5) do
+        log.judgment(session_id: @session.id, rule: "git-push", decision: "auto", via: "message", p: 0.93, asked_p: 0.97, message_approval: "on")
+      end
+      record = -> { Samagotchi::SystemOne::Record.new(log.entries, rule: "git-push") }
+      expect(record.call.qualifies?(threshold: 0.8, min_record: 5)).to be true
+      client = Samagotchi::BridgeClient.new(session_id: @session.id, port: @bridge_port, secret: @bridge_secret)
+
+      expect(client.mark_system_one_wrong(judgment_id: ids.last).status).to eq(200)
+      expect(record.call.qualifies?(threshold: 0.8, min_record: 5)).to be false
+      expect(record.call.short?(threshold: 0.8, min_record: 5)).to be false
+    end
+
     it "labels this session's System 1 auto-allow and returns 404 for an unknown judgment" do
       start_bridge
       log = Samagotchi::SystemOne::Log.new(dir: Samagotchi::Guardrails::Approvals.dir_for(state_dir))
