@@ -1768,7 +1768,9 @@ RSpec.describe Samagotchi::Web::App do
         { "role" => "assistant", "content" => "answer" },
         { "role" => "user", "content" => "second" }
       ])
-      expect(payload["current_turn"]["parts"]).to eq([{ "kind" => "text", "text" => "so far" }])
+      # The running turn's content goes out once, as the replay's events.
+      expect(payload["current_turn"]).to eq("prompt" => "second", "pending_question" => { "id" => "q1", "status" => "pending" })
+      expect(body.first.scan("so far").size).to eq(1)
       expect(payload["queued"].map { |q| q["prompt"] }).to eq(["next"])
       expect(payload["queued_commands"]).to eq([{ "command_id" => "c1", "client_id" => "tui:1", "line" => "/model x" }])
       expect(payload["running_command"]).to include("command_id" => "c0", "line" => "! sleep 9")
@@ -3808,12 +3810,12 @@ RSpec.describe Samagotchi::Web::App do
         expect(status).to eq(200)
         expect(headers["Cache-Control"]).to eq("no-cache")
         etag = headers["ETag"]
-        expect(etag).to match(/\A"[0-9a-f]{32}"\z/)
+        expect(etag).to match(%r{\AW/"[0-9a-f]{32}"\z})
         expect(body.first.bytesize).to eq(headers["Content-Length"].to_i)
 
         status, headers, body = app.call(env_for(path, headers: { "HTTP_IF_NONE_MATCH" => etag }))
         expect([status, headers["ETag"], headers["Cache-Control"], body]).to eq([304, etag, "no-cache", []])
-        expect(app.call(env_for(path, headers: { "HTTP_IF_NONE_MATCH" => %(W/#{etag}, "x") }))[0]).to eq(304)
+        expect(app.call(env_for(path, headers: { "HTTP_IF_NONE_MATCH" => %(#{etag.delete_prefix("W/")}, "x") }))[0]).to eq(304)
         expect(app.call(env_for(path, headers: { "HTTP_IF_NONE_MATCH" => '"stale"' }))[0]).to eq(200)
       end
       expect(app.call(env_for("/assets/app.js"))[1]["ETag"]).not_to eq(app.call(env_for("/assets/turn_block.js"))[1]["ETag"])

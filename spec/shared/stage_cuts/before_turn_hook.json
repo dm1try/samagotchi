@@ -72,25 +72,6 @@
             "client_id": "web:me"
           },
           "continue": false,
-          "parts": [
-            {
-              "kind": "notice",
-              "event": {
-                "type": "question_requested",
-                "pending_question": {
-                  "id": "h1",
-                  "kind": "hook",
-                  "hook": "gate",
-                  "question": "Start this turn?",
-                  "options": [
-                    "Yes",
-                    "No"
-                  ],
-                  "status": "pending"
-                }
-              }
-            }
-          ],
           "pending_question": {
             "id": "h1",
             "kind": "hook",
@@ -177,41 +158,6 @@
             "client_id": "web:me"
           },
           "continue": false,
-          "parts": [
-            {
-              "kind": "notice",
-              "event": {
-                "type": "question_requested",
-                "pending_question": {
-                  "id": "h1",
-                  "kind": "hook",
-                  "hook": "gate",
-                  "question": "Start this turn?",
-                  "options": [
-                    "Yes",
-                    "No"
-                  ],
-                  "status": "pending"
-                }
-              }
-            },
-            {
-              "kind": "notice",
-              "event": {
-                "type": "question_answered",
-                "id": "h1",
-                "answer": {
-                  "selected": [
-                    "Yes"
-                  ]
-                }
-              }
-            },
-            {
-              "kind": "generation",
-              "iteration": 1
-            }
-          ],
           "pending_question": null,
           "turn_id": "turn-bh",
           "at": "2026-11-12T10:00:00.000+01:00"

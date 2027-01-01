@@ -1535,9 +1535,9 @@ What each level adds:
   it is (`cache_miss`; [Reading the numbers](internals/prompt-caching.md#reading-the-numbers)).
   A session that opens slowly in the browser says where the time went, in two records: `show_slow` (chi web took
   500 ms or more to answer: `ms`, of it `snapshot_ms` waiting for the session's worker and `rest_ms` in chi web,
-  `bytes`, `running`) and `open_slow` (the page took 1 s or more from the click to the drawn conversation: `ms`, of it
+  `bytes` of the answer before compression, `running`) and `open_slow` (the page took 1 s or more from the click to the drawn conversation: `ms`, of it
   `wait_ms` until the answer came, `read_ms` to receive it, `draw_ms` to draw it; `events` replayed for the running
-  turn, `bytes`, `tries`). A long `wait_ms` with no `show_slow` beside it, or a long `read_ms`, is the connection.
+  turn, `sent_bytes` as they went over the connection, compressed or not, `tries`). A long `wait_ms` with no `show_slow` beside it, or a long `read_ms`, is the connection.
   A `tool_call_completed` that didn't end well has `status=error`, `blocked` or `stopped`, the status the session's
   analytics count (a command that exited non-zero is `error`); `error=true` is only for an answer that is an `Error:` text.
 - `debug`: payload dumps (each model answer with its thinking, tool calls

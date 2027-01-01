@@ -81,6 +81,7 @@ require_relative "plugin_chip_rows"
 require_relative "plugin_panel_rows"
 require_relative "message_action_rows"
 require_relative "start_commands"
+require_relative "compression"
 require_relative "session_show"
 require_relative "session_create"
 require_relative "ask_create"
@@ -269,7 +270,7 @@ module Samagotchi
 
       def call(env)
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        response = unframed(route(env))
+        response = compressed(env, unframed(route(env)))
         log_request(env, response, started)
         response
       end
@@ -289,6 +290,17 @@ module Samagotchi
         return response unless headers["Content-Type"].to_s.start_with?("text/html")
 
         [status, headers.merge(FRAME_HEADERS), body]
+      end
+
+      # The answer as it goes out (Compression). A session someone is invited
+      # to isn't compressed: a participant chooses text that lies beside the
+      # owner's in one answer, and a compressed length tells a little of what
+      # lies there to one who also sees the encrypted traffic (BREACH).
+      def compressed(env, response)
+        id = env["PATH_INFO"].to_s[%r{\A/api/sessions/([^/]+)}, 1]
+        return response if id && Session.valid_id?(id) && participant_names(id).any?
+
+        Compression.call(env, response)
       end
 
       # A frame/embed/object load from anything but the page's own origin.
@@ -1624,9 +1636,10 @@ module Samagotchi
       # no-cache + a content ETag: the browser revalidates every asset
       # (the ES-module imports too) and gets a cheap 304 while it is
       # unchanged, so a gem upgrade + chi web restart takes effect on the
-      # next load instead of after max-age runs out.
+      # next load instead of after max-age runs out. Weak (W/): the same file
+      # goes out gzipped or not (Compression).
       def revalidated_body(req, body, content_type)
-        etag = %("#{Digest::SHA256.hexdigest(body)[0, 32]}")
+        etag = %(W/"#{Digest::SHA256.hexdigest(body)[0, 32]}")
         headers = { "Cache-Control" => "no-cache", "ETag" => etag }
         return [304, headers, []] if etag_match?(req.get_header("HTTP_IF_NONE_MATCH"), etag)
 
@@ -1636,7 +1649,7 @@ module Samagotchi
       def etag_match?(if_none_match, etag)
         return false if if_none_match.nil?
 
-        if_none_match.split(",").map { |t| t.strip.delete_prefix("W/") }.any? { |t| t == "*" || t == etag }
+        if_none_match.split(",").map { |t| t.strip.delete_prefix("W/") }.any? { |t| t == "*" || t == etag.delete_prefix("W/") }
       end
 
       def mime_type(path)

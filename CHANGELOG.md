@@ -16,6 +16,7 @@ and commands may change between minor versions. How releases are made:
 
 - **`/more` goes on after the step limit**, in place of `/continue` (`/more no` stops, `/more no, <reason>` says why). Typed now, `/continue` only tells you to type `/more`; the buttons and `chi answer` are as before. Scripts and agents that send `/continue yes` must send `/more yes`.
 - A continued session now starts with facts chi collects itself: your messages word for word (also from earlier links), the message that got no answer, uncommitted files, background tasks and delegates, with the recap and last answer after them.
+- **A session in the middle of a long turn opens much faster over a slow connection.** chi web now compresses what it sends to the browser, and sends the running turn once instead of twice. A session you invited someone to is not compressed.
 
 ### Fixed
 
