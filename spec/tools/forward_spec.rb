@@ -86,8 +86,8 @@ RSpec.describe Samagotchi::Tools::Forward do
   end
 
   it "sends the turn's own words, queued as a turn of their own, as forward:<this id8>, and says where they went" do
-    expect(forward(to: coffee.id[0, 8])).to eq("Forwarded your user's message to session #{coffee.id[0, 8]} (coffee_assistant): " \
-                                               "a turn starts there now. #{go}")
+    expect(forward(to: coffee.id[0, 8])).to eq("Forwarded your user's message (\"add 1 bag of Brazil\") to session #{coffee.id[0, 8]} " \
+                                               "(coffee_assistant): a turn starts there now. #{go}")
     expect(deliveries).to eq([[coffee.id, { prompt: "add 1 bag of Brazil", client_id: "forward:#{hub.id[0, 8]}",
                                             delivery: "queue", follow: true, state_dir: state_dir }]])
   end
@@ -105,6 +105,21 @@ RSpec.describe Samagotchi::Tools::Forward do
     asks = make("asks", pending_question: { "id" => "q1", "kind" => "approval", "question" => "Run it?", "options" => %w[yes no] })
     expect(forward(to: asks.id)).to include("(asks): that session waits on a question for your user: " \
                                             "the message runs after it is answered. #{go}")
+    accept(result(ack: {}))
+    expect(forward(turn: turn(id: "t10"))).to include("(coffee_assistant): it waits there until that session takes it. #{go}")
+  end
+
+  it "doesn't say a step-limit question holds the message: a new message drops it" do
+    accept(result(ack: { "delivery" => "queue" }))
+    asks = make("asks", pending_question: { "id" => "q1", "kind" => "continue", "question" => "Go on?", "options" => %w[yes no] })
+    expect(forward(to: asks.id)).to include("(asks): it runs there after the turn that is running. #{go}")
+  end
+
+  it "quotes the start of what it sent on one line, of both messages" do
+    long = "add 1 bag of Brazil\n\e[31mand\u2028#{"x" * 100}"
+    expect(forward(turn: turn(long))[/\(".*?"\)/]).to match(/\A\("add 1 bag of Brazil [^\e\u2028\n]{59}…"\)\z/)
+    said("for the list")
+    expect(forward(turn: turn("coffee"), message: "both")).to start_with("Forwarded your user's message (\"for the list\", \"coffee\") to")
   end
 
   describe "whose words" do
@@ -130,19 +145,58 @@ RSpec.describe Samagotchi::Tools::Forward do
       expect(deliveries).to be_empty
     end
 
-    it "sends the message before this one for previous, also in a continued turn: never a model's, another sender's or a button's" do
+    it "sends the message before this one for previous, also in a continued turn, past what is no turn and no line of a person's" do
       said("add 1 bag of Brazil")
       hub.messages << { role: "model", content: "which project?" }
-      said("from an agent", client_id: "agent:codex", source: "agent:codex")
-      said("passed on", client_id: "forward:ffffffff", source: "forward:ffffffff")
-      said("check this", verify: { turn_id: "t0" })
-      said("change the goal", client_id: "web:ab12cd34:objectives")
-      said("Restarted", client_id: "web:restart")
-      said("also milk", kind: "input")
+      hub.messages << { role: "user", content: "!(ls)\nREADME.md" }
+      hub.messages << { role: "user", kind: "steer", source: "loop-guard", content: "stop repeating" }
+      hub.messages << { role: "user", kind: "input", source: "delegate_report", content: "session: ab12cd34\ndone" }
+      hub.messages << { role: "system", kind: "note", content: "[CONTEXT NOTE from x]" }
       said("coffee", id: "t9")
+      said("a line of the running turn", kind: "input")
       forward(turn: turn("coffee"), message: "previous")
       forward(turn: turn(nil), message: "previous")
       expect(deliveries.map { |_, options| options[:prompt] }).to eq(["add 1 bag of Brazil"] * 2)
+    end
+
+    it "takes the words of a forwarded message for previous and both when its turn came just before" do
+      said("an older line of this project")
+      said("add 1 bag of Brazil\n\nNote from that session's model: a coffee list", client_id: "forward:ffffffff", source: "forward:ffffffff")
+      forward(turn: turn("yes, send it to coffee"), message: "previous")
+      expect(deliveries.last.last[:prompt]).to eq("add 1 bag of Brazil\n\nNote from that session's model: a coffee list")
+      forward(turn: turn("to coffee"), message: "both")
+      expect(deliveries.last.last[:prompt]).to start_with("Sent ").and include("add 1 bag of Brazil", "to coffee")
+    end
+
+    it "refuses previous and both when a turn that isn't the user's message, or a line added to it, came after it" do
+      { "an agent's turn" => { client_id: "agent:codex", source: "agent:codex" },
+        "a participant's turn" => { client_id: "participant:g1", author: "p:g1" },
+        "a schedule's turn" => { client_id: "system:schedule:s1" },
+        "a child's report that woke it" => { client_id: nil, kind: "input", source: "delegate_report", turn_start: true },
+        "a context note that woke it" => { client_id: nil, role: "system", kind: "note", turn_start: true },
+        "a verify turn" => { verify: { turn_id: "t0" } },
+        "a button's words" => { client_id: "web:ab12cd34:objectives" },
+        "a declined continue's reason" => { client_id: nil, id: nil, opening_id: "o1" },
+        "a line the user added" => { client_id: nil, id: nil, kind: "input" },
+        "one added with chi send" => { client_id: nil, id: nil, kind: "input", source: "chi_send" },
+        "a step-limit card's text" => { client_id: nil, id: nil, kind: "steer", source: "user" } }.each do |what, fields|
+        hub.messages.clear
+        said("add 1 bag of Brazil")
+        said("something else", **fields)
+        hub.messages << { role: "model", content: "ok" }
+        %w[previous both].each do |message|
+          expect(forward(turn: turn("yes"), message: message))
+            .to eq("Error: what came just before isn't one whole message of your user's, so it isn't sure which words they mean; " \
+                   "ask them to write the message again"), "#{what} #{message}"
+        end
+      end
+      expect(deliveries).to be_empty
+    end
+
+    it "takes a message an older chi saved without its sender as the user's, as the rest of chi does" do
+      said("add 1 bag of Brazil", client_id: nil)
+      forward(turn: turn("yes"), message: "previous")
+      expect(deliveries.last.last[:prompt]).to eq("add 1 bag of Brazil")
     end
 
     it "sends both with their times" do
@@ -163,6 +217,10 @@ RSpec.describe Samagotchi::Tools::Forward do
       expect(forward(turn: turn(image_count: 1), message: "both")).to end_with("3 images were not sent: forward carries text only.")
       expect(forward(turn: turn("", image_count: 1, id: "t10")))
         .to eq("Error: that message has no text (1 image), and forward carries text only")
+      ["[image: shot.png]", "[image 1]", " [image: a b.png] [image 2: c.png]\n"].each do |text|
+        expect(forward(turn: turn(text, image_count: 1, id: "t10"))).to include("that message has no text (1 image)"), text
+      end
+      expect(forward(turn: turn("[image 1] is the bag", image_count: 1, id: "t10"))).to start_with("Forwarded")
     end
   end
 
@@ -183,7 +241,7 @@ RSpec.describe Samagotchi::Tools::Forward do
     it "follows a continued session to its newest link" do
       newer = make("coffee_assistant", continues: coffee.id)
       Samagotchi::ArchiveStore.archive(coffee.id, state_dir: state_dir)
-      expect(forward).to start_with("Forwarded your user's message to session #{newer.id[0, 8]} (coffee_assistant)")
+      expect(forward).to include("to session #{newer.id[0, 8]} (coffee_assistant)")
       expect(deliveries.last.first).to eq(newer.id)
     end
 
@@ -229,7 +287,8 @@ RSpec.describe Samagotchi::Tools::Forward do
       accept(result(status: :refused, code: 409, ack: Samagotchi::Delivery::FORWARD_UNAVAILABLE))
       expect(forward).to eq("Error: session #{coffee.id[0, 8]}: refused: #{Samagotchi::Delivery::FORWARD_UNAVAILABLE["detail"]}")
       accept(result(status: :timeout, ack: manager::Arrival.unknown_ack))
-      expect(forward).to eq("Error: session #{coffee.id[0, 8]}: failed: #{manager::Arrival.unknown_words} (#{manager::Arrival::LIST_SESSIONS})")
+      expect(forward).to eq("Error: session #{coffee.id[0, 8]}: failed: #{manager::Arrival.unknown_words}. " \
+                            "Don't forward it again before you looked in that session (#{manager::Arrival::LIST_SESSIONS})")
     end
 
     it "turns a one-turn run's hold, a scratch session and a file that won't load into its error" do
@@ -254,7 +313,7 @@ RSpec.describe Samagotchi::Tools::Forward do
     it "starts a session there on config's model, with no parent, its list name the user's words" do
       said("add 1 bag\nof Brazil")
       expect(forward(project: "coffee_assistant", message: "both", note: "which bag?"))
-        .to eq("Started session #{coffee.id[0, 8]} in #{Samagotchi::Paths.tilde(coffee.working_directory)} with your user's message. #{go}")
+        .to eq("Started session #{coffee.id[0, 8]} in #{Samagotchi::Paths.tilde(coffee.working_directory)} with your user's message (\"add 1 bag of Brazil\", \"add 1 bag of Brazil\"). #{go}")
       expect(spawns.size).to eq(1)
       expect(spawns.first).to include(client_id: "forward:#{hub.id[0, 8]}", working_directory: coffee.working_directory,
                                       preview: "add 1 bag", without_cli_model: true, state_dir: state_dir)

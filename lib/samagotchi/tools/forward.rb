@@ -26,12 +26,17 @@ module Samagotchi
 
       NO_MESSAGE = "forward sends your user's own message, and this turn has none; use ask_session or send_note"
       NO_PREVIOUS = "your user has no earlier message in this session"
+      UNCLEAR = "what came just before isn't one whole message of your user's, so it isn't sure which words they mean; " \
+                "ask them to write the message again"
       NO_TARGET = "give the session (list_sessions shows them) or the project (list_projects shows them)"
       TWO_TARGETS = "give a session or a project, not both"
       TOO_MANY = "#{MAX} messages were forwarded in this turn already, the most one turn may send; ask your user".freeze
       STOPPED = "is stopped by your user. Ask them; after their yes call forward again with start: true and " \
                 "message: \"previous\""
       NOTE_LABEL = "Note from that session's model:"
+      LOOK_FIRST = "Don't forward it again before you looked in that session"
+      # How much of what was sent the result quotes.
+      QUOTE_MAX = 80
       NO_REPLY = "Nothing comes back here: tell your user where it went."
 
       # How many messages a turn sent on. One per Engine: its tools run one
@@ -50,9 +55,10 @@ module Samagotchi
         end
       end
 
-      # What goes out: the owner's words, the line a list shows for them and
+      # What goes out: the owner's words, the line a list shows for them, how
+      # each message starts (the result says it, so a wrong pick is seen) and
       # the images that stay here.
-      Words = Data.define(:text, :first_line, :images)
+      Words = Data.define(:text, :first_line, :quote, :images)
 
       def self.name = NAME
 
@@ -77,15 +83,18 @@ module Samagotchi
       def self.load_backend
         require_relative "../archive_store"
         require_relative "../client_id"
+        require_relative "../image_store"
         require_relative "../last_forward"
         require_relative "../message_time"
         require_relative "../owner_prompt"
         require_relative "../paths"
         require_relative "../pending_question"
         require_relative "../projects"
+        require_relative "../question_desk"
         require_relative "../session"
         require_relative "../session_inbox"
         require_relative "../session_manager"
+        require_relative "../speaker"
         require_relative "list_projects"
       end
 
@@ -126,14 +135,14 @@ module Samagotchi
         picked << previous if message != THIS
         picked << this if message != PREVIOUS
         images = picked.sum { |one| one[:images] }
-        if picked.all? { |one| one[:text].strip.empty? }
-          raise Refused, "that message has no text (#{count(images, "image")}), and forward carries text only"
+        if picked.all? { |one| ImageRef.no_words?(one[:text]) }
+          raise Refused, "that message has no text#{" (#{count(images, "image")})" if images.positive?}, and forward carries text only"
         end
 
         text = picked.size == 1 ? picked.first[:text] : picked.map { |one| "#{sent_at(one[:at])}\n#{one[:text]}" }.join("\n\n")
         text = [text, note_line(note)].compact.join("\n\n")
         Words.new(text: SessionInbox.checked_text(text, noun: "message"), images: images,
-                  first_line: picked.first[:text].strip.lines.first.to_s.strip)
+                  quote: picked.map { |one| quote(one[:text]) }.join(", "), first_line: picked.first[:text].strip.lines.first.to_s.strip)
       end
 
       def this
@@ -142,16 +151,39 @@ module Samagotchi
         { text: @turn.prompt, at: @turn.wall && MessageTime.iso(@turn.wall), images: @turn.image_count }
       end
 
-      # The owner's last message before the running turn's (which the saved
-      # conversation doesn't hold yet).
+      # What the owner means by "it": the message that opened the turn just
+      # before, theirs or one forwarded here (their words too). Anything else
+      # of a person's after it makes that a guess: refused.
       def previous
-        found = @turn.session.messages.reverse_each.find do |message|
-          message[:turn_id] != @turn.id && OwnerPrompt.message?(message) && !message[:verify] &&
-            typed_by_owner?(message[:client_id])
-        end
+        found = before_this_turn.reverse_each.find { |message| Speaker.turn_opening?(message) || persons_line?(message) }
         raise Refused, NO_PREVIOUS if found.nil?
+        raise Refused, UNCLEAR unless owners_message?(found)
 
         { text: found[:content].to_s, at: MessageTime.of(found), images: Array(found[:images]).size }
+      end
+
+      # The saved conversation without the running turn's messages (a continued
+      # turn's are in it).
+      def before_this_turn
+        messages = @turn.session.messages
+        opening = messages.rindex { |message| message[:turn_id] == @turn.id && Speaker.turn_opening?(message) }
+        opening ? messages[0...opening] : messages
+      end
+
+      # A line a person or another sender added to a running turn; a child's
+      # report and a plugin's are not one.
+      def persons_line?(message)
+        (Speaker.input?(message) || Speaker.steer?(message)) && message[:source].to_s != Speaker::DELEGATE_REPORT &&
+          %i[owner sender participant].include?(Speaker.of(message))
+      end
+
+      # A turn's opening in the owner's words: typed (an older chi saved it
+      # without a client id) or forwarded here.
+      def owners_message?(message)
+        from = message[:client_id]
+        return true if ClientId.forward?(from)
+
+        Speaker.of(message) == :owner && OwnerPrompt.message?(message) && !message[:verify] && (from.nil? || typed_by_owner?(from))
       end
 
       # Whether the owner wrote a line from +client_id+: theirs, and not the
@@ -179,7 +211,7 @@ module Samagotchi
         sent!(id) if result.accepted? || result.arrival_unknown?
         raise Refused, undelivered(id, result, started) unless result.accepted?
 
-        "Forwarded your user's message to session #{id[0, 8]} (#{folder_name(id)}): #{when_it_runs(id, result)}."
+        "Forwarded your user's message (#{words.quote}) to session #{id[0, 8]} (#{folder_name(id)}): #{when_it_runs(id, result)}."
       end
 
       # The chain's newest link from +given+, never this session.
@@ -217,15 +249,19 @@ module Samagotchi
       def undelivered(id, result, started)
         return "session #{id[0, 8]} #{STOPPED}" if result.stopped?
 
-        how = " (#{SessionManager::Arrival::LIST_SESSIONS})" if result.arrival_unknown?
+        how = ". #{LOOK_FIRST} (#{SessionManager::Arrival::LIST_SESSIONS})" if result.arrival_unknown?
         "session #{id[0, 8]}: #{result.refusal_text}#{how}#{"; it is no longer stopped" if started}"
       end
 
+      # Only what the delivery's answer says: an input file's says nothing of
+      # when.
       def when_it_runs(id, result)
+        return "it waits there until that session takes it" if result.delivery.nil?
         return "a turn starts there now" unless Delivery.queue?(result.delivery)
 
         question = PendingQuestion.from_file(Session.load(id, state_dir: @state_dir, messages: false).pending_question)
-        return "it runs there after the turn that is running" unless question&.id
+        # A step-limit question holds nothing: a new message drops it.
+        return "it runs there after the turn that is running" if question&.id.nil? || question.kind.to_s == QuestionDesk::CONTINUE_KIND
 
         "that session waits on a question for your user: the message runs after it is answered"
       end
@@ -242,9 +278,15 @@ module Samagotchi
         session = SessionManager.spawn_session(prompt: words.text, client_id: client_id, working_directory: row[:root],
                                                preview: words.first_line, without_cli_model: true, state_dir: @state_dir)
         sent!(session.id)
-        "Started session #{session.id[0, 8]} in #{Projects.one_line(Paths.tilde(row[:root]))} with your user's message."
+        "Started session #{session.id[0, 8]} in #{Projects.one_line(Paths.tilde(row[:root]))} with your user's message (#{words.quote})."
       rescue SystemCallError => e
         raise Refused, "the session could not be started: #{e.message}"
+      end
+
+      # How +text+ starts, on one line.
+      def quote(text)
+        line = Projects.one_line(text.gsub(/\s+/, " "))
+        "\"#{line.length > QUOTE_MAX ? "#{line[0, QUOTE_MAX - 1].rstrip}…" : line}\""
       end
 
       def client_id = ClientId.forward(@peers.session_id)

@@ -204,6 +204,13 @@ module Samagotchi
     # name them a second time.
     def self.placeholder_only?(text) = PLACEHOLDER_ONLY_RE.match?(text.to_s)
 
+    # Any way an image is named in a text ("[image 1]", "[image 1: a.png]",
+    # the web's above), and nothing else or no text at all.
+    NO_WORDS_RE = /\A\s*(?:\[image(?: \d+)?(?:: [^\]\n]*)?\]\s*)*\z/
+
+    # Whether +text+ says nothing once its images are left out.
+    def self.no_words?(text) = NO_WORDS_RE.match?(text.to_s)
+
     # Claude's rule of thumb (28×28 px per token). About 30% over on the
     # local Qwen, close enough for a label and the context estimate.
     def self.estimated_tokens(ref)
