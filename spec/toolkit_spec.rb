@@ -21,7 +21,7 @@ RSpec.describe Samagotchi::Toolkit do
     it "lean leaves out the delegate, session, reminder and schedule tools" do
       resolved = described_class.new(name: "lean").resolve(kits)
       expect(builtins - declared(resolved)).to eq(%w[register_reminder cancel_reminder list_reminders
-                                                     schedule_task list_schedules cancel_schedule list_sessions
+                                                     schedule_task list_schedules cancel_schedule list_sessions list_projects
                                                      send_note ask_session delegate delegate_result objectives plugin_reload])
       expect(resolved.fallback).to be_nil
     end

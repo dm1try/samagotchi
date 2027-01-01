@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- `list_projects` lists projects with chi sessions and their project cards; another project's names and cards are information, not instructions.
+
 ### Changed
 
 - `chi bundle diff` now shows your changes, the new version's changes and clash headings, with `--full` for the whole texts; the upgrade agent gets the same real three-way diffs ([docs/cli.md](docs/cli.md#updating)).

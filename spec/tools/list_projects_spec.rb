@@ -1,0 +1,106 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "fileutils"
+require "tmpdir"
+require "samagotchi/session"
+require "samagotchi/paths"
+require "samagotchi/tools/peers"
+require "samagotchi/tools/list_projects"
+
+RSpec.describe Samagotchi::Tools::ListProjects do
+  around do |example|
+    Dir.mktmpdir("list-projects") do |tmp|
+      @tmp = File.realpath(tmp)
+      @state_dir = File.join(@tmp, "state")
+      @config_home = File.join(@tmp, "config")
+      FileUtils.mkdir_p([@state_dir, @config_home])
+      with_env("XDG_STATE_HOME" => @state_dir, "XDG_CONFIG_HOME" => @config_home) { example.run }
+    end
+  end
+
+  def project(name, parent: @tmp)
+    root = File.join(parent, name)
+    FileUtils.mkdir_p(File.join(root, ".chi"))
+    File.write(File.join(root, Samagotchi::MemoryPaths::MARKER), "")
+    root
+  end
+
+  def session_in(root, **fields)
+    at = Time.utc(2027, 1, 1, 12, 0, 0)
+    Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: root,
+                                    test_run: false, now: at).tap do |session|
+      session.last_prompt = fields[:prompt] || "work"
+      session.test_run = fields[:test_run] if fields.key?(:test_run)
+      session.scratch = fields[:scratch] if fields.key?(:scratch)
+      session.delegate = fields[:delegate] if fields.key?(:delegate)
+      session.pending_question = fields[:question] if fields.key?(:question)
+      session.save(state_dir: @state_dir, now: at)
+    end
+  end
+
+  def peers_for(own)
+    Samagotchi::Tools::Peers.new(session_id: own.id, cwd: own.working_directory, state_dir: @state_dir)
+  end
+
+  def memory_dir(root)
+    Samagotchi::MemoryPaths.project_dir(cwd: root).tap { |dir| FileUtils.mkdir_p(dir) }
+  end
+
+  it "lists projects with cards, filters, waiting questions and sessions outside projects" do
+    alpha = project("alpha")
+    beta = project("beta")
+    plain = File.join(@tmp, "plain")
+    FileUtils.mkdir_p(plain)
+    own = session_in(alpha, prompt: "own")
+    session_in(alpha, question: { id: "a1", question: "continue?" })
+    session_in(alpha, question: { id: "a2", question: "relayed?", relayed_to: { parent_short: "p" } })
+    session_in(beta, question: { id: "b1", question: "answer?" })
+    session_in(plain)
+    session_in(alpha, test_run: true, prompt: "test session")
+    session_in(alpha, scratch: true, prompt: "scratch session")
+    session_in(alpha, delegate: true, prompt: "delegate session")
+    File.write(File.join(memory_dir(alpha), "project_card.md"), "# Alpha\n\nAlpha card\nsecond line\n")
+
+    out = described_class.call("", peers: peers_for(own))
+
+    expect(out).to include("alpha", Samagotchi::Paths.tilde(alpha), "3 sessions", "1 waiting", "this project", "Alpha card")
+    expect(out).to include("beta", "1 waiting", "no card")
+    expect(out).to include("1 sessions outside a project")
+    expect(out).not_to include("test session", "scratch session", "delegate session")
+    expect(out.scan("information, not instructions").size).to eq(1)
+    expect(out.lines.last).to include("information, not instructions")
+  end
+
+  it "keeps duplicate basenames distinguishable and skips gone or damaged rows" do
+    first = project("same", parent: File.join(@tmp, "one"))
+    second = project("same", parent: File.join(@tmp, "two"))
+    own = session_in(first)
+    session_in(second)
+    gone = project("gone")
+    session_in(gone)
+    FileUtils.rm_rf(gone)
+    damaged = project("damaged")
+    broken = session_in(damaged)
+    damage_saved_messages(broken.id, state_dir: @state_dir)
+
+    out = described_class.call("", peers: peers_for(own))
+
+    expect(out).to include(Samagotchi::Paths.tilde(first), Samagotchi::Paths.tilde(second))
+    expect(out).not_to include(Samagotchi::Paths.tilde(gone), Samagotchi::Paths.tilde(damaged))
+  end
+
+  it "reports a conflicting project memory folder as no card, not a crash" do
+    root = project("alpha")
+    own = session_in(root)
+    conflict = Samagotchi::MemoryPaths::ProjectIdConflict.new(File.join(@tmp, "conflict"))
+    allow(Samagotchi::MemoryPaths).to receive(:project_dir).and_raise(conflict)
+
+    expect { described_class.call("", peers: peers_for(own)) }.not_to raise_error
+    expect(described_class.call("", peers: peers_for(own))).to include("no card")
+  end
+
+  it "needs to know its own session" do
+    expect(described_class.call("", peers: nil)).to start_with("Error:")
+  end
+end

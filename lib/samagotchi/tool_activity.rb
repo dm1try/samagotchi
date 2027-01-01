@@ -229,6 +229,7 @@ module Samagotchi
       when ToolNames::WebFetch::NAME then "fetching URL"
       when ToolNames::AskUserQuestion::NAME then "asking user"
       when ToolNames::ListSessions::NAME then "listing sessions"
+      when ToolNames::ListProjects::NAME then "listing projects"
       when ToolNames::SendNote::NAME then "sending a note"
       when ToolNames::AskSession::NAME then "asking a session"
       when ToolNames::ContextRead::NAME then "reading attached context"
@@ -442,6 +443,8 @@ module Samagotchi
         "url=#{preview_tool_param(call[:content])}"
       when ToolNames::ListSessions::NAME
         call[:cwd].to_s.strip.empty? ? nil : "cwd=#{preview_tool_param(call[:cwd])}"
+      when ToolNames::ListProjects::NAME
+        nil
       when ToolNames::SendNote::NAME
         "session=#{preview_tool_param(call[:session])} text=#{preview_tool_param(call[:content])}"
       when ToolNames::AskSession::NAME

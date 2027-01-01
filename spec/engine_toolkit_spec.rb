@@ -345,13 +345,13 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
       expect(tool_host.tools.names).to include("find_tools", "call_tool")
       expect(tool_host.tools.names).not_to include("late_tool")
       expect(tool_host.tools.reachable_names).to include("late_tool")
-      expect(tool_host.tools["find_tools"].schema[:description]).to include("tools not declared in this session (14 tools)")
+      expect(tool_host.tools["find_tools"].schema[:description]).to include("tools not declared in this session (15 tools)")
       expect(events.select { |e| e[:type] == :hook_notice && e[:level] == :warn }).to eq([])
     end
 
     it "doesn't bring find_tools and call_tool in on a kit that needed none, says so once, and /toolkit add declares it" do
       allow(backend).to receive(:complete).and_return(result)
-      left_out = %w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions send_note ask_session delegate delegate_result
+      left_out = %w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions list_projects send_note ask_session delegate delegate_result
                     objectives plugin_reload]
       sess = session(Samagotchi::Toolkit.new(name: "lean", add: left_out))
       turn(sess)
@@ -403,7 +403,7 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
 
     it "keeps find_tools and call_tool declared, its chi group now empty: the declared tools stay for the session" do
       allow(backend).to receive(:complete).and_return(result)
-      left_out = %w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions send_note ask_session delegate delegate_result
+      left_out = %w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions list_projects send_note ask_session delegate delegate_result
                     objectives plugin_reload]
       sess = session(Samagotchi::Toolkit.new(name: "lean", add: left_out))
       turn(sess)

@@ -1,6 +1,6 @@
 {
   "temperature": 1.0,
-  "prompt": "sha256:1baa11368ef1aa96bb911fdc75054b4ebd2d42c31ae5db53aa79f58115a2b894",
+  "prompt": "sha256:be9450f86aaa147ca42c3269b4acaa6736cfc8e91a35c95fe6c9108538a30b1e",
   "stop": [
     "<|im_end|>"
   ],

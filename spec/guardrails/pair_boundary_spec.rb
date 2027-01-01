@@ -903,7 +903,7 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
       owner_voiced: %w[ask_session cancel_reminder cancel_schedule delegate delegate_result find_tools forget_outputs
                        objectives plugin_reload register_reminder schedule_task send_note task_create task_stop],
       owner_tasks: %w[task_get task_list task_wait],
-      owner_reader: %w[context_read list_reminders list_schedules list_sessions],
+      owner_reader: %w[context_read list_projects list_reminders list_schedules list_sessions],
       memory_write: %w[memory_write],
       ask: %w[ask_user_question]
     )
@@ -937,7 +937,7 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
   end
 
   it "denies listing the owner's sessions, reminders and schedules and reading the attached context" do
-    (tools_of(:owner_reader) + %w[list_sessions list_reminders list_schedules context_read]).each do |tool|
+    (tools_of(:owner_reader) + %w[list_sessions list_projects list_reminders list_schedules context_read]).each do |tool|
       verdict = verdict_for({ name: tool, content: "x" })
       expect(verdict).to be_deny, tool
       expect(verdict.reason).to eq(format(described_class::OWNER_READS, tool))

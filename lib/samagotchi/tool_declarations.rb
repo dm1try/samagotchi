@@ -360,6 +360,14 @@ module Samagotchi
         }
       },
       {
+        name: "list_projects",
+        description: "List projects with chi sessions, their folders, session counts, waiting questions and project cards.",
+        parameters: {
+          type: "object",
+          properties: {}
+        }
+      },
+      {
         name: "send_note",
         description: "Send a context note to another chi session: background information it sees on its next turn, attributed to this session. It does not start a turn there or ask it to do anything.",
         parameters: {
