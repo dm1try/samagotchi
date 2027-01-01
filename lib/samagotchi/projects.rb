@@ -70,6 +70,8 @@ module Samagotchi
           next
         end
         entries << { id: session.id, root: root, updated_at: session.updated_at, waiting: waiting?(session) }
+      rescue ArgumentError, SystemCallError # degrade-ok: one bad session must not hide the others
+        next
       end
       [entries, outside]
     end

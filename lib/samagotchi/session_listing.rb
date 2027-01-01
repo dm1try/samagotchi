@@ -78,7 +78,7 @@ module Samagotchi
       session = SessionMessages.parse(path) do |data|
         read = data
         # An id that isn't one (hand-edited, or not ours) would be a path.
-        Session.from_file(data, path: path, messages: false) if Session.valid_id?(data["id"])
+        Session.from_file(data, path: path, messages: false) if data.is_a?(Hash) && Session.valid_id?(data["id"])
       end
       summarized(session, path)
     rescue SessionMessages::Corrupt => e

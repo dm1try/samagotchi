@@ -1118,6 +1118,14 @@ RSpec.describe Samagotchi::Session do
       expect(described_class.list(state_dir: tmpdir)).to be_empty
     end
 
+    it "is nil for a null session file, and .list skips it" do
+      path = File.join(tmpdir, "#{SecureRandom.uuid}.json")
+      File.write(path, "null")
+
+      expect(described_class.summary_from_file(path)).to be_nil
+      expect(described_class.list(state_dir: tmpdir)).to be_empty
+    end
+
     it "is nil for a file that is gone" do
       expect(described_class.summary_from_file(File.join(tmpdir, "missing.json"))).to be_nil
     end

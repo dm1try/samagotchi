@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "fileutils"
+require "json"
 require "tmpdir"
 require "samagotchi/session"
 require "samagotchi/paths"
@@ -42,6 +43,12 @@ RSpec.describe Samagotchi::Tools::ListProjects do
 
   def peers_for(own)
     Samagotchi::Tools::Peers.new(session_id: own.id, cwd: own.working_directory, state_dir: @state_dir)
+  end
+
+  def rewrite_session(session, **fields)
+    path = Samagotchi::Session.session_file(session.id, state_dir: @state_dir)
+    data = JSON.parse(File.read(path)).merge(fields.transform_keys(&:to_s))
+    File.write(path, JSON.generate(data))
   end
 
   def memory_dir(root)
@@ -90,6 +97,30 @@ RSpec.describe Samagotchi::Tools::ListProjects do
 
     expect(out).to include(Samagotchi::Paths.tilde(first), Samagotchi::Paths.tilde(second))
     expect(out).not_to include(Samagotchi::Paths.tilde(gone), Samagotchi::Paths.tilde(damaged))
+  end
+
+  it "skips sessions whose project folder cannot be resolved without raising" do
+    own = session_in(project("alpha"))
+    good = session_in(project("good"))
+    bad_roots = %w[bad-nul bad-user].map { |name| project(name) }
+    bad_roots.zip(["bad\0folder", "~chi-user-that-does-not-exist/project"]).each do |root, folder|
+      rewrite_session(session_in(root), project_root: nil, working_directory: folder)
+    end
+
+    out = nil
+    expect { out = described_class.call("", peers: peers_for(own)) }.not_to raise_error
+    expect(out).to include("good", Samagotchi::Paths.tilde(good.working_directory))
+    expect(out).not_to include(*bad_roots.map { |root| Samagotchi::Paths.tilde(root) })
+  end
+
+  it "skips a null session file without raising" do
+    own = session_in(project("alpha"))
+    good = session_in(project("good"))
+    File.write(File.join(@state_dir, "#{SecureRandom.uuid}.json"), "null")
+
+    out = nil
+    expect { out = described_class.call("", peers: peers_for(own)) }.not_to raise_error
+    expect(out).to include("good", Samagotchi::Paths.tilde(good.working_directory))
   end
 
   it "reports a conflicting project memory folder as no card, not a crash" do

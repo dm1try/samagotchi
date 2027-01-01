@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "fileutils"
+require "json"
 require "tmpdir"
 require "samagotchi/archive_store"
 require "samagotchi/engine"
@@ -41,6 +42,12 @@ RSpec.describe Samagotchi::Plugin::Context, "#projects" do
       session.pending_question = fields[:question] if fields.key?(:question)
       session.save(state_dir: @state_dir, now: now)
     end
+  end
+
+  def rewrite_session(session, **fields)
+    path = Samagotchi::Session.session_file(session.id, state_dir: @state_dir)
+    data = JSON.parse(File.read(path)).merge(fields.transform_keys(&:to_s))
+    File.write(path, JSON.generate(data))
   end
 
   def memory_dir(root)
@@ -117,6 +124,37 @@ RSpec.describe Samagotchi::Plugin::Context, "#projects" do
     rows = nil
     expect { rows = engine_context(own).projects }.not_to raise_error
     expect(rows.map { |row| row[:root] }).not_to include(damaged_root)
+  end
+
+  it "skips sessions whose project folder cannot be resolved without raising" do
+    own = session_in(project("own"))
+    good = session_in(project("good"))
+    bad_roots = %w[bad-nul bad-user].map { |name| project(name) }
+    bad_roots.zip(["bad\0folder", "~chi-user-that-does-not-exist/project"]).each do |root, folder|
+      rewrite_session(session_in(root), project_root: nil, working_directory: folder)
+    end
+
+    rows = nil
+    expect { rows = engine_context(own).projects }.not_to raise_error
+    expect(rows.map { |row| row[:root] }).to include(own.working_directory, good.working_directory)
+    expect(rows.map { |row| row[:root] }).not_to include(*bad_roots)
+  end
+
+  it "skips a null session file without raising" do
+    own = session_in(project("own"))
+    good = session_in(project("good"))
+    File.write(File.join(@state_dir, "#{SecureRandom.uuid}.json"), "null")
+
+    rows = nil
+    expect { rows = engine_context(own).projects }.not_to raise_error
+    expect(rows.map { |row| row[:root] }).to include(own.working_directory, good.working_directory)
+  end
+
+  it "does not turn an unreadable state dir into no projects" do
+    own = session_in(project("own"))
+    allow(Samagotchi::Session).to receive(:list).and_raise(Errno::EACCES)
+
+    expect { engine_context(own).projects }.to raise_error(Errno::EACCES)
   end
 
   it "skips a project folder that is gone without raising" do

@@ -138,6 +138,15 @@ RSpec.describe Samagotchi::Testing::Bundle do
     expect(result.first.keys).to eq(%i[name root sessions waiting updated_at card memories_dir])
   end
 
+  it "gives no ctx.projects without a session id, even when rows were set" do
+    write_bundle(plugin: plugin_with('chi.command("/projects", "projects") { |_args, ctx| ctx.projects }'))
+    bundle = load
+    bundle.set(session_id: nil, projects: [{ name: "alpha", root: "/tmp/alpha", sessions: 1, waiting: 0,
+                                             updated_at: "2027-01-01T12:00:00Z", card: nil, memories_dir: "/tmp/memories" }])
+
+    expect(bundle.command("/projects")).to eq([])
+  end
+
   describe "session_settings (a session's --set values)" do
     let(:settings_plugin) do
       <<~RUBY
