@@ -1,6 +1,6 @@
 ---
 name: guardrails
-version: 0.10.2
+version: 0.10.3
 scope: system
 description: Optional default guardrail rules (git push/rewrites, rm -rf wide, curl | sh, git hooks, chi's own config and attached context from the shell, chi context add --cmd, chi schedule --if, chi broadcast, answering chi around chi answer, posting to a session's command, turn, ask or edits route or sending it an /edits change, removing a memory, writing a memory that reaches the system prompt (identity, model notes) or a model overlay; in strict mode also git rebase and writes and git in another checkout outside the session's repo), asks only small models get (git checkout --/restore, git stash drop), and a note for the model
 trust_level: reviewed
@@ -8,5 +8,6 @@ trust_level: reviewed
 # a rule's memory: key (memory-remove) needs 0.36.0, and its overlay and prompt values (model-overlay-write,
 # prompt-memory-write) need 0.41.0: an older chi refuses the rule set, so every guarded call would be refused
 requires_chi: ">= 0.41.0"
+requires_chi_next: "path: git_hooks (git-hooks-path-write) is a glob that matches nothing for an older chi"
 files:
   guardrails.md: sha256:04207fd1738aeeeef3b7a8053fc57597565bddd7862f01acaba784419cbd909b

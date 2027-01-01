@@ -35,28 +35,70 @@ RSpec.describe Samagotchi::Guardrails::Context do
     expect(described_class.new(cwd: @dir).repo_root).to eq(@dir)
   end
 
-  describe "hooks_dir" do
-    def commit = git("-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "x")
-
-    it "is the repo's .git/hooks, from a subdirectory too, and nil outside a repo" do
-      expect(described_class.new(cwd: @dir).hooks_dir).to be_nil
-      git("init", "-q")
-      sub = File.join(@dir, "a").tap { |d| FileUtils.mkdir_p(d) }
-      expect(described_class.new(cwd: sub).hooks_dir).to eq(File.join(@dir, ".git", "hooks"))
+  describe "hooks_dirs" do
+    def commit(dir = @dir)
+      system("git", "-C", dir, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "x", exception: true)
     end
 
-    it "is the main checkout's hooks in a linked worktree (.git is a file there)" do
+    def hooks_dirs(cwd = @dir) = described_class.new(cwd: cwd).hooks_dirs
+
+    # A user's global git config with this core.hooksPath, during the block.
+    def hooks_path(path, &)
+      config = File.join(@dir, "gitconfig")
+      File.write(config, "[core]\n\thooksPath = \"#{path}\"\n")
+      with_env("GIT_CONFIG_GLOBAL" => config, &)
+    end
+
+    it "is the repo's .git/hooks, from a subdirectory too, and empty outside a repo" do
+      expect(hooks_dirs).to eq([])
+      git("init", "-q")
+      sub = File.join(@dir, "a").tap { |d| FileUtils.mkdir_p(d) }
+      expect(hooks_dirs(sub)).to eq([File.join(@dir, ".git", "hooks")])
+    end
+
+    it "is the main checkout's hooks in a linked worktree (.git is a file there), beside core.hooksPath's" do
       git("init", "-q")
       commit
       worktree = File.join(@dir, "wt")
       git("worktree", "add", "-q", worktree)
-      expect(described_class.new(cwd: worktree).hooks_dir).to eq(File.join(@dir, ".git", "hooks"))
+      own = File.join(@dir, ".git", "hooks")
+      expect(hooks_dirs(worktree)).to eq([own])
+      hooks_path("/opt/team-hooks") { expect(hooks_dirs(worktree)).to eq(["/opt/team-hooks", own]) }
     end
 
-    it "follows core.hooksPath" do
+    it "is the submodule's own hooks in a submodule, beside core.hooksPath's" do
+      lib = File.join(@dir, "lib")
+      app = File.join(@dir, "app")
+      [lib, app].each do |dir|
+        system("git", "init", "-q", dir, exception: true)
+        commit(dir)
+      end
+      system("git", "-C", app, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "vendor/lib", exception: true)
+      hooks_path("/opt/team-hooks") do
+        expect(hooks_dirs(File.join(app, "vendor", "lib"))).to eq(["/opt/team-hooks", File.join(app, ".git", "modules", "vendor/lib", "hooks")])
+      end
+    end
+
+    it "is core.hooksPath's folder and the repo's own, which a hooksPath script may call" do
       git("init", "-q")
       git("config", "core.hooksPath", "my-hooks")
-      expect(described_class.new(cwd: @dir).hooks_dir).to eq(File.join(@dir, "my-hooks"))
+      expect(hooks_dirs).to eq([File.join(@dir, "my-hooks"), File.join(@dir, ".git", "hooks")])
+    end
+
+    # /dev/null and an empty value are ways to switch hooks off.
+    it "leaves out a core.hooksPath that is no folder, or that holds the whole work tree" do
+      git("init", "-q")
+      own = [File.join(@dir, ".git", "hooks")]
+      ["/dev/null", "", ".", @dir, File.dirname(@dir)].each { |path| hooks_path(path) { expect(hooks_dirs).to eq(own), path } }
+    end
+
+    it "asks git once for both folders" do
+      git("init", "-q")
+      commit
+      allow(Open3).to receive(:capture2e).and_call_original
+      ctx = described_class.new(cwd: @dir)
+      3.times { [ctx.hooks_dirs, ctx.repo, ctx.repo_root] }
+      expect(Open3).to have_received(:capture2e).once
     end
   end
 
@@ -110,7 +152,7 @@ RSpec.describe Samagotchi::Guardrails::Context do
 
       with_env("GIT_DIR" => dotfiles, "GIT_WORK_TREE" => plain) do
         ctx = described_class.new(cwd: plain)
-        expect(ctx.hooks_dir).to eq(File.join(dotfiles, "hooks"))
+        expect(ctx.hooks_dirs).to eq([File.join(dotfiles, "hooks")])
         expect(verdict(ctx, "echo x > #{File.join(dotfiles, "hooks", "pre-commit")}")).to be_ask
       end
     end

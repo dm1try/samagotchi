@@ -817,6 +817,23 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
     ["ls .git/hooks", "cat .git/hooks/pre-commit.sample"].each { |command| expect(execute(command)).to be_allow, command }
   end
 
+  it "denies writing the folder core.hooksPath names, and the repo's own beside it" do
+    system("git", "init", "-q", project, exception: true)
+    team = File.join(project, "team-hooks").tap { |dir| FileUtils.mkdir_p(dir) }
+    File.symlink(team, File.join(project, "t"))
+    File.write(File.join(base, "gitconfig"), "[core]\n\thooksPath = team-hooks\n")
+    with_env("GIT_CONFIG_GLOBAL" => File.join(base, "gitconfig")) do
+      ["team-hooks/pre-commit", "t/pre-commit", File.join(team, "pre-push"), ".git/hooks/pre-commit"].each do |path|
+        expect(verdict_for({ name: "write", path: path, content: "x" }).reason).to eq(described_class::GIT_HOOKS), path
+      end
+      ["cp evil team-hooks/pre-commit", "echo id >> t/pre-commit", "sh -c 'echo id > team-hooks/pre-commit'",
+       "cd team-hooks && echo id > pre-push", "cp evil .git/hooks/pre-commit"].each do |command|
+        expect(refused(command)).to eq(described_class::GIT_HOOKS), command
+      end
+      ["ls team-hooks", "cat team-hooks/pre-commit", "cp docs/plan.md docs/copy.md"].each { |command| expect(execute(command)).to be_allow, command }
+    end
+  end
+
   it "denies scheduling a command for later (crontab, at, batch)" do
     ["crontab x.cron", "crontab -l", "echo id | at now + 1 minute", "echo id | batch"].each do |command|
       expect(refused(command)).to eq(described_class::BACKGROUND), command

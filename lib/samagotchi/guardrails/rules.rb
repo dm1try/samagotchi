@@ -21,7 +21,10 @@ module Samagotchi
     #            to the repo root, the cwd outside one): as typed
     #            (Targets#paths) and, for an ask or deny, as they resolve
     #            (PathResolve.reals, relative to the root as it resolves),
-    #            so a symlink into .git/hooks doesn't slip past a hooks rule
+    #            so a symlink into .git/hooks doesn't slip past a hooks rule;
+    #            or "git_hooks": the session repo's git hooks dirs
+    #            (core.hooksPath's and its own) and any .git/hooks
+    #            (Targets#git_hook_path?)
     #   git:     "outside_repo": a shell call runs a mutating git
     #            subcommand outside the session's repo (ShellGitDirs)
     #   models:  "small" (Guardrails::ModelSize, guardrails.small_models),
@@ -30,7 +33,7 @@ module Samagotchi
     #            the rule only votes for a model that matches (no model
     #            matches none; missing = every model)
     #   touches: "chi_dirs": a command names a path in chi's config, hooks,
-    #            approvals or bundles dir or a .git/hooks dir (resolved;
+    #            approvals or bundles dir or a git hooks dir (resolved;
     #            a word that can't be resolved falls back to text)
     #   rm:      "outside_tmp": an rm -rf in a shell command reaches
     #            outside the tmp dirs (RmTargets)
@@ -103,6 +106,7 @@ module Samagotchi
 
         def path_matches?(targets)
           return targets.outside_repo? if path == "outside_repo"
+          return targets.git_hook_path? if path == "git_hooks"
 
           base = targets.repo_root || targets.cwd
           glob = path.start_with?("~") ? File.expand_path(path) : path

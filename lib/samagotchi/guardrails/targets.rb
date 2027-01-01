@@ -180,7 +180,7 @@ module Samagotchi
             memory_remove: memory_remove,
             memory_overlay: memory_overlay, memory: memory,
             model_name: model_name, model_key: model_key, session_root: context.repo_root(base) || base,
-            chi_dirs: -> { chi_dirs(context, base) })
+            chi_dirs: -> { chi_dirs(context, base) }, hooks_dirs: -> { context.hooks_dirs(base) })
       end
 
       # What a plugin tool's targets: callable says the call acts on:
@@ -292,7 +292,7 @@ module Samagotchi
       end
 
       # chi's own dirs (ParentApprovals.chi_dirs) and the session repo's
-      # git hooks dir (ChiDirs.touches).
+      # git hooks dirs (ChiDirs.touches).
       def self.chi_dirs(context, base) = ChiDirs.touches(context, base)
 
       # A shell call's env: as the tool reads it (an object, or JSON text
@@ -354,9 +354,10 @@ module Samagotchi
       end
 
       # @param chi_dirs [#call, nil] → the dirs touches_chi? looks for
+      # @param hooks_dirs [#call, nil] → the session repo's git hooks dirs (#git_hooks_dirs)
       # @param env [Hash{String=>String}] the call's env: (.env_of)
       def initialize(tool:, command:, paths:, cwd:, repo_root:, env: {}, repo: nil, args: nil, acts_as: nil,
-                     label: nil, model_name: nil, model_key: nil, session_root: nil, chi_dirs: nil,
+                     label: nil, model_name: nil, model_key: nil, session_root: nil, chi_dirs: nil, hooks_dirs: nil,
                      memory_remove: false, memory_overlay: false, memory: nil, writes: false, participant: nil)
         @env = env
         @participant = participant
@@ -368,6 +369,7 @@ module Samagotchi
         @memory = memory
         @repo = repo
         @chi_dirs = chi_dirs
+        @hooks_dirs = hooks_dirs
         @session_root = session_root || repo_root || cwd
         @args = args
         @model_name = model_name
@@ -439,6 +441,18 @@ module Samagotchi
       # symlinks resolved; a memory's file and tmp dirs don't count).
       def outside_repo?
         @paths.any? { |p| Outside.outside?(p, root: @session_root) }
+      end
+
+      # The session repo's git hooks dirs (Context#hooks_dirs: core.hooksPath's
+      # and the repo's own).
+      def git_hooks_dirs
+        @git_hooks_dirs ||= @hooks_dirs ? @hooks_dirs.call : []
+      end
+
+      # Whether any path is in a git hooks dir: one of #git_hooks_dirs, or any
+      # .git/hooks folder (ShellPaths.git_hook?).
+      def git_hook_path?
+        @paths.any? { |path| ShellPaths.git_hook?(path, git_hooks_dirs) }
       end
 
       # The resolved forms used by rules' path: globs, once per target path.

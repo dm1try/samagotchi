@@ -59,6 +59,9 @@ It also clears what tells git which repo to act on (`GIT_DIR`, `GIT_WORK_TREE`, 
 adapters load, so a run from `git rebase --exec`, `bisect run` or a hook can't reach the real repo through a spec's git.
 `npm run e2e` clears the same list as `spec/e2e/support/env.js` loads, asked of git. chi's own git calls on a folder chi
 chose spawn with `GitEnv::UNSET`, in any run.
+Nor does a spec's git, or a child's, read your global or system git config: `GIT_CONFIG_GLOBAL` is a file with a made-up
+`user.name` and `user.email` (`spec_helper.rb`), so a `core.hooksPath` of yours runs on no spec's commit. A spec that needs a
+global config sets `GIT_CONFIG_GLOBAL` itself; a `.gitconfig` in a `HOME` of its own isn't read.
 `SAMAGOTCHI_TAILSCALE_CLI` points at a file that does not exist (`spec_helper.rb`), so no spec reaches a real `tailscale`; a
 `chi web --tunnel tailscale` spec writes a fake one and sets the variable.
 No spec connects to your own chi web or model server: `spec/support/real_ports.rb` refuses a connect to port 4567 or 8000

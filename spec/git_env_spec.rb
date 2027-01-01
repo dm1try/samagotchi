@@ -72,6 +72,26 @@ RSpec.describe Samagotchi::GitEnv do
     expect(described_class::UNSET.values).to all(be_nil)
   end
 
+  it "keeps the developer's global git config out of the suite and its children, and a spec's own in" do
+    hook = File.join(@tmp, "hooks", "pre-commit")
+    FileUtils.mkdir_p(File.dirname(hook))
+    File.write(hook, "#!/bin/sh\nexit 1\n")
+    File.chmod(0o755, hook)
+    config = File.join(@tmp, "gitconfig")
+    File.write(config, "[core]\n\thooksPath = #{File.dirname(hook)}\n")
+    repo = File.join(@tmp, "repo")
+    script = <<~RUBY
+      require "spec_helper"
+      system("git", "init", "-q", #{repo.inspect}, exception: true)
+      print system("git", "-C", #{repo.inspect}, "commit", "-q", "--allow-empty", "-m", "x")
+      print system({ "GIT_CONFIG_GLOBAL" => #{config.inspect} }, "git", "-C", #{repo.inspect}, "commit", "-q", "--allow-empty", "-m", "x")
+    RUBY
+    out, status = Open3.capture2e({ "GIT_CONFIG_GLOBAL" => config }, RbConfig.ruby, "-I", File.expand_path("../lib", __dir__), "-I", __dir__, "-e", script)
+
+    expect(status).to be_success, out
+    expect(out).to eq("truefalse")
+  end
+
   # `chi bundle check` loads testing.rb into a real chi: only its adapters scrub.
   it "leaves a real chi's environment alone when it loads the kit" do
     lib = File.expand_path("../lib", __dir__)

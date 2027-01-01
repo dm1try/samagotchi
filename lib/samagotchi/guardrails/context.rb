@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "open3"
+require_relative "path_resolve"
 
 module Samagotchi
   module Guardrails
@@ -23,8 +24,8 @@ module Samagotchi
       end
 
       def repo_root(dir = @cwd) = @git.root(dir)
-      # The git hooks dir of +dir+'s repo (core.hooksPath honoured), or nil.
-      def hooks_dir(dir = @cwd) = @git.hooks(dir)
+      # The git hooks dirs of +dir+'s repo (GitInfo#hooks); [] outside one.
+      def hooks_dirs(dir = @cwd) = @git.hooks(dir)
       # +dir+'s repository: its absolute common git dir (<root>/.git for a
       # plain checkout; the same for every worktree of it), or nil.
       def repo(dir = @cwd) = @git.common_dir(dir)
@@ -45,7 +46,14 @@ module Samagotchi
       end
 
       def root(dir) = info(dir)[:root]
-      def hooks(dir) = info(dir)[:hooks]
+      # Where git hooks of +dir+'s repo may be: core.hooksPath's folder, when
+      # set, and the repo's own <common git dir>/hooks. The own one counts
+      # also while git passes it over: a hooksPath script may call it, and it
+      # runs again once the setting is gone. A hooksPath that is no folder
+      # (/dev/null: hooks off) or that holds the whole work tree (an empty
+      # value, ".") is left out: every write there would count as a hook's.
+      # @return [Array<String>] absolute folders; [] outside a repo
+      def hooks(dir) = info(dir)[:hooks] || []
       def common_dir(dir) = info(dir)[:common_dir]
       def branch(dir) = info(dir)[:branch]
 
@@ -101,10 +109,18 @@ module Samagotchi
 
         lines = out.lines.map(&:strip)
         # --git-path and --git-common-dir are relative to dir (core.hooksPath too).
-        { root: lines[0], hooks: lines[1] && File.expand_path(lines[1], dir),
-          common_dir: lines[2] && File.expand_path(lines[2], dir), branch: lines[3] }
+        common = lines[2] && File.expand_path(lines[2], dir)
+        { root: lines[0], hooks: hooks_folders(lines[1] && File.expand_path(lines[1], dir), common, lines[0]),
+          common_dir: common, branch: lines[3] }
       rescue SystemCallError
         {}
+      end
+
+      # @param named [String, nil] git's hooks path (core.hooksPath's, else the own one)
+      def hooks_folders(named, common, root)
+        own = common && File.join(common, "hooks")
+        named = nil if named && ((File.exist?(named) && !File.directory?(named)) || PathResolve.under?(PathResolve.real(root), PathResolve.real(named)))
+        [named, own].compact.uniq
       end
     end
   end

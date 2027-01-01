@@ -16,7 +16,7 @@ module Samagotchi
     #                  the peer mailbox, System 1's saved runs, and one file,
     #                  schedules.json: an ask only the user may answer
     #                  (ParentApprovals.chi_files?)
-    #   .touches       .protected and the session repo's git hooks dir: a
+    #   .touches       .protected and the session repo's git hooks dirs: a
     #                  rule's touches: chi_dirs (Targets#touches_chi?), with
     #                  .touches_exact (the state dir itself, as a word)
     #   .self_protect  .protected and the whole state dir, resolved: what
@@ -49,10 +49,10 @@ module Samagotchi
       def schedules_file = File.join(Paths.state_dir, "schedules.json")
 
       # .protected (as ParentApprovals.chi_dirs, the name its callers and
-      # specs know) and the git hooks dir of +base+'s repo (+context+).
+      # specs know) and the git hooks dirs of +base+'s repo (+context+).
       def touches(context, base)
         require_relative "parent_approvals"
-        ParentApprovals.chi_dirs + [context.hooks_dir(base)].compact
+        ParentApprovals.chi_dirs + context.hooks_dirs(base)
       end
 
       # The dirs a shell word touches chi by naming exactly (not what is

@@ -188,6 +188,17 @@ at_exit do
   end
 end
 
+# Git in a spec, or in anything it starts, never reads the developer's global
+# or system config: a core.hooksPath there runs on each commit and changes what
+# the guardrails answer. The identity is for a commit that gives none. A spec
+# with a global config of its own sets GIT_CONFIG_GLOBAL to it: that one wins
+# over this, a ~/.gitconfig in a HOME of its own doesn't.
+SPEC_GIT_CONFIG_DIR = Dir.mktmpdir("samagotchi-spec-git")
+ENV["GIT_CONFIG_GLOBAL"] = File.join(SPEC_GIT_CONFIG_DIR, "gitconfig")
+ENV["GIT_CONFIG_NOSYSTEM"] = "1"
+File.write(ENV.fetch("GIT_CONFIG_GLOBAL"), "[user]\n\tname = Spec\n\temail = spec@example.invalid\n")
+at_exit { FileUtils.rm_rf(SPEC_GIT_CONFIG_DIR) }
+
 # The throwaway repos specs commit in: no detached auto-maintenance or gc
 # after a commit, still writing .git/objects/maintenance.lock while the
 # example's tmpdir is removed (Errno::ENOENT on the macOS runner).

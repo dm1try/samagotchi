@@ -43,10 +43,10 @@ RSpec.describe Samagotchi::Guardrails::ChiDirs do
     end
   end
 
-  it "adds the session repo's hooks dir for touches" do
+  it "adds the session repo's git hooks dirs for touches" do
     context = Samagotchi::Guardrails::Context.new(cwd: Dir.pwd)
-    allow(context).to receive(:hooks_dir).with("/repo").and_return("/repo/.git/hooks")
-    expect(described_class.touches(context, "/repo")).to eq([*described_class.protected, "/repo/.git/hooks"])
+    allow(context).to receive(:hooks_dirs).with("/repo").and_return(["/opt/team-hooks", "/repo/.git/hooks"])
+    expect(described_class.touches(context, "/repo")).to eq([*described_class.protected, "/opt/team-hooks", "/repo/.git/hooks"])
     expect(Samagotchi::Guardrails::Targets.chi_dirs(context, "/repo")).to eq(described_class.touches(context, "/repo"))
   end
 end
