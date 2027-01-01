@@ -459,7 +459,10 @@ async function standInWorker(env, id) {
 // @param extra fields over the file's (title, pending_question, status…)
 // @param live a stand-in worker holds it (standInWorker)
 // @param now its now.json (Bridge::NowLine); default: the last answer
-// Returns its id, write(extra) (saves it again) and remove().
+// Returns its id, write(extra) (saves it again) and remove(), which first
+// stops the real worker a scenario that sent a message there started, and
+// waits for it: it still saves after its turn's end, so the delete would
+// fail (ENOTEMPTY) or the folder come back.
 export async function seedSession(env, { id = randomUUID(), turns = [], extra = {}, live = false, now = null } = {}) {
   const dir = path.join(env.dirs.state, "samagotchi", "sessions");
   const file = path.join(dir, `${id}.json`);
@@ -490,6 +493,7 @@ export async function seedSession(env, { id = randomUUID(), turns = [], extra = 
     id, write,
     remove() {
       if (holder && holder.exitCode === null) holder.stdin.end();
+      if (!holder && fs.existsSync(path.join(dir, id, "bridge.json"))) chiCli(env, ["sessions", "stop", id]);
       fs.rmSync(file, { force: true });
       fs.rmSync(path.join(dir, id), { recursive: true, force: true });
     },
