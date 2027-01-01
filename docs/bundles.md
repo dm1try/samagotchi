@@ -1986,9 +1986,9 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   `meaning_rank: or_fill`: the words side also takes hits that match only some of the words, and the last line ends
   `, or-fill).` The default, `and`, takes only hits that match every word.
 - **A faster scan for big catalogs** (optional): with meaning search on, each search compares the question with every
-  chunk, and that grows with the catalog. The `chi-knowledge-ext` gem does this step in C: on one machine with 62,000
-  chunks it took 17 ms, where Ruby took 843 ms. Reading the chunks' vectors before it takes as long as before. The gem
-  is not on rubygems.org yet. Once it is, install it into the [chi home](configuration.md#the-chi-home)'s gems (`chi home`
+  chunk, and that grows with the catalog. The [`chi-knowledge-ext`](https://github.com/dm1try/chi-knowledge-ext) gem does this
+  step in C: on one machine with 62,000 chunks it took 17 ms, where Ruby took 843 ms. Reading the chunks' vectors
+  before it takes as long as before. Install it into the [chi home](configuration.md#the-chi-home)'s gems (`chi home`
   shows its Ruby, gem home and gem path; the gem is compiled as it installs, so it needs a C compiler):
 
   ```
