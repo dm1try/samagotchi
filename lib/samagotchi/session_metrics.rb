@@ -1156,11 +1156,11 @@ module Samagotchi
         active[:via] = via.to_s if via
         # A grep that found nothing (ok): the reloaded web row says "no match".
         active[:no_match] = true if event.dig(:activity, :no_match)
-        # Allowed once by System 1 instead of the user: the reloaded web row
-        # says so and can flag the judgment it came from.
+        # Allowed once by System 1 instead of the user (via, asked_p: their
+        # message asked for it): the reloaded web row says so and can flag it.
         guardrail = event.dig(:activity, :guardrail)
         if guardrail.is_a?(Hash) && guardrail[:decided_by] == "system one"
-          active[:guardrail] = { rule: guardrail[:rule], p: guardrail[:p], judgment_id: guardrail[:judgment_id] }.compact
+          active[:guardrail] = guardrail.slice(:rule, :p, :judgment_id, :via, :asked_p).compact
         end
         finish_tool_record(active, status.empty? ? "ok" : status, waited_ms: event[:waited_ms].to_i,
                                                                   duration_ms: event[:duration_ms])

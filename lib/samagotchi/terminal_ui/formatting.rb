@@ -199,7 +199,8 @@ module Samagotchi
       end
 
       # A call System 1 allowed once instead of asking: " · auto-allowed
-      # (System 1, p=0.97)", yellow, from the activity's guardrail (symbol or
+      # (System 1, p=0.97)", or "(you asked, p=0.97)" when the user's message
+      # asked for it, yellow, from the activity's guardrail (symbol or
       # string keys: live, snapshot). Any other guardrail data adds nothing.
       def format_tool_guardrail_suffix(guardrail)
         return "" unless guardrail.is_a?(Hash)
@@ -207,8 +208,8 @@ module Samagotchi
         get = ->(key) { guardrail[key] || guardrail[key.to_s] }
         return "" unless get.call(:decided_by) == "system one"
 
-        p_value = get.call(:p)
-        detail = p_value.nil? ? "System 1" : format("System 1, p=%.2f", p_value.to_f)
+        who, p_value = get.call(:via) == "message" ? ["you asked", get.call(:asked_p)] : ["System 1", get.call(:p)]
+        detail = p_value.nil? ? who : format("%s, p=%.2f", who, p_value.to_f)
         " #{paint("\u00b7 auto-allowed (#{detail})", 33)}"
       end
 

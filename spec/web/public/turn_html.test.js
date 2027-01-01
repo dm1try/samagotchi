@@ -444,6 +444,15 @@ test("toolRowInnerTemplate labels a System 1 auto-allowed row with its rule and 
   assert.doesNotMatch(toolRowHtml({ key: "1:1", tool: "execute", status: "ok", title: "git push" }), /auto-allowed/);
 });
 
+test("toolRowInnerTemplate says you asked for a call your message approved, both p on hover, flaggable as any", () => {
+  const html = toolRowHtml({
+    key: "1:1", tool: "execute", status: "ok", title: "git push",
+    guardrail: { rule: "git-push", p: 0.93, judgment_id: "j1", via: "message", asked_p: 0.97 },
+  });
+  assert.match(html, /<span class="activity-auto" title="rule git-push, p=0\.93, you asked for it p=0\.97, allowed once">auto-allowed · you asked<\/span>/);
+  assert.match(html, /class="system-one-wrong"[^>]*data-judgment-id="j1"/);
+});
+
 test("toolRowInnerTemplate shows an already flagged System 1 auto-allow without an action button", () => {
   const html = toolRowHtml({
     key: "1:1", tool: "execute", status: "ok", title: "git push",
