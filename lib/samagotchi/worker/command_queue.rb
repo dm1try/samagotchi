@@ -18,7 +18,7 @@ require_relative "../asker_link"
 module Samagotchi
   class Worker
     # Session commands between turns: the loop runs what #run_queued_commands
-    # finds in @command_queue (/model, !rollback, !cmd, /continue ...) before
+    # finds in @command_queue (/model, !rollback, !cmd, /more ...) before
     # any queued prompt, and refuses or drops what arrives mid-turn. Includes
     # the "what waits" predicates #input_pending?, #held_for_offer? and
     # #nothing_queued?. LOCK RULE: the queue is touched with the event log held
@@ -63,7 +63,7 @@ module Samagotchi
       # @return [Boolean] whether any command ran
       def run_queued_commands
         ran = false
-        # A signalled worker runs no more (a /continue would start a turn).
+        # A signalled worker runs no more (a /more would start a turn).
         while !signalled? && (command = next_ready_command)
           run_command(command)
           ran = true
@@ -256,7 +256,7 @@ module Samagotchi
         @engine.holding_announcements do
           command_result(command) do
             @commands.run(command.run_line, confirm: confirm, as_parent: as_parent?(command), user_ui: user_ui,
-                                            yours: yours?(command), **{ asked_by: asked_by, cancellation: cancellation }.compact)
+                                            yours: yours?(command), older_chi: older_chi?(command), **{ asked_by: asked_by, cancellation: cancellation }.compact)
           end
         end
       end
@@ -275,7 +275,7 @@ module Samagotchi
       def confirm?(command) = ClientId.interactive?(command.client_id) && !command.card
 
       # Whether +command+ is a parent agent's (chi answer's marker, which chi
-      # send and a parent's attach give a /continue yes too, or an agent's
+      # send and a parent's attach give a /more yes too, or an agent's
       # id that reached the worker unmapped): held to
       # guardrails.parent_answers (SessionCommands#continue_answer).
       def as_parent?(command)
@@ -287,6 +287,15 @@ module Samagotchi
       # /parent-answers. chi send, a delegate's follow-up, a plugin and an
       # input with no client never do (ParentAnswersCommand).
       def user_ui?(command) = ClientId.interactive?(command.client_id) && !as_parent?(command)
+
+      # Whether a /continue line can only be an older chi's (this one's page
+      # and terminal never send it, and its agents' lines are /more):
+      # chi answer's marker, or a page's button or a terminal's answer, which
+      # carry no enqueued_id as a line typed in the page's composer does.
+      # Drop it with the previous release's clients.
+      def older_chi?(command)
+        command.client_id.to_s == ClientId::CLI_ANSWER || (ClientId.interactive?(command.client_id) && command.enqueued_id.nil?)
+      end
 
       # Whether +command+ is the user's own line (a web tab, a chi TUI, a
       # card's click, chi send from the user's script), not an agent's nor

@@ -122,9 +122,9 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "commands and the continue 
     attached.instance_variable_set(:@reader, reader)
 
     feed(ran(status: "busy", line: "!rollback", output: "busy: Ctrl-C the turn first, then !rollback"),
-         ran(status: "busy", client_id: "web:tab", line: "/continue", output: "busy: wait for the turn to end"))
+         ran(status: "busy", client_id: "web:tab", line: "/more", output: "busy: wait for the turn to end"))
 
-    expect(screen.lines.last(2)).to eq(["web> /continue", "busy: wait for the turn to end"])
+    expect(screen.lines.last(2)).to eq(["web> /more", "busy: wait for the turn to end"])
     expect(reader).to have_received(:prefill).once.with("!rollback")
   end
 
@@ -223,7 +223,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "commands and the continue 
     feed({ type: :continue_resolved, decision: "resume", client_id: "web:tab" })
     expect(attached.send(:prompt_text)).to eq("> ")
     expect(screen.slots).not_to have_key(:notes)
-    # The web's "web> /continue yes" line says who answered.
+    # The web's "web> /more yes" line says who answered.
     expect(screen.lines.grep(/Continue it\?/)).to be_empty
 
     feed({ type: :continue_offered, context: {}, no_interrupt: false },

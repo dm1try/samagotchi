@@ -229,20 +229,20 @@ messages, `Engine#announce_stored_edit`) is kept as a between-turns entry, as a 
   the page's `TURN_PROMPT` and the recap count) after the last one whose id is in the log at or before the entry's, else from
   the first one whose id is later in the log, else 0. The log only orders; the messages count. So a turn with no opening (a
   reminder, a Continue, a failed or rolled-back one, a prompt stopped before the model) moves nothing, a wake's note does, and
-  an opening with no turn id (`/continue no`'s reason, which carries an `opening_id` of its own instead, `TurnFlow#abort_continue!`)
+  an opening with no turn id (`/more no`'s reason, which carries an `opening_id` of its own instead, `TurnFlow#abort_continue!`)
   counts as on the page. KernelLoop's Qwen recovery line (kind `recovery`, `Speaker.recovery?`) is a row of its turn, no opening:
   the page draws nothing for it (`MessageDisplay`), as live. Nothing orders such an opening
   against an entry, so the store reads the session's messages (its `messages:` lambda) when an entry is shown between turns, and
   at the turn's end for what a running turn showed that isn't its own: `past_idless` is how many of them, right after the opening
   it counts from, the entry already came after, and they don't count for it. A `!rollback` usually only shortens that run, and the count
   is capped at the run still there, so a stale number doesn't eat a later turn. It can also move an entry's counting point back to a
-  run the entry never recorded (T1, `/continue no, too slow`, a card, a held T2 stopped, a second card, `!rollback`: the second card,
+  run the entry never recorded (T1, `/more no, too slow`, a card, a held T2 stopped, a second card, `!rollback`: the second card,
   anchored to T2, now counts from T1 and reads above the reason and the first card). That rare inversion is accepted. A turn's own rows don't read it: they count such a line, which sits below them. `current` is a card of the running turn. A card that
   comes mid-turn but isn't the turn's (an anytime command's, such as `/btw`) goes after that turn (`during`), and so does a
   between-turns notice. A card with an earlier card's id replaces it in place and keeps its anchor. A `list` with no messages
   (`?cards=1`'s bodies, `chi bundle try`'s trace) has no `turns_since` and no `opening_id`.
 - **The stamp.** Next to `turns_since`, an entry lists `opening_id` (`CardPlaces#opening_of`, one `Speaker.opening_stamp` rule with the recap's): the id of the opening its count
-  reaches, the one it comes after: a prompt's `turn_id` (a wake note's too), or `/continue no`'s reason line's `opening_id`. It is
+  reaches, the one it comes after: a prompt's `turn_id` (a wake note's too), or `/more no`'s reason line's `opening_id`. It is
   resolved at `list` time from the same anchor (an entry's own turn often has no bubble: a Continue, a failed or rolled-back turn),
   so the stamp and the count always name one place, and the page finds it by the bubble (`card_stamps.js`: `data-turn-id`, or `data-opening-id` on a wake's note or a reason line), not by counting
   bubbles. An entry shown after reason lines also saves which one it came after (`after_opening`, beside `past_idless`): read
@@ -554,7 +554,7 @@ The Bridge exposes:
   (memory only) holds for that relay (`child_id`, `child_question_id`, `state`, `answer`, `by`);
   `404` for an unknown id. A POST with a body because routes match exact paths.
 - `POST /session/:id/command` — a session command (`/model`, `/models`, `!rollback`, `!cmd`,
-  `/continue`) for the worker loop (`{line, client_id, card?, deadline?}`); `202` with a `command_id` its
+  `/more`) for the worker loop (`{line, client_id, card?, deadline?}`); `202` with a `command_id` its
   `:command_ran` names, `400` when the line isn't one. `client_id` is required: without one (or a blank one) `400
   missing_client_id` (`Bridge::UNNAMED_COMMAND`); from a sender that may not send commands (`CommandIntake.allowed?`:
   only the owner's senders, `web:`, `tui:`, `cli:send`, an agent's `agent:`, and chi answer's `cli:answer`), or a `!`
@@ -807,6 +807,7 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 | `peer_mail` | The worker takes a peer's messages from the mailbox (`WorkerInbound#absorb_mail`, [peers.md](peers.md)); `chi peer pair` and `say` refuse a live worker without it ("restart the session"), read through `WorkerLink.live_features`. |
 | `model_mark` | A `/model` switch leaves its line (`ModelSwitchMark`, a between-turns hook notice of hook `model`). The page leaves a picked switch's command lines out only then (`model_switch.js workerMarks`); an older worker keeps them, and draws no mark. |
 | `agent_sender` | The worker reads an agent's id (`agent:<name>`: a driver's or a visitor's turn, `Visitor`). chi web lists it in `/api/info` too. |
+| `more_command` | The worker answers the step limit to `/more` (`TurnFlow::CONTINUE_COMMAND`). To one without it, chi web, `SessionManager.deliver_turn` and the attached terminal send `/continue` (`TurnFlow.line_for`). The other way, this worker still takes `/continue` from an older chi's buttons, terminal and agents' lines (`Worker::CommandQueuePart#older_chi?`), and only answers what to type to any other. |
 | `plugins` | `GET /session/:id/plugins` answers what runs in the worker's plugins (`WorkerLink::PLUGINS_FEATURE`); `chi self plugins` without it prints the plugins on disk and "ask the user to restart the session (or to type /reload there for the list)". |
 | `ask_session` | The worker runs another session's question (`session:<id8>`) as a visitor's turn. Without it the question is refused (409 `ask_unavailable`), and its file is not written while a worker may hold the session. |
 | `forward` | The worker runs the owner's words another session passed on (`forward:<id8>`) as a turn of their own, under `Steer::FORWARD_HEADER`. Without it the message is refused (409 `forward_unavailable`), and its file is not written while a worker may hold the session. |

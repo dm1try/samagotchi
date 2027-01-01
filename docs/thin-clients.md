@@ -35,7 +35,7 @@ another link ran it. Body fields:
 - `prompt` (required): the message, at most 16 KiB. A terminal-only command such
   as `/stats` is refused (400 `local_command`); a session command such as
   `/model x` runs and answers `{"status": "command"}`, with no token.
-  `/continue yes` on a session whose turn ran out of steps, while its worker
+  `/more yes` on a session whose turn ran out of steps, while its worker
   runs, continues that turn and answers as a message does (its reply, or a
   `token`); if the offer was answered elsewhere first you get what came of it.
   A continue offer still shown as a question (409 `waiting`) is answered
@@ -210,7 +210,7 @@ restarts a stopped session and runs `!` lines.
 
 Then `guardrails.parent_answers` applies as it does to `chi send` and `chi
 answer` ([Answers from a parent agent](guardrails.md#answers-from-a-parent-agent)):
-a `/continue yes` is held to it (403 `parent_continue_refused`), a
+a `/more yes` is held to it (403 `parent_continue_refused`), a
 `/parent-answers` that loosens it is refused (403 `parent_answers_refused`),
 and the worker checks an answer's option (403 `parent_answer_refused`).
 Without a `client_id`, the ask and the answer are the owner's (`web:unnamed`)

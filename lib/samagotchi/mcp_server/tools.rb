@@ -17,7 +17,7 @@ module Samagotchi
     # reaches sessions through the +access+ it is given (Local, Remote or
     # chi web's per-request wrapper) and SessionAccess::Ask / Exchange,
     # built per call (they keep no state). The caller is a parent agent:
-    # its turns go in as chi send's, its answers and its /continue yes as
+    # its turns go in as chi send's, its answers and its /more yes as
     # chi answer's, so guardrails.parent_answers holds it.
     class Tools
       # Seconds one call waits before it answers "still running" (spike D2:
@@ -193,12 +193,13 @@ module Samagotchi
         []
       end
 
-      # A shell line (!…) or a session command other than /continue.
+      # A shell line (!…) or a session command other than /more (the
+      # ask itself answers the old /continue: CommandIntake.message_refusal).
       def command_line?(prompt)
         line = prompt.lstrip
         return true if line.start_with?("!")
 
-        line.start_with?("/") && !line.match?(%r{\A/continue(\s|\z)})
+        line.start_with?("/") && !line.match?(%r{\A/more(\s|\z)}) && !TurnFlow.renamed?(line)
       end
 
       # option / options as given (labels or 1-based numbers).

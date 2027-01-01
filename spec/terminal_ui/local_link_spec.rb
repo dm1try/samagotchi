@@ -160,6 +160,7 @@ RSpec.describe Samagotchi::TerminalUI::LocalLink do
 
     it "are true with no sidecar to read (its Bridge answers)" do
       expect([link.queues?, link.unqueues?]).to eq([true, true])
+      expect(link.line_for("/more yes")).to eq("/more yes")
     end
 
     it "follow the sidecar's features" do
@@ -167,6 +168,9 @@ RSpec.describe Samagotchi::TerminalUI::LocalLink do
       expect([link.queues?, link.unqueues?]).to eq([true, false])
       sidecar(%w[unqueue])
       expect([link.queues?, link.unqueues?]).to eq([false, true])
+      expect(link.line_for("/more yes")).to eq("/continue yes")
+      sidecar(%w[more_command])
+      expect(link.line_for("/more yes")).to eq("/more yes")
     end
   end
 

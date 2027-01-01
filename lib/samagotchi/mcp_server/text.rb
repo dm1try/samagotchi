@@ -106,14 +106,14 @@ module Samagotchi
       end
 
       # How a turn that left no reply ended (ParentReport's words; a turn
-      # out of iterations points at chi_ask's /continue yes).
+      # out of iterations points at chi_ask's /more yes).
       def no_reply(result, strategy)
         line = ParentReport.no_reply_line(result, strategy: strategy)
         return line unless result.outcome == "exhausted"
 
         ran_out = "the turn ran out of iterations#{" (#{result.limit} steps)" if result.limit} before it answered"
         if (strategy || Guardrails::ParentPolicy.current).allow?(Guardrails::ParentPolicy::SPEND)
-          "#{ran_out}; chi_ask with \"/continue yes\" continues it, a message drops it"
+          "#{ran_out}; chi_ask with \"/more yes\" continues it, a message drops it"
         else
           "#{ran_out}; continuing it is up to your user, a message drops it"
         end

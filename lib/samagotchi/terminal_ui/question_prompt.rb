@@ -17,7 +17,7 @@ module Samagotchi
     # an optional "; reason"; a substring would pick the wrong one ("y" is
     # in "Deny"). The step-limit question (kind "continue") reads the
     # continue words (TurnFlow.continue_decision): Enter, yes, y or
-    # /continue continue; no stops; "no, why" stops with the reason; 1 and
+    # /more continue; no stops; "no, why" stops with the reason; 1 and
     # 2 pick the options.
     class QuestionPrompt
       DIFF_CODES = { "+" => 32, "-" => 31, "@" => 2, "\\" => 2 }.freeze
@@ -124,7 +124,7 @@ module Samagotchi
       end
 
       # Why a step-limit question closed unanswered here.
-      CONTINUE_CLOSED = { "dropped" => "(dropped: a new prompt came)", "answered" => "(answered with /continue)",
+      CONTINUE_CLOSED = { "dropped" => "(dropped: a new prompt came)", "answered" => "(answered with /more)",
                           "superseded" => "(set aside for another question)", "replaced" => "(asked again)" }.freeze
 
       # The most diff lines #preview_lines prints; the web shows them all.
@@ -246,6 +246,8 @@ module Samagotchi
           idx = text.to_i - 1
           return Answer.new(selected: [options[idx]]) if idx.between?(0, options.size - 1)
         end
+        return Answer.new(error: TurnFlow::RENAMED_WORDS) if TurnFlow.renamed?(text)
+
         decision, reason = TurnFlow.continue_decision(text)
         case decision
         when :resume then Answer.new(selected: [options.first])

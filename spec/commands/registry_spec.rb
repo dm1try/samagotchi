@@ -154,16 +154,16 @@ RSpec.describe Samagotchi::Commands::Registry do
   describe "the built-ins (SessionCommandCatalog.builtin_registry)" do
     let(:builtins) { Samagotchi::SessionCommandCatalog.builtin_registry }
 
-    it "runs the show forms mid-turn, queues the setting forms and !cmd, refuses !rollback and /continue" do
+    it "runs the show forms mid-turn, queues the setting forms and !cmd, refuses !rollback and /more" do
       lines = ["/models", "/models qwen", "/model", " /model ", "/model x", "/model clear", "/llm-context",
                "/llm-context strategy stale", "/thinking", "/thinking low", "/reasoning-history", "/reasoning-history all", "/guardrails", "/guardrails revoke 1", "/help", "/context", "!ls",
-               "!rollback", "/continue"]
+               "!rollback", "/more"]
       expect(lines.to_h { |line| [line, builtins.mid_turn(line)] }).to eq(
         "/models" => :anytime, "/models qwen" => :anytime, "/model" => :anytime, " /model " => :anytime,
         "/model x" => :queue, "/model clear" => :queue, "/llm-context" => :anytime,
         "/llm-context strategy stale" => :queue, "/thinking" => :anytime, "/thinking low" => :queue,
         "/reasoning-history" => :anytime, "/reasoning-history all" => :queue, "/guardrails" => :anytime, "/guardrails revoke 1" => :queue,
-        "/help" => :anytime, "/context" => :anytime, "!ls" => :queue, "!rollback" => :refuse, "/continue" => :refuse
+        "/help" => :anytime, "/context" => :anytime, "!ls" => :queue, "!rollback" => :refuse, "/more" => :refuse
       )
       expect(%w[/model /llm-context /thinking /guardrails].map { |line| builtins.anytime?(line) }).to all(be(false))
       expect(builtins.anytime?("/help")).to be(true)
@@ -174,7 +174,7 @@ RSpec.describe Samagotchi::Commands::Registry do
 
     it "offers the attached TUI's Tab list, its own commands among them" do
       expect(builtins.completions(:attached))
-        .to eq(%w[/archive /bundle /callback /context /continue /cut /detach /driver /edits /exit /guardrails /help /llm-context /model /models /objectives /parent-answers /queue /quit /reasoning-history /recap /reload /running /stats /thinking /title /toolkit /unqueue
+        .to eq(%w[/archive /bundle /callback /context /cut /detach /driver /edits /exit /guardrails /help /llm-context /model /models /more /objectives /parent-answers /queue /quit /reasoning-history /recap /reload /running /stats /thinking /title /toolkit /unqueue
                   /working-set])
     end
 
@@ -193,7 +193,7 @@ RSpec.describe Samagotchi::Commands::Registry do
     it "is frozen, and each command #run runs has a handler" do
       expect(builtins).to be_frozen
       runnable = builtins.entries.reject(&:local)
-      expect(runnable.map(&:id)).to eq(%i[rollback shell continue models guardrails context model llm_context thinking reasoning_history toolkit working_set edits parent_answers driver running reload bundle title objectives help callback recap_setting share participants])
+      expect(runnable.map(&:id)).to eq(%i[rollback shell continue renamed_continue models guardrails context model llm_context thinking reasoning_history toolkit working_set edits parent_answers driver running reload bundle title objectives help callback recap_setting share participants])
       expect(runnable.map(&:handler)).to all(be_a(Proc))
     end
   end

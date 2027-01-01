@@ -61,7 +61,7 @@ An agent's message can't restart a stopped session (``refused: the session is
 stopped; only its owner's message starts it again; ask your user to start it:
 `chi --resume ID`, or a message from a terminal or the web``), bring back an archived one,
 or run a `!` line (refused with the shell-line text). It may send session commands
-(`/model x`, `/thinking low`); its `/continue yes` goes in as `chi answer`'s, held to
+(`/model x`, `/thinking low`); its `/more yes` goes in as `chi answer`'s, held to
 `guardrails.parent_answers`.
 
 - **The driver.** The agent that created a session (`chi send --new` from Claude
@@ -136,7 +136,7 @@ Exit codes, both commands:
 | 3 | `waiting_for_owner` | (a participant's wait, `chi --remote NAME send --wait` with their link's token) their turn waits on the session's owner: a question or an approval it raised, or the owner's step-limit Continue; wait again |
 | 4 | `running` | `--timeout` passed; the turn goes on, wait again |
 | 1 | `refused` | the queued turn was refused before it ran, no turn ran for it: `cancel_reason` `max_wakes` (an agent's message as a visitor, past `session.max_wakes`: [driver and visitor](#an-agents-messages-driver-and-visitor)), or for a participant's wait `revoked` (their link was revoked or expired), `outdated` (their link is an older chi's read-only one) or `cap_reached` (they spent their cap) |
-| 1 | `failed`, `canceled`, `limit`, `removed`, `no_answer`, `error`, `worker_gone`, `stopped` | `detail` says what happened (`limit`: the turn ran out of steps and nobody can be asked, e.g. an older worker; `chi send ID -m '/continue yes'` continues it, except under `guardrails.parent_answers: hard`, where a parent's `/continue yes` is refused as its `chi answer --option Continue` is; `removed`: the `--queue` message waited for was taken back before it ran, no turn ran for it). `failed` adds `error_kind` (the provider error's kind: `credits`, `credits_held`, `rate_limited`, `server`, `auth`, `connection`, …; `chi_error` when chi itself failed, see samagotchi.log) and `retryable` when known; `canceled` adds `cancel_reason` (`user`: a Stop in the web; `session_stopped`: a session stop, `chi sessions stop` or the web's; `worker_stopped`: the turn waited for (a `--queue` message's, a message's to an idle session, the running turn a message merged into or a plain `--wait` saw running) died with its worker (detail "its worker exited mid-turn"), settled by the next one; `worker_crashed`: the message was dropped, its worker crashed on it before its turn began (twice, or once for a schedule's), and no turn ran for it; `hook`; `ctrl_c`; `manual`) and `stopped_by` (the hook that stopped it, e.g. `loop-guard`; `detail` names it too) when known; `error` and `worker_gone` add `message_kept: true` when the worker crashed or never came up and your message still waits: it runs at the session's next start, so don't send it again (`detail` has the commands that start it and wait for its answer) |
+| 1 | `failed`, `canceled`, `limit`, `removed`, `no_answer`, `error`, `worker_gone`, `stopped` | `detail` says what happened (`limit`: the turn ran out of steps and nobody can be asked, e.g. an older worker; `chi send ID -m '/more yes'` continues it, except under `guardrails.parent_answers: hard`, where a parent's `/more yes` is refused as its `chi answer --option Continue` is; `removed`: the `--queue` message waited for was taken back before it ran, no turn ran for it). `failed` adds `error_kind` (the provider error's kind: `credits`, `credits_held`, `rate_limited`, `server`, `auth`, `connection`, …; `chi_error` when chi itself failed, see samagotchi.log) and `retryable` when known; `canceled` adds `cancel_reason` (`user`: a Stop in the web; `session_stopped`: a session stop, `chi sessions stop` or the web's; `worker_stopped`: the turn waited for (a `--queue` message's, a message's to an idle session, the running turn a message merged into or a plain `--wait` saw running) died with its worker (detail "its worker exited mid-turn"), settled by the next one; `worker_crashed`: the message was dropped, its worker crashed on it before its turn began (twice, or once for a schedule's), and no turn ran for it; `hook`; `ctrl_c`; `manual`) and `stopped_by` (the hook that stopped it, e.g. `loop-guard`; `detail` names it too) when known; `error` and `worker_gone` add `message_kept: true` when the worker crashed or never came up and your message still waits: it runs at the session's next start, so don't send it again (`detail` has the commands that start it and wait for its answer) |
 | 2 | (no JSON) | usage error, or an option the question doesn't offer |
 | 130 | `running` | Ctrl-C; the turn goes on |
 
@@ -250,7 +250,7 @@ another machine's sessions) the answer keeps chi answer's mark: the route passes
 on `client_id: "cli:answer"` and drops any other id, so a forwarded answer can
 only be held to the parent rules, never pass for the user's own. The worker's
 refusal (403 `parent_answer_refused`) comes back as it said it. A parent's
-`/continue yes` and a loosening `/parent-answers` sent through `chi web`'s create
+`/more yes` and a loosening `/parent-answers` sent through `chi web`'s create
 and turn routes are refused there too, held to that machine's config.yml.
 
 The worker checks it again with its own config.yml. The guardrails settings
@@ -356,7 +356,7 @@ Start a task: `chi send --new --wait --format json --timeout 500 -m "<task>"`
   in chi web (the session's short id), then
   `chi send --wait --format json --timeout 500 --turn <turn_id> <session_id>`
   waits until they answer it there. Never give an answer the question doesn't
-  offer you by another route (a piped `chi --attach`, `chi send -m '/continue
+  offer you by another route (a piped `chi --attach`, `chi send -m '/more
   yes'`, chi's web API).
 - `status: running` (exit 4): still working. Wait for that same turn again:
   `chi send --wait --format json --timeout 500 --turn <turn_id> <session_id>`.

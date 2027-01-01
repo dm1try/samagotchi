@@ -293,22 +293,22 @@ RSpec.describe Samagotchi::SendCommand do
         expect(err.string).to include("--as takes a name")
       end
 
-      it "sends an agent's /continue yes as chi answer's, at a terminal too (--as)" do
+      it "sends an agent's /more yes as chi answer's, at a terminal too (--as)" do
         a = make(owner: "worker")
         queued = []
         serve(a, on_command: ->(command) { queued << command })
         allow(Samagotchi::Guardrails::ParentApprovals).to receive(:parent_process?).and_return(false)
-        expect(run_env({}, "--as", "claude", "-m", "/continue yes", short(a))).to eq(0), err.string
+        expect(run_env({}, "--as", "claude", "-m", "/more yes", short(a))).to eq(0), err.string
         expect(run_env({}, "--as", "claude", "-m", "/model qwen", short(a))).to eq(0), err.string
         expect(queued.map { |c| c.to_h.slice(:client_id, :line) })
-          .to eq([{ client_id: "cli:answer", line: "/continue yes" }, { client_id: "agent:claude", line: "/model qwen" }])
+          .to eq([{ client_id: "cli:answer", line: "/more yes" }, { client_id: "agent:claude", line: "/model qwen" }])
       end
     end
 
-    # A parent agent's /continue yes is an answer to the step-limit question:
+    # A parent agent's /more yes is an answer to the step-limit question:
     # it goes as chi answer's (cli:answer), so the worker holds it to its
     # guardrails.parent_answers, and chi send refuses it first under hard.
-    describe "/continue yes from a parent agent" do
+    describe "/more yes from a parent agent" do
       def strategy(name)
         allow(Samagotchi::Config).to receive(:get).and_call_original
         allow(Samagotchi::Config).to receive(:get).with("guardrails.parent_answers").and_return(name)
@@ -320,14 +320,32 @@ RSpec.describe Samagotchi::SendCommand do
         queued = []
         serve(a, on_command: ->(command) { queued << command })
         allow(Samagotchi::Guardrails::ParentApprovals).to receive(:parent_process?).and_return(true)
-        expect(run("-m", "/continue yes", short(a))).to eq(0), err.string
-        expect(run("-m", "/continue no", short(a))).to eq(0), err.string
+        expect(run("-m", "/more yes", short(a))).to eq(0), err.string
+        expect(run("-m", "/more no", short(a))).to eq(0), err.string
         allow(Samagotchi::Guardrails::ParentApprovals).to receive(:parent_process?).and_return(false)
-        expect(run("-m", "/continue yes", short(a))).to eq(0), err.string
+        expect(run("-m", "/more yes", short(a))).to eq(0), err.string
 
         expect(queued.map { |c| c.to_h.slice(:client_id, :line) })
-          .to eq([{ client_id: "cli:answer", line: "/continue yes" }, { client_id: "cli:send", line: "/continue no" },
-                  { client_id: "cli:send", line: "/continue yes" }])
+          .to eq([{ client_id: "cli:answer", line: "/more yes" }, { client_id: "cli:send", line: "/more no" },
+                  { client_id: "cli:send", line: "/more yes" }])
+      end
+
+      it "goes to an older worker as its /continue yes, never as a prompt" do
+        a = make(owner: "worker")
+        queued = []
+        stub_const("Samagotchi::Bridge::FEATURES", Samagotchi::Bridge::FEATURES - [Samagotchi::TurnFlow::MORE_FEATURE])
+        serve(a, on_command: ->(command) { queued << command })
+        expect(run("-m", "/more yes", short(a))).to eq(0), err.string
+        expect(queued.map(&:line)).to eq(["/continue yes"])
+      end
+
+      it "says /more for a /continue, and sends nothing" do
+        a = make(owner: "worker")
+        queued = []
+        serve(a, on_command: ->(command) { queued << command })
+        expect(run("-m", "/continue yes", short(a))).to eq(1)
+        expect(out.string + err.string).to include(Samagotchi::TurnFlow::RENAMED_WORDS)
+        expect(queued).to be_empty
       end
 
       it "is refused under hard before anything is sent; a Stop still goes",
@@ -338,10 +356,10 @@ RSpec.describe Samagotchi::SendCommand do
         serve(a, on_command: ->(command) { queued << command })
         allow(Samagotchi::Guardrails::ParentApprovals).to receive(:parent_process?).and_return(true)
 
-        expect(run("-m", "/continue yes", short(a))).to eq(1)
+        expect(run("-m", "/more yes", short(a))).to eq(1)
         expect(err.string).to include("a parent agent may only stop this turn here (guardrails.parent_answers: hard)")
-        expect(run("-m", "/continue no, enough", short(a))).to eq(0), err.string
-        expect(queued.map(&:line)).to eq(["/continue no, enough"])
+        expect(run("-m", "/more no, enough", short(a))).to eq(0), err.string
+        expect(queued.map(&:line)).to eq(["/more no, enough"])
       end
 
       # P3: each target's own parent_answers, tighten-only.
@@ -356,12 +374,12 @@ RSpec.describe Samagotchi::SendCommand do
         serve(a, on_command: ->(command) { queued << command })
         allow(Samagotchi::Guardrails::ParentApprovals).to receive(:parent_process?).and_return(true)
 
-        expect(run("-m", "/continue yes", short(b))).to eq(1)
+        expect(run("-m", "/more yes", short(b))).to eq(1)
         expect(err.string).to include("(parent_answers: hard (this session))")
-        expect(run("-m", "/continue yes", short(a), short(b))).to eq(1)
+        expect(run("-m", "/more yes", short(a), short(b))).to eq(1)
         expect(queued).to be_empty
-        expect(run("-m", "/continue yes", short(a))).to eq(0), err.string
-        expect(queued.map(&:line)).to eq(["/continue yes"])
+        expect(run("-m", "/more yes", short(a))).to eq(0), err.string
+        expect(queued.map(&:line)).to eq(["/more yes"])
       end
     end
 
@@ -998,7 +1016,7 @@ RSpec.describe Samagotchi::SendCommand do
         expect(JSON.parse(out.string)).not_to have_key("asked")
       end
 
-      it "holds a parent's /continue yes to the newest link's own parent_answers",
+      it "holds a parent's /more yes to the newest link's own parent_answers",
          local_only: "refused here before anything is sent; remotely the target's turn route refuses its own" do
         allow(Samagotchi::Config).to receive(:get).and_call_original
         allow(Samagotchi::Config).to receive(:get).with("guardrails.parent_answers").and_return("soft")
@@ -1010,7 +1028,7 @@ RSpec.describe Samagotchi::SendCommand do
         queued = []
         serve(newer, on_command: ->(command) { queued << command })
 
-        expect(run("-m", "/continue yes", old.id)).to eq(1)
+        expect(run("-m", "/more yes", old.id)).to eq(1)
         expect(err.string).to include("(parent_answers: hard (this session))")
         expect(queued).to be_empty
       end

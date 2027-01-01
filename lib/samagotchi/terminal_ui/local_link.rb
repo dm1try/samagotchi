@@ -16,6 +16,7 @@ require_relative "../installed_versions"
 require_relative "../model_profile"
 require_relative "../parent_report"
 require_relative "../chi_invocation"
+require_relative "../turn_flow"
 
 module Samagotchi
   class TerminalUI
@@ -109,6 +110,9 @@ module Samagotchi
       # No sidecar to read: true, its Bridge answers (an older one's 404
       # not_found says so).
       def unqueues? = feature?(SessionInbox::UNQUEUE_FEATURE)
+
+      # No sidecar to read: the line as it is.
+      def line_for(line) = TurnFlow.line_for(line) { [*(TurnFlow::MORE_FEATURE if feature?(TurnFlow::MORE_FEATURE))] }
 
       # The worker's stats; a worker from before the stats route answers
       # only /state.

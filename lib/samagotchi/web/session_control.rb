@@ -21,6 +21,7 @@ require_relative "../worker_link"
 require_relative "../worker_presence"
 require_relative "qr"
 require_relative "request_body"
+require_relative "../turn_flow"
 
 module Samagotchi
   module Web
@@ -183,7 +184,7 @@ module Samagotchi
       end
 
       # A session command typed in the composer (/model, /models, !rollback,
-      # !cmd, /continue): the worker runs it (woken as for a turn) and every
+      # !cmd, /more): the worker runs it (woken as for a turn) and every
       # UI gets its :command_ran. Needs the worker's Bridge: nothing queues a
       # command, so one whose worker isn't up in time is refused (App#worker_late).
       # held: true asks for a private command's answer in this reply (200
@@ -234,7 +235,7 @@ module Samagotchi
         client_id = owner_sender(body)
         held = body["held"] == true
         request = lambda do |client|
-          client.post_command(line: line, client_id: client_id, card: body["card"] == true, held: held,
+          client.post_command(line: TurnFlow.line_for(line) { client.features }, client_id: client_id, card: body["card"] == true, held: held,
                               values: body["values"], web: (held_web(req) if held), wake: wake,
                               enqueued_id: (enqueued_id unless held))
         end

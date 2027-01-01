@@ -64,18 +64,18 @@ RSpec.describe Samagotchi::ContinueOffer do
     Samagotchi::SessionCommands::Result.new(status: :ok, changed: [], resume: resume, decision: decision)
   end
 
-  def command_from(client_id) = Samagotchi::QueuedCommand.new(command_id: "c1", client_id: client_id, line: "/continue")
+  def command_from(client_id) = Samagotchi::QueuedCommand.new(command_id: "c1", client_id: client_id, line: "/more")
 
   it "keeps the text's line breaks in the continue turn's steer; a Stop's line is one line" do
     drains
     answer(["Continue"], freeform: "line one\n  line two\n")
-    expect(queued).to eq([["/continue yes", "web:2"]])
+    expect(queued).to eq([["/more yes", "web:2"]])
 
     continue_offer.run_continue_turn(command_from("web:2"))
 
     expect(drains).to eq([[{ text: "line one\n  line two", source: "user" }]])
     answer(["Stop"], freeform: "no more\nthanks")
-    expect(queued.last).to eq(["/continue no, no more thanks", "web:2"])
+    expect(queued.last).to eq(["/more no, no more thanks", "web:2"])
   end
 
   it "drops the steer when the continue turn fails before it begins, so the next turn doesn't get it" do
@@ -103,14 +103,14 @@ RSpec.describe Samagotchi::ContinueOffer do
     expect(drains).to eq([[]])
   end
 
-  it "drops the steer when a /continue that ran first answered the offer without a turn" do
+  it "drops the steer when a /more that ran first answered the offer without a turn" do
     drains
     answer(["Continue"], freeform: "also X")
-    # A typed /continue no got to the queue first; the answer's /continue
+    # A typed /more no got to the queue first; the answer's /more
     # yes then finds nothing to continue.
     continue_offer.after_command(resolved(resume: false, decision: :abort), resolved: true)
     continue_offer.after_command(resolved(resume: false, decision: nil), resolved: false)
-    # A later offer, answered with a typed /continue yes.
+    # A later offer, answered with a typed /more yes.
     continue_offer.run_continue_turn(command_from("tui:1"))
 
     expect(drains).to eq([[]])

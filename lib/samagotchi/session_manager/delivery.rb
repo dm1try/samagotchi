@@ -13,6 +13,7 @@ require_relative "../session_chain/successor"
 require_relative "../session_inbox"
 require_relative "../session_transition"
 require_relative "../speaker"
+require_relative "../turn_flow"
 require_relative "../worker_link"
 require_relative "../worker_presence"
 require_relative "arrival"
@@ -124,7 +125,7 @@ module Samagotchi
     end
 
     # A remote's refusals of what this machine checks before sending (a
-    # parent's /continue yes, a loosening /parent-answers, images to a
+    # parent's /more yes, a loosening /parent-answers, images to a
     # model that can't see them): its turn route's error codes. Named on
     # DeliverResult, not inside its Data.define block, where a constant
     # would land on SessionManager.
@@ -417,7 +418,7 @@ module Samagotchi
           end
 
           begin
-            options = { prompt: prompt, client_id: client_id, enqueued_id: enqueued_id }
+            options = { prompt: TurnFlow.line_for(prompt) { client.features }, client_id: client_id, enqueued_id: enqueued_id }
             options[:images] = images unless images.empty?
             # An old worker ignores the field: it cuts anyway (its own default).
             options[:delivery] = delivery unless Delivery.next_step?(delivery)

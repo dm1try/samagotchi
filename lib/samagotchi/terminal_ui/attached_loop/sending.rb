@@ -7,6 +7,7 @@ require_relative "../../delivery"
 require_relative "../../session_manager"
 require_relative "../../private_run"
 require_relative "../../prompt_history"
+require_relative "../../turn_flow"
 require_relative "../../turn_origin"
 require_relative "../exit_lines"
 require_relative "../image_input"
@@ -34,8 +35,10 @@ module Samagotchi
         # true) is held: its answer is the reply's, printed here only.
         def send_command(line)
           return send_held_command(line) if command_registry.private_command?(line)
+          # Said here: the worker takes this word from a terminal as an older chi's answer.
+          return @screen.commit(TurnFlow::RENAMED_WORDS) if TurnFlow.renamed?(line)
 
-          reply = @client.post_command(line: line, client_id: client_id_for(line))
+          reply = @client.post_command(line: @link.line_for(line), client_id: client_id_for(line))
           if reply.status == 202
             # Input from a pipe ends once its output is in (#command_ran).
             command_id = reply.json&.fetch("command_id", nil)
@@ -169,7 +172,7 @@ module Samagotchi
 
         # The client id +line+ goes with, as a command (#send_command) or as a
         # message the Bridge may run as one (#send_prompt: /cut and /queue
-        # text). A parent agent's /continue yes and /parent-answers go as chi
+        # text). A parent agent's /more yes and /parent-answers go as chi
         # answer's: the worker holds the first to guardrails.parent_answers and
         # never takes the second as a user's loosening. The command is the
         # registry's own match (the worker's), not a pattern of ours.

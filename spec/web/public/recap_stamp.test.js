@@ -12,7 +12,7 @@ function history(markup = "") {
   return el;
 }
 
-// Two prompts, a reason line (/continue no's, no turn id) and a wake's note.
+// Two prompts, a reason line (/more no's, no turn id) and a wake's note.
 const OPENINGS = '<div class="bubble user" data-turn-id="t1">one</div><div class="bubble output">a1</div>'
   + '<div class="bubble user" data-opening-id="o1">too slow</div>'
   + '<div class="bubble user" data-turn-id="t2">two</div><div class="bubble output">a2</div>'

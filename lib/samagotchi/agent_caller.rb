@@ -80,7 +80,7 @@ module Samagotchi
       name.to_s.empty? ? ClientId::CLI_SEND : ClientId.agent(name)
     end
 
-    # A /continue yes from +id+ (a parent line, ClientId.parent_line?) goes
+    # A /more yes from +id+ (a parent line, ClientId.parent_line?) goes
     # in as chi answer's, held to guardrails.parent_answers; any other id as
     # given.
     def continue_id(id) = ClientId.parent_line?(id) ? ClientId::CLI_ANSWER : id

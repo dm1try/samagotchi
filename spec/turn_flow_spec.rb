@@ -470,9 +470,22 @@ RSpec.describe Samagotchi::TurnFlow do
     end
   end
 
+  describe ".line_for" do
+    it "gives an older worker its own word for /more, and every other line as it is" do
+      older = ->(line) { described_class.line_for(line) { ["restart"] } }
+      expect(["/more", "/more yes", " /more no, too slow", "/moreover", "/model x"].map(&older))
+        .to eq(["/continue", "/continue yes", "/continue no, too slow", "/moreover", "/model x"])
+      expect(described_class.line_for("/more yes") { Samagotchi::Bridge::FEATURES }).to eq("/more yes")
+    end
+
+    it "asks for the features for a /more line only" do
+      expect { |block| described_class.line_for("hi", &block) }.not_to yield_control
+    end
+  end
+
   describe ".continue_decision" do
     {
-      "" => [:resume, nil], "yes" => [:resume, nil], "Y" => [:resume, nil], "/continue" => [:resume, nil],
+      "" => [:resume, nil], "yes" => [:resume, nil], "Y" => [:resume, nil], "/more" => [:resume, nil],
       "no" => [:abort, nil], "n" => [:abort, nil], "no, too slow" => [:abort_with_reason, "too slow"],
       "N: wrong file" => [:abort_with_reason, "wrong file"], "maybe" => [:invalid, nil]
     }.each do |answer, decision|

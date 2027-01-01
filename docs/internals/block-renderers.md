@@ -183,7 +183,7 @@ step); the result's thread wakes the loop (`Engine#block_fix_ready=`, `Waker#wak
 outcomes:
 
 - **No turn started since the ask, and the answer is still the newest** (`AnswerTail.find`; notes, a `!cmd` line and
-  `/continue no` land after an answer without a request, so "the last message" isn't the test): its `content` is
+  `/more no` land after an answer without a request, so "the last message" isn't the test): its `content` is
   patched, its `display` too when a hook set one, and on `api: anthropic` its saved blocks (`anthropic_content`, which
   `AnthropicWire#assistant_blocks` sends as they are): the text block that holds the block whole, else the blocks are
   dropped and the answer goes as its text. A thinking block is never touched (with the blocks dropped, the answer's

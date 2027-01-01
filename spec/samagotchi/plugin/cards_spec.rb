@@ -653,7 +653,7 @@ RSpec.describe "Cards" do
     describe "an opening with no id, and an entry after it" do
       def reason = conversation << { role: "user", content: "too slow" }
 
-      it "a card shown after /continue no's reason stays below it" do
+      it "a card shown after /more no's reason stays below it" do
         turn(:turn_started, :turn_completed)
         turn(:turn_started, continue: true)
         turn(:turn_completed, opener: false)
@@ -764,7 +764,7 @@ RSpec.describe "Cards" do
         expect(listed.map { |c| [c[:id], c[:opening_id], c[:turns_since]] }).to eq([["after", "t1", 1], ["own", "t2", 0], ["beside", "t2", 0]])
       end
 
-      it "is /continue no's reason line's opening_id for a card shown after it, kept as after_opening; a card before it keeps the turn's" do
+      it "is /more no's reason line's opening_id for a card shown after it, kept as after_opening; a card before it keeps the turn's" do
         turn(:turn_started, :turn_completed)
         store.call(card("before"))
         turn(:turn_started, continue: true)
@@ -845,7 +845,7 @@ RSpec.describe "Cards" do
         end
       end
 
-      it "an opening with no id (/continue no's reason) counts as on the page, a !cmd's record doesn't" do
+      it "an opening with no id (/more no's reason) counts as on the page, a !cmd's record doesn't" do
         turn(:turn_started, :turn_completed)
         before_it
         turn(:turn_started, :turn_completed)
@@ -1467,7 +1467,7 @@ RSpec.describe "Cards" do
       expect(openings).to eq(3) # one, the wake's note, three
     end
 
-    it "a card shown after a Continue's /continue no stays below the reason" do
+    it "a card shown after a Continue's /more no stays below the reason" do
       real_turn("one")
       real_turn(nil, continue: true)
       flow.abort_continue!(reason: "too slow")
@@ -1477,7 +1477,7 @@ RSpec.describe "Cards" do
       expect(since).to eq(1)
     end
 
-    it "a /continue no's reason counts, with no id" do
+    it "a /more no's reason counts, with no id" do
       real_turn("one")
       engine.show_card(source: "b", id: "c", title: "c")
       real_turn("two")

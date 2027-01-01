@@ -17,7 +17,7 @@ module Samagotchi
     module CommandRoutes
       private
 
-      # Queue a session command (/model, /models, !rollback, !cmd, /continue)
+      # Queue a session command (/model, /models, !rollback, !cmd, /more)
       # for the worker loop, which runs it between turns and announces
       # :command_ran (busy while a turn runs). Answers at once: the queueing
       # and its :command_queued are one step of the event log, so the

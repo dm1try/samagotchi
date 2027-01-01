@@ -48,6 +48,9 @@ module Samagotchi
       # Whether the worker takes queued messages back (/unqueue).
       def unqueues? = raise(NotImplementedError)
 
+      # +line+ as the worker reads it (TurnFlow.line_for: /more for an older one).
+      def line_for(_line) = raise(NotImplementedError)
+
       # The session's metrics for /stats, nil when the worker did not answer.
       # @return [Hash, nil] string keys
       # @raise [IOError] the session's machine couldn't be asked (a remote's

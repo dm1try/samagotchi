@@ -2406,7 +2406,7 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
     end
   end
 
-  describe "an opening no turn ran (/continue no's reason) and KernelLoop's recovery line" do
+  describe "an opening no turn ran (/more no's reason) and KernelLoop's recovery line" do
     it "keeps the reason's opening_id and the line's kind in the conversation it hands back" do
       reason = { role: "user", content: "no, too slow", opening_id: "o-1" }
       recovery = { role: "user", kind: Samagotchi::Speaker::RECOVERY_KIND, content: "finish it" }

@@ -9,7 +9,7 @@ module Samagotchi
     # the recap share (Speaker.turn_opening?); the store's turn log only orders
     # the ids. So a turn with no opening (a reminder, a Continue, a failed or
     # rolled-back one, a prompt stopped before the model) counts nothing, and
-    # an opening with no turn id (/continue no's reason) counts as it does on
+    # an opening with no turn id (/more no's reason) counts as it does on
     # the page. Nothing orders such an opening against an entry, so
     # an entry says how many it came after (+past_idless+, #idless_after), and
     # which one that is when it has an id (+after_opening+, #after_opening).

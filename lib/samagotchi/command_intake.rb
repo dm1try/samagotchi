@@ -38,7 +38,7 @@ module Samagotchi
                       "or chi answer does; " \
                       "from a participant, a delegate, a plugin or another automatic sender it is not run"
 
-    # chi answer's marker (a parent agent's /continue yes and
+    # chi answer's marker (a parent agent's /more yes and
     # /parent-answers; Worker#as_parent? holds those to its own rules): any
     # command, with chi send's trust.
     ALLOWED_IDS = [ClientId::CLI_ANSWER].freeze
@@ -80,8 +80,12 @@ module Samagotchi
     # /participants, any case), else nil. The fallback's words unless the
     # participants bundle is installed here. chi web's turn route, chi
     # send and the ask route (Exchange#attempt) ask it.
+    # The renamed /continue too, before it reaches a worker of any release.
     # @return [String, nil]
     def message_refusal(prompt)
+      require_relative "turn_flow"
+      return TurnFlow::RENAMED_WORDS if TurnFlow.renamed?(prompt)
+
       require_relative "session_command_catalog"
       require_relative "share_terms"
       registry = SessionCommandCatalog.builtin_registry

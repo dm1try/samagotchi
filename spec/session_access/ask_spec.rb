@@ -319,7 +319,7 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
     expect(call(session.id, prompt: "/model x")).to eq(described_class::Ran.new(session_id: session.id))
   end
 
-  describe "/continue yes with a continue offer standing" do
+  describe "/more yes with a continue offer standing" do
     def start(own_turn:, live: true, running: false)
       Samagotchi::SessionAccess::WaitStart.new(cursor: nil, baseline: nil, own_turn: own_turn, known_turn: nil,
                                                running: running, live: live, settled: false, last_turn_id: nil)
@@ -340,7 +340,7 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
       session = make
       waits = offer(own_turn: "t1")
 
-      reply = call(session.id, prompt: "/continue yes", timeout: 0.2)
+      reply = call(session.id, prompt: "/more yes", timeout: 0.2)
       expect(reply).to be_a(described_class::Reply)
       expect(reply.result.status).to eq(:timeout)
       expect(waits).to contain_exactly(include(turn: "t1"))
@@ -352,13 +352,13 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
     it "is still Ran with no offer standing (no own_turn)" do
       session = make
       offer(own_turn: nil)
-      expect(call(session.id, prompt: "/continue yes")).to eq(described_class::Ran.new(session_id: session.id))
+      expect(call(session.id, prompt: "/more yes")).to eq(described_class::Ran.new(session_id: session.id))
     end
 
     it "is still Ran when no worker ran the session at the wait's start (the offer is the worker's memory)" do
       session = make
       offer(own_turn: "t1", live: false)
-      expect(call(session.id, prompt: "/continue yes")).to eq(described_class::Ran.new(session_id: session.id))
+      expect(call(session.id, prompt: "/more yes")).to eq(described_class::Ran.new(session_id: session.id))
     end
 
     it "is still Ran for another command" do
@@ -471,24 +471,24 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
       end
     end
 
-    it "sends a plain line as chi send's and a /continue yes as chi answer's" do
+    it "sends a plain line as chi send's and a /more yes as chi answer's" do
       session = make
       expect(ask.agent_line("hello", session: session)).to eq(Samagotchi::ClientId::CLI_SEND)
-      expect(ask.agent_line("/continue yes", session: session)).to eq(Samagotchi::ClientId::CLI_ANSWER)
+      expect(ask.agent_line("/more yes", session: session)).to eq(Samagotchi::ClientId::CLI_ANSWER)
     end
 
-    it "holds /continue yes to parent_answers with a tty stdin and no agent markers (no read of the process)" do
+    it "holds /more yes to parent_answers with a tty stdin and no agent markers (no read of the process)" do
       allow($stdin).to receive(:tty?).and_return(true)
       allow(ENV).to receive(:fetch).and_call_original
       Samagotchi::Guardrails::ParentApprovals::AGENT_MARKERS.each { |key| allow(ENV).to receive(:fetch).with(key, "").and_return("") }
       expect(Samagotchi::Guardrails::ParentApprovals.parent_process?).to be(false)
       hard = with_parent_answers("hard")
 
-      refused = ask.agent_line("/continue yes", session: hard)
+      refused = ask.agent_line("/more yes", session: hard)
       expect(refused).to have_attributes(kind: :parent_refused, session_id: hard.id)
       expect(refused.message).to eq(Samagotchi::SendCommand::ParentGate.continue_refusal_for(["hard"]))
       # Any target refusing is enough (the asked session and its chain's newest link).
-      expect(ask.agent_line("/continue yes", session: [make, hard])).to have_attributes(kind: :parent_refused)
+      expect(ask.agent_line("/more yes", session: [make, hard])).to have_attributes(kind: :parent_refused)
     end
 
     it "refuses a /parent-answers line that loosens a target's own value, and lets one that tightens through" do
@@ -502,7 +502,7 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
       expect(ask.agent_line("hello", session: nil)).to eq(Samagotchi::ClientId::CLI_SEND)
       values = []
       allow(Samagotchi::SendCommand::ParentGate).to receive(:continue_refusal_for) { |v| values << v and nil }
-      ask.agent_line("/continue yes", session: [])
+      ask.agent_line("/more yes", session: [])
       expect(values).to eq([[nil]])
     end
   end

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createComposerCommands, routeComposerLine, routeSessionLine } from "../../../lib/samagotchi/web/public/composer.js";
 import { STEER_CHOICE_USAGE, webLocalReply } from "../../../lib/samagotchi/web/public/commands.js";
 
-const COMMANDS = [{ name: "/model" }, { name: "/continue" }, { name: "/help" }];
+const COMMANDS = [{ name: "/model" }, { name: "/more" }, { name: "/help" }];
 const inSession = (extra = {}) => ({ session: true, running: false, commands: COMMANDS, ...extra });
 const onStart = (extra = {}) => ({ session: false, running: false, commands: [], ...extra });
 
@@ -44,7 +44,7 @@ test("/cut's text is routed on: a cut to a command runs the command", () => {
 
 test("a session command by the session's list is a command, alone or with arguments", () => {
   assert.deepEqual(routeComposerLine("/model", inSession()), { command: "/model" });
-  assert.deepEqual(routeComposerLine("/continue no, enough", inSession({ running: true })), { command: "/continue no, enough" });
+  assert.deepEqual(routeComposerLine("/more no, enough", inSession({ running: true })), { command: "/more no, enough" });
 });
 
 test("a !cmd line is a command, with or without a space; a bare ! is a prompt", () => {

@@ -17,30 +17,56 @@ module Samagotchi
   # API (messages_checkpoint / rollback_to / append_messages); saving the
   # session and telling the user are the host's.
   class TurnFlow
-    CONTINUE_COMMAND = "/continue"
+    CONTINUE_COMMAND = "/more"
+    # The word until 0.230 (kept free: to continue means a new session, as
+    # on the page's button): it only answers what to type now
+    # (RENAMED_WORDS). An older chi still sends it (.line_for, and
+    # SessionCommands#renamed_continue).
+    RENAMED_COMMAND = "/continue"
+    RENAMED_WORDS = "#{RENAMED_COMMAND} no longer answers the step limit: type #{CONTINUE_COMMAND} to go on, " \
+                    "#{CONTINUE_COMMAND} no to stop".freeze
+    # The worker sidecar feature (Bridge::FEATURES) of a worker that knows
+    # CONTINUE_COMMAND.
+    MORE_FEATURE = "more_command"
     SUMMARY_PROMPT_LIMIT = 600
     SUMMARY_MODEL_LIMIT = 360
     SUMMARY_PARAMS_LIMIT = 80
     SUMMARY_TOOLS_LIMIT = 5
 
-    # Read an answer to the continue offer.
-    # @return [Array(Symbol, String|nil)] [:resume | :abort | :abort_with_reason | :invalid, reason]
-    # Whether +line+ is a /continue that continues the turn (/continue,
-    # /continue yes): what a parent agent's must be checked for.
-    def self.continue_yes?(line)
-      text = line.to_s.strip
-      return false unless text.match?(/\A#{Regexp.escape(CONTINUE_COMMAND)}(\s|\z)/)
+    # +line+ as a worker with these features reads it: one without MORE_FEATURE
+    # (an older chi's) answers the step limit to RENAMED_COMMAND only, and
+    # would take a /more line sent as a message for a prompt.
+    # @yieldreturn [Array<String>] the worker's features (its sidecar's),
+    #   asked for a /more line only
+    # @return [String]
+    def self.line_for(line)
+      return line if !word?(line, CONTINUE_COMMAND) || yield.include?(MORE_FEATURE)
 
-      answer = text.delete_prefix(CONTINUE_COMMAND).strip
-      continue_decision(answer.empty? ? CONTINUE_COMMAND : answer).first == :resume
+      line.to_s.strip.sub(CONTINUE_COMMAND, RENAMED_COMMAND)
     end
 
+    # Whether +line+ is RENAMED_COMMAND, alone or with words.
+    def self.renamed?(line) = word?(line, RENAMED_COMMAND)
+
+    def self.word?(line, word) = line.to_s.strip.match?(/\A#{Regexp.escape(word)}(\s|\z)/)
+    private_class_method :word?
+
+    # Whether +line+ is a /more that continues the turn (/more,
+    # /more yes): what a parent agent's must be checked for.
+    def self.continue_yes?(line)
+      word?(line, CONTINUE_COMMAND) && continue_decision(line).first == :resume
+    end
+
+    # Read an answer to the continue offer, with CONTINUE_COMMAND before it
+    # or not (the step-limit question's prompt takes both).
+    # @return [Array(Symbol, String|nil)] [:resume | :abort | :abort_with_reason | :invalid, reason]
     def self.continue_decision(input)
       normalized = input.to_s.strip
+      normalized = normalized.delete_prefix(CONTINUE_COMMAND).strip if word?(normalized, CONTINUE_COMMAND)
       return [:resume, nil] if normalized.empty?
 
       lowered = normalized.downcase
-      return [:resume, nil] if [CONTINUE_COMMAND, "yes", "y"].include?(lowered)
+      return [:resume, nil] if %w[yes y].include?(lowered)
       return [:abort, nil] if %w[no n].include?(lowered)
 
       reason_match = normalized.match(/\A(?:no|n)\s*[,:-]\s*(.+)\z/i)

@@ -132,7 +132,7 @@ module Samagotchi
     #   a TUI; false applies it at once (chi send, a delegate, a plugin,
     #   chi -p)
     # @param as_parent [Boolean] a parent agent sent it (client cli:answer):
-    #   a /continue yes is held to guardrails.parent_answers, as chi
+    #   a /more yes is held to guardrails.parent_answers, as chi
     #   answer --option Continue is (Guardrails::ParentPolicy)
     # @param user_ui [Boolean] a user at a UI sent it (an attached TUI, the
     #   web; not a piped or marked one): only such a line loosens
@@ -144,26 +144,37 @@ module Samagotchi
     # @param yours [Boolean] the line is the user's own (Worker::CommandQueuePart
     #   #yours?, never an agent's): only such a line changes /edits
     #   or stops a task (/running stop)
+    # @param older_chi [Boolean] an older chi's page, terminal or agent line
+    #   sent it (Worker::CommandQueuePart#older_chi?): its /continue still
+    #   answers the step limit
     # @param cancellation [CancellationController, nil] cancelled once a
     #   `!cmd` is to stop, with why (#shell)
     # @return [Result, nil] nil when +line+ is not one of these commands
-    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil, asked_by: nil, yours: false, cancellation: nil)
+    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil, asked_by: nil, yours: false, older_chi: false, cancellation: nil)
       text = line.to_s.strip
       entry = @registry.lookup(text)
       return nil unless entry&.handler
 
       # A card it shows names it (Engine#running_command).
       @engine.running_command(entry.name) do
-        dispatch(entry, text, confirm:, as_parent:, user_ui:, values:, asked_by:, yours:, cancellation:)
+        dispatch(entry, text, confirm:, as_parent:, user_ui:, values:, asked_by:, yours:, older_chi:, cancellation:)
       end
     end
 
-    # /continue [yes|no|no, <reason>]: the continue offer's answer.
+    # /more [yes|no|no, <reason>]: the continue offer's answer.
     def continue_command(text, as_parent: false)
       return reply("nothing to continue") unless @turn_flow.awaiting_continue?
 
       answer = text.delete_prefix(CONTINUE_COMMAND).strip
       continue_answer(answer.empty? ? CONTINUE_COMMAND : answer, as_parent: as_parent)
+    end
+
+    # /continue, the word before /more: it says what to type. From an older
+    # chi, whose buttons and prompts send it, it answers a standing offer.
+    def renamed_continue(text, as_parent: false, older_chi: false)
+      return reply(TurnFlow::RENAMED_WORDS, status: :error) unless older_chi && @turn_flow.awaiting_continue?
+
+      continue_command(text.sub(TurnFlow::RENAMED_COMMAND, CONTINUE_COMMAND), as_parent: as_parent)
     end
 
     # Answer the pending continue offer (yes / no / no, <reason>).
@@ -196,7 +207,7 @@ module Samagotchi
 
     private
 
-    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil, asked_by: nil, yours: false, cancellation: nil)
+    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil, asked_by: nil, yours: false, older_chi: false, cancellation: nil)
       return run_bundle_command(entry, text, confirm: confirm, user_ui: user_ui, values: values) unless entry.source == "core"
       # A fallback (Entry#fallback) answers its words, with values too.
       return reply("#{entry.name} takes no fields", status: :error) unless values.nil? || entry.fallback
@@ -206,6 +217,7 @@ module Samagotchi
       # Who sent it goes to its handler per call, never through an ivar:
       # an anytime command runs on another thread against this instance.
       return continue_command(text, as_parent: as_parent) if entry.id == :continue
+      return renamed_continue(text, as_parent: as_parent, older_chi: older_chi) if entry.id == :renamed_continue
       return parent_answers(text, user_ui: user_ui) if entry.id == :parent_answers
       return driver(text, user_ui: user_ui) if entry.id == :driver
       return reload(text, confirm: confirm, user_ui: user_ui, asked_by: asked_by) if entry.id == :reload

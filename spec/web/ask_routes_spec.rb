@@ -343,7 +343,7 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
       expect(ask(session, { prompt: "/model x" })).to eq([200, { "status" => "command", "session_id" => session.id }])
     end
 
-    it "follows a /continue yes on a session with its continue offer standing to the continued turn (a token)" do
+    it "follows a /more yes on a session with its continue offer standing to the continued turn (a token)" do
       session = make(pending_question: { id: "cont", kind: "continue", question: "Continue?" })
       session.last_turn = Samagotchi::LastTurn.new(outcome: "completed", ended_at: Time.now.iso8601(3), enqueued_id: "t1",
                                                    exhausted: true, limit: 30)
@@ -353,7 +353,7 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
       live_sidecar_fixture(dir_of(session), port: 1, features: [Samagotchi::ReplyWait::TURN_IDS_FEATURE])
       worker(accepted(nil, "command_id" => "c1"))
 
-      status, body = ask(session, { prompt: "/continue yes", timeout: 0.2 })
+      status, body = ask(session, { prompt: "/more yes", timeout: 0.2 })
       expect([status, body["status"]]).to eq([200, "timeout"])
       expect(token_module.load(body["token"]).last.turn).to eq("t1")
 
@@ -477,7 +477,7 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
           .to match([409, include("error" => "session_stopped")])
       end
 
-      it "refuses a bad request_id, and one on a session command (/model x, !ls, /continue yes); nothing sent" do
+      it "refuses a bad request_id, and one on a session command (/model x, !ls, /more yes); nothing sent" do
         session = make
         worker(accepted("t1"))
 
@@ -485,7 +485,7 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
           expect(ask(session, { prompt: "hi", request_id: bad }))
             .to match([400, include("error" => "invalid_ask", "detail" => "request_id is 1 to 128 printable ASCII characters")])
         end
-        ["/model x", "!ls", "/continue yes", "  /model x"].each do |line|
+        ["/model x", "!ls", "/more yes", "  /model x"].each do |line|
           expect(ask(session, { prompt: line, request_id: "r1" }))
             .to match([400, include("error" => "invalid_ask", "detail" => "request_id is for messages, not session commands")])
         end
@@ -685,30 +685,30 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
       expect(deliveries).to be_empty
     end
 
-    it "holds a parent's /continue yes (cli:send) to parent_answers as the turn route does, and sends it as cli:answer" do
+    it "holds a parent's /more yes (cli:send) to parent_answers as the turn route does, and sends it as cli:answer" do
       parent_answers_config("soft")
       hard = make(parent_answers: "hard")
       worker(accepted(nil, "command_id" => "c1"))
 
-      expect(ask(hard, { prompt: "/continue yes", client_id: "cli:send" }))
+      expect(ask(hard, { prompt: "/more yes", client_id: "cli:send" }))
         .to match([403, include("error" => "parent_continue_refused")])
       expect(ask(hard, { prompt: "/parent-answers soft", client_id: "cli:send" }))
         .to match([403, include("error" => "parent_answers_refused")])
       expect(deliveries).to be_empty
 
-      expect(ask(make, { prompt: "/continue yes", client_id: "cli:send" }).first).to eq(200)
+      expect(ask(make, { prompt: "/more yes", client_id: "cli:send" }).first).to eq(200)
       expect(deliveries.last.last).to include(client_id: "cli:answer")
     end
 
-    it "holds an agent's /continue yes (agent:<name>) as chi send's and sends it as cli:answer" do
+    it "holds an agent's /more yes (agent:<name>) as chi send's and sends it as cli:answer" do
       parent_answers_config("soft")
       hard = make(parent_answers: "hard")
       worker(accepted(nil, "command_id" => "c1"))
 
-      expect(ask(hard, { prompt: "/continue yes", client_id: "agent:claude" }))
+      expect(ask(hard, { prompt: "/more yes", client_id: "agent:claude" }))
         .to match([403, include("error" => "parent_continue_refused")])
       expect(deliveries).to be_empty
-      expect(ask(make, { prompt: "/continue yes", client_id: "agent:claude" }).first).to eq(200)
+      expect(ask(make, { prompt: "/more yes", client_id: "agent:claude" }).first).to eq(200)
       expect(deliveries.last.last).to include(client_id: "cli:answer")
     end
 
@@ -720,7 +720,7 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
       allow(File).to receive(:file?).and_call_original
       allow(File).to receive(:file?).with(file).and_return(false)
 
-      expect(ask(session, { prompt: "/continue yes", client_id: "cli:send" }))
+      expect(ask(session, { prompt: "/more yes", client_id: "cli:send" }))
         .to match([403, include("error" => "parent_continue_refused")])
       expect(deliveries).to be_empty
     end

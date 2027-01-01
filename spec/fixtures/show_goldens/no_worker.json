@@ -284,7 +284,7 @@
       "source": "core"
     },
     {
-      "name": "/continue",
+      "name": "/more",
       "description": "answer the continue offer (yes, no or no, <reason>)",
       "anytime": false,
       "mid_turn": "refuse",

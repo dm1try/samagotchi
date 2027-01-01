@@ -11,6 +11,7 @@ require_relative "../image_store"
 require_relative "../delivery"
 require_relative "../session_inbox"
 require_relative "../log"
+require_relative "../turn_flow"
 
 module Samagotchi
   class TerminalUI
@@ -98,6 +99,8 @@ module Samagotchi
       def queues? = @features.include?(Delivery::QUEUE_FEATURE)
 
       def unqueues? = @features.include?(SessionInbox::UNQUEUE_FEATURE)
+
+      def line_for(line) = TurnFlow.line_for(line) { @features }
 
       # Each @path image ingested here (converted and downscaled as chi send
       # does), then uploaded into the session there.

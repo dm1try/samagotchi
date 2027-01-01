@@ -107,7 +107,7 @@ RSpec.describe Samagotchi::McpServer::Tools do
       expect(deliveries.first.last).to include(client_id: "agent:mcp", delivery: Samagotchi::Delivery::QUEUE)
     end
 
-    it "follows a /continue yes under --remote to the continued turn: a chi_wait token, not ran as a command" do
+    it "follows a /more yes under --remote to the continued turn: a chi_wait token, not ran as a command" do
       session = make
       allow(access).to receive(:remote?).and_return(true)
       start = Samagotchi::SessionAccess::WaitStart.new(cursor: nil, baseline: nil, own_turn: "t1", known_turn: nil,
@@ -118,7 +118,7 @@ RSpec.describe Samagotchi::McpServer::Tools do
         Samagotchi::SessionManager::DeliverResult.new(status: :accepted, via: :bridge, ack: { "command_id" => "c1" })
       )
 
-      result = call("chi_ask", session: session.id, prompt: "/continue yes")
+      result = call("chi_ask", session: session.id, prompt: "/more yes")
       expect(result["structuredContent"]).to include("status" => "running", "session_id" => session.id)
       _id, target = Samagotchi::SessionAccess::Exchange::Token.load(result["structuredContent"]["token"])
       expect(target.turn).to eq("t1")
@@ -184,7 +184,7 @@ RSpec.describe Samagotchi::McpServer::Tools do
       end
     end
 
-    it "refuses a shell line and a session command other than /continue; nothing is sent" do
+    it "refuses a shell line and a session command other than /more; nothing is sent" do
       session = make
       worker
       ["!rm -rf x", "  /model x", "/parent-answers soft"].each do |line|
@@ -194,14 +194,21 @@ RSpec.describe Samagotchi::McpServer::Tools do
       expect(deliveries).to be_empty
     end
 
-    it "sends /continue yes as chi answer's, and refuses it where parent_answers does" do
+    it "says /more for a /continue yes (an older hint's); nothing is sent" do
+      worker
+      result = call("chi_ask", session: make.id, prompt: "/continue yes")
+      expect([result["isError"], text(result)]).to eq([true, Samagotchi::TurnFlow::RENAMED_WORDS])
+      expect(deliveries).to be_empty
+    end
+
+    it "sends /more yes as chi answer's, and refuses it where parent_answers does" do
       soft = make
       worker(reply: "continued")
-      call("chi_ask", session: soft.id, prompt: "/continue yes")
+      call("chi_ask", session: soft.id, prompt: "/more yes")
       expect(deliveries.last.last).to include(client_id: "cli:answer")
 
       hard = make(parent_answers: "hard")
-      result = call("chi_ask", session: hard.id, prompt: "/continue yes")
+      result = call("chi_ask", session: hard.id, prompt: "/more yes")
       expect(result).to include("isError" => true)
       expect(result["structuredContent"]).to include("reason" => "parent_refused", "session_id" => hard.id)
       expect(deliveries.size).to eq(1)

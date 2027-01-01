@@ -266,7 +266,7 @@ module Samagotchi
       end
 
       # Who asks: the owner (WEB_UNNAMED) unless the body names a sender
-      # (owner_sender's rule); a parent agent's /continue yes sent as
+      # (owner_sender's rule); a parent agent's /more yes sent as
       # cli:send or an agent's id (ClientId.parent_line?) goes in as
       # cli:answer, as chi send sends it (the worker holds that one to
       # guardrails.parent_answers).
@@ -296,7 +296,7 @@ module Samagotchi
 
       # The ask's answer for an Ask value (+request_id+ echoed when given:
       # the client sees this chi web used it), shaped for +reply_for+ (the
-      # request's: a /continue yes's too, which opens no message), its token
+      # request's: a /more yes's too, which opens no message), its token
       # carrying it for the next wait.
       def ask_response(id, outcome, request_id: nil, reply_for: nil)
         case outcome

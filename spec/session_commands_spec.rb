@@ -90,12 +90,12 @@ RSpec.describe Samagotchi::SessionCommands do
 
   describe "the built-in registry (SessionCommandCatalog.builtin_registry)" do
     it "knows the commands a worker runs, and nothing else" do
-      expect(%w[/model /models /guardrails !rollback /continue].map { |c| Samagotchi::SessionCommandCatalog.builtin_registry.command?(c) }).to all(be(true))
+      expect(%w[/model /models /guardrails !rollback /more].map { |c| Samagotchi::SessionCommandCatalog.builtin_registry.command?(c) }).to all(be(true))
       expect(Samagotchi::SessionCommandCatalog.builtin_registry.command?("/guardrails revoke 2")).to be(true)
       expect(Samagotchi::SessionCommandCatalog.builtin_registry.command?("/guardrails wrong 2")).to be(true)
       expect(Samagotchi::SessionCommandCatalog.builtin_registry.command?("/guardrailsx")).to be(false)
       expect(Samagotchi::SessionCommandCatalog.builtin_registry.command?("/model beta:x --default")).to be(true)
-      expect(Samagotchi::SessionCommandCatalog.builtin_registry.command?("/continue no, too slow")).to be(true)
+      expect(Samagotchi::SessionCommandCatalog.builtin_registry.command?("/more no, too slow")).to be(true)
       expect(Samagotchi::SessionCommandCatalog.builtin_registry.command?("!ls -la")).to be(true)
       expect(%w[/stats /recap /exit /detach hello ! /modelx].map { |c| Samagotchi::SessionCommandCatalog.builtin_registry.command?(c) }).to all(be(false))
     end
@@ -122,7 +122,7 @@ RSpec.describe Samagotchi::SessionCommands do
       lines = result.output.lines.map(&:rstrip)
       expect(lines.first).to eq("commands:")
       expect(lines.map { |l| l.split.first }.drop(1))
-        .to eq(%w[!<cmd> !rollback /bundle /callback /context /continue /driver /edits /guardrails /help /llm-context /model /models /objectives /parent-answers /reasoning-history /recap /reload /running /thinking /title /toolkit /working-set /hello /side
+        .to eq(%w[!<cmd> !rollback /bundle /callback /context /driver /edits /guardrails /help /llm-context /model /models /more /objectives /parent-answers /reasoning-history /recap /reload /running /thinking /title /toolkit /working-set /hello /side
                   /archive /cut /detach /exit /queue /quit /stats /unqueue])
       expect(lines).to include("  /hello              greet  (sample-plugin)", "  /side               ask aside  (btw; mid-turn too)",
                                start_with("  /model              show or switch the model  (show: mid-turn too)"),
@@ -847,17 +847,49 @@ RSpec.describe Samagotchi::SessionCommands do
     end
   end
 
-  describe "/continue" do
+  describe "/continue, the word before /more" do
+    let(:words) { "/continue no longer answers the step limit: type /more to go on, /more no to stop" }
+
+    it "says what to type, with words and an offer too, and is in no list; the offer stays" do
+      offered_continue
+
+      ["/continue", "/continue yes", "/continue fix the login"].each do |line|
+        expect(commands.run(line)).to have_attributes(status: :error, output: words, resume: false, decision: nil), line
+      end
+      expect(turn_flow.awaiting_continue?).to be(true)
+      expect(commands.run("/help").output).not_to include("/continue")
+    end
+
+    it "answers a standing offer from an older chi, whose buttons send it" do
+      expect(commands.run("/continue yes", older_chi: true).output).to eq(words)
+      offered_continue
+
+      expect(commands.run("/continue", older_chi: true).resume).to be(true)
+      expect(commands.run("/continue yes", older_chi: true).resume).to be(true)
+      expect(commands.run("/continue no, too slow", older_chi: true)).to have_attributes(decision: :abort_with_reason)
+      expect(turn_flow.awaiting_continue?).to be(false)
+    end
+
+    it "holds an older chi's parent agent to guardrails.parent_answers" do
+      allow(Samagotchi::Config).to receive(:get).and_call_original
+      allow(Samagotchi::Config).to receive(:get).with("guardrails.parent_answers").and_return("hard")
+      offered_continue
+
+      expect(commands.run("/continue yes", as_parent: true, older_chi: true)).to have_attributes(status: :error, resume: false, decision: :invalid)
+    end
+  end
+
+  describe "/more" do
     it "has nothing to continue without an offer" do
-      expect(commands.run("/continue").output).to eq("nothing to continue")
-      expect(commands.run("/continue no").output).to eq("nothing to continue")
+      expect(commands.run("/more").output).to eq("nothing to continue")
+      expect(commands.run("/more no").output).to eq("nothing to continue")
     end
 
     it "asks the host to run the continue turn on yes" do
       offered_continue
 
-      expect(commands.run("/continue").resume).to be(true)
-      expect(commands.run("/continue yes").resume).to be(true)
+      expect(commands.run("/more").resume).to be(true)
+      expect(commands.run("/more yes").resume).to be(true)
       expect(turn_flow.awaiting_continue?).to be(true)
     end
 
@@ -865,7 +897,7 @@ RSpec.describe Samagotchi::SessionCommands do
       offered_continue
       kept = session.messages.map { |m| m[:content] }
 
-      result = commands.run("/continue no")
+      result = commands.run("/more no")
 
       expect(result.output).to eq("turn not continued; its work so far stays (!rollback erases it)")
       expect(result.changed).to eq([:messages])
@@ -882,21 +914,21 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(session.messages.last[:content]).to start_with("I chose not to continue the turn that ran out of steps because: too slow")
     end
 
-    # /continue yes as a command (chi send -m, a piped attach) from a parent
+    # /more yes as a command (chi send -m, a piped attach) from a parent
     # agent goes through the same check as its chi answer --option Continue.
     it "refuses a parent agent's yes under guardrails.parent_answers: hard, and takes its no" do
       allow(Samagotchi::Config).to receive(:get).and_call_original
       allow(Samagotchi::Config).to receive(:get).with("guardrails.parent_answers").and_return("hard")
       offered_continue
 
-      result = commands.run("/continue yes", as_parent: true)
+      result = commands.run("/more yes", as_parent: true)
 
       expect(result).to have_attributes(status: :error, resume: false, decision: :invalid)
       expect(result.output).to include("a parent agent may only stop this turn here (guardrails.parent_answers: hard)")
       expect(turn_flow.awaiting_continue?).to be(true)
       # A person's yes is theirs to give.
-      expect(commands.run("/continue yes").resume).to be(true)
-      expect(commands.run("/continue no", as_parent: true).output).to start_with("turn not continued")
+      expect(commands.run("/more yes").resume).to be(true)
+      expect(commands.run("/more no", as_parent: true).output).to start_with("turn not continued")
     end
 
     it "holds a parent agent's yes to the session's own, stricter level (P3)" do
@@ -905,11 +937,11 @@ RSpec.describe Samagotchi::SessionCommands do
       session.parent_answers = "hard"
       offered_continue
 
-      result = commands.run("/continue yes", as_parent: true)
+      result = commands.run("/more yes", as_parent: true)
 
       expect(result).to have_attributes(status: :error, resume: false, decision: :invalid)
       expect(result.output).to include("(parent_answers: hard (this session))")
-      expect(commands.run("/continue yes").resume).to be(true)
+      expect(commands.run("/more yes").resume).to be(true)
     end
 
     it "lets a parent agent's yes through under soft and standard" do
@@ -917,7 +949,7 @@ RSpec.describe Samagotchi::SessionCommands do
         allow(Samagotchi::Config).to receive(:get).and_call_original
         allow(Samagotchi::Config).to receive(:get).with("guardrails.parent_answers").and_return(strategy)
         offered_continue
-        expect(commands.run("/continue yes", as_parent: true).resume).to be(true), strategy
+        expect(commands.run("/more yes", as_parent: true).resume).to be(true), strategy
       end
     end
 
@@ -1704,14 +1736,14 @@ RSpec.describe Samagotchi::SessionCommands do
         entry = original.call(line)
         unless inner || line.start_with?("/help")
           inner = true
-          cmds.run("/help", as_parent: !line.start_with?("/continue"), user_ui: false)
+          cmds.run("/help", as_parent: !line.start_with?("/more"), user_ui: false)
           inner = false
         end
         entry
       end
       allow(Samagotchi::Config).to receive(:get).with("guardrails.parent_answers").and_return("hard")
       offered_continue
-      expect(cmds.run("/continue yes", as_parent: true).decision).to eq(:invalid)
+      expect(cmds.run("/more yes", as_parent: true).decision).to eq(:invalid)
 
       session.parent_answers = "hard"
       expect(cmds.run("/parent-answers soft", user_ui: true).changed).to eq([:parent_answers])

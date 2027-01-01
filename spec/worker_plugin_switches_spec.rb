@@ -393,7 +393,7 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
     expect(engine.plugin_runtime.record("probe")).not_to be_nil
   end
 
-  it "runs the switch of a turn stopped at its step limit, and the /continue turn reads its result" do
+  it "runs the switch of a turn stopped at its step limit, and the /more turn reads its result" do
     work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
     scripts["try it"] = [ask_from(work)]
     results << Samagotchi::LLM::ModelResult.new(
@@ -406,7 +406,7 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
     loop_rounds
     expect(turns).to be_empty # the open offer holds the wake
 
-    Samagotchi::SessionManager.write_turn_input(session.id, prompt: "/continue yes", client_id: "web:tab1", state_dir: state_dir)
+    Samagotchi::SessionManager.write_turn_input(session.id, prompt: "/more yes", client_id: "web:tab1", state_dir: state_dir)
     prompt, kwargs, last = pop!(turns, "the continue turn", timeout: 15)
     expect([prompt, kwargs[:continue]]).to eq([nil, true])
     expect(last).to include(role: "system", kind: "note")

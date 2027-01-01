@@ -209,11 +209,14 @@ RSpec.describe Samagotchi::TerminalUI::QuestionPrompt, "the step-limit question 
     "" => { selected: ["Continue"] },
     "yes" => { selected: ["Continue"] },
     "y" => { selected: ["Continue"] },
-    "/continue" => { selected: ["Continue"] },
+    "/more" => { selected: ["Continue"] },
+    "/more yes" => { selected: ["Continue"] },
+    "/more no, it loops" => { selected: ["Stop"], freeform: "it loops" },
     "1" => { selected: ["Continue"] },
     "no" => { selected: ["Stop"] },
     "2" => { selected: ["Stop"] },
     "no, it loops" => { selected: ["Stop"], freeform: "it loops" },
+    "/continue" => { error: Samagotchi::TurnFlow::RENAMED_WORDS },
     "maybe" => { error: "Answer yes (Enter alone too), no, or no, <reason>." }
   }.each do |raw, expected|
     it "reads #{raw.inspect} as the continue prompt does" do

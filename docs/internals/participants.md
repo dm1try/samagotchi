@@ -410,7 +410,7 @@ nothing waits on it. The step-limit Continue offer of the owner's turn is the
 owner's to answer: while one stands, the worker **holds** a participant's input file (`Worker#run_input_files`,
 `SessionInbox.participant_input?`; an unreadable file counts) instead of running it, which would drop the offer. It
 stays in the inbox: still queued on the Bridge (counted against their queue limit, `turn/dequeue` takes it back),
-and it doesn't hold back a command written after it (`#ready_command?`: that may be the owner's `/continue`). Once
+and it doesn't hold back a command written after it (`#ready_command?`: that may be the owner's `/more`). Once
 the owner continues, stops or sends a turn of their own (which drops the offer, as any owner prompt does), the held
 turns run in the order they came, each through the link and cap check above as it starts; a reminder turn drops the
 offer too and so releases them. A held file isn't queued input for the idle-exit policy (`Worker#input_pending?`): `/exit`

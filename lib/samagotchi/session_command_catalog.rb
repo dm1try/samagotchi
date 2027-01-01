@@ -67,14 +67,18 @@ module Samagotchi
     #
     # While a turn runs, a show form (the name alone) runs at once beside
     # it (it only reads); setting forms and !cmd run after the turn; !rollback
-    # and /continue are refused (Commands::Registry::MID_TURN).
+    # and /more are refused (Commands::Registry::MID_TURN).
     def self.register_builtins(registry)
       registry.register(ROLLBACK_COMMAND, "discard the interrupted turn and restore the pre-turn state",
                         id: :rollback) { |_text| rollback }
       registry.register("!", "run a shell command; its output goes into the conversation",
                         id: :shell, mid_turn: :queue, match: ->(text) { text.match?(/\A!\s*\S/) }) { |text| shell(text) }
       # #run passes who sent it (as_parent:) per call.
-      registry.register(CONTINUE_COMMAND, "answer the continue offer (yes, no or no, <reason>)") { |text| continue_command(text) }
+      registry.register(CONTINUE_COMMAND, "go on after the step limit (yes, no or no, <reason>)", id: :continue) { |text| continue_command(text) }
+      # The old word, in no list. #run passes whether an older chi sent it.
+      registry.register(TurnFlow::RENAMED_COMMAND, TurnFlow::RENAMED_WORDS, id: :renamed_continue, fallback: TurnFlow::RENAMED_WORDS) do |text|
+        renamed_continue(text)
+      end
       # It reads the hosts only (the registry is mutex-guarded): mid-turn too.
       registry.register(MODELS_COMMAND, "list the hosts' models (/models <text> filters)", anytime: true) do |text|
         reply(models_listing(text.delete_prefix(MODELS_COMMAND).strip))

@@ -5687,6 +5687,17 @@ RSpec.describe Samagotchi::Web::App do
       expect(received).to start_with("POST /session/s1/command HTTP/1.1").and include('{"line":"/model x","client_id":"web:1","deadline":')
     end
 
+    it "gives an older worker its own word for the step-limit card's /more" do
+      server, thread, received = serve_bridge_once("202 Accepted", '{"status":"accepted","command_id":"c1","session_id":"s1"}')
+
+      status, = command(app_with_bridge(server.local_address.ip_port), '{"line":"/more yes","client_id":"web:1"}')
+      join!(thread, "the fake Bridge")
+      server.close
+
+      expect(status).to eq(202)
+      expect(received).to include('{"line":"/continue yes","client_id":"web:1"')
+    end
+
     # An owner's script (curl with the owner's token) naming no client_id:
     # named web:unnamed at this seam, as the turn route does, so the worker's
     # CommandIntake never reads a nil sender.

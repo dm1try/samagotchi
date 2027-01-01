@@ -30,7 +30,7 @@ module Samagotchi
                                               save: -> { save_or_log(:switch_notes) { save_session } })
       end
 
-      # A /continue's turn (ContinueOffer#run_continue_turn): a switch's
+      # A /more's turn (ContinueOffer#run_continue_turn): a switch's
       # result that waited (a turn stopped at its step limit still ran its
       # switch, and the open offer held the wake) joins it as a plain note,
       # as a prompt's turn takes it (Worker#run_prompt).

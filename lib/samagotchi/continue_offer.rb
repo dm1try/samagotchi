@@ -11,7 +11,7 @@ require_relative "client_id"
 module Samagotchi
   # A session worker's continue offer: what it announces when a turn runs out
   # of iterations, when a prompt or a reminder drops the offer, when a
-  # /continue answers it, and the continue turn a yes runs. TurnFlow keeps
+  # /more answers it, and the continue turn a yes runs. TurnFlow keeps
   # the offer itself (its checkpoint and context); this is the worker's side
   # of it, which every UI hears about.
   #
@@ -19,7 +19,7 @@ module Samagotchi
   # question), standing on the Engine's question desk between turns, so
   # everything built on a pending question sees it: chi send --wait (exit
   # 3), chi answer, the lists' waiting, the web's badge and bell. Its
-  # answer becomes the matching /continue line on the worker's command
+  # answer becomes the matching /more line on the worker's command
   # queue, which runs it as a typed one (#run_command's path).
   class ContinueOffer
     KIND = "continue"
@@ -126,7 +126,7 @@ module Samagotchi
                                        enqueued_id: offer_turn_id)
     end
 
-    # After a command's command_ran and save: a /continue that answered the
+    # After a command's command_ran and save: a /more that answered the
     # offer closes its question; a command that dropped the offer
     # otherwise (!rollback) too.
     # @param resolved [Boolean] it answered the offer (#resolved?)
@@ -134,8 +134,8 @@ module Samagotchi
       close(resolved ? "answered" : "dropped") unless awaiting?
       return unless resolved
 
-      # Answered without a turn (a typed /continue no that got there before
-      # the answer's /continue yes): the answer's text steers nothing.
+      # Answered without a turn (a typed /more no that got there before
+      # the answer's /more yes): the answer's text steers nothing.
       @continue_steer = nil unless result.resume
 
       # An offer answered without a turn ("no") is activity: the recap
@@ -289,12 +289,12 @@ module Samagotchi
       last&.exhausted ? last.limit : nil
     end
 
-    # The question's answer as the /continue line a typed answer would be:
+    # The question's answer as the /more line a typed answer would be:
     # Continue → yes, and a text with it steers the continue turn (from the
     # parent agent when the answer says so); Stop → no; a text (with Stop,
     # or alone) → no, <text>.
     def answered(answer, client_id:)
-      # The /continue line takes the text on one line; the steer keeps its
+      # The /more line takes the text on one line; the steer keeps its
       # line breaks.
       text = answer.freeform.to_s.gsub(/\s+/, " ").strip
       @continue_steer = nil
@@ -302,9 +302,9 @@ module Samagotchi
         @continue_steer = { text: answer.freeform.to_s.strip,
                             source: answer.parent_agent? ? "parent_agent" : "user" }
       end
-      line = if answer.selected.include?(CONTINUE) then "/continue yes"
-             elsif text.empty? then "/continue no"
-             else "/continue no, #{text}"
+      line = if answer.selected.include?(CONTINUE) then "/more yes"
+             elsif text.empty? then "/more no"
+             else "/more no, #{text}"
              end
       # A person's answer names no sender (a TUI's, the web's): the owner's
       # card answer, so their Continue / Stop un-archives and resets the

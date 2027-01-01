@@ -15,7 +15,7 @@ module Samagotchi
     # parent_answers: a --new session's --parent-answers, a --continues
     # link's previous session's (the link keeps it), each id's.
     #
-    # A parent agent's /continue yes is chi answer --option Continue by
+    # A parent agent's /more yes is chi answer --option Continue by
     # another route: held to guardrails.parent_answers tightened by each
     # target's own (#continue_refusal), and sent marked as chi answer's
     # (SendCommand#client_id_for) so the worker checks it again. A
@@ -33,12 +33,12 @@ module Samagotchi
         @ids = ids
       end
 
-      # A /continue yes (or bare /continue) from a parent agent's process.
+      # A /more yes (or bare /more) from a parent agent's process.
       def self.parent_continue?(prompt, env: ENV)
         TurnFlow.continue_yes?(prompt) && Guardrails::ParentApprovals.parent_process?(env: env)
       end
 
-      # The first refusal of a parent's /continue yes among targets whose
+      # The first refusal of a parent's /more yes among targets whose
       # own parent_answers are +values+, held to this process's config.yml
       # (chi web's for a remote chi send); nil when none refuses.
       def self.continue_refusal_for(values)
@@ -60,7 +60,7 @@ module Samagotchi
       end
 
       # @return [String, nil] the first target's refusal of a parent's
-      #   /continue yes; nil for any other line, or when none refuses
+      #   /more yes; nil for any other line, or when none refuses
       def continue_refusal(prompt)
         return nil unless self.class.parent_continue?(prompt)
 

@@ -44,7 +44,7 @@ module Samagotchi
       CONTINUE_KIND = "continue"
       CONTINUE = "Continue"
       STOP = "Stop"
-      # Its shape, for a /continue yes sent as a command (#continue_refusal).
+      # Its shape, for a /more yes sent as a command (#continue_refusal).
       CONTINUE_QUESTION = PendingQuestion.new(kind: CONTINUE_KIND, options: [CONTINUE, STOP], effects: [SPEND, DENY])
 
       KEY = "guardrails.parent_answers"
@@ -222,7 +222,7 @@ module Samagotchi
         end
       end
 
-      # Why a parent agent may not continue a turn with /continue yes (a
+      # Why a parent agent may not continue a turn with /more yes (a
       # command: chi send -m, a piped attach), or nil: the step-limit
       # question's Continue, checked the same way.
       # @return [String, nil] the refusal line

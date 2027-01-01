@@ -430,7 +430,7 @@ test("removeQuestion drops the live card", () => {
   assert.equal(cards.pendingQuestion(), null);
 });
 
-test("a continue offer: one card with the task; Yes sends /continue to the session", () => {
+test("a continue offer: one card with the task; Yes sends /more to the session", () => {
   const { cards, history, calls } = setup();
   cards.renderContinue({ context: { original_prompt: "fix the build" } });
   cards.renderContinue({});
@@ -440,7 +440,7 @@ test("a continue offer: one card with the task; Yes sends /continue to the sessi
   card.querySelector(".continue-yes").click();
   assert.equal(calls[0][0], "sendCommand");
   assert.equal(calls[0][1], "s1");
-  assert.match(calls[0][2], /^\/continue/);
+  assert.match(calls[0][2], /^\/more/);
   assert.deepEqual(calls[0][3], { clientId: "web-me" });
   assert.ok(card.querySelectorAll("button, input").every((el) => el.disabled));
 });
