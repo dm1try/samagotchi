@@ -396,69 +396,69 @@ runs. Ask one with `POST /api/sessions/<id or short_id>/ask`.
 ## iOS Shortcut recipe
 
 One Shortcut with a menu: a new session, your last one, or one picked from
-your recent ones. `<chi>` is your chi web's address (`https://…` through
-[Tailscale Serve](configuration.md#tailscale-serve-your-tailnet)), and every
-**Get Contents of URL** has method POST (GET for the list), the header
-`Authorization: Bearer <token>` and **Request Body: JSON** (Shortcuts' default
-is Form, which chi answers with 400 `invalid_json`). Set
-[`web.ask_dir`](configuration.md#all-settings) so New needs no folder (or add
-`dir` to its body).
+your recent ones. Every **Get Contents of URL** has method POST (GET for the
+list), the header `Authorization: Bearer <token>` and **Request Body: JSON**.
+Set the body type yourself: the default is JSON on macOS 27.2, but may be Form
+elsewhere (400 `invalid_json`). Set [`web.ask_dir`](configuration.md#all-settings)
+so New needs no folder (or add `dir` to its body).
 
-1. **Choose from Menu** with New, Last and Pick.
-2. In each: **Dictate Text**, then **Format Date** (Current Date, custom
-   format `yyyyMMddHHmmssSSS`) and **Set Variable** `key` to it. ISO 8601 with
-   Include Time also works (no spaces) but has second precision: two asks in
-   the same second share a key, and the second gets the first's answer. The
-   built-in Short, Medium and Long formats contain spaces: refused (400
-   `invalid_ask`).
-   - New: **Get Contents of URL** `<chi>/api/sessions` with `prompt` = the
-     dictated text, `reply_for` = `voice`, `request_id` = `key`.
-   - Last: the same body to `<chi>/api/sessions/last/ask`.
-   - Pick:
-     1. **Get Contents of URL** (GET)
-        `<chi>/api/sessions/summaries?limit=30&tests=0&delegates=0`.
-     2. **Repeat with Each** item in Contents of URL; inside it one **Text**:
-        Repeat Item → **Get Value for Key** `desc`, then ` · `, then Repeat
-        Item → `short_id`.
-     3. After **End Repeat** (not inside the loop): **Choose from List** over
-        **Repeat Results**.
-     4. **Split Text** the choice by Custom ` · ` (a space on both sides) and
-        **Get Item from List** Last Item (`desc` has a ` · ` of its own).
-     5. **Text** with that item, then **Replace Text** `\s+` (Regular
-        Expression on) with nothing: the split item can carry a trailing
-        space or line break, which breaks the URL silently.
-     6. The same body to `<chi>/api/sessions/<Updated Text>/ask`.
-   **Set Variable** `answer` to the result.
-3. After the menu: **If** `answer`'s `error` is `worker_timeout` or
-   `server_stopping`, send the same request once more with the same `key` (it
-   answers the first one's turn, nothing sent twice) and set `answer` again.
-   Any other `error`: **Speak Text** its `detail` and stop.
-4. **If** `answer`'s `status` is `timeout` and its `text` has any value,
-   **Speak Text** its `text`: where your message went ("Sent to shop."), while
-   the Shortcut waits for the answer from there. An older chi web has no `text`
-   here, so the step does nothing.
-5. **Repeat** 10 times: **If** `answer`'s `status` is `timeout`, **Get Contents
+**Before the menu**
+
+1. Two **Text** actions at the top: your chi web's address (`https://…` through
+   [Tailscale Serve](configuration.md#tailscale-serve-your-tailnet), no `/` at
+   the end) and the token: `<chi>` and `<token>` below.
+2. **Choose from Menu** with New, Last and Pick.
+
+**Inside each menu branch** (3 in Pick only)
+
+3. Choose the session:
+   1. GET `<chi>/api/sessions/summaries?limit=30&tests=0&delegates=0`.
+   2. **Repeat with Each** item in Contents of URL; inside it one **Text**:
+      Repeat Item → **Get Value for Key** `desc`, then ` • `, then Repeat
+      Item → `short_id`. It only builds the list; step 8 has the repeat that waits.
+   3. After its **End Repeat**: **Choose from List** over **Repeat Results**.
+   4. **Split Text** the choice by Custom `•` and **Get Item from List** Last
+      Item, then **Replace Text** `\s+` (Regular Expression on) with nothing:
+      a space left in the id breaks the URL silently.
+4. **Dictate Text**. Then the key: **Format Date** (Current Date, custom format
+   `yyyyMMddHHmmssSSS`), **Replace Text** `\D+` (Regular Expression on) with
+   nothing, and **Set Variable** `key`. chi refuses a key with a space (400
+   `invalid_ask`), so keep only the digits; without milliseconds, two asks in
+   the same second share a key, and the second gets the first's answer.
+5. **Get Contents of URL** with `prompt` = the dictated text, `reply_for` =
+   `voice`, `request_id` = `key`, and **Set Variable** `answer` to the result:
+   New to `<chi>/api/sessions`, Last to `<chi>/api/sessions/last/ask`, Pick to
+   `<chi>/api/sessions/<Updated Text>/ask`. **If** `answer`'s `error` is
+   `worker_timeout` or `server_stopping`, send the same request once more with
+   the same `key` (nothing runs twice) and set `answer` again.
+
+**After End Menu**
+(in every **If**, in step 5 too, set the type of `answer`'s value to Text: tap
+the variable; without a type the comparison can fail)
+
+6. **If** `answer`'s `error` has any value (the second try failed too, or it is
+   another error), **Speak Text** its `detail` and **Stop This Shortcut**.
+7. **If** `answer`'s `status` is `timeout` and its `text` has any value,
+   **Speak Text** its `text`: where your message went ("Sent to shop.").
+8. **Repeat** 10 times: **If** `answer`'s `status` is `timeout`, **Get Contents
    of URL** `<chi>/api/sessions/<answer's session_id>/wait` with `token` = the
-   answer's `token`, and set `answer` to it.
-6. **Get Dictionary Value** `text`, then **Speak Text**. With `needs` =
-   `detail` the text says to open chi on a full screen: an approval waits. A
-   job that takes longer than the loop ends with "shop is still working.": ask
-   again later with Last, or let chi web notify you.
+   answer's `token`, and **Set Variable** `answer` to it, inside the If.
+9. After **End Repeat**: **If** `answer`'s `text` has any value, **Speak Text**
+   it; **Otherwise** speak its `detail` (a wait that failed has no `text`).
+   With `needs` = `detail` the text says to open chi on a full screen: an
+   approval waits. After "shop is still working." ask again later with Last.
 
 When chi asks ("shop asks: Gross or net prices?"), run the Shortcut again, choose
-Last and say your answer. Nothing in it changes for that: "Your message was not
-sent. …" is an `error`'s `detail`, which step 3 speaks.
+Last and say your answer.
 
-Judge success by `text` (and `created` for New), not by `status`: an older chi
-web's create answers a `status` of its own. Shortcuts can't catch a **Get
-Contents of URL** that fails outright (no connection): the shortcut stops
-there, so the `request_id` retry covers only an answer with an `error`; run
-the shortcut again with a new message. Shortcuts doesn't stop on an HTTP error
-answer either: chi's `{"error", "detail"}` comes back as the result, so a
-missing **Set Variable** `answer` or an error nobody speaks looks like
-"nothing happened". Add a **Quick Look** of Contents of URL after **Get
-Contents of URL** to see it. This recipe was checked on an iPhone (2026-11-28,
-chi 0.192.0), without step 4, which is newer.
+A **Get Contents of URL** that fails outright (no connection) stops the
+Shortcut: run it again with a new message. An HTTP error answer doesn't: chi's
+`{"error", "detail"}` is the result, so a missing **Set Variable** `answer` looks
+like "nothing happened" (add a **Quick Look** of Contents of URL to see it).
+
+Checked from a file made from this recipe, on a Mac and an iPhone (2027-01-02,
+chi 0.231.0): New, and a forwarded message with its answer. Not tried there: a
+locked phone, Pick, an error.
 
 For running chi from another agent instead (`chi send --wait`, `chi answer`),
 see [chi as a sub-agent](sub-agent.md). The routes in full are in
