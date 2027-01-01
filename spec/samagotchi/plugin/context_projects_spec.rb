@@ -13,7 +13,7 @@ require "samagotchi/testing/recorder"
 # ctx.projects: every project's saved-session rows, read through the real
 # Engine host and the bundle test kit's host.
 RSpec.describe Samagotchi::Plugin::Context, "#projects" do
-  ROW_KEYS = %i[name root sessions waiting updated_at card memories_dir].freeze
+  let(:row_keys) { %i[name root sessions waiting updated_at card memories_dir].freeze }
 
   around do |example|
     Dir.mktmpdir("ctx-projects") do |tmp|
@@ -77,7 +77,7 @@ RSpec.describe Samagotchi::Plugin::Context, "#projects" do
     expect(rows.first[:root]).to eq(roots.last)
     expect(rows).to be_frozen
     expect(rows).to all(satisfy(&:frozen?))
-    expect(rows).to all(satisfy { |row| row.keys.sort == ROW_KEYS.sort })
+    expect(rows).to all(satisfy { |row| row.keys.sort == row_keys.sort })
     carded = rows.find { |row| row[:root] == roots.first }
     expect(carded[:card]).to eq("x" * 200)
     expect(carded[:memories_dir]).to eq(Samagotchi::MemoryPaths.project_dir(cwd: roots.first))

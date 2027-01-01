@@ -6,6 +6,7 @@ require_relative "muted_memories"
 require_relative "paths"
 require_relative "project_scope"
 require_relative "session"
+require_relative "tools/memory"
 
 module Samagotchi
   # The project roots behind session and memory listings. A project is a
@@ -15,8 +16,6 @@ module Samagotchi
     module_function
 
     CARD_LIMIT = 200
-    UNRESOLVED_OWN_PROJECT = Object.new.freeze
-    private_constant :UNRESOLVED_OWN_PROJECT
 
     # Group entries by root, with an empty row for each extra root that has
     # no session. Entries are {root:, updated_at:, waiting:}; the row keeps
@@ -46,36 +45,10 @@ module Samagotchi
       end
     end
 
-    # The rows including the caller's project even when it has no saved session.
-    def project_rows(peers, entries: nil, own_project: UNRESOLVED_OWN_PROJECT)
-      return [] unless peers&.session_id
-
-      entries ||= session_entries(peers).first
-      root = own_project.equal?(UNRESOLVED_OWN_PROJECT) ? own_project(peers) : own_project
-      group(entries, extra_roots: [root])
-    end
-
-    # The one of +rows+ +requested+ names: a name or a folder as a listing shows them.
-    # @return [Hash, String] the row, or an error line
-    def find_project(rows, requested)
-      folder = File.expand_path(requested)
-      folder = File.realpath(folder) if File.directory?(folder)
-      matches = rows.select do |row|
-        row[:root] == folder || row[:name] == requested ||
-          one_line(Paths.tilde(row[:root])) == requested || one_line(row[:name]) == requested
-      end
-      names = rows.map { |row| one_line(row[:name]) }.uniq.join(", ")
-      return "Error: unknown project '#{one_line(requested)}'; list_projects shows: #{names}" if matches.empty?
-      return matches.first if matches.one?
-
-      folders = matches.map { |row| one_line(Paths.tilde(row[:root])) }.join(", ")
-      "Error: project '#{one_line(requested)}' is ambiguous: #{folders}; use a folder from list_projects"
-    end
-
     # Every project's rows, newest first, with its card and memories directory.
     # The caller supplies the session's state dir, own project and hidden memories.
     def rows(state_dir:, own_project:, muted: [])
-      entries, = session_entries_for(state_dir)
+      entries, = session_entries(state_dir: state_dir)
       group(entries, extra_roots: [own_project]).map do |row|
         dir = memory_dir(row[:root])
         row.merge(card: card_for(row[:root], muted: muted, dir: dir), memories_dir: dir)
@@ -84,11 +57,7 @@ module Samagotchi
 
     # The sessions behind the rows, newest first, and how many have no project.
     # @return [Array(Array<Hash>, Integer)]
-    def session_entries(peers)
-      session_entries_for(peers.state_dir || Session.default_state_dir)
-    end
-
-    def session_entries_for(state_dir)
+    def session_entries(state_dir:)
       cache = {}
       entries = []
       outside = 0
@@ -104,26 +73,12 @@ module Samagotchi
       end
       [entries, outside]
     end
-    private_class_method :session_entries_for
 
     def waiting?(session)
       question = PendingQuestion.from_file(session.pending_question)
       !!(question&.id && !question.relayed_to)
     end
     private_class_method :waiting?
-
-    def own_project(peers)
-      root = peers.project_root if peers.respond_to?(:project_root)
-      root ||= own_session(peers)&.project_root
-      root || ProjectScope.root_for(peers.cwd)
-    end
-
-    def own_session(peers)
-      Session.load(peers.session_id, state_dir: peers.state_dir || Session.default_state_dir)
-    rescue StandardError # degrade-ok: a gone or damaged caller only loses its project hint
-      nil
-    end
-    private_class_method :own_session
 
     def memory_dir(root)
       MemoryPaths.project_dir(cwd: root)
@@ -141,9 +96,7 @@ module Samagotchi
       path = File.join(dir, "project_card.md")
       return nil unless File.file?(path) && inside?(path, dir)
 
-      text = File.read(path, encoding: "UTF-8")
-      text = text.scrub unless text.valid_encoding?
-      lines = text.each_line.map(&:strip)
+      lines = Tools::MemoryRead.read_text(path).each_line.map(&:strip)
       if lines.first == "---"
         lines = lines.drop(1).drop_while { |text| text != "---" }
         lines = lines.drop(1) unless lines.empty?

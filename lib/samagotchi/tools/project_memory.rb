@@ -3,8 +3,8 @@
 require_relative "../memory_paths"
 require_relative "../muted_memories"
 require_relative "../paths"
-require_relative "../projects"
 require_relative "../tool_names"
+require_relative "list_projects"
 require_relative "memory"
 require_relative "ref_text"
 
@@ -33,7 +33,7 @@ module Samagotchi
         requested = project.to_s.strip
         return "Error: give a project from list_projects" if requested.empty?
 
-        row = Projects.find_project(Projects.project_rows(peers), requested)
+        row = ListProjects.find_project(ListProjects.project_rows(peers), requested)
         return row if row.is_a?(String)
 
         dir = MemoryPaths.project_dir(cwd: row[:root])
