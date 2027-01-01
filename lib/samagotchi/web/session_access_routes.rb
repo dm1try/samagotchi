@@ -21,6 +21,7 @@ require_relative "../terminal_ui/event_renderer"
 require_relative "../version"
 require_relative "request_body"
 require_relative "session_hub"
+require_relative "spoken_answer"
 require_relative "ask_routes"
 require_relative "mcp_route"
 require_relative "peer_routes"
@@ -283,7 +284,8 @@ module Samagotchi
       # (an ask's from its request, a token's from the token, an answer's
       # from the pending turn's saved opener), never looked up after the
       # turn: a plain one gets the reply and its question's words made plain
-      # (PlainReply, #question_json), here only.
+      # (PlainReply, #question_json), here only, and any surface its
+      # question in +text+ too (SpokenAnswer.question).
       def wait_result_json(result, strategy, reply_for: nil)
         json = { status: result.status.to_s }
         RESULT_FIELDS.each { |key| json[key] = result[key] }
@@ -292,7 +294,10 @@ module Samagotchi
         json[:text] = json[:text]&.dup&.force_encoding(Encoding::UTF_8)&.scrub
         json[:text] = PlainReply.strip(json[:text]) if reply_for&.plain?
         json[:question] = question_json(result.question, reply_for)
-        json.merge!(needs_detail_fields(reply_for, result.question)) if result.status == :waiting_for_answer
+        if result.status == :waiting_for_answer
+          json[:text] = SpokenAnswer.question(result.question, reply_for) if reply_for
+          json.merge!(needs_detail_fields(reply_for, result.question))
+        end
         json[:parent_strategy] = strategy_json(strategy)
         json
       end
