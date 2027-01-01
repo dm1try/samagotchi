@@ -76,7 +76,7 @@ RSpec.describe Samagotchi::Web::Push::Crypto do
   describe ".valid_sub?" do
     it "takes a mailto: with an @ and an https URL with a host" do
       expect(described_class.valid_sub?("mailto:chi@example.com")).to be(true)
-      expect(described_class.valid_sub?("https://studio.tailfd09db.ts.net")).to be(true)
+      expect(described_class.valid_sub?("https://chi-host.example-tailnet.ts.net")).to be(true)
     end
 
     it "refuses what Apple answers 403 BadJwtToken for, and other near misses" do
