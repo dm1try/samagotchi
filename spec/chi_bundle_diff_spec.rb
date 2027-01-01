@@ -225,6 +225,15 @@ RSpec.describe "chi bundle diff" do
     expect(out).not_to include("\e[")
   end
 
+  it "keeps the last character of an unterminated line in colour" do
+    tty = Class.new(StringIO) { def tty? = true }.new
+    with_env("TERM" => "xterm", "NO_COLOR" => nil) do
+      diff = Samagotchi::BundleCommand::Diff.new(stdout: tty)
+
+      expect(diff.send(:paint, "+LASTLIN")).to eq("\e[32m+LASTLIN\e[0m")
+    end
+  end
+
   def conflict_info
     prov = Samagotchi::MemoryBundle::Provenance.new(name: "demo")
     { base: prov.base_path("notes.md"), current: current_path, incoming: prov.incoming_path("notes.md") }

@@ -188,7 +188,7 @@ module Samagotchi
         return text unless color?
 
         text.each_line.map do |line|
-          ending = line.end_with?("\n") ? "\n" : ""
+          ending = line.end_with?("\n") ? "\n" : nil
           body = ending ? line[0...-1] : line
           if body.start_with?("+")
             "\e[32m#{body}\e[0m#{ending}"
