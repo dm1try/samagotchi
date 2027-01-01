@@ -146,50 +146,6 @@
             "client_id": "web:me"
           },
           "continue": false,
-          "parts": [
-            {
-              "kind": "generation",
-              "iteration": 1
-            },
-            {
-              "kind": "tool",
-              "iteration": 1,
-              "call_index": 1,
-              "tool": "read",
-              "params": "path=\"a\"",
-              "status": "ok",
-              "tool_id": "t1",
-              "output": "[read]\na",
-              "output_truncated": false,
-              "action": "running command",
-              "duration_ms": 120
-            },
-            {
-              "kind": "card",
-              "id": "check-in-1",
-              "event": {
-                "id": "check-in-1",
-                "source": "check-in",
-                "title": "3 tool calls, no answer yet",
-                "body": "Still on it?",
-                "level": "info",
-                "actions": [
-                  {
-                    "label": "Nudge",
-                    "command": "/checkin nudge"
-                  },
-                  {
-                    "label": "Keep going",
-                    "command": "/checkin later"
-                  },
-                  {
-                    "label": "Stop",
-                    "command": "/checkin stop"
-                  }
-                ]
-              }
-            }
-          ],
           "pending_question": null,
           "turn_id": "turn-cs",
           "at": "2026-11-12T10:00:00.000+01:00"
@@ -280,61 +236,6 @@
             "client_id": "web:me"
           },
           "continue": false,
-          "parts": [
-            {
-              "kind": "generation",
-              "iteration": 1
-            },
-            {
-              "kind": "tool",
-              "iteration": 1,
-              "call_index": 1,
-              "tool": "read",
-              "params": "path=\"a\"",
-              "status": "ok",
-              "tool_id": "t1",
-              "output": "[read]\na",
-              "output_truncated": false,
-              "action": "running command",
-              "duration_ms": 120
-            },
-            {
-              "kind": "card",
-              "id": "check-in-1",
-              "event": {
-                "id": "check-in-1",
-                "source": "check-in",
-                "title": "check-in",
-                "body": "Nudged.",
-                "level": "info",
-                "actions": []
-              }
-            },
-            {
-              "kind": "generation",
-              "iteration": 2
-            },
-            {
-              "kind": "tool",
-              "iteration": 2,
-              "call_index": 1,
-              "tool": "read",
-              "params": "path=\"b\"",
-              "status": "ok",
-              "tool_id": "t2",
-              "output": "[read]\nb",
-              "output_truncated": false,
-              "action": "running command",
-              "duration_ms": 120
-            },
-            {
-              "kind": "settle",
-              "of": "card",
-              "id": "check-in-1",
-              "was": "asks",
-              "now": null
-            }
-          ],
           "pending_question": null,
           "turn_id": "turn-cs",
           "at": "2026-11-12T10:00:00.000+01:00"

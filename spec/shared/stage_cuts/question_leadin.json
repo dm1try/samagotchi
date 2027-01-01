@@ -113,47 +113,6 @@
             "client_id": "web:me"
           },
           "continue": false,
-          "parts": [
-            {
-              "kind": "generation",
-              "iteration": 1
-            },
-            {
-              "kind": "text",
-              "iteration": 1,
-              "text": "Both matter. Which first?"
-            },
-            {
-              "kind": "tool",
-              "iteration": 1,
-              "call_index": 1,
-              "tool": "ask_user_question",
-              "params": "question=\"Which one?\"",
-              "status": "running",
-              "tool_id": "t1",
-              "elapsed_ms": 0
-            },
-            {
-              "kind": "notice",
-              "event": {
-                "type": "question_requested",
-                "pending_question": {
-                  "id": "q1",
-                  "kind": "question",
-                  "question": "Which one?",
-                  "options": [
-                    {
-                      "label": "A"
-                    },
-                    {
-                      "label": "B"
-                    }
-                  ],
-                  "status": "pending"
-                }
-              }
-            }
-          ],
           "pending_question": {
             "id": "q1",
             "kind": "question",
@@ -275,71 +234,6 @@
             "client_id": "web:me"
           },
           "continue": false,
-          "parts": [
-            {
-              "kind": "generation",
-              "iteration": 1
-            },
-            {
-              "kind": "text",
-              "iteration": 1,
-              "text": "Both matter. Which first?"
-            },
-            {
-              "kind": "tool",
-              "iteration": 1,
-              "call_index": 1,
-              "tool": "ask_user_question",
-              "params": "question=\"Which one?\"",
-              "status": "ok",
-              "tool_id": "t1",
-              "output": "[ask_user_question]\nok",
-              "output_truncated": false,
-              "action": "running command",
-              "duration_ms": 120
-            },
-            {
-              "kind": "notice",
-              "event": {
-                "type": "question_requested",
-                "pending_question": {
-                  "id": "q1",
-                  "kind": "question",
-                  "question": "Which one?",
-                  "options": [
-                    {
-                      "label": "A"
-                    },
-                    {
-                      "label": "B"
-                    }
-                  ],
-                  "status": "pending"
-                }
-              }
-            },
-            {
-              "kind": "notice",
-              "event": {
-                "type": "question_answered",
-                "id": "q1",
-                "answer": {
-                  "selected": [
-                    "A"
-                  ]
-                }
-              }
-            },
-            {
-              "kind": "generation",
-              "iteration": 2
-            },
-            {
-              "kind": "text",
-              "iteration": 2,
-              "text": "Done."
-            }
-          ],
           "pending_question": null,
           "turn_id": "turn-ql",
           "at": "2026-11-12T10:00:00.000+01:00"

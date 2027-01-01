@@ -203,7 +203,9 @@ module Samagotchi
           messages: messages,
           **turn_drawings_field(drawn, messages),
           failed_turn: failed_turn_for(session, raw_messages),
-          current_turn: reads.current_turn,
+          # Without its parts: +replay+ has them as events, and the page
+          # draws those (the turn's text and tool outputs, once).
+          current_turn: reads.current_turn&.except("parts"),
           # What the live snapshot read gave: "ok", "none" (no live worker) or
           # "failed" (a live worker answered with no snapshot): the page's
           # stage_missing.js tells a turn that never reached the stage from one

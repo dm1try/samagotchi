@@ -1768,7 +1768,9 @@ RSpec.describe Samagotchi::Web::App do
         { "role" => "assistant", "content" => "answer" },
         { "role" => "user", "content" => "second" }
       ])
-      expect(payload["current_turn"]["parts"]).to eq([{ "kind" => "text", "text" => "so far" }])
+      # The running turn's content goes out once, as the replay's events.
+      expect(payload["current_turn"]).to eq("prompt" => "second", "pending_question" => { "id" => "q1", "status" => "pending" })
+      expect(body.first.scan("so far").size).to eq(1)
       expect(payload["queued"].map { |q| q["prompt"] }).to eq(["next"])
       expect(payload["queued_commands"]).to eq([{ "command_id" => "c1", "client_id" => "tui:1", "line" => "/model x" }])
       expect(payload["running_command"]).to include("command_id" => "c0", "line" => "! sleep 9")

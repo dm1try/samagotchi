@@ -110,44 +110,6 @@
             "client_id": "web:me"
           },
           "continue": false,
-          "parts": [
-            {
-              "kind": "generation",
-              "iteration": 1
-            },
-            {
-              "kind": "text",
-              "iteration": 1,
-              "text": "Running a command."
-            },
-            {
-              "kind": "tool",
-              "iteration": 1,
-              "call_index": 1,
-              "tool": "execute",
-              "params": "command=\"true\"",
-              "status": "running",
-              "tool_id": "t1",
-              "elapsed_ms": 0
-            },
-            {
-              "kind": "notice",
-              "event": {
-                "type": "question_requested",
-                "pending_question": {
-                  "id": "h1",
-                  "kind": "hook",
-                  "hook": "r0",
-                  "question": "Run true?",
-                  "options": [
-                    "Yes",
-                    "No"
-                  ],
-                  "status": "pending"
-                }
-              }
-            }
-          ],
           "pending_question": {
             "id": "h1",
             "kind": "hook",
@@ -257,68 +219,6 @@
             "client_id": "web:me"
           },
           "continue": false,
-          "parts": [
-            {
-              "kind": "generation",
-              "iteration": 1
-            },
-            {
-              "kind": "text",
-              "iteration": 1,
-              "text": "Running a command."
-            },
-            {
-              "kind": "tool",
-              "iteration": 1,
-              "call_index": 1,
-              "tool": "execute",
-              "params": "command=\"true\"",
-              "status": "ok",
-              "tool_id": "t1",
-              "output": "[execute]\nok",
-              "output_truncated": false,
-              "action": "running command",
-              "duration_ms": 120
-            },
-            {
-              "kind": "notice",
-              "event": {
-                "type": "question_requested",
-                "pending_question": {
-                  "id": "h1",
-                  "kind": "hook",
-                  "hook": "r0",
-                  "question": "Run true?",
-                  "options": [
-                    "Yes",
-                    "No"
-                  ],
-                  "status": "pending"
-                }
-              }
-            },
-            {
-              "kind": "notice",
-              "event": {
-                "type": "question_answered",
-                "id": "h1",
-                "answer": {
-                  "selected": [
-                    "Yes"
-                  ]
-                }
-              }
-            },
-            {
-              "kind": "generation",
-              "iteration": 2
-            },
-            {
-              "kind": "text",
-              "iteration": 2,
-              "text": "Done."
-            }
-          ],
           "pending_question": null,
           "turn_id": "turn-hq",
           "at": "2026-11-12T10:00:00.000+01:00"
