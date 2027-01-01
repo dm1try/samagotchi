@@ -42,7 +42,7 @@ Changed questions produce a new digest pair, as after a restart: `chi judgments 
 Only bundles' judgments have settings of their own (`JudgmentSettings`). Core's take no host, model or mode here, whatever
 `system_one.judgments` says: one judge does all of core's. `Record` goes by judge (the exact id), so a changed judge, by hand or
 because `system_one.model: served`'s host loaded another model, starts with no clean record and the user is asked
-([guardrails.md](guardrails.md#system-1-experimental), gate 6). `Similar`'s examples are the user's answers, so they stay shared by all judges, one per card. Each saved run's `model` is the id that answered (after a not-served retry, the
+([guardrails.md](guardrails.md#system-1-experimental), gate 7). `Similar`'s examples are the user's answers, so they stay shared by all judges, one per card. Each saved run's `model` is the id that answered (after a not-served retry, the
 retried one), and the change logs `system_one_model_changed`. A run whose listing failed or was refused (nothing was asked)
 names no model: it has `model_unknown: true` and `model_configured: "served"`, with the failure.
 

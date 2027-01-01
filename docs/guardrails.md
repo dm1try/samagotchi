@@ -1255,7 +1255,7 @@ as `host:served` does for a session: [configuration.md](configuration.md#the-mod
 older than 30 s, within `timeout_ms`. A host that swapped models answers the ask `422 model X is not served by
 this endpoint`: the ask re-lists and is asked again once with the new id while 300 ms of `timeout_ms` are left.
 A host listing none or several models is no judgment, and `/guardrails` says why. Each model
-has its own clean record (gate 6 below), so after a swap the user is asked until the new judge has earned one. Each
+has its own clean record (gate 7 below), so after a swap the user is asked until the new judge has earned one. Each
 change of the judge logs `system_one_model_changed` (warn, once per change per process), and each saved run and
 judgment names the id that answered.
 Unset still means the host's first declared model.
@@ -1430,8 +1430,14 @@ ask](#approvals) on the call, is judged and logged but always goes to the user):
    A protected rule
    (`Verdict::PROTECTED_RULES`) may be listed by name and System 1 may answer
    it, but a call that really writes config.yml or the hooks is refused here;
-5. the judgment's `p` is at least `guardrails.system_one.threshold` (0.8);
-6. the rule's record is clean (`SystemOne::Record`, read from the log once per
+5. the judge was shown the whole call (`SystemOne::ApprovalQuestion.look`).
+   When the command, a path or the change was cut at 2000 characters, when the
+   diff itself was shortened (over 120 lines or 8 KB) or there is none (a
+   binary file, one over 1 MB), or when the call is a plugin tool's that names
+   only arguments, which the judge is not shown, the user is asked. This holds
+   with a clean record too: the part that was cut may be the one that pushes;
+6. the judgment's `p` is at least `guardrails.system_one.threshold` (0.8);
+7. the rule's record is clean (`SystemOne::Record`, read from the log once per
    ask): at least `guardrails.system_one.min_record` (5) of its asks judged at
    or above the threshold that the user allowed, and none of its **last 20
    labelled** asks judged at the threshold that the user denied or later
@@ -1502,7 +1508,7 @@ down, but the card still shows.
 The question is asked only when all of this holds. In any other case the card
 shows as before, and no second request is made:
 
-- gates 1 to 5 above pass, and it is not a pair turn's fresh ask or a second
+- gates 1 to 6 above pass, and it is not a pair turn's fresh ask or a second
   rule's ask. So a call the judge scores under `threshold` shows the card
   even when you asked for it, and so does every rule you didn't list;
 - the record is only too short (`SystemOne::Record#short?`): the judge is

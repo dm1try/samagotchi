@@ -402,7 +402,8 @@ module Samagotchi
     # auto-allowed: its asks go to the owner. No client (mode off, no
     # host) means no line at all. A judgment that fails is logged with p nil,
     # so the failures are in the log too.
-    # With +ask_user+ (a fresh ask, a second rule's) it is judged and logged, never answered.
+    # With +ask_user+ (a fresh ask, a second rule's) it is judged and logged, never answered;
+    # so is a call the judge wasn't shown whole (ApprovalQuestion::Look).
     # +other_rules+ are the ids of the other rules asking about the same call.
     # +turn+ is the call's TurnContext, nil outside a turn.
     # @return [Hash, nil] {id:, p:, auto:}, with {via: "message", asked_p:}
@@ -424,9 +425,10 @@ module Samagotchi
       # A scratch session saves no run, so nothing hangs a later line on one.
       run_id = SystemOne::Runs.new_id(SystemOne::ApprovalQuestion::JUDGMENT) unless @session_lookup.call&.scratch
       told = {}
+      look = nil
       answers = begin
-        client.ask(state: SystemOne::ApprovalQuestion.state(approval, session_title: @session_lookup.call&.title,
-                                                            entries: entries),
+        look = SystemOne::ApprovalQuestion.look(approval, session_title: @session_lookup.call&.title, entries: entries)
+        client.ask(state: look.state,
                    questions: { SystemOne::ApprovalQuestion::ID => SystemOne::ApprovalQuestion.question },
                    cancel_controller: @cancel_controller.call, run_id: run_id,
                    observer: ->(**facts) { told.merge!(facts) })
@@ -441,7 +443,7 @@ module Samagotchi
       latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
       p = answers && answers[SystemOne::ApprovalQuestion::ID]&.noul
       judge = AnsweredModel.told(told, configured: client.model)
-      standing = ask_user ? :ask : system_one_standing(client, approval, p, entries, judge: judge, targets: targets)
+      standing = ask_user || !look&.whole ? :ask : system_one_standing(client, approval, p, entries, judge: judge, targets: targets)
       message = system_one_message_approval(approval, turn, run_id) if standing == :short
       auto = standing == :auto || message&.allowed || false
       decision = system_one_decision(client, auto)

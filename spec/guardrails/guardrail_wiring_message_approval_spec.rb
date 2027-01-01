@@ -227,6 +227,10 @@ RSpec.describe "GuardrailWiring: an approval given in the message" do
     expect(line.keys & %w[via asked_p message_approval]).to eq([])
   end
 
+  it "asks nothing more about a call the judge can't see whole" do
+    expect_untouched(ask(verdict: verdict_for(call: { name: "execute", content: "git commit -m '#{"x" * 2200}' && git push origin main" })))
+  end
+
   it "asks nothing more in System 1's own audit mode" do
     ask(mode: "audit")
     expect(asked_requests).to be_empty

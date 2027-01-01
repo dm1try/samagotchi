@@ -503,6 +503,34 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
       expect(w.approvals.entries).to be_empty
     end
 
+    describe "a call the judge can't see whole" do
+      let(:trusted) { { "rules" => "git-push", "threshold" => 0.8, "min_record" => 5 } }
+
+      def expect_asked(call)
+        _, verdict, asked, line = run_on(trusted, call: call)
+        expect(asked.size).to eq(1)
+        expect(verdict.decided_by).to eq("user")
+        expect(line).to include("decision" => "asked", "p" => 0.97)
+      end
+
+      it "asks the user when the command was cut, whatever the record: its end may do anything" do
+        expect_asked({ name: "execute", content: "git commit -m '#{"x" * 2200}' && git push origin main" })
+      end
+
+      it "asks when the path or the change was cut" do
+        expect_asked({ name: "write", path: File.join(base, "d" * 2100), content: "x" })
+        expect_asked({ name: "write", path: File.join(base, "long.txt"), content: "#{"word " * 500}\n" })
+      end
+
+      it "allows one that just fits" do
+        command = "git push origin main #{"x" * 1979}"
+        _, verdict, asked, = run_on(trusted, call: { name: "execute", content: command })
+        expect(command.length).to eq(2000)
+        expect(asked).to be_empty
+        expect(verdict.decided_by).to eq("system one")
+      end
+    end
+
     it "the verdict carries the judgment, and its activity says System 1 allowed it" do
       _, verdict, _, line = run_on({ "rules" => "git-push", "threshold" => 0.8, "min_record" => 5 })
       expect(verdict.judgment).to eq({ id: line["id"], p: 0.97 })
