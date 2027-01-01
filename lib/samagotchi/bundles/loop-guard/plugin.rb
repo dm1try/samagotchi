@@ -15,7 +15,9 @@
 # user message can make an old call right again); steering merged mid-turn
 # does not. A file change makes the reads of that file and every execute
 # right again too, and a write or an edit that is new this turn the other
-# changes (see #forget).
+# changes (see #forget). So does taking a result out of the context: once
+# the model is sent none of a call's same results whole (chi's own cut, a
+# forget, a drop), the call may run again (see #gone?).
 #
 # It also watches the model's thinking while it streams (the
 # :generation_progress hook): thinking that goes round in the same few
@@ -414,6 +416,7 @@ class Plugin
   def reset
     @last_result = {}  # key => result hash
     @results = Hash.new { |hash, key| hash[key] = Hash.new(0) } # key => { result hash => times it ran with that result }
+    @result_ids = Hash.new { |hash, key| hash[key] = Hash.new { |ids, result| ids[result] = [] } } # key => { result hash => its tool ids }
     @previews = {}     # key => a short form of its last result
     @shown = {}        # key => a short form of its call
     @attempts = Hash.new(0) # key => calls this turn, denied ones too
@@ -448,6 +451,7 @@ class Plugin
     last = @last_result[key]
     times = last ? @results[key][last] : 0
     return if times < @deny_after
+    return forget_counts(key) if gone?(@result_ids[key][last], ctx)
 
     if @mode == :notify
       warn(ctx, key, "repeated #{times} times with the same result")
@@ -476,6 +480,7 @@ class Plugin
     hash = Digest::SHA1.hexdigest(output)
     @last_result[key] = hash
     @results[key][hash] += 1
+    @result_ids[key][hash] << event[:tool_id] if event[:tool_id]
     @previews[key] = preview(output)
     @repeats[event[:tool_id]] = true if event[:tool_id] && @results[key][hash] > 1
     forget(event[:call], ctx) if CHANGES.include?(event[:tool].to_s) && event[:status] == "ok"
@@ -503,8 +508,29 @@ class Plugin
               when *READS then files(key, place).intersect?(changed)
               when *CHANGES then others && key != made
               end
-      [@last_result, @results, @attempts, @warned].each { |known| known.delete(key) } if again
+      forget_counts(key) if again
     end
+  end
+
+  # The call starts from zero.
+  def forget_counts(key)
+    [@last_result, @results, @result_ids, @attempts, @warned].each { |known| known.delete(key) }
+  end
+
+  # States of a result the model still reads whole (LLMContextListing.state):
+  # an edit that is only staged is not applied yet.
+  WHOLE = /\Asent\z|, staged\b/
+
+  # Whether the model is sent none of these results whole any more. What
+  # can't be told is no: an older chi, a place chi refuses (a turn another
+  # person runs), a result not in the conversation yet (the same step's).
+  def gone?(ids, ctx)
+    return false if ids.empty? || !ctx.respond_to?(:conversation)
+
+    states = ctx.conversation.entries(kind: :tool_result).select { |row| ids.include?(row.ref) }.map(&:state)
+    states.size == ids.size && states.none?(WHOLE)
+  rescue Samagotchi::Plugin::ConversationError
+    false
   end
 
   # Whether this change, which worked, is a write or an edit made for the

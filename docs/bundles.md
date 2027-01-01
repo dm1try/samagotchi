@@ -672,6 +672,9 @@ loop-guard breaks that:
   a debug line put in and taken out again between fixes is no loop, while two edits that only undo each other are:
   each is new once. A `memory_write` is no progress, nor is an edit whose old and new text are the same. What this
   doesn't catch: a model that makes a different edit each time and gets the same test failure each time.
+- A result the model is no longer sent doesn't count: when every same result of the call is out of the context (chi's
+  own cut, a forget, a drop), the call may run again and its count starts from zero. An edit that only waits (staged)
+  is still sent whole, so it changes nothing.
 - When the denied call is a change, the advice also says `This call was not run, so it changed nothing.`
 - The polling tools, where repeating is the point, are ignored.
 - A repeat can also leave what the model is sent (`drop_repeats`): a step whose every call returned what an

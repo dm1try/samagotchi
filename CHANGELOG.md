@@ -23,6 +23,9 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - A context-overflow rollback now tells the next turn which files its tool steps wrote or edited and which tasks still run.
+- loop-guard no longer denies a repeated call when its earlier results are out of the context (forgotten or dropped): the model can't see them any more, so it may ask again ([docs/bundles.md](docs/bundles.md#the-loop-guard-bundle)).
+
+Update with `chi update` (loop-guard 0.4.5).
 
 ## [0.230.0] - 2027-01-01
 
