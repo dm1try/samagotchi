@@ -46,6 +46,10 @@ module Samagotchi
         return hook_card(pending, who, more, relay)
       end
 
+      closes_after = [pending.closes_after, minutes].compact.min
+      # The child's question outlives the card that closes at its own limit
+      # (the UIs say so), or the one further down that it is a card for does.
+      relay[:outlives_card] = true if closes_after && (inner&.dig(:outlives_card) || pending.closes_after != closes_after)
       {
         question: question_text(who, task, asked),
         options: relabel(Array(pending.options), facts[:scopes], who),
@@ -54,7 +58,7 @@ module Samagotchi
         allow_freeform: pending.allow_freeform.nil? || !!pending.allow_freeform,
         # Same order: only the session option's label changes.
         **{ effects: pending.effects, user_only: pending.user_only,
-            closes_after: [pending.closes_after, minutes].compact.min }.compact,
+            closes_after: closes_after }.compact,
         kind: Guardrails::Approval::KIND,
         approval: facts,
         relay: relay
