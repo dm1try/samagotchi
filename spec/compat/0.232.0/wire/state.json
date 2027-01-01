@@ -13,6 +13,7 @@
         "budget_source": "config",
         "budget_tokens": null,
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null,
         "strategy": "none",
         "strategy_source": "config",
@@ -42,7 +43,7 @@
           },
           "system": {
             "lines": 8,
-            "tokens": 184
+            "tokens": 185
           }
         },
         "model_segments": [],
@@ -95,7 +96,7 @@
             "cached_tokens_last": null,
             "cached_tokens_sum": 0,
             "capped": 0,
-            "chi_version": "0.229.0",
+            "chi_version": "0.232.0",
             "completed_at": "2026-01-01T00:00:00Z",
             "completion_tokens": 6,
             "context_used_tokens": null,
@@ -146,7 +147,7 @@
           "chars": 1000,
           "head": "0000000000000000",
           "kind": "tools",
-          "label": "27 declared",
+          "label": "30 declared",
           "lead": 1000,
           "len": 1000,
           "params": {
@@ -209,10 +210,19 @@
                 "name": "list_sessions"
               },
               {
+                "name": "list_projects"
+              },
+              {
+                "name": "project_memory"
+              },
+              {
                 "name": "send_note"
               },
               {
                 "name": "ask_session"
+              },
+              {
+                "name": "forward"
               },
               {
                 "name": "context_read"

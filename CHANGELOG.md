@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.232.0] - 2027-01-02
+
 ### Added
 
 - **Answer chi's question with your next message from the phone.** When the Shortcut says "shop asks: Gross or net prices? Choices: gross, net.", run it again with Last and say "net", "two" or words of your own: that is the answer, and you hear what came of it. A question you have not heard, or heard more than 30 minutes ago, is read out first and your message is not sent; an approval still needs a full screen. The Shortcut itself needs no change ([docs/thin-clients.md](docs/thin-clients.md#the-next-message-answers-the-question)).
@@ -19,6 +21,8 @@ and commands may change between minor versions. How releases are made:
 - **A repeated ask from a thin client says the question it missed.** When an answer with a question got lost on the way and the same `request_id` was sent again, chi said only "timeout". The same key sent to `last` also goes back to its own session now, when you asked another one in between, where it could run twice ([docs/thin-clients.md](docs/thin-clients.md#your-last-session)).
 
 - **A forwarded message from a thin client is answered with only "Sent to shop."** before the answer itself, not with what the forwarding session's model wrote about it ([docs/thin-clients.md](docs/thin-clients.md#when-the-message-was-forwarded)).
+
+Update with `chi update` (knowledge 0.3.10).
 
 ## [0.231.0] - 2027-01-01
 
@@ -8432,7 +8436,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.231.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.232.0...HEAD
+[0.232.0]: https://github.com/dm1try/samagotchi/compare/v0.231.0...v0.232.0
 [0.231.0]: https://github.com/dm1try/samagotchi/compare/v0.230.0...v0.231.0
 [0.230.0]: https://github.com/dm1try/samagotchi/compare/v0.229.0...v0.230.0
 [0.229.0]: https://github.com/dm1try/samagotchi/compare/v0.228.0...v0.229.0
