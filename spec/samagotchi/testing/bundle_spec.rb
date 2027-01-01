@@ -122,6 +122,31 @@ RSpec.describe Samagotchi::Testing::Bundle do
     expect(bundle.ctx.settings).to eq("word" => "hey")
   end
 
+  it "gives ctx.projects from bundle.set(projects:), with [] by default" do
+    write_bundle(plugin: plugin_with('chi.command("/projects", "projects") { |_args, ctx| ctx.projects }'))
+    bundle = load
+    expect(bundle.command("/projects")).to eq([])
+
+    rows = [{ name: "alpha", root: "/tmp/alpha", sessions: 1, waiting: 0,
+              updated_at: "2027-01-01T12:00:00Z", card: nil, memories_dir: "/tmp/memories" }]
+    bundle.set(projects: rows)
+    result = bundle.command("/projects")
+
+    expect(result).to eq(rows)
+    expect(result).to be_frozen
+    expect(result.first).to be_frozen
+    expect(result.first.keys).to eq(%i[name root sessions waiting updated_at card memories_dir])
+  end
+
+  it "gives no ctx.projects without a session id, even when rows were set" do
+    write_bundle(plugin: plugin_with('chi.command("/projects", "projects") { |_args, ctx| ctx.projects }'))
+    bundle = load
+    bundle.set(session_id: nil, projects: [{ name: "alpha", root: "/tmp/alpha", sessions: 1, waiting: 0,
+                                             updated_at: "2027-01-01T12:00:00Z", card: nil, memories_dir: "/tmp/memories" }])
+
+    expect(bundle.command("/projects")).to eq([])
+  end
+
   describe "session_settings (a session's --set values)" do
     let(:settings_plugin) do
       <<~RUBY

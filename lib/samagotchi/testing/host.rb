@@ -54,6 +54,7 @@ module Samagotchi
           model_key: -> { recorder[:model_key] },
           model_names: -> { recorder[:model_names] || model_names(recorder[:model_name]) },
           state_dir: -> { recorder[:state_dir] || Session.default_state_dir },
+          projects: -> { recorder[:session_id] ? recorder[:projects] : [] },
           scratch: -> { recorder[:scratch] },
           setup: -> { recorder[:setup] },
           prompt_files: -> { recorder[:prompt_files] },

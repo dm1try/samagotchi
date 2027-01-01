@@ -17,6 +17,8 @@ require_relative "../plugin/reload"
 require_relative "../plugin/runtime"
 require_relative "../plugin/start_lines"
 require_relative "../plugin/reload_words"
+require_relative "../project_scope"
+require_relative "../projects"
 require_relative "../session_chips"
 require_relative "../session_inbox"
 require_relative "../session_model_name"
@@ -491,6 +493,13 @@ module Samagotchi
             []
           end,
           state_dir: -> { session_state_dir },
+          projects: lambda {
+            session = @session
+            next [] unless session&.id
+
+            own_project = session.project_root || ProjectScope.root_for(session.working_directory)
+            Projects.rows(state_dir: session_state_dir, own_project: own_project, muted: @hidden_memories)
+          },
           secrets_store: ->(bundle) { Plugin::Secrets::FileStore.for_bundle(bundle) },
           chips: -> { plugin_chips_store },
           commands: -> { @command_registry },

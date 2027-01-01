@@ -1,7 +1,12 @@
 # frozen_string_literal: true
 
 require_relative "log_line"
+require_relative "memory_paths"
+require_relative "muted_memories"
+require_relative "paths"
 require_relative "project_scope"
+require_relative "session"
+require_relative "tools/memory"
 
 module Samagotchi
   # The project roots behind session and memory listings. A project is a
@@ -9,6 +14,8 @@ module Samagotchi
   # subfolders belong to that one row.
   module Projects
     module_function
+
+    CARD_LIMIT = 200
 
     # Group entries by root, with an empty row for each extra root that has
     # no session. Entries are {root:, updated_at:, waiting:}; the row keeps
@@ -36,6 +43,70 @@ module Samagotchi
           updated_at: sessions.map { |entry| entry[:updated_at] }.compact.max_by(&:to_s)
         }
       end
+    end
+
+    # Every project's rows, newest first, with its card and memories directory.
+    # The caller supplies the session's state dir, own project and hidden memories.
+    def rows(state_dir:, own_project:, muted: [])
+      entries, = session_entries(state_dir: state_dir)
+      group(entries, extra_roots: [own_project]).map do |row|
+        dir = memory_dir(row[:root])
+        row.merge(card: card_for(row[:root], muted: muted, dir: dir), memories_dir: dir)
+      end.sort_by { |row| [row[:updated_at].to_s, row[:root]] }.reverse
+    end
+
+    # The sessions behind the rows, newest first, and how many have no project.
+    # @return [Array(Array<Hash>, Integer)]
+    def session_entries(state_dir:)
+      cache = {}
+      entries = []
+      outside = 0
+      Session.list(state_dir: state_dir).each do |session|
+        next if session.archived || session.test_run || session.delegate? || session.scratch || session.damaged
+
+        root = session.project_root(cache: cache)
+        if root.nil?
+          outside += 1
+          next
+        end
+        entries << { id: session.id, root: root, updated_at: session.updated_at, waiting: waiting?(session) }
+      rescue ArgumentError, SystemCallError # degrade-ok: one bad session must not hide the others
+        next
+      end
+      [entries, outside]
+    end
+
+    def waiting?(session)
+      question = PendingQuestion.from_file(session.pending_question)
+      !!(question&.id && !question.relayed_to)
+    end
+    private_class_method :waiting?
+
+    def memory_dir(root)
+      MemoryPaths.project_dir(cwd: root)
+    rescue StandardError # degrade-ok: a conflicting or unreadable id means no directory
+      nil
+    end
+    private_class_method :memory_dir
+
+    def card_for(root, muted: [], dir: nil)
+      return nil if MutedMemories.muted?("project_card", muted)
+
+      dir ||= memory_dir(root)
+      return nil unless dir
+
+      path = File.join(dir, "project_card.md")
+      return nil unless File.file?(path) && inside?(path, dir)
+
+      lines = Tools::MemoryRead.read_text(path).each_line.map(&:strip)
+      if lines.first == "---"
+        lines = lines.drop(1).drop_while { |text| text != "---" }
+        lines = lines.drop(1) unless lines.empty?
+      end
+      line = lines.find { |text| !text.empty? && text != "---" && !text.start_with?("#") }
+      line ? one_line(line)[0, CARD_LIMIT] : nil
+    rescue StandardError # degrade-ok: a missing or unreadable card means no card
+      nil
     end
 
     # Whether +path+ resolves inside +dir+, following symlinks on both.
