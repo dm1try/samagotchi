@@ -881,6 +881,25 @@ no session text (ids, model names, note names and digests, dates, numbers), and 
 synthetic sessions. It is how a note is judged on and off (`chi --mute model_notes_<name>`) for the same kind of
 task: see [memory.md](memory.md) ("Model notes").
 
+## The phone Shortcut tool
+
+`script/phone-shortcut build` writes the steps of [thin-clients.md](thin-clients.md) ("iOS Shortcut recipe") as a
+Shortcut file, checks them and signs the file with macOS' `shortcuts sign`, in its default mode only. `--name NAME`,
+`--new-toolkit NAME` (the toolkit a New session gets), `--typed` (typed messages and shown answers, for a test at a
+desk), `--out DIR` (else `tmp/phone-shortcut`, which git ignores). It opens, imports and runs nothing, and reads no
+config or token of chi's: the file asks for the address and the token when it is opened. A signed file holds the
+signer's Apple ID data, so it isn't one to share. Without `shortcuts` (Linux) only the unsigned file is written.
+
+`script/phone_shortcut/` has the steps (`recipe.rb`), their format (`builder.rb`), the check before each write
+(`check.rb`) and a simulator (`simulator.rb`) that `spec/script/phone_shortcut_spec.rb` runs against a real chi web
+with a fake model. The same spec holds the steps and the recipe together: change both. The simulator follows our
+reading of the steps, not Apple's: after a change to an action's format, try the file in Shortcuts itself.
+
+One such difference: **If** … **is** on a value out of a dictionary stopped the Shortcut with an error. It was found
+by running Apple's own action (`WFConditionalAction` of the private WorkflowKit framework, loaded in a small
+sandboxed Objective-C program) on our values: a value with no type has no **is** (`missingOperator`), and typed as
+Text it compares right. So the builder types these values, and the check and the simulator refuse one that isn't.
+
 ## Dependency check
 
 `bundle exec rake deps:check` says what our dependencies did since the last check; `rake "deps:check[json]"` gives
