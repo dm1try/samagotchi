@@ -97,7 +97,6 @@ module Samagotchi
         require_relative "../session_inbox"
         require_relative "../session_manager"
         require_relative "../speaker"
-        require_relative "list_projects"
       end
 
       def initialize(peers, turn)
@@ -274,8 +273,8 @@ module Samagotchi
       end
 
       def to_project(given, words)
-        entries, = ListProjects.session_entries(@peers)
-        row = ListProjects.find_project(ListProjects.project_rows(@peers, entries: entries), given)
+        entries, = Projects.session_entries(@peers)
+        row = Projects.find_project(Projects.project_rows(@peers, entries: entries), given)
         raise Refused, row.delete_prefix("Error: ") if row.is_a?(String)
 
         session = SessionManager.spawn_session(prompt: words.text, client_id: client_id, working_directory: row[:root],
