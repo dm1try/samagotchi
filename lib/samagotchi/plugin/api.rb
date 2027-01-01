@@ -136,6 +136,7 @@ module Samagotchi
         "page.runtime.guard_blocks" => "0.226.0",
         "ctx.redact" => "0.227.0",
         "page.runtime.turns" => "0.227.0"
+        # Unreleased: "ctx.projects".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

@@ -65,7 +65,9 @@ module Samagotchi
         # system head first): a hook of a running turn edits it in place,
         # a command (and a hook with running: false) on a copy that
         # replaces it. bundle.conversation reads it.
-        conversation: []
+        conversation: [],
+        # ctx.projects: frozen rows supplied by the test, [] by default.
+        projects: [].freeze
       }.freeze
 
       attr_reader :sign_ins, :notices, :cards, :steers, :stops, :questions, :model_requests, :toolkit_uses, :tool_loads, :answers,

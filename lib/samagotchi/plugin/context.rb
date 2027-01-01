@@ -128,7 +128,7 @@ module Samagotchi
                       :cancel_controller, :cost, :usage, :turn_author, :cache_confirm, :model_names,
                       :candidate_proposed, :judgments, :turn_running, :current_cancel, :secrets_store,
                       :sign_in, :turn_interactive, :chips, :commands, :grants, :panels, :panel_names, :conversation,
-                      :fork_model, keyword_init: true)
+                      :projects, :fork_model, keyword_init: true)
 
     # ctx.ask_model failed: the model couldn't be reached, timed out, or
     # sent nothing usable. The message says why, for the user.
@@ -398,6 +398,14 @@ module Samagotchi
       # mark the folder while the session runs.
       # @return [Project]
       def project = Project.for(cwd, env: @env)
+
+      # Every project's session and card rows, newest first (docs/plugins.md).
+      # The array and rows are frozen; names and cards are other projects' text.
+      # It reads every session file, so don't call it per token or in a loop.
+      # @return [Array<Hash>]
+      def projects
+        (@host.projects&.call || []).map { |row| row.transform_keys(&:to_sym).freeze }.freeze
+      end
 
       # $XDG_STATE_HOME/samagotchi/plugins/<bundle>/ (Paths.plugin_data_dir),
       # created on first use.

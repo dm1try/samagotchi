@@ -72,10 +72,23 @@ module Samagotchi
       "Error: project '#{one_line(requested)}' is ambiguous: #{folders}; use a folder from list_projects"
     end
 
+    # Every project's rows, newest first, with its card and memories directory.
+    # The caller supplies the session's state dir, own project and hidden memories.
+    def rows(state_dir:, own_project:, muted: [])
+      entries, = session_entries_for(state_dir)
+      group(entries, extra_roots: [own_project]).map do |row|
+        dir = memory_dir(row[:root])
+        row.merge(card: card_for(row[:root], muted: muted, dir: dir), memories_dir: dir)
+      end.sort_by { |row| [row[:updated_at].to_s, row[:root]] }.reverse
+    end
+
     # The sessions behind the rows, newest first, and how many have no project.
     # @return [Array(Array<Hash>, Integer)]
     def session_entries(peers)
-      state_dir = peers.state_dir || Session.default_state_dir
+      session_entries_for(peers.state_dir || Session.default_state_dir)
+    end
+
+    def session_entries_for(state_dir)
       cache = {}
       entries = []
       outside = 0
@@ -91,6 +104,7 @@ module Samagotchi
       end
       [entries, outside]
     end
+    private_class_method :session_entries_for
 
     def waiting?(session)
       question = PendingQuestion.from_file(session.pending_question)
@@ -111,10 +125,19 @@ module Samagotchi
     end
     private_class_method :own_session
 
-    def card_for(root, muted: [])
+    def memory_dir(root)
+      MemoryPaths.project_dir(cwd: root)
+    rescue StandardError # degrade-ok: a conflicting or unreadable id means no directory
+      nil
+    end
+    private_class_method :memory_dir
+
+    def card_for(root, muted: [], dir: nil)
       return nil if MutedMemories.muted?("project_card", muted)
 
-      dir = MemoryPaths.project_dir(cwd: root)
+      dir ||= memory_dir(root)
+      return nil unless dir
+
       path = File.join(dir, "project_card.md")
       return nil unless File.file?(path) && inside?(path, dir)
 
