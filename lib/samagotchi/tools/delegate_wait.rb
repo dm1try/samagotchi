@@ -136,10 +136,13 @@ module Samagotchi
         File.join(ReplyWait.reply_dir(child_id, state_dir: state_dir), wait.file)
       end
 
-      # The relayed approvals' outcome lines, after the status line.
+      # The relayed approvals' outcome lines, after the status line;
+      # DelegateRelay::LEAVE_IT only on the last of those that have it.
       def with_outcomes(text, outcomes)
         return text if outcomes.empty?
 
+        last = outcomes.rindex { |line| line.end_with?(DelegateRelay::LEAVE_IT) }
+        outcomes = outcomes.each_with_index.map { |line, i| i == last ? line : line.delete_suffix(DelegateRelay::LEAVE_IT) }
         text.sub(/\A(session: [^\n]*\nstatus: [^\n]*\n)/) { "#{::Regexp.last_match(1)}#{outcomes.join("\n")}\n" }
       end
 

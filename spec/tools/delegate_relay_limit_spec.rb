@@ -28,8 +28,12 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "a child's card nobody answers" 
   let(:parent_events) { [].tap { |seen| parent_engine.subscribe(observer: ->(event) { seen << event }) } }
   let(:peers) { Samagotchi::Engine::PeerView.new(parent_engine) }
   let(:label) { "approval relayed to your user: execute: git push" }
-  let(:still_open) { "#{label} → nobody answered here; it still waits for the user on the child" }
-  let(:not_run) { "#{label} → nobody answered in time; the call was not run" }
+  let(:leave_it) do
+    ". Do not run it yourself or delegate it again in this turn: go on with the work that does not need it, " \
+      "and end your reply with what waits for the user"
+  end
+  let(:still_open) { "#{label} → nobody answered here; it still waits for the user on the child#{leave_it}" }
+  let(:not_run) { "#{label} → nobody answered in time; the call was not run#{leave_it}" }
 
   before do
     WebMock.allow_net_connect!
@@ -154,7 +158,7 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "a child's card nobody answers" 
       late = ask(other_engine, approval(closes_after: 0.02, command: "rm -rf tmp"))
 
       expect(wait(on: other)).to include("approval relayed to your user: execute: rm -rf tmp → not shown here, as nobody answers in " \
-                                         "this turn; the child closes it by itself if nobody answers there\n")
+                                         "this turn; the child closes it by itself if nobody answers there#{leave_it}\n")
       expect(cards.size).to eq(1)
       wait_for("the other child's own limit") { late[:answer] }
       expect(late[:answer]).to include(reason: "unanswered")
@@ -162,7 +166,7 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "a child's card nobody answers" 
 
     it "says the same of one shown here whose own limit is the longer" do
       ask(child_engine, approval(closes_after: 5))
-      expect(wait).to include("#{label} → nobody answered here; the child closes it by itself if nobody answers there\n")
+      expect(wait).to include("#{label} → nobody answered here; the child closes it by itself if nobody answers there#{leave_it}\n")
       expect(cards.first[:relay]).to include(outlives_card: true)
     end
 

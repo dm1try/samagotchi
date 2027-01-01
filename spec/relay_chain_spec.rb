@@ -175,9 +175,9 @@ RSpec.describe "approval relay, two hops" do
     end
 
     wait_for("both relays to end", timeout: 5) { middle_outcome.key?(:value) && top_outcome.key?(:value) }
-    expect(middle_outcome[:value].line).to end_with("→ nobody answered here; it still waits for the user on the child")
+    expect(middle_outcome[:value].line).to include("→ nobody answered here; it still waits for the user on the child. Do not run it yourself")
     expect(top_outcome[:value].line)
-      .to end_with("→ nobody answered in time there; its own delegate's question may still wait for the user")
+      .to include("→ nobody answered in time there; its own delegate's question may still wait for the user. Do not run it yourself")
     leaf_engine.answer_question(id: leaf_engine.pending_question.id, selected: ["Allow once"])
     wait_for("the leaf's answer", timeout: 5) { leaf_answer.key?(:value) }
     expect(leaf_answer[:value].to_h).to include(selected: ["Allow once"])

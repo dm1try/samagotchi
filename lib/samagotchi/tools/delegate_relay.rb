@@ -55,17 +55,22 @@ module Samagotchi
       # The outcome when the child's question is no longer pending: answered,
       # dismissed or stopped there.
       CLOSED_ON_CHILD = "closed on the child"
+      # Ends every outcome below where nobody answered: without it a parent
+      # ran the refused call itself (tested word for word). Once per result
+      # (DelegateWait.with_outcomes).
+      LEAVE_IT = ". Do not run it yourself or delegate it again in this turn: go on with the work that does not need it, " \
+                 "and end your reply with what waits for the user"
       # The outcomes when nobody answered: the child's question closed so;
       # that question was itself a card for one further down, which may be open
       # still; only the card closed (or wasn't opened), the child's question
       # waiting for good, or closing by its own limit.
-      NOT_RUN = "nobody answered in time; the call was not run"
-      CARD_GONE = "nobody answered in time there; its own delegate's question may still wait for the user"
-      STILL_OPEN = "nobody answered here; it still waits for the user on the child"
+      NOT_RUN = "nobody answered in time; the call was not run#{LEAVE_IT}"
+      CARD_GONE = "nobody answered in time there; its own delegate's question may still wait for the user#{LEAVE_IT}"
+      STILL_OPEN = "nobody answered here; it still waits for the user on the child#{LEAVE_IT}"
       # These two are read later too, in a result that has the child's reply:
       # true before and after the child's limit.
-      CLOSES_THERE = "nobody answered here; the child closes it by itself if nobody answers there"
-      NOT_SHOWN = "not shown here, as nobody answers in this turn; the child closes it by itself if nobody answers there"
+      CLOSES_THERE = "nobody answered here; the child closes it by itself if nobody answers there#{LEAVE_IT}"
+      NOT_SHOWN = "not shown here, as nobody answers in this turn; the child closes it by itself if nobody answers there#{LEAVE_IT}"
       WORKER_GONE = "not delivered (the child's worker is gone)"
 
       # @param relay [#open_question, #relay_desk, #unanswered_minutes] Peers#relay
@@ -208,7 +213,7 @@ module Samagotchi
         case response.status
         when 200 then still
         when 409 then over_on_child(response, hops: hops)
-        else "nobody answered here; the child could not be asked (#{response.json&.fetch("error", nil) || response.status})"
+        else "nobody answered here; the child could not be asked (#{response.json&.fetch("error", nil) || response.status})#{LEAVE_IT}"
         end
       end
 

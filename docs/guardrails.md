@@ -120,6 +120,8 @@ shown in the parent session. Each session's own turn decides about its own card,
   the parent's model is told that it wasn't shown, and whether the child closes it by itself.
 - In a turn you started, the card closes only when the child's question closes (or after the minutes you set for every
   turn, below).
+- The parent's model is also told not to run the call itself or delegate it again in that turn, and to end its reply with
+  what waits for you.
 - A child's cost cap or another hook's question has no limit, also not as a card in the parent.
 
 [`session.unanswered_minutes`](configuration.md#per-session-settings) changes it: `N` is the limit in every turn, yours
