@@ -275,6 +275,20 @@ RSpec.describe Samagotchi::Tools::Forward do
     end
   end
 
+  it "notes where it went for a thin client's last, after a delivery or a start, never after a refusal" do
+    last = -> { Samagotchi::LastForward.read(state_dir: state_dir)&.to_h&.slice(:from, :to) }
+    accept(result(status: :refused, ack: { "error" => "ask_unavailable", "detail" => "too old" }))
+    forward
+    expect(last.call).to be_nil
+    accept
+    forward
+    expect(last.call).to eq(from: hub.id, to: coffee.id)
+    started = make("other")
+    allow(manager).to receive(:spawn_session).and_return(started)
+    forward(project: "coffee_assistant")
+    expect(last.call).to eq(from: hub.id, to: started.id)
+  end
+
   it "sends at most 3 in one turn, counting only what was not refused; the next turn starts anew" do
     accept(result(status: :refused, ack: Samagotchi::Delivery::FORWARD_UNAVAILABLE))
     4.times { forward }

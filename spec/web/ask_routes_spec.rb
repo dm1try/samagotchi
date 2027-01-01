@@ -800,6 +800,25 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
       expect(last_recorded).to eq(a.id)
     end
 
+    it "goes on where that session forwarded the message, until the owner asks it again; a retry doesn't send it twice" do
+      a = mine(updated_at: Time.now - 60)
+      b = mine(updated_at: Time.now - 90)
+      key = Samagotchi::SessionInbox.enqueued_id_for("ask:r1")
+      worker(accepted(key), reply: "sent on to b")
+      first = { prompt: "add 1 bag of Brazil", request_id: "r1" }
+      expect(ask(a, first).first).to eq(200)
+      Samagotchi::SessionInbox.write_output(dir_of(a), "sent on to b", enqueued_id: key)
+      Samagotchi::LastForward.record(from: a.id, to: b.id, state_dir: state_dir)
+
+      expect(ask("last", first)).to match([200, include("session_id" => a.id, "text" => "sent on to b")])
+      expect(ask(a, first)).to match([200, include("session_id" => a.id)])
+      expect(deliveries.size).to eq(1)
+
+      expect(ask("last", { prompt: "and one of Kenya" })).to match([200, include("session_id" => b.id)])
+      expect(ask(a, { prompt: "back here" }).first).to eq(200)
+      expect(ask("last", { prompt: "more" })).to match([200, include("session_id" => a.id)])
+    end
+
     it "has no wait: a wait names its session (the answer's session_id)" do
       session = mine
       Samagotchi::Web::LastAsk.record(session.id, state_dir: state_dir)
@@ -1255,6 +1274,16 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
       create({ prompt: "hi", dir: folder, reply_for: "voice", client_id: "agent:claude" })
       expect(Samagotchi::Web::LastAsk.recorded(state_dir: state_dir)).to eq(id)
       expect(ask("last", { prompt: "more" })).to match([200, include("session_id" => id)])
+    end
+
+    it "is followed by last when its first turn forwarded, a retried create included" do
+      worker(accepted("t1"), reply: "ok")
+      made = { prompt: "hi", dir: folder, request_id: "r1" }
+      id = create(made).last.fetch("session_id")
+      other = make
+      Samagotchi::LastForward.record(from: id, to: other.id, state_dir: state_dir)
+      expect(create(made).last).to include("session_id" => id, "created" => false)
+      expect(ask("last", { prompt: "more" })).to match([200, include("session_id" => other.id)])
     end
 
     it "lists the ask_create feature in GET /api/info" do

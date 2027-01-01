@@ -63,7 +63,7 @@ module Samagotchi
       # parent_answers_warning); a refusal after the spawn keeps its code
       # and carries session_id and created. The owner's own create is their
       # `last` (LastAsk), refused or not.
-      def handle_ask_create(body, deadline)
+      def handle_ask_create(body, deadline, asked_at)
         if body["idle"] == true || body.key?("continues")
           return error_response(400, "invalid_ask", INLINE_ONLY)
         end
@@ -96,7 +96,9 @@ module Samagotchi
                     notice_lines: notice_result.saved_lines,
                     parent_answers_warning: Guardrails::ParentPolicy.capped_note(parent_answers) }
           response = ask_create_run(sid, prompt, client_id, options, reply_for, deadline, body, extra)
-          LastAsk.record(sid, state_dir: default_state_dir) unless ClientId.parent_line?(client_id)
+          unless ClientId.parent_line?(client_id)
+            LastAsk.record(sid, state_dir: default_state_dir, asked_at: asked_at, retried: session.nil?)
+          end
           response
         end
       end

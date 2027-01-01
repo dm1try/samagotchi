@@ -352,7 +352,7 @@ open on the phone. The model passes your message on with `forward`. To tell a se
   `session.max_wakes`. You count as there for that turn ([When nobody answers](guardrails.md#when-nobody-answers)), but
   your words approve nothing in it ([Asked for in your message](guardrails.md#asked-for-in-your-message)).
 - **Nothing comes back.** The model tells you where your message went, and chi web notifies you when that turn is done,
-  however short it was.
+  however short it was. A thin client's `last` goes on there ([thin-clients.md](thin-clients.md#your-last-session)).
 - **A session you stopped** is not started: the model asks you, and after your yes calls again with `start: true`. An
   archived session, a `chi scratch` one and one a one-turn run holds refuse it. So does a worker older than `forward`:
   restart that session.

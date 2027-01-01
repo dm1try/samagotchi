@@ -122,7 +122,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
   `docs/internals/bundles.md` (The agent's read); the agent's switch (`plugin_reload`, `Plugin::AgentSwitch`, rule
   `plugin-switch`, `Worker::PluginSwitchesPart`, `WorkerSwitchWakes`) → `docs/internals/bundles.md` (The agent's `plugin_reload`)
 - Session files, context notes, sending, chains, delegating, deleting (`SessionChain::Delete`, `SessionProtection`, `delete_plan`, `SessionManager::DelegateRule`, `RunningTasks::Policy.stop(only:)`, `--dry-run`) → `docs/sessions.md`
-- Forwarding the owner's own message to another session or project (`Tools::Forward`, the `forward:` sender, `Steer::FORWARD_HEADER`) → `docs/sessions.md` (Forwarding)
+- Forwarding the owner's own message to another session or project (`Tools::Forward`, the `forward:` sender, `Steer::FORWARD_HEADER`, `LastForward`) → `docs/sessions.md` (Forwarding)
 - Durable schedules (`chi schedule`, `Schedules`, `ScheduleDisplay`, the tick's busy check, `schedule.*`) → `docs/scheduling.md`; the CLI section → `docs/cli.md` (Durable schedules)
 - Remote sessions (`chi --remote`, `SessionAccess`, chi web's session routes) → `docs/internals/remote-sessions.md`
 - chi web behind an auth proxy (`web.public_url`, `Web::ProxyGate`, identity header + token, Bridges refusing proxy

@@ -277,6 +277,10 @@ asked from a thin client:
   answered, and your one-call creates. An agent's asks (`agent:NAME`), `chi
   send`'s and a refused ask don't move it; the MCP server's don't either.
 - A continued session's message goes to the newest link, as any ask does.
+- When that session passed your message on to another one ([Forwarding](sessions.md#forwarding)), `last` goes on there:
+  you said "add 1 bag of Brazil", it went to the coffee project, and "and one of Kenya" follows it. Your next ask of
+  the first session by its id brings `last` back to it. Only the newest message forwarded on the machine counts. A
+  retry with the same `request_id` stays with the session that got it, so nothing runs twice.
 - When that session is gone, or archived with nothing continuing it, `last`
   is your most recently updated session that isn't archived, a delegate, a
   `chi scratch` one, one an agent drives (`driver`) or a test run. None: 404

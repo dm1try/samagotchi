@@ -77,6 +77,7 @@ module Samagotchi
       def self.load_backend
         require_relative "../archive_store"
         require_relative "../client_id"
+        require_relative "../last_forward"
         require_relative "../message_time"
         require_relative "../owner_prompt"
         require_relative "../paths"
@@ -175,7 +176,7 @@ module Samagotchi
         started = start_stopped(id, start)
         result = SessionManager.deliver_turn(id, prompt: words.text, client_id: client_id, delivery: Delivery::QUEUE,
                                                  follow: true, state_dir: @state_dir)
-        sent! if result.accepted? || result.arrival_unknown?
+        sent!(id) if result.accepted? || result.arrival_unknown?
         raise Refused, undelivered(id, result, started) unless result.accepted?
 
         "Forwarded your user's message to session #{id[0, 8]} (#{folder_name(id)}): #{when_it_runs(id, result)}."
@@ -240,14 +241,20 @@ module Samagotchi
 
         session = SessionManager.spawn_session(prompt: words.text, client_id: client_id, working_directory: row[:root],
                                                preview: words.first_line, without_cli_model: true, state_dir: @state_dir)
-        sent!
+        sent!(session.id)
         "Started session #{session.id[0, 8]} in #{Projects.one_line(Paths.tilde(row[:root]))} with your user's message."
       rescue SystemCallError => e
         raise Refused, "the session could not be started: #{e.message}"
       end
 
       def client_id = ClientId.forward(@peers.session_id)
-      def sent! = @peers.forward_count.add(@turn.id)
+
+      # +id+ got the message: it counts toward MAX, and a thin client's
+      # `last` goes on there.
+      def sent!(id)
+        @peers.forward_count.add(@turn.id)
+        LastForward.record(from: @peers.session_id, to: id, state_dir: @state_dir)
+      end
 
       def images_line(images)
         "#{count(images, "image")} #{images == 1 ? "was" : "were"} not sent: forward carries text only." if images.positive?

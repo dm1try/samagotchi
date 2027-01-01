@@ -108,11 +108,12 @@ module Samagotchi
         # One deadline from the request's start: the gate, the continue
         # waits, the Bridge wait and the slice all draw on it.
         deadline = ask_clock + ASK_MAX_SECONDS
+        asked_at = Time.now
         body = body_hash(req) or return error_response(400, "invalid_json", "invalid JSON body")
         # `last` (LastAsk): the session the owner last asked, resolved here
         # (the route's gates saw the address: a participant's is a 404).
         if id == LastAsk::ADDRESS
-          id = LastAsk.target(state_dir: default_state_dir) or return error_response(404, "not_found", LastAsk::NOT_FOUND)
+          id = LastAsk.target(state_dir: default_state_dir, turn: ask_turn_id(body["request_id"])) or return error_response(404, "not_found", LastAsk::NOT_FOUND)
         end
 
         prompt, client_id, options, reply_for, error = ask_fields(body, id: id)
@@ -122,7 +123,7 @@ module Samagotchi
         return gated if gated
 
         outcome = run_ask(id, prompt: prompt, client_id: client_id, options: options, deadline: deadline, body: body)
-        record_last(outcome, client_id)
+        record_last(outcome, client_id, asked_at)
         ask_response(id, outcome, request_id: options[:request_id], reply_for: reply_for)
       rescue SessionManager::OwnedByTUI => e
         owned_by_tui(e)
@@ -156,18 +157,25 @@ module Samagotchi
         outcome = SessionAccess::Ask.new(access, exchange: exchange)
                                     .call(id, prompt: prompt, client_id: client_id, cap: (deadline - ask_clock).clamp(0.0..),
                                               cancelled: stopping, **options)
-        rebound = outcome.is_a?(SessionAccess::Ask::Reply) && outcome.rebound
-        record_history(body, prompt) unless outcome.is_a?(SessionAccess::Ask::Refused) || rebound
+        record_history(body, prompt) unless outcome.is_a?(SessionAccess::Ask::Refused) || rebound?(outcome)
         outcome
+      end
+
+      # Whether the ask was a retry: its request_id's turn was known already.
+      def rebound?(outcome) = outcome.is_a?(SessionAccess::Ask::Reply) && outcome.rebound
+
+      # The turn an ask with this request_id runs as (SessionAccess::Ask).
+      def ask_turn_id(request_id)
+        SessionInbox.enqueued_id_for("ask:#{request_id}") if request_id.is_a?(String) && REQUEST_ID.match?(request_id)
       end
 
       # The session an answered ask ran in as the owner's `last`
       # (LastAsk.record): not a refused ask's, nor a line a parent agent
       # or chi send sent (ClientId.parent_line?).
-      def record_last(outcome, client_id)
+      def record_last(outcome, client_id, asked_at)
         return if outcome.is_a?(SessionAccess::Ask::Refused) || ClientId.parent_line?(client_id)
 
-        LastAsk.record(outcome.session_id, state_dir: default_state_dir)
+        LastAsk.record(outcome.session_id, state_dir: default_state_dir, asked_at: asked_at, retried: rebound?(outcome))
       end
 
       # A json_response triple re-rendered with +extra+ keys added (its own
