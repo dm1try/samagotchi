@@ -27,14 +27,17 @@ module Samagotchi
       # the code runs inside chi, outside every tool approval); and a
       # plugin's edits that stop sending more than half of the conversation
       # in one turn (llm-context-wipe, LLMContextBatch::Guard) or change a
-      # message that is not the model's (llm-context-edit).
+      # message that is not the model's (llm-context-edit); and a write or
+      # edit in a git hooks folder (git-hooks-path-write), as
+      # shell-touches-chi asks for from the shell.
       # A parent agent may never allow them (ParentApprovals.protected?,
       # ParentPolicy's user_only); System 1 may, only if the user lists the
       # rule by name in guardrails.system_one.rules, and never for the
       # chi-answer/chi-broadcast/chi-send-edits/chi-schedule-if/plugin-switch/llm-context-* ones (SystemOne::SelfProtect::NEVER_AUTO).
       PROTECTED_RULES = %w[chi-config chi-home chi-shim chi-hooks shell-touches-chi chi-context-cmd chi-broadcast prompt-memory-write
                            chi-send-edits model-overlay-write chi-answer-piped chi-answer-http chi-command-http bundle-secrets-shell
-                           chi-schedule-if plugin-switch llm-context-wipe llm-context-edit].freeze
+                           chi-schedule-if plugin-switch llm-context-wipe llm-context-edit
+                           git-hooks-path-write].freeze
       SCOPES = %w[once session repo rule].freeze
       # Who answered an ask when it was a parent agent, not the user.
       PARENT_AGENT = "parent agent"

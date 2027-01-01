@@ -536,6 +536,45 @@ RSpec.describe "The guardrails bundle's rules" do
     expect([v.decision, v.rule]).to eq([:deny, "git-hooks-write"])
   end
 
+  # A hooksPath script may call the repo's own hook, and the own one runs
+  # again once the setting is gone.
+  describe "with core.hooksPath in the user's global git config" do
+    let(:team_hooks) { File.join(repo, "..", "#{File.basename(repo)}-team-hooks").then { |dir| File.expand_path(dir) } }
+    let(:context) { Samagotchi::Guardrails::Context.new(cwd: repo) }
+
+    around do |example|
+      Dir.mktmpdir("hooks-path") do |dir|
+        config = File.join(dir, "gitconfig")
+        File.write(config, "[core]\n\thooksPath = #{team_hooks}\n")
+        with_env("GIT_CONFIG_GLOBAL" => config) { example.run }
+      end
+    end
+
+    def decided(call) = verdict_for(call).then { |v| [v.decision, v.rule] }
+
+    it "asks for a shell write to either folder, and not for reading them" do
+      ["cat > .git/hooks/pre-commit", "cp hook .git/hooks/pre-commit", "cp hook #{team_hooks}/pre-commit",
+       "echo x > #{team_hooks}/pre-push"].each do |command|
+        expect(decided({ name: "execute", content: command })).to eq([:ask, "shell-touches-chi"]), command
+      end
+      ["ls .git/hooks", "cat #{team_hooks}/pre-commit"].each { |command| expect(shell(command)).to be_allow, command }
+    end
+
+    it "stops write and edit in either folder" do
+      %w[write edit].each do |tool|
+        expect(decided({ name: tool, path: ".git/hooks/pre-commit", content: "x" })).to eq([:deny, "git-hooks-write"])
+        expect(decided({ name: tool, path: "#{team_hooks}/pre-commit", content: "x" })).to eq([:ask, "git-hooks-path-write"])
+      end
+      expect(verdict_for({ name: "write", path: "lib/pre-commit", content: "x" })).to be_allow
+      expect(verdict_for({ name: "read", content: "#{team_hooks}/pre-commit" })).to be_allow
+    end
+  end
+
+  it "asks before write and edit in the hooks of a submodule, which git-hooks-write's glob doesn't match" do
+    v = verdict_for({ name: "write", path: ".git/modules/lib/hooks/pre-commit", content: "x" })
+    expect([v.decision, v.rule]).to eq([:ask, "git-hooks-path-write"])
+  end
+
   it "has a manifest whose file checksums match" do
     manifest = YAML.safe_load_file(File.join(bundle_dir, "manifest.yml"))
     manifest["files"].each do |file, sha|

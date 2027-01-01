@@ -7,7 +7,7 @@ voter. Of two asks the first one names the rule, except a rule only the
 user may allow (`chi-config`, `chi-home`, `chi-shim`, `chi-hooks`, `shell-touches-chi`,
 `chi-context-cmd`, `chi-broadcast`, `chi-send-edits`, `prompt-memory-write`, `model-overlay-write`,
 `chi-answer-piped`, `chi-answer-http`, `chi-command-http`, `bundle-secrets-shell`, `chi-schedule-if`,
-`plugin-switch`, `llm-context-wipe`, `llm-context-edit`): it takes over, and only the
+`plugin-switch`, `llm-context-wipe`, `llm-context-edit`, `git-hooks-path-write`): it takes over, and only the
 scopes both asks offer are offered. When a second YAML rule with another id asks about the same call (`git merge y && git push`), no
 [rule grant](#approvals) answers it and none is offered.
 
@@ -318,7 +318,8 @@ other user-only rules (`chi-context-cmd`, `chi-broadcast`, `chi-send-edits`,
 `prompt-memory-write`, `model-overlay-write`, and `chi-answer-piped` /
 `chi-answer-http`, which answer a grandchild's question as the user,
 `chi-command-http`, a session command or edit posted as if the user typed it,
-`chi-schedule-if`, a schedule's condition the tick runs unattended), and core's
+`chi-schedule-if`, a schedule's condition the tick runs unattended,
+`git-hooks-path-write`, a file written where git runs it), and core's
 `bundle-secrets-shell` (a command naming a bundle's secrets),
 `plugin-switch` (the agent's `plugin_reload`, below), `llm-context-wipe` (a plugin
 that stops sending more than half of the conversation, below) and `llm-context-edit` (a plugin changing what the model
@@ -641,8 +642,8 @@ message:
   own and asks as an outside write. A `.gitattributes` write isn't asked
   about: it only selects a driver, and defining one is what's denied;
   and writing git's hooks: a `write` or `edit` of a path in a `.git/hooks`
-  folder, a submodule's `.git/modules/<name>/hooks` too (as given or as it
-  resolves), or a command whose part that names one isn't read-only
+  folder, a submodule's `.git/modules/<name>/hooks` and the folder
+  `core.hooksPath` names too (as given or as it resolves), or a command whose part that names one isn't read-only
   (`printf … > .git/hooks/pre-commit`, `cp x .git/hooks/`), and installing
   them: `git init`/`clone --template`, and the hook installers
   (`PairCommand::HOOK_INSTALLERS`: `pre-commit install`, `husky`, `lefthook
@@ -876,7 +877,7 @@ guardrails:
       scopes: [once, session, repo]   # optional; default all four
     - id: write-outside-repo
       tool: [write, edit]
-      path: outside_repo     # or a glob: "**/.git/hooks/**", "/etc/**", "config/*.yml"
+      path: outside_repo     # or git_hooks, or a glob: "**/.git/hooks/**", "/etc/**", "config/*.yml"
       verdict: ask
       reason: writes outside this session's repo
     - id: git-outside-repo
@@ -925,8 +926,13 @@ repo is in count as outside.
 `touches: chi_dirs` (shell tools) matches a command that names a path in chi's
 own folders: the config folder (`config.yml`, `memories/`), the hooks folder,
 the approval store, attached context, System 1's saved runs, installed bundles (`memories/.bundles`), the session repo's
-git hooks (`core.hooksPath` honoured) or any `.git/hooks` (a submodule's `.git/modules/<name>/hooks` too)
-outside a tmp folder.
+git hooks or any `.git/hooks` (a submodule's `.git/modules/<name>/hooks` too) outside a tmp folder.
+The session repo's git hooks are two folders when `core.hooksPath` is set, in
+the repo's or your global git config: the one it names, and the repo's own
+`hooks` in its git dir. The own one counts although git passes it over: a
+`core.hooksPath` script may call it, and it runs again once the setting is
+gone. A `core.hooksPath` that is no folder (`/dev/null`) or that holds the
+whole work tree (an empty value, `.`) doesn't count.
 Each word is read as a path against the folder the command is in by then
 (`cd`, `pushd`/`popd` and `( … )` followed), with `~`, `$HOME` and
 `$XDG_CONFIG_HOME`/`$XDG_STATE_HOME` expanded and symlinks resolved. So
@@ -1037,6 +1043,9 @@ macOS): `write hl/pre-commit` with `hl` a link to `.git/hooks` matches
 `**/.git/hooks/**`. Rules only ask or deny, so the resolved path only ever adds
 a vote; were a verdict ever to let a call through, a symlink into its glob
 would not count.
+
+`path: git_hooks` matches a path in the session repo's git hooks folders (the
+two above) or in any `.git/hooks`, a submodule's too.
 
 `outside_repo` is measured from the session's repo: the git work tree its
 folder is in (a linked worktree is its own), or the folder itself outside a
@@ -1691,7 +1700,9 @@ only by the user. Both match a tool run as a command word (`curl`, `wget`, HTTPi
 (`localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`, or any host's `/api/sessions/`), so a one-line script such as
 `python3 -c "…urlopen('http://127.0.0.1:4567/api/sessions/x/ask')"` asks too. A foreign URL in a command that
 isn't an HTTP tool (`git clone http://host/turn`, `echo http://x/ask`) doesn't.
-`chi answer` itself isn't asked about. It denies writes into `.git/hooks`.
+`chi answer` itself isn't asked about. It denies writes into `.git/hooks`
+(`git-hooks-write`), and asks before a `write` or `edit` in the folder
+`core.hooksPath` names or in a submodule's hooks (`git-hooks-path-write`, only by the user).
 
 In strict mode (`guardrails: { mode: strict }`) it also asks before `git
 rebase`, writes outside the session's repo (`write-outside-repo`) and git that

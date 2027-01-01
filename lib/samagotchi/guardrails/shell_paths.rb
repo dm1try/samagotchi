@@ -85,6 +85,16 @@ module Samagotchi
         end
       end
 
+      # Whether +path+ is in a git hooks folder, as given or as it resolves:
+      # any .git/hooks (HOOKS_PART), or one of +dirs+ (GitInfo#hooks). Git
+      # runs what is there.
+      def git_hook?(path, dirs = [])
+        path = path.to_s
+        return true if path.match?(HOOKS_PART)
+
+        path.start_with?("/") && names?(path, dirs.map { |dir| PathResolve.real(dir) }, [])
+      end
+
       # Follows the current dir and gives, per simple command, each word
       # with its path (nil when it can't be resolved). A word is opened the
       # kernel's way, so a `..` after a symlinked dir climbs out of its

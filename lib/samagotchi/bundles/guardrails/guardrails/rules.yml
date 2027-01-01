@@ -4,7 +4,7 @@
 # earlier or `git -C` variants can get past them.
 #
 # Fields: id, tool (a name, a list, or shell = execute + task_create),
-# command (Ruby regex), path (outside_repo or a glob), git (outside_repo:
+# command (Ruby regex), path (outside_repo, git_hooks or a glob), git (outside_repo:
 # a shell call runs commit/add/reset/… in another checkout), touches
 # (chi_dirs: a shell command names a path in chi's own dirs), skip_read_only
 # (true: a command that only reads, ls/cat/rg/sed -n/git log…, doesn't
@@ -134,6 +134,14 @@ rules:
     tool: [write, edit]
     path: '**/.git/hooks/**'
     verdict: deny
+    reason: git hooks run code on every git command
+  # The folder core.hooksPath names, which a repo may track and edit on
+  # purpose, and hooks git-hooks-write's glob doesn't match: a submodule's
+  # (.git/modules/NAME/hooks) and those of a git dir with another name.
+  - id: git-hooks-path-write
+    tool: [write, edit]
+    path: git_hooks
+    verdict: ask
     reason: git hooks run code on every git command
 
   # ── chi's own config, hooks, rules and approvals, from the shell ───────

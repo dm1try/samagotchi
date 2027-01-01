@@ -273,13 +273,6 @@ module Samagotchi
         Outside.inside?(path, root: root) || Outside.tmp_write?(path, root: root)
       end
 
-      # Whether +path+ is in a .git/hooks folder, as given or as it resolves
-      # (ShellPaths::HOOKS_PART): git runs what is there.
-      def self.git_hook?(path)
-        path.to_s.match?(ShellPaths::HOOKS_PART) ||
-          (path.to_s.start_with?("/") && PathResolve.reals(path).any? { |real| real.match?(ShellPaths::HOOKS_PART) })
-      end
-
       # Where the program is in +words+: past assignments, wrappers, shell
       # keywords and their options (and an option's value: ruby -I lib,
       # timeout 10).
@@ -548,8 +541,10 @@ module Samagotchi
       #   every command but a read-only one writes outside)
       # @param web [Regexp, nil] chi web's endpoint in a command's text
       #   (.web_text)
-      def initialize(text, cwd:, paths:, home:, root: nil, depth: 0, web: nil)
+      # @param hooks_dirs [Array<String>] the repo's git hooks dirs (Targets#git_hooks_dirs)
+      def initialize(text, cwd:, paths:, home:, root: nil, depth: 0, web: nil, hooks_dirs: [])
         @web = web
+        @hooks_dirs = hooks_dirs
         @text = text.to_s
         @cwd = cwd
         @paths = paths
@@ -1166,7 +1161,7 @@ module Samagotchi
       def paths_refusal(words, resolved)
         program_word = (at = program_at(words)) && ShellLex.program_name(words[at])
         resolved.each do |word, path|
-          return PairBoundary::GIT_HOOKS if !@read_only && PairCommand.git_hook?(path || word)
+          return PairBoundary::GIT_HOOKS if !@read_only && ShellPaths.git_hook?(path || word, @hooks_dirs)
 
           @mise_config = true if !@read_only && MisePaths.config?(path || word)
 
@@ -1248,7 +1243,7 @@ module Samagotchi
       end
 
       def nested(script) = PairCommand.new(script, cwd: @cwd, paths: @paths, home: @home, root: @root,
-                                                   depth: @depth + 1, web: @web)
+                                                   depth: @depth + 1, web: @web, hooks_dirs: @hooks_dirs)
 
       # Whether it only reads but for writes (a > or >> target, cp's
       # destination, tee's files) into the project or a tmp dir.

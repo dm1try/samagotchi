@@ -124,8 +124,8 @@ module Samagotchi
                    "an .envrc), which may hold the owner's secrets, so the owner approves it"
       MISE_CONFIG = "a participant's turn changes mise's config: the owner's next worker start runs it (its [env] " \
                     "can run commands), so the owner approves it"
-      GIT_HOOKS = "a participant's turn can't write or install git's hooks (.git/hooks, .git/modules/*/hooks, a " \
-                  "template, pre-commit install, husky): git runs them in the owner's name"
+      GIT_HOOKS = "a participant's turn can't write or install git's hooks (.git/hooks, .git/modules/*/hooks, core.hooksPath's folder, " \
+                  "a template, pre-commit install, husky): git runs them in the owner's name"
       # chi web on loopback asks the owner's token too (Web::App#token_gate,
       # LAN mode); this text check stays as defense in depth: a loopback-only
       # chi web still answers loopback as the owner.
@@ -243,7 +243,7 @@ module Samagotchi
 
         paths = denylist
         return SECRET if paths.secret_refusal(targets.paths.compact)
-        return GIT_HOOKS if WRITE_TOOLS.include?(tool) && targets.paths.compact.any? { |path| PairCommand.git_hook?(path) }
+        return GIT_HOOKS if WRITE_TOOLS.include?(tool) && targets.git_hook_path?
         return command(targets, paths).refusal if targets.command
 
         nil
@@ -320,7 +320,7 @@ module Samagotchi
       def command(targets, paths)
         @command = nil unless @command&.first == targets
         @command ||= [targets, PairCommand.new(targets.command, cwd: targets.cwd, home: home, root: project_root,
-                                                                paths: paths || denylist, web: web_text)]
+                                                                paths: paths || denylist, web: web_text, hooks_dirs: targets.git_hooks_dirs)]
         @command.last
       end
 
