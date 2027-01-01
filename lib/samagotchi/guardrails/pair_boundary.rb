@@ -81,7 +81,7 @@ module Samagotchi
         "memory_write" => :memory_write,
         "ask_user_question" => :ask,
         "task_wait" => :owner_tasks, "task_get" => :owner_tasks, "task_list" => :owner_tasks,
-        "list_sessions" => :owner_reader, "list_projects" => :owner_reader,
+        "list_sessions" => :owner_reader, "list_projects" => :owner_reader, "project_memory" => :owner_reader,
         "list_reminders" => :owner_reader, "list_schedules" => :owner_reader, "context_read" => :owner_reader,
         "delegate" => :owner_voiced, "delegate_result" => :owner_voiced, "register_reminder" => :owner_voiced,
         "cancel_reminder" => :owner_voiced, "send_note" => :owner_voiced, "ask_session" => :owner_voiced,

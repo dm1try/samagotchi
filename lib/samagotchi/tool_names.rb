@@ -123,6 +123,10 @@ module Samagotchi
       NAME = "list_projects"
     end
 
+    module ProjectMemory
+      NAME = "project_memory"
+    end
+
     module SendNote
       NAME = "send_note"
     end

@@ -258,11 +258,15 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
     it "denies the owner's readers, by name or through call_tool" do
       session.toolkit = Samagotchi::Toolkit.new(name: "lean")
       results = participant_turn([["call_tool", { "tool" => "chi/list_sessions", "args" => {} }],
+                                  ["call_tool", { "tool" => "chi/list_projects", "args" => {} }],
+                                  ["call_tool", { "tool" => "chi/project_memory", "args" => { "project" => "alpha", "name" => "notes" } }],
                                   ["call_tool", { "tool" => "chi/list_reminders", "args" => {} }],
                                   ["context_read", {}]])
       expect(results[0]).to denied(format(pair::OWNER_READS, "list_sessions"))
-      expect(results[1]).to denied(format(pair::OWNER_READS, "list_reminders"))
-      expect(results[2]).to denied(format(pair::OWNER_READS, "context_read"))
+      expect(results[1]).to denied(format(pair::OWNER_READS, "list_projects"))
+      expect(results[2]).to denied(format(pair::OWNER_READS, "project_memory"))
+      expect(results[3]).to denied(format(pair::OWNER_READS, "list_reminders"))
+      expect(results[4]).to denied(format(pair::OWNER_READS, "context_read"))
     end
 
     it "refuses unreadable arguments to a built-in through call_tool without asking the owner" do

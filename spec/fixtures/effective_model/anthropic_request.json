@@ -54,6 +54,7 @@
       "cancel_schedule",
       "list_sessions",
       "list_projects",
+      "project_memory",
       "send_note",
       "ask_session",
       "context_read",
@@ -63,7 +64,7 @@
       "objectives",
       "plugin_reload"
     ],
-    "digest": "sha256:a2c4e9a5bb4ccbfec595c04e4585bbbf9bfaa58dd6ef39110b331894d9db8696"
+    "digest": "sha256:802e4e20cab5cc995e528174f096585f7f86db94163714fbddfafd1aa0379a5c"
   },
   "tool_choice": {
     "type": "auto"

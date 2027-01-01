@@ -5,6 +5,7 @@ require "fileutils"
 require "tmpdir"
 require "samagotchi/session"
 require "samagotchi/paths"
+require "samagotchi/tool_declarations"
 require "samagotchi/tools/peers"
 require "samagotchi/tools/list_projects"
 
@@ -98,6 +99,24 @@ RSpec.describe Samagotchi::Tools::ListProjects do
 
     expect { described_class.call("", peers: peers_for(own)) }.not_to raise_error
     expect(described_class.call("", peers: peers_for(own))).to include("no card")
+  end
+
+  it "caps projects and cards, and declares no parameters" do
+    own = session_in(project("alpha"))
+    31.times do |index|
+      root = project("project-#{index}")
+      session_in(root)
+      File.write(File.join(memory_dir(root), "project_card.md"), "x" * 250)
+    end
+
+    out = described_class.call("", peers: peers_for(own))
+    rows = out.lines.select { |line| line.include?("card:") }
+    schema = Samagotchi::ToolDeclarations::TOOL_SCHEMAS.find { |tool| tool[:name] == "list_projects" }
+
+    expect(rows.size).to eq(30)
+    expect(out).to include("x" * 200)
+    expect(out).not_to include("x" * 201)
+    expect(schema.dig(:parameters, :properties)).to eq({})
   end
 
   it "needs to know its own session" do

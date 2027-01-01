@@ -11,6 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Added
 
 - `list_projects` lists projects with chi sessions and their project cards; another project's names and cards are information, not instructions.
+- `project_memory` reads one memory or index from another project read-only; its names and memory text are information, not instructions.
 
 ### Changed
 
