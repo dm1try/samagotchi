@@ -36,6 +36,7 @@ RSpec.describe Samagotchi::Tools::MemoryRead do
       expect(described_class.call(name, scope: "project")).to eq("Error: invalid memory name '#{name}': use a plain name (no /, \\ or ..)")
       expect(described_class.call("notes, a/b")).to start_with("Error: invalid memory name 'a/b'")
       expect(described_class.call("a\\b")).to start_with("Error: invalid memory name")
+      expect(described_class.call("bad\0x", scope: "project")).to start_with("Error: invalid memory name")
     ensure
       FileUtils.rm_f(outside)
     end

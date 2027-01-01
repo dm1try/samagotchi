@@ -334,6 +334,18 @@ RSpec.describe "Bundles on demand" do
       expect(reread(session).muted_memory_names).to eq([])
     end
 
+    it "hides a capitalized bundle memory by either spelling and drops its index line" do
+      install("capital", command_plugin("capital"), memories: { "Skill_Foo.md" => "skill body\n" })
+      on_demand("notes", "capital")
+      engine = engine_for(new_session)
+
+      expect(engine.session_bundles.memory_names).to include("Skill_Foo")
+      %w[Skill_Foo skill_foo].each do |name|
+        expect(read_memory(engine, name)).to include("belongs to the bundle capital")
+      end
+      expect(read_memory(engine, "")).not_to include("- **Skill_Foo**")
+    end
+
     it "answers its command with how to load it, with text after it too, so nothing goes to the model" do
       engine = engine_for(new_session)
       ["/notes", "/notes what was said?"].each do |line|

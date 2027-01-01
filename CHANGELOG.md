@@ -22,6 +22,7 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - After a one-time schedule had fired, a later turn in that session that no person started (a finished task, a child's report) could wait for an approval without end. It now has the 30 minutes too, until you write in the session or answer a card.
+- Memories hidden with --mute stay hidden through capitalization and name differences, and invalid names get a clear error instead of a crash.
 
 ## [0.229.0] - 2027-01-01
 

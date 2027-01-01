@@ -143,6 +143,32 @@ RSpec.describe Samagotchi::Tools::ProjectMemory do
     expect(index).to include("other")
   end
 
+  it "applies the same mute names to project reads and named indexes" do
+    own_root = project("alpha")
+    target = project("beta")
+    own = session_in(own_root)
+    session_in(target)
+    dir = memory_dir(target)
+    File.write(File.join(dir, "notes.md"), "project base")
+    File.write(File.join(dir, "notes.model.md"), "project overlay")
+    File.write(File.join(dir, "notes.v2.md"), "dotted own body")
+    File.write(File.join(dir, "other.md"), "other body")
+    File.write(File.join(dir, "index.md"), <<~MD)
+      - **notes** · project · 2027-01-01 — Notes
+      - **notes.v2** · project · 2027-01-01 — Dotted
+      - **other** · project · 2027-01-01 — Other
+    MD
+    peers = peers_for(own)
+
+    %w[NOTES Notes notes.model].each do |name|
+      out = read("beta", name, peers, muted: ["notes"])
+      expect(out).to include("muted for this session")
+      expect(out).not_to include("project base", "project overlay")
+    end
+    expect(read("beta", "notes.v2", peers, muted: ["notes"])).to include("muted for this session")
+    expect(read("beta", "index", peers, muted: ["notes"])).to eq(read("beta", "", peers, muted: ["notes"]))
+  end
+
   it "turns a gone project or conflicting project id into one error line" do
     own_root = project("alpha")
     own = session_in(own_root)

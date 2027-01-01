@@ -23,18 +23,19 @@ module Samagotchi
       # @param bundles [SessionBundles]
       def initialize(muted, bundles)
         @muted = muted
+        @muted_keys = muted.to_h { |name| [name.downcase, true] }
         @bundles = bundles
       end
 
       def to_a = @muted | @bundles.memory_names
       def empty? = @muted.empty? && @bundles.memory_names.empty?
-      def include?(key) = @muted.include?(key) || !@bundles.memory_owner(key).nil?
+      def include?(key) = @muted_keys.key?(key.to_s.downcase) || !@bundles.memory_owner(key).nil?
 
       # Why +name+ (hidden) is, for the model and a log line.
       # @return [String] "is muted for this session", or the out bundle's words
       def why(name)
         bundle = @bundles.memory_owner(name)
-        return MUTED if bundle.nil? || @muted.include?(MutedMemories.normalize(name))
+        return MUTED if bundle.nil? || @muted_keys.key?(MutedMemories.normalize(name).to_s.downcase)
 
         "belongs to the bundle #{bundle}, which is out of this session: the user loads it with /bundle #{bundle}"
       end
@@ -57,10 +58,10 @@ module Samagotchi
     end
 
     # `project/gh-helper`, `gh-helper.md`, ` gh-helper ` → `gh-helper`.
-    # nil for a blank name.
+    # nil for a blank name or a name containing a NUL.
     def self.normalize(raw)
       value = raw.to_s.strip
-      return nil if value.empty?
+      return nil if value.empty? || value.include?("\0")
 
       if value.include?("/")
         scope, rest = value.split("/", 2)
@@ -70,16 +71,27 @@ module Samagotchi
       base.empty? ? nil : base
     end
 
+    def self.index_name?(name) = name.to_s.strip.casecmp?("index")
+
     # Names as given (comma lists allowed) → normalized, deduped.
     def self.normalize_list(names)
       Array(names).flat_map { |raw| raw.to_s.split(",") }.map { |n| normalize(n) }.compact.uniq
     end
 
+    # Match names only: case is ignored, and an undotted mute also covers
+    # `<name>.<model-key>`. A full dotted mute matches only itself.
     def self.muted?(name, muted)
       return false if muted.nil? || muted.empty?
 
       key = normalize(name)
-      !key.nil? && muted.include?(key)
+      return false if key.nil?
+
+      key = key.downcase
+      names = muted.is_a?(Array) ? muted.filter_map { |n| normalize(n)&.downcase } : muted
+      return true if names.include?(key)
+
+      base, suffix = key.split(".", 2)
+      suffix.to_s.match?(/\A[a-z0-9-]+\z/) && names.include?(base)
     end
 
     # The index text without the lines that name a muted memory: a managed
