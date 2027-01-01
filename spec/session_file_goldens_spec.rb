@@ -147,6 +147,7 @@ RSpec.describe "Session file goldens (characterization)" do
       s.review = Samagotchi::SessionReview.new(subjects: ["lib/a.rb", "PR #12"], from: "golden-0004-source")
       s.first_turn_id = "22222222-2222-4222-8222-222222222222"
       s.first_turn_client_id = "delegate:0123abcd"
+      s.first_turn_reply_for = { "formatting" => "plain", "room" => "short", "choices" => 3, "detail" => false }
       s.driver = "agent:claude"
       s.unattended = true
       s.verify_fresh = { "author" => "p:alice", "mode" => "pair", "of" => "t-1",

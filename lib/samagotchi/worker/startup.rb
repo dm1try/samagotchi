@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../forwarded_turn"
 require_relative "../guardrails/parent_policy"
 require_relative "../known_input"
 require_relative "../left_inputs"
@@ -66,7 +67,7 @@ module Samagotchi
         save_or_log(:worker_start) { save_session }
       end
 
-      # The per-input tombstones (removed, settled, merged, taken) older than
+      # The per-input tombstones (removed, settled, merged, taken, forwarded) older than
       # SessionInbox::TOMBSTONE_MAX_AGE, once per worker start: they only go
       # with the session dir otherwise.
       def prune_tombstones
@@ -74,9 +75,10 @@ module Samagotchi
         settled = TurnCheckpoint.prune_settled(@session_dir)
         merged = SessionInbox.prune_merged(@session_dir)
         taken = KnownInput.prune(@session_dir)
-        return unless (removed + settled + merged + taken).positive?
+        forwarded = ForwardedTurn.prune(@session_dir)
+        return unless (removed + settled + merged + taken + forwarded).positive?
 
-        Log.info(:worker, "tombstones_pruned", removed: removed, settled: settled, merged: merged, taken: taken)
+        Log.info(:worker, "tombstones_pruned", removed: removed, settled: settled, merged: merged, taken: taken, forwarded: forwarded)
       end
 
       # A saved parent_answers that isn't a level reads as hard on every

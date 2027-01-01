@@ -18,6 +18,8 @@ and commands may change between minor versions. How releases are made:
 
 - **A session can stay under a budget you choose.** `/llm-context budget 200k cut budget` shortens old tool outputs each time the context reaches 200,000 tokens, which suits a session that runs for days. Also at start with `--llm-context-budget 200k --llm-context-cut budget` (`chi` and `chi send --new`), and in the page's ⚙ panel under Context. Without `cut budget` a budget only warns, as before ([docs/configuration.md](docs/configuration.md#llm-context-chis-own-cut)).
 
+- **The voice Shortcut now speaks the answer to a message that was passed on to another session.** Before, it heard only "Sent to shop."; now it waits there and says "From shop: …", "shop is still working." or "shop asks: …". Your Shortcut works as it is; add one step to also hear "Sent to shop." at once ([docs/thin-clients.md](docs/thin-clients.md#when-the-message-was-forwarded)). For your own client: an ask with `reply_for` answers with the other session's `session_id`, a `token` and `forwarded_from` (feature `ask_follow`). The reply there is written for the same surface. The session that passes the message on must run this chi: restart it if it is older.
+
 ### Changed
 
 - **`/more` goes on after the step limit**, in place of `/continue` (`/more no` stops, `/more no, <reason>` says why). `/continue` now starts a new session (above), so while the step-limit question waits it only tells you to type `/more`, as `/continue yes` and `/continue no` always do; the buttons and `chi answer` are as before. Scripts and agents that send `/continue yes` must send `/more yes`.
@@ -26,6 +28,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- The voice Shortcut now speaks a question chi asks, with its choices. Before it said nothing: the answer's `text` was empty.
 - A context-overflow rollback now tells the next turn which files its tool steps wrote or edited and which tasks still run.
 - loop-guard no longer denies a repeated call when its earlier results are out of the context (forgotten or dropped): the model can't see them any more, so it may ask again ([docs/bundles.md](docs/bundles.md#the-loop-guard-bundle)).
 - **With git's `core.hooksPath` set, the guardrails now watch both hooks folders**: the one it names and the repo's own. Before, only the one it names counted as the repo's hooks, so a shell write to the own one went through without a question in a repo under a tmp folder or with a git folder not called `.git`; and `write` and `edit` in the folder it names were never asked about. They now ask (`git-hooks-path-write`, only you can answer), a submodule's hooks too, and a participant's turn is denied them. A `core.hooksPath` of `/dev/null` no longer makes every `> /dev/null` ask ([docs/guardrails.md](docs/guardrails.md#the-guardrails-bundle)).

@@ -109,6 +109,17 @@ RSpec.describe Samagotchi::SessionAccess::Exchange::Token do
       end
     end
 
+    it "rides with w on a wait that follows a forwarded message; without it the bytes are as before" do
+      token = described_class.dump(id, target, reply_for: voice)
+      following = described_class.dump(id, target, reply_for: voice, followed: true)
+
+      expect([token, following].map { |one| described_class.followed?(one) }).to eq([false, true])
+      expect(JSON.parse(token.delete_prefix("w1.").tr("-_", "+/").unpack1("m"))).not_to have_key("w")
+      expect(described_class.load(following)).to eq([id, target])
+      expect(described_class.reply_for(following)).to eq(voice)
+      expect { described_class.load(raw(s: id, w: "yes")) }.to raise_error(described_class::Invalid, "a wait token's w is true or false")
+    end
+
     it "refuses a malformed one" do
       expect { described_class.load(raw(s: id, f: { formatting: "rtf" })) }
         .to raise_error(described_class::Invalid, "a wait token's f is reply_for's values")

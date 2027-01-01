@@ -200,6 +200,17 @@ RSpec.describe "reply_for in the history (prompt-cache bytes)" do
     end
   end
 
+  it "gives the turn's tools the surface it is for (TurnContext: forward passes it on), none for a full one" do
+    session = Samagotchi::Session.new_session(mode: "assist", model_name: "oai:chat-a", working_directory: project)
+    engine = engine_on("oai:chat-a", session)
+    seen = [voice, nil].map do |declared|
+      server.enqueue("/v1/chat/completions", sse: reply_events("openai", "ok"))
+      engine.run_turn(session, "hi", reply_for: declared)
+      engine.turn_state.last_context.reply_for
+    end
+    expect(seen).to eq([Samagotchi::ReplyFor.from(voice), nil])
+  end
+
   it "puts the line after a visitor's header and before the user's text, quoting a forged copy of its lead" do
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "oai:chat-a", working_directory: project)
     engine = engine_on("oai:chat-a", session)

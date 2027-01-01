@@ -583,6 +583,19 @@ RSpec.describe Samagotchi::SessionManager do
       expect(Samagotchi::Session.load(idle.id, state_dir: tmpdir).first_turn_client_id).to be_nil
     end
 
+    it "keeps the surface the first prompt's reply is for; none for an idle session or a create that names none" do
+      allow(Process).to receive(:spawn).and_return(12_345)
+      voice = Samagotchi::ReplyFor.parse("voice")
+      saved = lambda do |**fields|
+        session = spawn_session_for_spec(described_class, model_name: "gemma4", state_dir: tmpdir, **fields)
+        JSON.parse(File.read(Samagotchi::Session.session_file(session.id, state_dir: tmpdir)))["first_turn_reply_for"]
+      end
+
+      expect(saved.call(prompt: "look", reply_for: voice)).to eq(voice.to_file)
+      expect(saved.call(prompt: "look")).to be_nil
+      expect(saved.call(prompt: nil, reply_for: voice)).to be_nil
+    end
+
     # A person's screen (a web tab, a TUI, chi web's create) is kept too, so
     # their first turn is interactive as their next one is
     # (ctx.turn_interactive?); chi send's runs as the owner's first prompt.

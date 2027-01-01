@@ -112,6 +112,15 @@ The ask chain carries a turn's anchors (`Ask#call` → `Exchange#attempt` → `L
 `Web::SessionAccessRoutes#wait_result_json` (`PlainReply`, `needs: "detail"`): the request's for `/ask`, the
 token's (`Exchange::Token`'s `f`, `Token.reply_for`) for `/wait`, the pending turn's saved opener's
 (`ReplyFor.of_latest_turn`, read before the answer is relayed) for `/answer`'s reply.
+**Following a forwarded message** (`Web::AskFollow#follow`, for `/ask`, the create, `/wait` on a token and `/answer`'s
+reply). `Forward` records the session and turn a message went to beside the turn that sent it
+(`ForwardedTurn`, `input/forwarded/<enqueued_id>`: the delivery's own id, never one guessed from the target). When a
+wait with capabilities ends (`done`, `no_reply`) on a turn with exactly one such record, its answer is that turn's
+sentence with a token for the target's turn: `Target.wait_only(start, requested: turn).with(queued: true)` over
+`prepare_wait(question_id: nil)`, so a question the target asked before the token was made is still its answer. The
+token's `w: true` marks such a wait: its texts carry the target's folder name (`Web::SpokenAnswer`, the name read each
+time) and it is never followed again. It only reads, so a retry sends nothing; a target that can't be read leaves the
+answer as it was. `LastAsk` keeps the session that was asked. A participant's wait (`participant_wait`) never gets here.
 An ask's `request_id` becomes its turn's enqueued id (`SessionInbox.enqueued_id_for("ask:" + it)`, a UUID v5 shape a
 Bridge keeps): `Ask#call` first reads `prepare_wait(turn: E)`, and a `known_turn` (running, a queued input file, the
 last to end, a reply file, settled, merged) is waited on again with `Target.wait_only(start, requested: E).with(queued:)`, nothing

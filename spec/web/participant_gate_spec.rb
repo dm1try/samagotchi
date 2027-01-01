@@ -10,6 +10,7 @@ require "samagotchi/web/app"
 require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/archive_store"
+require "samagotchi/forwarded_turn"
 
 # chi web's gate for a participant's token (a Grants grant): who they
 # are, the three routes they reach, and every refusal that is theirs.
@@ -287,6 +288,30 @@ RSpec.describe Samagotchi::Web::App, "participant gate" do
 
       expect(json("/api/sessions/#{session.id}/wait", method: "POST", headers: { input: JSON.generate(token: wait_token) }))
         .to eq([400, { "error" => "invalid_wait", "detail" => "a participant's wait takes a turn, not a token" }])
+    end
+
+    it "learns nothing of a session the owner's message was forwarded to: a made-up token, the owner's wait and asks are refused" do
+      target = Samagotchi::ReplyWait::Target.new(turn: "s1", report_turn_id: "s1", queued: true)
+      voice = Samagotchi::ReplyFor.parse("voice")
+      dir = ->(s) { Samagotchi::Session.session_dir(s.id, state_dir: state_dir) }
+      Samagotchi::ForwardedTurn.record(dir.call(session), "t1", to: other.id, to_turn: "s1")
+      Samagotchi::SessionInbox.write_output(dir.call(session), "Sent on.", enqueued_id: "t1")
+      Samagotchi::SessionInbox.write_output(dir.call(other), "the secret answer", enqueued_id: "s1")
+      made_up = Samagotchi::SessionAccess::Exchange::Token.dump(other.id, target, reply_for: voice, followed: true)
+      own = Samagotchi::SessionAccess::Exchange::Token.dump(session.id, target.with(turn: "t1", report_turn_id: "t1"), reply_for: voice)
+      post = ->(path, body) { json(path, method: "POST", headers: { input: JSON.generate(body) }) }
+
+      answers = [post.call("/api/sessions/#{other.id}/wait", { token: made_up }), post.call("/api/sessions/#{session.id}/wait", { token: made_up }),
+                 post.call("/api/sessions/#{session.id}/wait", { token: own }), post.call("/api/sessions/#{session.id}/wait", { turn: "t1", timeout: 0.1 }),
+                 post.call("/api/sessions/#{session.id}/ask", { prompt: "hi", reply_for: "voice" }), post.call("/api/sessions", { prompt: "hi", reply_for: "voice" }),
+                 post.call("/api/sessions/#{session.id}/answer", { id: "q1", selected: ["a"], wait: 1 }), json("/api/sessions/#{session.id}")]
+      expect(answers[0..6].map(&:first)).to eq([404, 400, 400, 403, 403, 403, 403])
+      # The other session's id only as they gave it themselves, in words any unknown id gets.
+      expect(answers.first.last).to eq("error" => "not_found", "detail" => "no session #{other.id}")
+      expect(answers.drop(1).to_s).not_to include(other.id, other.id[0, 8], "secret", "forwarded_from")
+      # The owner's own wait on the same token follows it.
+      expect(json("/api/sessions/#{session.id}/wait", method: "POST", bearer: owner_token, headers: { input: JSON.generate(token: own) }).last)
+        .to include("session_id" => other.id, "forwarded_from" => session.id)
     end
 
     it "reaches GET …/images/<name> as their own uploads only: 404 for one they didn't upload" do

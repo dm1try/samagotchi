@@ -4,6 +4,7 @@ require "spec_helper"
 require "tmpdir"
 require "fileutils"
 require "samagotchi/archive_store"
+require "samagotchi/forwarded_turn"
 require "samagotchi/session"
 require "samagotchi/session_manager"
 require "samagotchi/tools/peers"
@@ -71,9 +72,9 @@ RSpec.describe Samagotchi::Tools::Forward do
     end
   end
 
-  def turn(prompt = "add 1 bag of Brazil", client_id: "web:ab12cd34", id: "t9", **fields)
+  def turn(prompt = "add 1 bag of Brazil", client_id: "web:ab12cd34", id: "t9", origin: nil, **fields)
     Samagotchi::TurnContext.none(session: hub, id: id, prompt: prompt, wall: Time.new(2027, 1, 1, 10, 33, 0),
-                                 origin: Samagotchi::TurnOrigin.new(client_id: client_id), **fields)
+                                 origin: origin || Samagotchi::TurnOrigin.new(client_id: client_id), **fields)
   end
 
   def forward(to: coffee.id, turn: self.turn, **args)
@@ -364,6 +365,105 @@ RSpec.describe Samagotchi::Tools::Forward do
     allow(manager).to receive(:spawn_session).and_return(started)
     forward(project: "coffee_assistant")
     expect(last.call).to eq(from: hub.id, to: started.id)
+  end
+
+  describe "the record of the turn that forwarded (ForwardedTurn)" do
+    let(:asked) { turn(origin: Samagotchi::TurnOrigin.new(client_id: "web:unnamed", enqueued_id: "ask1")) }
+    let(:sent_on) { -> { Samagotchi::ForwardedTurn.entries(dir_of(hub), "ask1").map { |entry| [entry.session, entry.turn] } } }
+
+    it "names the session and the turn the delivery's own answer gave, and the first turn of a session started" do
+      accept(result(ack: { "delivery" => "next_step", "enqueued_id" => "shop1" }))
+      forward(turn: asked)
+      expect(sent_on.call).to eq([[coffee.id, "shop1"]])
+      started = make("other")
+      started.first_turn_id = "first1"
+      allow(manager).to receive(:spawn_session).and_return(started)
+      forward(project: "coffee_assistant", turn: asked)
+      expect(sent_on.call).to eq([[coffee.id, "shop1"], [started.id, "first1"]])
+    end
+
+    it "has one that may have arrived without its turn, and none that was refused" do
+      accept(result(status: :refused, ack: Samagotchi::Delivery::FORWARD_UNAVAILABLE))
+      forward(turn: asked)
+      expect(sent_on.call).to eq([])
+      accept(result(status: :timeout, ack: { "enqueued_id" => "shop1", **manager::Arrival.unknown_ack }))
+      forward(turn: asked)
+      expect(sent_on.call).to eq([[coffee.id, nil]])
+    end
+
+    it "is written before the model hears where the message went, and a failed write changes nothing it hears" do
+      allow(Samagotchi::AtomicFile).to receive(:write).and_call_original
+      allow(Samagotchi::AtomicFile).to receive(:write).with(a_string_including("/input/forwarded/"), any_args).and_raise(Errno::ENOSPC)
+      expect(forward(turn: asked)).to start_with("Forwarded your user's message")
+      expect(sent_on.call).to eq([])
+    end
+  end
+
+  describe "for a surface that says what it can show (reply_for)" do
+    let(:voice) { Samagotchi::ReplyFor.parse("voice") }
+    let(:asked) { turn(reply_for: voice, origin: Samagotchi::TurnOrigin.new(client_id: "web:unnamed", enqueued_id: "ask1")) }
+    let(:hears) { "Your user hears its answer next: say in a few words only where it went." }
+    let(:too_old) { result(status: :refused, code: 409, ack: Samagotchi::ReplyFor::UNAVAILABLE) }
+
+    # Answers in turn, each accepted one under the id it was sent with.
+    def answers(*list)
+      allow(manager).to receive(:deliver_turn) do |id, **options|
+        deliveries << [id, options]
+        answer = list.size > 1 ? list.shift : list.first
+        answer.accepted? ? answer.with(ack: answer.ack.merge("enqueued_id" => options[:enqueued_id])) : answer
+      end
+    end
+
+    it "passes it on with the message, under an id of its own, and says the user hears the answer" do
+      answers(result)
+      expect(forward(turn: asked)).to end_with("a turn starts there now. #{hears}")
+      expect(deliveries.size).to eq(1)
+      options = deliveries.first.last
+      expect(options[:anchors]).to eq(reply_for: voice)
+      expect(options[:enqueued_id]).to match(/\A[0-9a-f-]{36}\z/)
+      expect(Samagotchi::ForwardedTurn.followable(dir_of(hub), "ask1")).to have_attributes(session: coffee.id, turn: options[:enqueued_id])
+    end
+
+    it "sends once more without it, under the same id, when no worker there can vouch for it" do
+      not_up = result(status: :timeout, ack: { "error" => "worker_timeout", "detail" => "not up yet", "unvouched" => true })
+      [too_old, not_up].each_with_index do |refusal, index|
+        deliveries.clear
+        answers(refusal, result)
+        expect(forward(turn: turn(id: "r#{index}", reply_for: voice))).to start_with("Forwarded")
+        expect(deliveries.map { |_, options| options[:anchors] }).to eq([{ reply_for: voice }, nil])
+        expect(deliveries.map { |_, options| options[:enqueued_id] }.uniq.size).to eq(1)
+      end
+    end
+
+    it "sends it only once when it may have arrived, or was refused for anything else, or refused twice" do
+      [result(status: :timeout, ack: manager::Arrival.unknown_ack), result(status: :timeout, ack: { "error" => "worker_timeout", "detail" => "x" }),
+       result(status: :refused, ack: Samagotchi::Delivery::FORWARD_UNAVAILABLE), result(status: :failed)].each do |refusal|
+        deliveries.clear
+        answers(refusal)
+        expect(forward(turn: asked)).to start_with("Error: ")
+        expect(deliveries.size).to eq(1)
+      end
+      deliveries.clear
+      answers(too_old)
+      expect(forward(turn: turn(id: "t10", reply_for: voice))).to start_with("Error: ")
+      expect(deliveries.size).to eq(2)
+    end
+
+    it "goes with the first prompt of a session started in a project" do
+      coffee.first_turn_id = "first1"
+      expect(forward(project: "coffee_assistant", turn: asked)).to end_with(hears)
+      expect(spawns.last[:reply_for]).to eq(voice)
+      forward(project: "coffee_assistant", turn: turn(id: "t10"))
+      expect(spawns.last).not_to have_key(:reply_for)
+    end
+
+    it "promises no answer for a second message, one without a record, or a turn from a full screen" do
+      answers(result)
+      expect(forward(turn: asked)).to end_with(hears)
+      expect(forward(turn: asked)).to end_with(go)
+      expect(forward(turn: turn(id: "t10", reply_for: voice))).to end_with(go)
+      expect(forward(turn: turn(id: "t11", origin: Samagotchi::TurnOrigin.new(client_id: "web:unnamed", enqueued_id: "ask2")))).to end_with(go)
+    end
   end
 
   it "sends at most 3 in one turn, counting only what was not refused; the next turn starts anew" do

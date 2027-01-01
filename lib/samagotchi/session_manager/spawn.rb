@@ -89,6 +89,8 @@ module Samagotchi
       #   environment; not with +model_name+
       # @param client_id [String, nil] who sent +prompt+ (a ClientId); required
       #   even when nil is intentional for a session with no initial prompt
+      # @param reply_for [ReplyFor, nil] what the surface +prompt+ was sent
+      #   from can show: its first turn's (Session#first_turn_reply_for)
       # @param session_id [String, nil] an id reserved by a durable operation
       # @param driver [String, nil, Symbol] its driver (Session#driver):
       #   :creator (the default) is +client_id+ when it is an agent's; a
@@ -104,7 +106,7 @@ module Samagotchi
                         review: nil, verify_fresh: nil, scratch: false, session_id: nil, driver: :creator,
                         notices: nil, create_notice_result: false,
                         resolved_model_name: nil, model_typed: nil, kit_bundles: nil, bundles: [],
-                        without_cli_model: false)
+                        without_cli_model: false, reply_for: nil)
         sd = state_dir || Session.default_state_dir
         raise ArgumentError, "invalid session id #{session_id.inspect}" if session_id && !Session.valid_id?(session_id)
         raise IdTaken, "existing session id #{session_id.inspect}" if session_id && Session.exist?(session_id, state_dir: sd)
@@ -164,6 +166,7 @@ module Samagotchi
           # (ctx.turn_interactive?: a dormant peer send asks there); chi
           # send's and no sender's run as the owner's (ClientId::FIRST_PROMPT).
           session.first_turn_client_id = client_id if !ClientId.human?(client_id) || ClientId.interactive?(client_id)
+          session.first_turn_reply_for = reply_for&.to_file
         end
         # With a prompt or without (chi send --new's idle create, its line
         # sent next): its creator's first turn is the driver's too.

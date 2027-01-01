@@ -87,6 +87,11 @@ module Samagotchi
       # says so, and what is safe to do. A :timeout without it did not go in.
       def arrival_unknown? = ack["arrival"] == Arrival::UNKNOWN
 
+      # Not sent, only because no worker there was sure to read a vouched
+      # anchor of it (TurnAnchors::Rule): one older than the anchor, or none
+      # up yet to say. The same message without the anchor may go.
+      def unvouched? = ack["unvouched"] == true || error == ReplyFor::UNAVAILABLE["error"]
+
       # What the worker applied (a Bridge ack only): the delivery asked for,
       # or next_step for a --queue that found no turn running; nil from the
       # input file or a worker older than delivery.
@@ -663,7 +668,8 @@ module Samagotchi
 
         DeliverResult.new(status: :timeout, via: :file,
                           ack: { "error" => "worker_timeout",
-                                 "detail" => "the session's worker isn't up yet, #{Arrival::NOT_THIS_TIME}; send it again" })
+                                 "detail" => "the session's worker isn't up yet, #{Arrival::NOT_THIS_TIME}; send it again",
+                                 "unvouched" => true })
       end
 
       private def ask_unavailable = DeliverResult.new(status: :refused, code: 409, ack: Delivery::ASK_UNAVAILABLE)

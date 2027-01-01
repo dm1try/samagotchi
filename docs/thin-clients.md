@@ -17,7 +17,9 @@ safe.
 Check that chi web has these routes first: `GET /api/info` lists `"ask"` in
 its `features`. An older chi web lacks it (and answers 404 for `/ask`): update
 chi there (`chi update`). A new session answered in one call needs
-`"ask_create"`, and your last session `"ask_last"` (both below).
+`"ask_create"`, and your last session `"ask_last"` (both below). An answer that
+follows a message passed on to another session needs `"ask_follow"`
+([below](#when-the-message-was-forwarded)).
 
 ## Ask
 
@@ -111,7 +113,9 @@ What happens:
   a running session is 409 `busy` as usual).
 
 **Questions.** A surface with `detail: false` gets the model's own questions and
-the "continue or stop?" question as usual. An approval, a spending question
+the "continue or stop?" question as usual, and with any `reply_for` the answer's
+`text` has the question and its choices in words: "Gross or net prices? Choices:
+gross, net." (`null` without `reply_for`). An approval, a spending question
 (cost-cap, work-cap) or a question whose options only you may pick answers
 `"status": "waiting_for_answer"` with `"needs": "detail"`, a `text` to speak
 ("chi needs an approval: open it on a full screen.") and the question's `id` and
@@ -156,14 +160,47 @@ in the URL can be a prefix of it.
 
 - `done`: `text` is the reply.
 - `waiting_for_answer`: the turn asks something. `question` has its `id`,
-  `question` and `options`.
+  `question` and `options`; with `reply_for`, `text` says them in words.
 - `no_reply`: the turn ended without a reply. `outcome` says how (`failed`,
   `canceled`, `exhausted`, …).
-- `timeout`: still running. Wait with the `token`.
+- `timeout`: still running. Wait with the `token`, in the session
+  `session_id` names.
 - `error`, `stopped`, `worker_gone`: the session's worker failed or went away.
   `error` or `worker_gone` with `message_kept: true`: the question still waits
   there and runs at the session's next start; asking again would run it twice,
   except with the same `request_id`.
+
+## When the message was forwarded
+
+The session you asked can pass your message on to another one
+([Forwarding](sessions.md#forwarding)). Its own answer is then only "Sent to
+shop.". With `reply_for` on the ask, the answer goes on to where the message went:
+
+```sh
+# {"status": "timeout", "text": "Sent to shop.", "session_id": "<the other session>",
+#  "forwarded_from": "<the one you asked>", "token": "w1.…", …}
+```
+
+Wait on it as on any `timeout`: the answer's `session_id` and `token`. Then
+`text` is, with the other session's folder name:
+
+| `status` | `text` |
+|---|---|
+| `done` | `From shop: ` and its reply |
+| `timeout` | `shop is still working.`, or `shop waits for your answer to another question.` when an older question there holds your message |
+| `waiting_for_answer` | `shop asks: Gross or net prices? Choices: gross, net.` (an approval: the usual words, with `needs`) |
+| anything else | `From shop: ` and how the turn ended |
+
+- You may stop waiting at any time: the work goes on there, and your `last` is
+  that session.
+- A question that waits there already is not followed: you get the answer of the
+  session you asked (`done`), with "shop waits for your answer to another
+  question first." added. Answer it in chi web; your message runs after it.
+- Two or more messages forwarded in one turn are not followed, nor is one that
+  may not have arrived, nor one to a session that is gone since.
+- The same goes for a create that answers its first turn, for `/answer` with
+  `wait` (there in `reply`, with a `session_id` of its own) and for a `/wait`
+  on a token. Without `reply_for` nothing changes.
 
 ## Answering a question
 
@@ -338,11 +375,17 @@ is Form, which chi answers with 400 `invalid_json`). Set
    `server_stopping`, send the same request once more with the same `key` (it
    answers the first one's turn, nothing sent twice) and set `answer` again.
    Any other `error`: **Speak Text** its `detail` and stop.
-4. **Repeat** 10 times: **If** `answer`'s `status` is `timeout`, **Get Contents
+4. **If** `answer`'s `status` is `timeout` and its `text` has any value,
+   **Speak Text** its `text`: where your message went ("Sent to shop."), while
+   the Shortcut waits for the answer from there. An older chi web has no `text`
+   here, so the step does nothing.
+5. **Repeat** 10 times: **If** `answer`'s `status` is `timeout`, **Get Contents
    of URL** `<chi>/api/sessions/<answer's session_id>/wait` with `token` = the
    answer's `token`, and set `answer` to it.
-5. **Get Dictionary Value** `text`, then **Speak Text**. With `needs` =
-   `detail` the text says to open chi on a full screen: an approval waits.
+6. **Get Dictionary Value** `text`, then **Speak Text**. With `needs` =
+   `detail` the text says to open chi on a full screen: an approval waits. A
+   job that takes longer than the loop ends with "shop is still working.": ask
+   again later with Last, or let chi web notify you.
 
 Judge success by `text` (and `created` for New), not by `status`: an older chi
 web's create answers a `status` of its own. Shortcuts can't catch a **Get
@@ -353,7 +396,7 @@ answer either: chi's `{"error", "detail"}` comes back as the result, so a
 missing **Set Variable** `answer` or an error nobody speaks looks like
 "nothing happened". Add a **Quick Look** of Contents of URL after **Get
 Contents of URL** to see it. This recipe was checked on an iPhone (2026-11-28,
-chi 0.192.0).
+chi 0.192.0), without step 4, which is newer.
 
 For running chi from another agent instead (`chi send --wait`, `chi answer`),
 see [chi as a sub-agent](sub-agent.md). The routes in full are in

@@ -40,14 +40,16 @@ module Samagotchi
   # +surface+    the turn's Tools::ToolSurface (what its loops declare, defer and dispatch):
   #   nil until Engine#generate builds it; a reader given none raises Tools::MissingSurface
   #   (ToolSurface.of), a bare tool host's or loop's own context builds one (ToolSurface.bare)
+  # +reply_for+  what the screen or voice the turn was sent from can show (ReplyFor), nil for
+  #   full (the forward tool passes it on with the message)
   #
   # Only the turn thread replaces it (TurnState#replace_context), one frozen
   # value per write; other threads read the published one (Engine#turn_context,
   # Engine#last_turn_context).
   TurnContext = Data.define(:id, :session, :origin, :author, :participant_mode, :participant, :unattended, :prompt, :controller,
                             :cwd, :session_dir, :state_dir, :git, :settings, :model_key, :fallback_model_key, :model_name,
-                            :surface, :image_count, :wall) do
-    def initialize(image_count: 0, wall: nil, **) = super
+                            :surface, :image_count, :wall, :reply_for) do
+    def initialize(image_count: 0, wall: nil, reply_for: nil, **) = super
 
     # A context outside an Engine turn (a bare tool host, a spec, the bundle
     # test kit's Gate): no session, the owner's, no controller, a fresh

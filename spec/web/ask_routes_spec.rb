@@ -219,12 +219,21 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
             asking(session, question)
 
             body = ask(session, { prompt: "clean up", reply_for: "voice", timeout: 1 }).last
-            expect(body).to include("status" => "waiting_for_answer", "question" => include("options" => %w[Allow Deny]))
+            expect(body).to include("status" => "waiting_for_answer", "question" => include("options" => %w[Allow Deny]),
+                                    "text" => "Run rm -rf build? Choices: Allow, Deny.")
             expect(body).not_to have_key("needs")
           end
           session = make
           asking(session, approval)
-          expect(ask(session, { prompt: "x", reply_for: { formatting: "plain" }, timeout: 1 }).last).not_to have_key("needs")
+          expect(ask(session, { prompt: "x", reply_for: { formatting: "plain" }, timeout: 1 }).last).to include("text" => nil).and(satisfy { |body| !body.key?("needs") })
+        end
+
+        it "gives a question no text when the ask names no surface" do
+          session = make
+          asking(session, approval.except(:kind, :approval))
+
+          body = ask(session, { prompt: "clean up", timeout: 1 }).last
+          expect(body).to include("status" => "waiting_for_answer", "text" => nil, "question" => include("options" => %w[Allow Deny]))
         end
 
         it "makes a plain surface's question text and header plain, its options byte-exact, in the reply and the 409 waiting" do
@@ -256,7 +265,8 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
                              .save(state_dir: state_dir)
 
           body = wait(session.id, { token: token, timeout: 1 }).last
-          expect(body["status"]).to eq("waiting_for_answer")
+          expect(body).to include("status" => "waiting_for_answer",
+                                  "text" => "Which file: README.md or Gemfile? Choices: README.md, Gemfile.")
           expect(body["question"]).to include("header" => "Pick a file", "question" => "Which file: README.md or Gemfile?",
                                               "options" => ["`README.md`", "**Gemfile**"])
         end

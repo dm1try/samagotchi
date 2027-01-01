@@ -15,7 +15,8 @@ module Samagotchi
       # last_turn}) or nil, g: owner_grace, f: the asking surface's
       # ReplyFor values (an ask's reply_for; left out without one, so such a
       # token's bytes are as before, and a token made before it strips
-      # nothing)}.
+      # nothing), w: true for the wait of a turn another session's turn
+      # forwarded its message to (Web::AskFollow; else left out)}.
       #
       # Unsigned on purpose: every field is one the owner may already put
       # in a POST …/wait body (only the owner's routes take a token);
@@ -24,9 +25,9 @@ module Samagotchi
       # helpers (SessionInbox). A token says nothing a body couldn't.
       module Token
         PREFIX = "w1."
-        KEYS = %w[s t r q e c b g f].freeze
+        KEYS = %w[s t r q e c b g f w].freeze
         STRINGS = %w[t r c].freeze
-        FLAGS = %w[q e].freeze
+        FLAGS = %w[q e w].freeze
         BASELINE_FIELDS = { "messages" => Integer, "question_id" => String, "last_turn" => String }.freeze
         BASELINE_WORDS = "baseline is {messages, question_id, last_turn}"
 
@@ -38,11 +39,13 @@ module Samagotchi
         # @param target [ReplyWait::Target]
         # @param reply_for [ReplyFor, nil] the asking surface's (its answers
         #   shaped for it: Web::SessionAccessRoutes#wait_result_json)
+        # @param followed [Boolean] the wait follows a forwarded message
         # @return [String]
-        def dump(session_id, target, reply_for: nil)
+        def dump(session_id, target, reply_for: nil, followed: false)
           fields = { s: session_id, t: target.turn, r: target.report_turn_id, q: target.queued == true,
                      e: target.ended_before == true, c: target.cursor, b: target.baseline&.to_h, g: target.owner_grace }
           fields[:f] = reply_for.to_file if reply_for
+          fields[:w] = true if followed
           encode(fields)
         end
 
@@ -70,6 +73,10 @@ module Samagotchi
         # @return [ReplyFor, nil]
         # @raise [Invalid]
         def reply_for(string) = reply_for_of(decode(checked(string))["f"])
+
+        # Whether the wait follows a forwarded message (#dump's followed:).
+        # @raise [Invalid]
+        def followed?(string) = decode(checked(string))["w"] == true
 
         def checked(string)
           raise Invalid, "not a wait token" unless string.is_a?(String) && string.start_with?(PREFIX)

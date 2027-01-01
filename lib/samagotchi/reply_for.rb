@@ -158,6 +158,12 @@ module Samagotchi
         opening && from(opening[MESSAGE_KEY])
       end
 
+      # Whether only a full screen may answer +question+: a
+      # FULL_SCREEN_KINDS one (told by kind, never by approval:, which a
+      # relayed one may have empty), or one whose options are the user's
+      # only (user_only).
+      def full_screen?(question) = FULL_SCREEN_KINDS.include?(question.kind.to_s) || question.user_only == true
+
       private
 
       def checked(value, where:)
@@ -210,15 +216,10 @@ module Samagotchi
     }.freeze
 
     # Whether this surface may answer +question+ (a PendingQuestion): any
-    # with detail; without it, not a FULL_SCREEN_KINDS one (told by kind,
-    # never by approval:, which a relayed one may have empty) nor one whose
-    # options are the user's only (user_only). Like client_id, a
-    # convention for an honest client: the token can still answer anything.
-    def answers?(question)
-      return true if detail? || question.nil?
-
-      !FULL_SCREEN_KINDS.include?(question.kind.to_s) && question.user_only != true
-    end
+    # with detail; without it, not one only a full screen may answer
+    # (.full_screen?). Like client_id, a convention for an honest client:
+    # the token can still answer anything.
+    def answers?(question) = detail? || question.nil? || !self.class.full_screen?(question)
 
     # The words for a question this surface may not answer (#answers?).
     def needs_detail_text(question) = NEEDS_DETAIL_WORDS.fetch(question.kind.to_s == "approval" ? "approval" : nil)

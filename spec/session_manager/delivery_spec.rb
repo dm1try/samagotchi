@@ -447,6 +447,7 @@ RSpec.describe Samagotchi::SessionManager do
 
           expect(result).to have_attributes(status: :refused, code: 409, ack: Samagotchi::ReplyFor::UNAVAILABLE)
           expect(result.ack["detail"]).to include("update chi if needed").and include("restart")
+          expect(result).to be_unvouched
           expect(input_files).to be_empty
         end
 
@@ -465,7 +466,7 @@ RSpec.describe Samagotchi::SessionManager do
           own("worker")
           expect(described_class.deliver_turn(session.id, client_id: "web:unnamed", prompt: "a", anchors: voice, state_dir: tmpdir,
                                                           bridge: -> {}))
-            .to have_attributes(status: :timeout, ack: include("error" => "worker_timeout"))
+            .to have_attributes(status: :timeout, ack: include("error" => "worker_timeout"), unvouched?: true, arrival_unknown?: false)
           Samagotchi::WorkerSidecar.new(port: 1, pid: Process.pid, features: Samagotchi::Bridge::FEATURES - %w[reply_for]).write(session_dir)
           expect(described_class.deliver_turn(session.id, client_id: "web:unnamed", prompt: "b", anchors: voice, state_dir: tmpdir,
                                                           bridge: -> {}))
