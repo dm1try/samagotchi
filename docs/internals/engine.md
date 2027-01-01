@@ -941,7 +941,7 @@ Both loops, unless marked:
   network retry (`retry.max: 0` doesn't turn it off, `SessionMetrics` doesn't count it). chi has to know the
   host's words (`ProviderErrors::CONTEXT_OVERFLOW_RE`; llama.cpp's "Context size has been exceeded.", its slots'
   shared cells run out, is a server error retried by the transport instead). `chi -p … --non-interactive` keeps a failed turn's messages,
-  so there the trims stay saved after a second refusal.
+  so there the trims stay saved after a second refusal. When the rollback leaves tool steps, the restored note also names their successful file writes/edits and still-running tasks.
 - **Steering**: queued input goes in at iteration boundaries (`Steer.inject!`, `:pending_input_merged`). A worker's
   drain takes every input file in name order except those `SessionInbox.waits_for_turn_end?` leaves for a turn of
   their own (`delivery: queue`, images): skipped, **not a barrier**, so a line sent after them still merges. Only

@@ -11,6 +11,7 @@ require_relative "session_inbox"
 require_relative "session_chain/links"
 require_relative "speaker"
 require_relative "recap_store"
+require_relative "turn_note"
 
 module Samagotchi
   # Session chains: a session that continues an earlier one (Session#continues),
@@ -33,6 +34,7 @@ module Samagotchi
     # wrap-up closes on what comes next, so a longer one keeps its end.
     LAST_ANSWER_CHARS = 4000
     LAST_ANSWER_HEAD = "\n\nIts last answer:\n"
+    FAILED_NOTE_HEAD = "\n\n"
     # The "…" that marks a cut, in bytes.
     CUT_MARK_BYTES = 3
 
@@ -81,6 +83,12 @@ module Samagotchi
     def note_text(previous, recap:, state_dir:)
       head = "This session continues #{previous.id[0, 8]} (#{clock(previous.created_at) || previous.created_at}), the previous link of its chain."
       text = keep_start("#{head}#{recap_text(recap)}", SessionInbox::NOTE_MAX_BYTES)
+      failure = carried_failure(previous, state_dir: state_dir)
+      if failure
+        room = SessionInbox::NOTE_MAX_BYTES - text.bytesize - FAILED_NOTE_HEAD.bytesize - LAST_ANSWER_HEAD.bytesize
+        failure = room > CUT_MARK_BYTES ? keep_start(failure, room) : nil
+      end
+      text = "#{text}#{FAILED_NOTE_HEAD}#{failure}" if failure
       room = SessionInbox::NOTE_MAX_BYTES - text.bytesize - LAST_ANSWER_HEAD.bytesize
       answer = carried_answer(previous, room: room, state_dir: state_dir)
       answer ? "#{text}#{LAST_ANSWER_HEAD}#{answer}" : text
@@ -98,6 +106,28 @@ module Samagotchi
       text && keep_end(text, room)
     rescue StandardError => e
       Log.warn(:worker, "continue_last_answer_failed", sid: previous.id, error: e.class.name, msg: e.message)
+      nil
+    end
+
+    # A failed-turn note at the previous conversation's tail, without its
+    # [SYSTEM: …] frame. It is independent of session.carry_last_answer: that
+    # setting concerns only the last answer. A read failure is logged, and the
+    # continue still gets its other note.
+    # @return [String, nil]
+    def carried_failure(previous, state_dir:)
+      messages = Session.load(previous.id, state_dir: state_dir).messages
+      index = TurnNote.trailing_index(messages)
+      return nil unless index
+
+      entry = messages[index]
+      text = entry[:content].to_s
+      return nil unless TurnNote.failure(entry) ||
+                        text.start_with?("#{TurnNote::OPEN}#{TurnNote::FAILED}", "#{TurnNote::OPEN}#{TurnNote::FAILED_AFTER}")
+      return nil unless text.start_with?(TurnNote::OPEN) && text.end_with?(TurnNote::CLOSE)
+
+      text[TurnNote::OPEN.length...-TurnNote::CLOSE.length]
+    rescue StandardError => e
+      Log.warn(:worker, "continue_failed_note_failed", sid: previous.id, error: e.class.name, msg: e.message)
       nil
     end
 

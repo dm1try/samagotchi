@@ -150,7 +150,10 @@ module Samagotchi
         return :kept
       end
 
-      failed = note && summary && TurnNote.failed(summary, restored: wake.nil?, wake: wake, kept: wake_kept)
+      facts = error.is_a?(LLM::FailedTurn) ? error : nil
+      failed = note && summary && TurnNote.failed(summary, restored: wake.nil?, wake: wake, kept: wake_kept,
+                                                steps: facts&.steps, files: facts&.files, tasks: facts&.tasks,
+                                                running_tasks: facts&.running_tasks, rolled_back: true)
       if @checkpoint
         restore(@checkpoint, note: failed)
       elsif failed

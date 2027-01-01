@@ -2567,7 +2567,7 @@ RSpec.describe Samagotchi::Worker do
         expect(seen.find { |e| e[:type] == :turn_failed }).not_to have_key(:kept_steps)
         expect(seen.find { |e| e[:type] == :prompt_restored }).to include(prompt: "overflow")
         wait_for("the failed prompt taken out of the session") { saved_messages.first(3) == %w[sys earlier ok] && saved_messages.length == 4 }
-        expect(saved_messages.last).to include("failed before any answer: the conversation is too long")
+        expect(saved_messages.last).to include("failed after 2 tool steps: the conversation is too long")
           .and include("went back to the user")
       end
 

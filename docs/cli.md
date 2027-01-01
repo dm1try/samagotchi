@@ -2610,7 +2610,7 @@ Behavior notes:
 - The turn ends with one line, `■ turn canceled (Ctrl-C) · 3.1s` (`■`, a stop someone chose, in amber), and for a prompt turn a dim
   `partial progress kept; !rollback restores the pre-turn state` under it (a canceled continue is back where it
   started). A failed turn ends with `✕ turn failed: <summary> · 2.0s` and a dim `prompt restored for retry` when it
-  failed before it got anywhere, or on a context overflow (the conversation goes back to before it); one that got to
+  failed before it got anywhere, or on a context overflow (the conversation goes back to before it; the restored note names the files and tasks its lost steps left behind); one that got to
   tool steps keeps them, as a cancel does, with the dim `partial progress kept; !rollback restores the pre-turn state`
   (the model reads a note saying how many steps ran and why it stopped; `chi send --wait` and a delegating parent
   read `the turn failed after N tool steps: <why>; its work so far stays`). The

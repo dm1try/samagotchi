@@ -23,13 +23,19 @@ module Samagotchi
     FAILED_AFTER = "the previous turn failed after "
     KEPT_WORK = ". Its work so far (tool calls, file changes) stays; "
     RESTORED = "The message went back to the user, who may send it again."
+    ROLLED_BACK_WORK = "Those steps were taken out of the conversation, but what they did stays."
+    EARLIER_LOST = "An earlier failed turn was taken out of the conversation too, but what it did stays."
+    SHELL_CHANGES = "Shell commands may have changed more: check the files before you do the work again."
+    FILE_PATHS_LISTED = 20
+    FILE_PATHS_STORED = 200
     TASKS_LISTED = 5
     TASK_COMMAND_CHARS = 60
     RETRY_NUDGE = :retry_nudge
     EMPTY_ANSWER = :empty_answer
     # A failed-turn note's marker keys (#failed, #failed_after): +failed+ its
     # failure summary, +kept+ the tool steps its work kept (failed_after
-    # only), +restored+ whether its prompt went back to the user. Readers
+    # only), +restored+ whether its prompt went back to the user, and +lost+
+    # the steps, files and task ids of a rolled-back turn. Readers
     # (#failure, #failure_summary, #restored_failure, Bridge::TurnRanges)
     # use them, falling back to words for an older chi's note. Display only,
     # never sent (AnswerDisplay::DISPLAY_ONLY; payload builders send a system
@@ -37,6 +43,8 @@ module Samagotchi
     FAILED_KEY = :failed
     KEPT_KEY = :kept
     RESTORED_KEY = :restored
+    LOST_KEY = :lost
+    MARKER_KEYS = [FAILED_KEY, KEPT_KEY, RESTORED_KEY, LOST_KEY].freeze
     # An empty step's thinking kept on the marker: its tail, so a model
     # that thought for minutes doesn't put megabytes in the session file.
     # The same cap as ThinkingTails' saved tails.
@@ -56,10 +64,22 @@ module Samagotchi
     #   wrote nothing, and wakes pause until they do
     # @param kept [String, nil] what becomes of the wake's news, after
     #   that (a delegate report's rings stay for the user's next turn)
-    # @param steps [Integer, nil] the turn's work stays in the conversation
-    #   (LLM::FailedTurn.progress): the tool results it got to. Not with
-    #   +restored+, which took the turn out.
-    def failed(summary, restored: false, continued: false, wake: nil, kept: nil, steps: nil)
+    # @param steps [Integer, nil] the turn's tool results it got to
+    #   (LLM::FailedTurn.progress). With +restored+ or +rolled_back+, the
+    #   conversation took them out; otherwise its work stays.
+    # @param files [Array<String>, nil] paths of successful write/edit calls,
+    #   newest first (a rolled-back turn's note only)
+    # @param tasks [Array<String|Hash>, nil] ids of all tasks the turn created;
+    #   hashes are also accepted for callers that only have running tasks
+    # @param running_tasks [Array<Hash>, nil] tasks of this turn still running
+    # @param rolled_back [Boolean] the turn was rolled back without its prompt
+    #   going back to a user (a wake turn)
+    def failed(summary, restored: false, continued: false, wake: nil, kept: nil, steps: nil, files: nil, tasks: nil,
+               running_tasks: nil, rolled_back: false)
+      if steps && (restored || rolled_back)
+        return rolled_back_failed(summary, steps, files: files, tasks: tasks, running_tasks: running_tasks,
+                                  restored: restored, continued: continued, wake: wake, kept: kept)
+      end
       return failed_after(summary, steps, continued: continued, wake: wake) if steps && !restored
 
       tail = if restored then RESTORED
@@ -72,6 +92,44 @@ module Samagotchi
       marker = { FAILED_KEY => one_line(summary) }
       marker[RESTORED_KEY] = true if restored
       message("#{FAILED}#{one_line(summary)}. #{tail}").merge(marker)
+    end
+
+    # A rolled-back turn's tool calls ran even though their conversation
+    # entries did not stay. Keep the facts in the note, but do not mark the
+    # steps as kept: the UIs read +kept+ as work still in the conversation.
+    def rolled_back_failed(summary, steps, files:, tasks:, running_tasks:, restored:, continued:, wake:, kept:)
+      count = "#{steps} tool step#{"s" if steps != 1}"
+      tail = if restored then RESTORED
+             elsif wake
+               "The wake turn for #{one_line(wake)} was not answered; chi starts no other wake turn until the user writes." +
+                 (kept ? " #{one_line(kept)}" : "")
+             elsif continued then "The continued turn stopped there."
+             else "The user's last message was not answered."
+             end
+      running = running_tasks.nil? ? Array(tasks).select { |task| task.is_a?(Hash) } : Array(running_tasks)
+      task_ids = (Array(tasks) + running).map { |task| task.is_a?(Hash) ? task[:id] : task }
+                                      .compact.map(&:to_s).uniq
+      text = "#{FAILED_AFTER}#{count}: #{one_line(summary)}. #{ROLLED_BACK_WORK}"
+      paths = file_list(files)
+      text << " Files written or edited: #{paths}." unless paths.empty?
+      text << still_running(running)
+      text << " #{SHELL_CHANGES} #{tail}"
+      marker = { FAILED_KEY => one_line(summary),
+                 LOST_KEY => { steps: steps, files: file_paths(files).first(FILE_PATHS_STORED), tasks: task_ids } }
+      marker[RESTORED_KEY] = true if restored
+      message(text).merge(marker)
+    end
+
+    def file_paths(files)
+      Array(files).map { |path| one_line(path) }.reject(&:empty?).uniq
+    end
+
+    # At most twenty paths, each once, in the order supplied (newest first).
+    def file_list(files)
+      paths = file_paths(files)
+      listed = paths.first(FILE_PATHS_LISTED)
+      more = paths.size - listed.size
+      "#{listed.join(", ")}#{" and #{more} more" if more.positive?}"
     end
 
     # A turn that failed partway, its work kept: "the previous turn failed
@@ -283,9 +341,67 @@ module Samagotchi
     end
 
     # +messages+ plus +note+, in place of a note already at the tail (behind
-    # context notes at most): failed retries leave one note, not a pile.
+    # context notes at most): failed retries leave one note, not a pile. A
+    # replaced rolled-back note's lost facts stay with the new failure.
     def replace_trailing(messages, note)
-      without_trailing(messages) << note
+      list = Array(messages).dup
+      index = trailing_index(list)
+      note = carry_lost(list[index], note) if index && failure(list[index]) && failure(note)
+      list.delete_at(index) if index
+      list << note
+    end
+
+    # Keep facts from a replaced lost note without changing the new failure's
+    # own text. Only marker data is read; the new sentence names facts from the
+    # old marker that the new turn's own marker does not already have.
+    def carry_lost(previous, note)
+      old = lost_of(previous)
+      return note unless old
+
+      current = lost_of(note) || {}
+      old_files = file_paths(lost_value(old, :files))
+      current_files = file_paths(lost_value(current, :files))
+      old_tasks = marker_tasks(old)
+      current_tasks = marker_tasks(current)
+      files = (current_files + old_files).uniq.first(FILE_PATHS_STORED)
+      tasks = (current_tasks + old_tasks).map(&:to_s).uniq
+      sentence = earlier_lost_sentence(old_files - current_files, old_tasks - current_tasks)
+      content = note[:content].to_s
+      content = "#{content.delete_suffix(CLOSE)}#{sentence}#{CLOSE}" unless sentence.empty?
+      marker = note.reject { |key, _| key.to_s == LOST_KEY.to_s }
+      marker[LOST_KEY] = { steps: lost_value(current, :steps) || lost_value(old, :steps),
+                           files: files, tasks: tasks }
+      marker.merge(content: content)
+    end
+
+    def earlier_lost_sentence(files, tasks)
+      parts = []
+      parts << "Files written or edited: #{file_list(files)}." unless files.empty?
+      unless tasks.empty?
+        listed = tasks.first(TASKS_LISTED)
+        more = tasks.size - listed.size
+        text = listed.join(", ")
+        text << " and #{more} more" if more.positive?
+        parts << "Tasks it started: #{text} (see task_list)."
+      end
+      return "" if parts.empty?
+
+      " #{EARLIER_LOST} #{parts.join(" ")}"
+    end
+
+    def marker_tasks(lost)
+      Array(lost_value(lost, :tasks)).map(&:to_s)
+    end
+
+    def lost_of(entry)
+      return nil unless entry.is_a?(Hash)
+
+      lost = entry.key?(LOST_KEY) ? entry[LOST_KEY] : entry[LOST_KEY.to_s]
+      lost.is_a?(Hash) ? lost : nil
+    end
+
+    def lost_value(lost, key)
+      lost.key?(key) ? lost[key] : lost[key.to_s]
     end
 
     # A copy of +messages+ without the note at its tail (behind context

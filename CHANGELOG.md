@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- A context-overflow rollback now tells the next turn which files its tool steps wrote or edited and which tasks still run.
+
 ## [0.230.0] - 2027-01-01
 
 ### Added

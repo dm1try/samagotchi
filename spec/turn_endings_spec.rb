@@ -62,4 +62,63 @@ RSpec.describe Samagotchi::TurnEndings do
         .to eq("outcome" => "failed", "error_reason" => "model_not_served", "error_host" => "main")
     end
   end
+
+  describe "#failed_messages" do
+    let(:endings) { described_class.new(failure_summary: ->(error) { error.summary }) }
+
+    def failed_error(after, before: [])
+      session = Struct.new(:messages).new(before)
+      turn = Struct.new(:session, :messages, :continue).new(session, after, false)
+      overflow = Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400,
+                                                  context_overflow: true)
+      error = Samagotchi::LLM::FailedTurn.attach(overflow, after)
+      endings.failed_messages(turn, error)
+      error
+    end
+
+    def chat_step(id, name, arguments, content)
+      [{ role: "model", tool_calls: [{ id: id, name: name, arguments: arguments }] },
+       { role: "tool_response", tool_call_id: id, content: content }]
+    end
+
+    it "keeps only this turn's successful write and edit paths, newest first" do
+      after = chat_step("c1", "write", { path: "a" }, "[write]\nWritten 1 bytes to a") +
+              chat_step("c2", "edit", { path: "b" }, "[edit]\nEdited b: replaced 1 bytes with 1 bytes") +
+              chat_step("c3", "execute", { command: "echo" }, "[execute]\nok")
+      error = failed_error(after)
+
+      expect(error.steps).to eq(3)
+      expect(error.files).to eq(%w[b a])
+      expect(error.kept_steps).to be_nil
+      note = Samagotchi::TurnNote.failed(error.summary, restored: true, steps: error.steps, files: error.files)
+      expect(note[:content]).to include("after 3 tool steps", "Files written or edited: b, a.")
+    end
+
+    it "uses the paired call's path rather than requiring a particular success output" do
+      error = failed_error(chat_step("c1", "write", { path: "a" }, "[write]\nok"))
+
+      expect(error.files).to eq(%w[a])
+    end
+
+    it "does not name a failed write" do
+      error = failed_error(chat_step("c1", "write", { path: "a" }, "[write]\nError: disk full"))
+
+      expect(error.files).to eq([])
+      note = Samagotchi::TurnNote.failed(error.summary, restored: true, steps: error.steps, files: error.files)
+      expect(note[:content]).not_to include("Files written or edited")
+    end
+
+    it "puts only this turn's still-running tasks on the error" do
+      tasks = [{ id: "t1", command: "sleep 10" }]
+      allow(Samagotchi::Tools::TaskRuntime).to receive(:running_created_in).and_return(tasks)
+      error = failed_error(chat_step("c1", "task_create", { content: "sleep 10" }, "[task_create]\ntask_id: t1"))
+
+      expect(error.tasks).to eq(%w[t1])
+      expect(error.running_tasks).to eq(tasks)
+      note = Samagotchi::TurnNote.failed(error.summary, restored: true, steps: error.steps,
+                                        tasks: error.tasks, running_tasks: error.running_tasks)
+      expect(note[:content]).to include("Still running: task t1 (sleep 10).")
+      expect(note[:lost][:tasks]).to eq(%w[t1])
+    end
+  end
 end

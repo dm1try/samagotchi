@@ -97,8 +97,105 @@ RSpec.describe Samagotchi::TurnNote do
       .to end_with("stays; the wake turn for a delegate's report stopped there; chi starts no other wake turn until the user writes.]")
   end
 
-  it "says a restored prompt went back to the user, whatever steps were counted" do
-    expect(described_class.failed("HTTP 500", restored: true, steps: 2)[:content]).to start_with("[SYSTEM: the previous turn failed before any answer")
+  it "says a rolled-back turn's steps and effects without marking the steps kept" do
+    note = described_class.failed("HTTP 500", restored: true, steps: 2, files: %w[b a], tasks: %w[t1],
+                                  running_tasks: [{ id: "t1", command: "sleep 10" }])
+    expect(note[:content]).to start_with("[SYSTEM: the previous turn failed after 2 tool steps: HTTP 500. " \
+                                         "Those steps were taken out of the conversation, but what they did stays.")
+    expect(note[:content]).to include("Files written or edited: b, a.", "Still running: task t1 (sleep 10).",
+                                      "Shell commands may have changed more: check the files before you do the work again.",
+                                      "The message went back to the user, who may send it again.")
+    expect(note).to include(restored: true)
+    expect(note).not_to have_key(:kept)
+    expect(note[:lost]).to eq(steps: 2, files: %w[b a], tasks: %w[t1])
+  end
+
+  it "carries lost facts when a second failure replaces a rolled-back note" do
+    old = described_class.failed("overflow", restored: true, steps: 2, files: %w[a], tasks: %w[t1],
+                                 running_tasks: [{ id: "t1", command: "sleep 10" }])
+    new = described_class.failed("connection refused", restored: true)
+    note = described_class.replace_trailing([old], new).last
+
+    expect(note[:content]).to include("before any answer: connection refused",
+                                      "An earlier failed turn was taken out of the conversation too, but what it did stays.",
+                                      "Files written or edited: a.", "Tasks it started: t1 (see task_list).")
+    expect(note[:content]).not_to include("Still running:")
+    expect(note[:lost]).to eq(steps: 2, files: %w[a], tasks: %w[t1])
+  end
+
+  it "joins new and old lost files and tasks with the new turn first" do
+    old = described_class.failed("first overflow", restored: true, steps: 2, files: %w[a], tasks: %w[t1],
+                                 running_tasks: [{ id: "t1", command: "sleep 10" }])
+    new = described_class.failed("second overflow", restored: true, steps: 1, files: %w[b], tasks: %w[t2],
+                                 running_tasks: [{ id: "t2", command: "sleep 2" }])
+    note = described_class.replace_trailing([old], new).last
+
+    expect(note[:content]).to include("Files written or edited: b.",
+                                      "An earlier failed turn was taken out of the conversation too, but what it did stays.",
+                                      "Files written or edited: a.", "Tasks it started: t1 (see task_list).")
+    expect(note[:content]).not_to include("Still running: task t1")
+    expect(note[:lost]).to eq(steps: 1, files: %w[b a], tasks: %w[t2 t1])
+  end
+
+  it "deduplicates carried tasks with the new turn first" do
+    old = described_class.failed("old", restored: true, steps: 1, tasks: %w[t1 t2])
+    new = described_class.failed("new", restored: true, steps: 1, tasks: %w[t3 t2])
+    note = described_class.replace_trailing([old], new).last
+
+    expect(note[:lost][:tasks]).to eq(%w[t3 t2 t1])
+  end
+
+  it "carries all earlier facts in one sentence on a third failure" do
+    first = described_class.failed("first", restored: true, steps: 1, files: %w[a], tasks: %w[t1])
+    second = described_class.replace_trailing([first],
+                                              described_class.failed("second", restored: true, steps: 1, files: %w[b], tasks: %w[t2])).last
+    third = described_class.replace_trailing([second],
+                                             described_class.failed("third", restored: true, steps: 1, files: %w[c], tasks: %w[t3])).last
+
+    expect(third[:content].scan("An earlier failed turn").size).to eq(1)
+    expect(third[:content]).to include("Files written or edited: c.", "Files written or edited: b, a.",
+                                       "Tasks it started: t2, t1 (see task_list).")
+    expect(third[:lost]).to eq(steps: 1, files: %w[c b a], tasks: %w[t3 t2 t1])
+    expect(described_class.failure_summary([third])).to eq("third")
+    expect(described_class.restored_failure([third])).to eq("third")
+    expect(described_class.failure_summary([third.merge(content: "[SYSTEM: reworded]")])).to eq("third")
+    expect(described_class.restored_failure([third.merge(content: "[SYSTEM: reworded]")])).to eq("third")
+  end
+
+  it "caps the earlier sentence's files and task ids" do
+    files = (1..23).map { |n| "f#{n}" }
+    tasks = (1..7).map { |n| "t#{n}" }
+    old = described_class.failed("old", restored: true, steps: 1, files: files, tasks: tasks)
+    new = described_class.failed("new", restored: true)
+    note = described_class.replace_trailing([old], new).last
+
+    expect(note[:content]).to include("Files written or edited: #{(1..20).map { |n| "f#{n}" }.join(", ")} and 3 more.",
+                                      "Tasks it started: t1, t2, t3, t4, t5 and 2 more (see task_list).")
+    expect(note[:content]).to start_with(new[:content].delete_suffix("]"))
+  end
+
+  it "does not carry facts across a successful turn between failures" do
+    old = described_class.failed("overflow", restored: true, steps: 2, files: %w[a])
+    good = { role: "assistant", content: "done" }
+    new = described_class.failed("connection refused", restored: true)
+    messages = described_class.replace_trailing([old, good], new)
+
+    expect(messages.first).to eq(old)
+    expect(messages.last[:content]).not_to include("Files written or edited")
+    expect(messages.last).not_to have_key(:lost)
+  end
+
+  it "lists at most twenty files in the sentence and stores at most two hundred" do
+    files = (1..22).map { |n| "f#{n}" }
+    expect(described_class.file_list(files)).to eq("#{(1..20).map { |n| "f#{n}" }.join(", ")} and 2 more")
+    note = described_class.failed("HTTP 500", restored: true, steps: 1, files: (1..205).map { |n| "f#{n}" })
+    expect(note[:content]).to include("and 185 more.")
+    expect(note[:lost][:files].size).to eq(200)
+  end
+
+  it "keeps the old text when a restored turn had no tool steps" do
+    expect(described_class.failed("HTTP 500", restored: true)[:content])
+      .to eq("[SYSTEM: the previous turn failed before any answer: HTTP 500. The message went back to the user, who may send it again.]")
   end
 
   it "keeps a kept failure's note out of restored_failure (no prompt went back)" do

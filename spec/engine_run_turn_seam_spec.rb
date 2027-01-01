@@ -2,7 +2,9 @@
 
 require "samagotchi/engine"
 require "samagotchi/session"
+require "samagotchi/turn_flow"
 require "support/test_backend"
+require "support/fake_chat_adapter"
 
 # What Engine#run_turn has to offer before the interactive TUI can drive its
 # turns through it (Phase R2 of the shared-session plan).
@@ -605,6 +607,38 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
       expect(events.last).to include(type: :turn_failed, error_kind: :bad_request)
       expect(events.last).not_to have_key(:kept_steps)
       expect(session.messages.last[:content]).to start_with("[SYSTEM: the previous turn failed after 1 tool step: the conversation is too long")
+    end
+
+    it "tells a real overflow after a tool step what stayed on disk" do
+      Dir.mktmpdir("engine-overflow-note") do |dir|
+        path = File.join(dir, "a.txt")
+        overflow = Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400,
+                                                    context_overflow: true)
+        adapter = FakeChatAdapter.new(
+          FakeChatAdapter.tools(["c1", "write", { "path" => path, "content" => "new" }]),
+          overflow
+        )
+        engine = chat_engine(adapter)
+        session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: dir)
+        flow = Samagotchi::TurnFlow.new(engine: engine)
+        flow.before_prompt_turn
+        error = nil
+
+        begin
+          engine.run_turn(session, "hi")
+        rescue Samagotchi::LLM::BadRequest => e
+          error = e
+        end
+        flow.prompt_turn_failed(error: error)
+
+        expect(error).to be_a(Samagotchi::LLM::BadRequest)
+        expect(error.steps).to eq(1)
+        expect(error.files).to eq([path])
+        expect(error.kept_steps).to be_nil
+        expect(session.messages.last[:content]).to include("after 1 tool step", "Files written or edited: #{path}")
+        expect(session.messages.last).not_to have_key(:kept)
+        expect(session.messages.last[:lost]).to eq(steps: 1, files: [path], tasks: [])
+      end
     end
 
     it "keeps at least the prompt when the loop hands nothing back" do
