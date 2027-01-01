@@ -2,7 +2,7 @@
 
 require "spec_helper"
 require "samagotchi/answer_text"
-require "samagotchi/session_chain"
+require "samagotchi/session_chain/carry_facts"
 require "samagotchi/plugin/context"
 
 # What the user saw of an answer: one rule for the continue note's last
@@ -38,7 +38,7 @@ RSpec.describe Samagotchi::AnswerText do
     cases.each do |name, (text, seen)|
       it "for #{name}: the continue note's last answer and ctx.last_answer" do
         messages.replace([{ role: "user", content: "q", turn_id: "t1" }, { role: "model", content: text }])
-        expect(Samagotchi::SessionChain.last_answer(messages)).to eq(seen.empty? ? nil : seen)
+        expect(Samagotchi::SessionChain::CarryFacts.last_answer(messages)).to eq(seen.empty? ? nil : seen)
         expect(ctx.last_answer).to eq(seen.empty? ? nil : seen)
       end
     end

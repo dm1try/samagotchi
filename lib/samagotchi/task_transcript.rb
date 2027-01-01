@@ -24,7 +24,42 @@ module Samagotchi
     # never the message's text: anyone may type or print a hand-over's words.
     SHELL_KEY = :task_id
 
+    # The first lines of a task tool's result, after a gate-corrected call's
+    # "ran as: …" line: the tool and the task it looked at.
+    LOOKED_BLOCK = /\A#{RAN_AS_LINE}\[(task_(?:wait|get|stop))\]\ntask_id: (\S+)/
+
     module_function
+
+    # The ids of the tasks whose end this conversation shows the model: a
+    # look at one that ended (#shows_end?), or its TASK FINISHED note
+    # (TaskFinishNote's id, "task-<id>").
+    # @return [Array<String>]
+    def ended_ids_in(messages)
+      Array(messages).flat_map do |message|
+        note = message[:note_id].to_s
+        next [note.delete_prefix("task-")] if note.start_with?("task-")
+        next [] unless message[:role].to_s == "tool_response"
+
+        utf8(message[:content]).split("\n\n---\n\n").filter_map do |block|
+          looked = block.match(LOOKED_BLOCK)
+          looked[2] if looked && shows_end?(looked[1], block)
+        end
+      end.uniq
+    end
+
+    # Whether +tool+'s +output+ for a task shows the model its end:
+    # task_wait's final status or a done_pattern match (D5), task_get's
+    # final status (the status alone is enough), any task_stop.
+    def shows_end?(tool, output)
+      status = output[/^status: (\S+)/, 1]
+      final = !status.nil? && status != "running"
+      case tool
+      when "task_stop" then true
+      when "task_get" then final
+      when "task_wait" then final || output.match?(/^wait_result: pattern_matched$/)
+      else false
+      end
+    end
 
     # The ids of every task this conversation started (task_create, a
     # handed-over execute, the user's `!` line past its limit), whatever their status now, oldest first.

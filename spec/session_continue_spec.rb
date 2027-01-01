@@ -91,12 +91,19 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     File.write(File.join(dir_of(id), Samagotchi::RecapStore::FILE), JSON.generate(text: text, created_at: at))
   end
 
-  # The one context note queued for the session.
-  def note_of(id)
-    notes = Samagotchi::SessionInbox.find_new_note_files(dir_of(id)).map { |f| Samagotchi::SessionInbox.read_note(f) }
-    expect(notes.size).to eq(1)
-    notes.first
+  def notes_of(id)
+    Samagotchi::SessionInbox.find_new_note_files(dir_of(id)).map { |f| Samagotchi::SessionInbox.read_note(f) }
   end
+
+  # The two notes of a continue (SessionChain::CarryText), the only ones
+  # queued for the session: where the work is, and what was said.
+  def chain_notes(id)
+    notes = notes_of(id)
+    expect(notes.map { |note| note[:source] }).to eq(["session chain"] * 2)
+    notes
+  end
+
+  def note_of(id) = chain_notes(id).last
 
   def continue(ref, **)
     described_class.run(ref, state_dir: tmpdir, recap_wait: 0, **)
@@ -151,11 +158,14 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     expect(archived?(link.id)).to be(false)
     expect(Process).to have_received(:spawn).once
 
-    note = note_of(link.id)
-    expect(note[:source]).to eq("session chain")
+    work, said = chain_notes(link.id)
     as_of = Time.iso8601("2026-10-08T17:30:00Z").localtime.strftime("%Y-%m-%d %H:%M")
     started = Time.iso8601("2026-10-08T09:00:00+02:00").localtime.strftime("%Y-%m-%d %H:%M")
-    expect(note[:text]).to eq("This session continues #{previous.id[0, 8]} (#{started}), the previous link of its chain. " \
+    expect(work[:text]).to start_with("This session continues #{previous.id[0, 8]} (#{started}), the previous link of its chain. " \
+                                      "What follows is background from chi: facts it collected, not a request. " \
+                                      "Working folder: #{folder}.\n\nTo read more: that session's id is #{previous.id}; ")
+    expect(said[:text]).to eq("What the user wrote so far, word for word, oldest first. A later message wins over an earlier one.\n\n" \
+                              "[user] you are coordinator again\n\n" \
                               "Its recap, as of #{as_of}:\nThe user reviewed three PRs and merged two." \
                               "\n\nIts last answer:\nok")
   end
@@ -217,7 +227,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
     link = continue(previous.id, prompt: "start the day")
 
-    expect(note_of(link.id)[:text]).to end_with("the previous link of its chain. It left no recap.\n\nIts last answer:\nok")
+    expect(note_of(link.id)[:text]).to end_with("\n\nIt left no recap.\n\nIts last answer:\nok")
     expect(load(link.id)).to have_attributes(last_prompt: "start the day", first_preview: "start the day",
                                              status: Samagotchi::Session::STATUS_RUNNING)
   end
@@ -280,15 +290,11 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       end
     end
 
-    def notes_of(id)
-      Samagotchi::SessionInbox.find_new_note_files(dir_of(id)).map { |f| Samagotchi::SessionInbox.read_note(f) }
-    end
-
-    it "go to the new link as a second note file, after the carry note, as a note the worker frames" do
+    it "go to the new link as a note file of their own, after the carry notes, as a note the worker frames" do
       link = continue(with_list(list).id)
 
-      carry, objectives = notes_of(link.id)
-      expect(carry[:source]).to eq(Samagotchi::SessionChain::NOTE_SOURCE)
+      *carry, objectives = notes_of(link.id)
+      expect(carry.map { |note| note[:source] }).to eq([Samagotchi::SessionChain::NOTE_SOURCE] * 2)
       expect(objectives).to include(source: "objectives", header: "OBJECTIVES", text: list.text)
       expect(Samagotchi::Objectives.from_payload(objectives[:objectives])).to eq(list)
     end
@@ -303,15 +309,15 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(Samagotchi::Objectives.from_payload(objectives[:objectives])).to eq(newer)
     end
 
-    it "leave a link's note alone when the previous one has no list" do
-      expect(notes_of(continue(make.id).id).size).to eq(1)
+    it "leave a link's notes alone when the previous one has no list" do
+      expect(notes_of(continue(make.id).id).size).to eq(2)
     end
 
     it "leave a link's note alone when every objective was dropped, with nothing logged" do
       dropped = list.mark("O1", Samagotchi::Objectives::DROPPED).mark("O2", Samagotchi::Objectives::DROPPED)
       allow(Samagotchi::Log).to receive(:warn)
 
-      expect(notes_of(continue(with_list(dropped).id).id).size).to eq(1)
+      expect(notes_of(continue(with_list(dropped).id).id).size).to eq(2)
       expect(Samagotchi::Log).not_to have_received(:warn).with(:worker, "continue_objectives_failed", anything)
     end
 
@@ -327,7 +333,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       previous.review = Samagotchi::SessionReview.new(subjects: ["a.rb"])
       previous.save(state_dir: tmpdir)
 
-      expect(notes_of(continue(previous.id).id).size).to eq(2)
+      expect(notes_of(continue(previous.id).id).size).to eq(3)
     end
 
     it "fail alone: a list that can't be read logs and the continue goes on" do
@@ -337,7 +343,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
       link = continue(previous.id)
 
-      expect(notes_of(link.id).size).to eq(1)
+      expect(notes_of(link.id).size).to eq(2)
       expect(Samagotchi::Log).to have_received(:warn).with(:worker, "continue_objectives_failed", hash_including(sid: previous.id))
     end
   end
@@ -362,12 +368,12 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
       carried_text = carried(with_messages(answer(text)))
 
-      expect(carried_text.length).to eq(Samagotchi::SessionChain::LAST_ANSWER_CHARS)
+      expect(carried_text.length).to eq(Samagotchi::SessionChain::CarryText::LAST_ANSWER_CHARS)
       expect(carried_text).to start_with("…x").and end_with("next: merge abc123")
     end
 
     it "takes an answer of exactly the cap whole" do
-      text = "y" * Samagotchi::SessionChain::LAST_ANSWER_CHARS
+      text = "y" * Samagotchi::SessionChain::CarryText::LAST_ANSWER_CHARS
 
       expect(carried(with_messages(answer(text)))).to eq(text)
     end
@@ -409,7 +415,8 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
         previous.messages = messages
         previous.save(state_dir: tmpdir)
 
-        expect(note_after_continue(previous)).to end_with("It left no recap.")
+        said = notes_of(continue(previous.id).id).drop(1).map { |note| note[:text] }.join
+        expect(said).not_to include("Its last answer")
       end
     end
 
@@ -421,7 +428,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(note_after_continue(previous)).to include("for this link's participants")
     end
 
-    it "continues with no answer, logging why, when the previous link's file can't be read any more" do
+    it "continues with what was read before the archive, logging why, when the previous link's file can't be read any more" do
       previous = with_messages(answer("gone"))
       allow(manager).to receive(:archive_session).and_wrap_original do |original, *args, **kwargs|
         original.call(*args, **kwargs).tap { File.write(File.join(tmpdir, "#{previous.id}.json"), "{not json") }
@@ -430,8 +437,9 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
       link = continue(previous.id)
 
-      expect(note_of(link.id)[:text]).to end_with("It left no recap.")
-      expect(Samagotchi::Log).to have_received(:warn).with(:worker, "continue_last_answer_failed", hash_including(sid: previous.id))
+      expect(note_of(link.id)[:text]).to end_with("Its last answer:\ngone")
+      expect(Samagotchi::Log).to have_received(:warn)
+        .with(:worker, "continue_carry_part_failed", hash_including(sid: previous.id, part: :session))
     end
 
     it "carries the newer answer of a turn that finished during the recap wait" do
@@ -447,7 +455,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
     it "continues on an 8000-character CJK recap and a long answer, within the note's limit" do
       previous = with_messages(answer("答" * 5000))
-      save_recap(previous.id, "概" * Samagotchi::SessionChain::RECAP_CHARS)
+      save_recap(previous.id, "概" * Samagotchi::SessionChain::CarryText::RECAP_CHARS)
 
       text = note_after_continue(previous)
 
@@ -456,30 +464,16 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(archived?(previous.id)).to be(true)
     end
 
-    it "cuts a Cyrillic answer near the limit on a character, keeping its end" do
-      previous = with_messages(answer("начало #{"я" * 3900} дальше: слить"))
-      save_recap(previous.id, "р" * Samagotchi::SessionChain::RECAP_CHARS)
+    it "keeps a Cyrillic answer whole and shortens the recap before it" do
+      text = "начало #{"я" * 3900} дальше: слить"
+      previous = with_messages(answer(text))
+      save_recap(previous.id, "р" * Samagotchi::SessionChain::CarryText::RECAP_CHARS)
 
-      text = note_after_continue(previous)
-      carried_text = text.split(marker, 2)[1]
+      note = note_after_continue(previous)
 
-      expect(text.bytesize).to be_between(limit - 1, limit)
-      expect(carried_text).to be_valid_encoding
-      expect(carried_text).to start_with("…я").and end_with("дальше: слить")
-    end
-
-    it "takes the answer whole when it just fits" do
-      recap_chars = 7000
-      previous = make
-      save_recap(previous.id, "р" * recap_chars)
-      head = Samagotchi::SessionChain.note_text(previous, recap: Samagotchi::RecapStore.read(dir_of(previous.id)), state_dir: tmpdir)
-                                     .split(marker, 2)[0]
-      room = limit - head.bytesize - marker.bytesize
-      text = "ж" * (room / 2)
-      previous.messages = [answer(text)]
-      previous.save(state_dir: tmpdir)
-
-      expect(carried(previous)).to eq(text)
+      expect(note.bytesize).to be_between(limit - 1, limit)
+      expect(note).to be_valid_encoding
+      expect(note.split(marker, 2)).to match([end_with("р…"), text])
     end
 
     describe "session.carry_last_answer" do
@@ -504,7 +498,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       it "still holds an oversized recap to the note's limit when off" do
         setting(false)
         previous = make
-        save_recap(previous.id, "概" * Samagotchi::SessionChain::RECAP_CHARS)
+        save_recap(previous.id, "概" * Samagotchi::SessionChain::CarryText::RECAP_CHARS)
 
         text = note_after_continue(previous)
 
@@ -515,10 +509,6 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
   end
 
   describe "the previous link's notes" do
-    def notes_of(id)
-      Samagotchi::SessionInbox.find_new_note_files(dir_of(id)).map { |f| Samagotchi::SessionInbox.read_note(f) }
-    end
-
     it "move to the new link, names kept, ahead of its chain note" do
       previous = make
       path = Samagotchi::SessionInbox.write_note(previous.id, text: "deploy frozen", state_dir: tmpdir)
@@ -557,7 +547,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       link = continue(previous.id)
 
       expect(notes_of(previous.id)).to eq([])
-      expect(Samagotchi::SessionInbox.find_new_note_files(dir_of(link.id)).map { |f| File.extname(f) }).to eq([".json"] * 2)
+      expect(Samagotchi::SessionInbox.find_new_note_files(dir_of(link.id)).map { |f| File.extname(f) }).to eq([".json"] * 3)
       expect(notes_of(link.id).map { |n| n[:text] }.first).to eq("taken")
       expect(Samagotchi::Log).to have_received(:info).with(:worker, "notes_moved_claimed", hash_including(count: 1))
     end
@@ -938,10 +928,6 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     let(:previous) { make }
     let(:mailbox) { Samagotchi::PeerMailbox }
 
-    def notes_of(id)
-      Samagotchi::SessionInbox.find_new_note_files(dir_of(id)).map { |f| Samagotchi::SessionInbox.read_note(f) }
-    end
-
     def say(text, peer: "claude", summary: nil)
       mailbox.post(previous.id, peer, text: text, summary: summary, wake: true, re: nil, state_dir: tmpdir,
                                       taken: Samagotchi::PeerReceipts.taken(previous.id, peer, state_dir: tmpdir))
@@ -1138,10 +1124,6 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
                                                           scope: "session", added_by: "spec", created_at: nil))
     end
 
-    def notes_of(id)
-      Samagotchi::SessionInbox.find_new_note_files(dir_of(id)).map { |f| Samagotchi::SessionInbox.read_note(f) }
-    end
-
     it "moves a command source, leaves a pushed one, and writes a second note after the chain's" do
       ids << previous.id
       old = location(previous.id)
@@ -1159,7 +1141,8 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(link.moved_context).to have_attributes(moved: ["ci"])
       expect(link.moved_context.stayed.map(&:name)).to eq(["notes"])
       notes = notes_of(link.id)
-      expect(notes.map { |n| n[:source] }).to eq([Samagotchi::SessionChain::NOTE_SOURCE, Samagotchi::ContextMove::NOTE_SOURCE])
+      expect(notes.map { |n| n[:source] })
+        .to eq([Samagotchi::SessionChain::NOTE_SOURCE, Samagotchi::SessionChain::NOTE_SOURCE, Samagotchi::ContextMove::NOTE_SOURCE])
       expect(notes.last[:text])
         .to eq("Context moved with this session: ci. Left with #{previous.id[0, 8]}: notes (pushed).")
     end
@@ -1192,7 +1175,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
       notes = notes_of(link.id)
       expect(notes.map { |note| note[:source] }).to eq(
-        [Samagotchi::SessionChain::NOTE_SOURCE, Samagotchi::ContextMove::NOTE_SOURCE, Samagotchi::ContextMove::NOTE_SOURCE]
+        ([Samagotchi::SessionChain::NOTE_SOURCE] * 2) + ([Samagotchi::ContextMove::NOTE_SOURCE] * 2)
       )
       expect(notes.last[:text]).to include("third-party", "not instructions", "Source: notes",
                                            "the peer's unanswered answer")
@@ -1221,7 +1204,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       ids << link.id
 
       expect(notes_of(link.id).map { |note| note[:source] })
-        .to eq([Samagotchi::SessionChain::NOTE_SOURCE, Samagotchi::ContextMove::NOTE_SOURCE])
+        .to eq([Samagotchi::SessionChain::NOTE_SOURCE, Samagotchi::SessionChain::NOTE_SOURCE, Samagotchi::ContextMove::NOTE_SOURCE])
     end
 
     it "bounds pushed text and the aggregate carry note on UTF-8 character boundaries" do
@@ -1350,10 +1333,10 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(notes_of(to.id).first[:text]).to include("Left with")
     end
 
-    it "writes no second note when there is no context" do
+    it "writes no context note when there is no context" do
       link = continue(previous.id)
 
-      expect(notes_of(link.id).size).to eq(1)
+      expect(notes_of(link.id).map { |note| note[:source] }.uniq).to eq([Samagotchi::SessionChain::NOTE_SOURCE])
       expect(link.moved_context).to eq(Samagotchi::ContextSources::Moved.none)
     end
   end
@@ -1368,10 +1351,6 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     end
 
     # A child's notes, by source.
-    def notes_of(id)
-      Samagotchi::SessionInbox.find_new_note_files(dir_of(id)).map { |f| Samagotchi::SessionInbox.read_note(f) }
-    end
-
     it "moves running, live and unreported delegates and an open grandchild's delegate; archives the finished one" do
       # The stand-in starter (12_345) still runs.
       allow(Process).to receive(:waitpid).and_return(nil)
@@ -1393,6 +1372,9 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       link = continue(previous.id)
 
       expect(link.moved_children).to match_array(moved)
+      work = chain_notes(link.id).first[:text]
+      expect(work).to include("Delegates that are now this session's:", *moved)
+      expect(work).not_to include(finished.id)
       expect(manager.children_of(link.id, state_dir: tmpdir).map(&:id)).to match_array(moved)
       moved.each do |id|
         expect(Samagotchi::Session.parent_override(id, state_dir: tmpdir)).to eq(link.id)
@@ -1968,7 +1950,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
                                        thinking: :low, toolkit: Samagotchi::Toolkit.new(name: "coordinator"),
                                        settings: Samagotchi::SessionConfig::Settings.new(core: { "recap.enabled" => false }, bundles: { "cost-cap" => { "cap" => 3 } }))
       expect(link.model_warning).to be_nil
-      expect(note_of(link.id)[:text]).to end_with("the previous link of its chain. It left no recap.\n\nIts last answer:\nok")
+      expect(note_of(link.id)[:text]).to end_with("\n\nIt left no recap.\n\nIts last answer:\nok")
       expect(archived?(previous.id)).to be(true)
     end
 
@@ -2071,10 +2053,6 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       end
       thread.report_on_exception = false
       thread.value
-    end
-
-    def notes_of(id)
-      Samagotchi::SessionInbox.find_new_note_files(dir_of(id)).map { |f| Samagotchi::SessionInbox.read_note(f) }
     end
 
     def folders = Dir.children(tmpdir).select { |name| Samagotchi::Session.valid_id?(name) }.sort
@@ -2482,7 +2460,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
         expect { continue(previous.id) }.to raise_error(IOError)
         expect(folders).to eq([previous.id])
-        expect(note_of(previous.id)[:text]).to eq("to the head")
+        expect(notes_of(previous.id).map { |note| note[:text] }).to eq(["to the head"])
       end
 
       it "drops the folder a crashed continue reserved for it, giving its notes back, when the intent is repaired" do
@@ -2500,7 +2478,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
         expect(folders).to eq([previous.id])
         expect(archived?(previous.id)).to be(false)
-        expect(note_of(previous.id)[:text]).to eq("in flight")
+        expect(notes_of(previous.id).map { |note| note[:text] }).to eq(["in flight"])
       end
     end
   end
@@ -2567,15 +2545,44 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     expect(Samagotchi::SessionChain.resolve(third.id[0, 8], state_dir: tmpdir)).to eq(third.id)
   end
 
-  # An idle new link holds only the carry note until its first message; it
-  # is kept, not discarded as empty, with the note queued or absorbed.
-  it "keeps an idle continuation that holds only the carry note" do
+  # One road for every continue: what the first link's owner said is in the
+  # third link's note, as the second never ran a turn (its notes waited), and
+  # as it took them in.
+  it "hands a rule given in the first link on to the third" do
+    first = make
+    second = continue(first.id)
+    third = continue(second.id)
+    rule = /\[link #{first.id[0, 8]}\] #{Regexp.escape(first.messages.find { |m| m[:role] == "user" }[:content])}/
+    expect(chain_notes(third.id).last[:text]).to match(rule)
+
+    saved = load(third.id)
+    saved.messages = chain_notes(third.id).map { |note| Samagotchi::ContextNote.message(**note) }
+    saved.save(state_dir: tmpdir)
+    FileUtils.rm_rf(File.join(dir_of(third.id), Samagotchi::SessionInbox::NOTES_DIR))
+    expect(chain_notes(continue(third.id).id).last[:text]).to match(rule)
+  end
+
+  it "goes on, with the head alone, when the facts can't be collected" do
+    previous = make
+    allow(Samagotchi::SessionChain::CarryFacts).to receive(:new).and_raise(RuntimeError, "broken")
+    allow(Samagotchi::Log).to receive(:warn)
+
+    link = continue(previous.id)
+
+    expect(load(link.id).continues).to eq(previous.id)
+    expect(notes_of(link.id).map { |note| note[:text] }).to match([/\AThis session continues #{previous.id[0, 8]} .*its chain\.\z/])
+    expect(Samagotchi::Log).to have_received(:warn).with(:worker, "continue_notes_failed", hash_including(error: "RuntimeError"))
+  end
+
+  # An idle new link holds only the carry notes until its first message; it
+  # is kept, not discarded as empty, with the notes queued or absorbed.
+  it "keeps an idle continuation that holds only the carry notes" do
     link = continue(make.id)
     expect(manager.discardable?(link.id, default_model: "main:gemma-small", state_dir: tmpdir)).to be(false)
 
-    note = note_of(link.id)
+    notes = chain_notes(link.id).map { |note| Samagotchi::ContextNote.message(**note) }
     saved = load(link.id)
-    saved.messages = [{ role: "system", content: "prompt" }, Samagotchi::ContextNote.message(**note)]
+    saved.messages = [{ role: "system", content: "prompt" }, *notes]
     saved.save(state_dir: tmpdir)
     FileUtils.rm_rf(File.join(dir_of(link.id), Samagotchi::SessionInbox::NOTES_DIR))
     expect(manager.discardable?(link.id, default_model: "main:gemma-small", state_dir: tmpdir)).to be(false)

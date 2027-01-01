@@ -74,7 +74,7 @@ module Samagotchi
     end
 
     # A raw Engine event: a result that started a task adds it, one that
-    # shows the model the task's end removes it (#seen_id).
+    # shows the model the task's end removes it (TaskTranscript.shows_end?).
     def observe(event)
       return unless event[:type] == :tool_call_completed
 
@@ -87,7 +87,7 @@ module Samagotchi
                 early_sec: executed ? output[HANDED_OVER_EARLY, 1]&.to_i : nil)
       elsif LOOK_TOOLS.include?(tool) && (id = output[TASK_LINE, 1])
         touched(id)
-        remove(id) if seen?(tool, output)
+        remove(id) if TaskTranscript.shows_end?(tool, output)
       end
     end
 
@@ -235,20 +235,5 @@ module Samagotchi
     def touched(id)
       @mutex.synchronize { @turn_ids << id unless @turn_ids.include?(id) }
     end
-
-    # Whether +tool+'s +output+ for a task shows the model its end:
-    # task_wait's final status or a done_pattern match (D5), task_get's
-    # final status (the status alone is enough), any task_stop.
-    def seen?(tool, output)
-      status = output[/^status: (\S+)/, 1]
-      case tool
-      when "task_stop" then true
-      when "task_get" then final?(status)
-      when "task_wait" then final?(status) || output.match?(/^wait_result: pattern_matched$/)
-      else false
-      end
-    end
-
-    def final?(status) = !status.nil? && status != "running"
   end
 end

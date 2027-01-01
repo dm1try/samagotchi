@@ -20,7 +20,10 @@ module Samagotchi
     # keys inside. peer: whose answer a peer's note is (ContextAbsorber
     # #peer_note: name, re, summary, serial, verdict, said, agreed), string keys
     # inside; the content doesn't carry it.
-    KEYS = %i[kind note_id source from_session from_cwd context_source objectives peer].freeze
+    # carried: what a continue's note holds as data, so the next continue
+    # passes it on (SessionChain::CarryFacts: messages, files), string keys
+    # inside. Never sent, and no page shows it.
+    KEYS = %i[kind note_id source from_session from_cwd context_source objectives peer carried].freeze
     HEADER = "CONTEXT NOTE"
     # A finished background task's note (TaskFinishNote): a header of its own.
     TASK_HEADER = "TASK FINISHED"
@@ -46,9 +49,9 @@ module Samagotchi
     # peer's answer's (ContextAbsorber#peer_note).
     # @return [Hash] the conversation message
     def message(note_id:, text:, source:, created_at: nil, from_session: nil, from_cwd: nil, context_source: nil,
-                turn_start: nil, turn_id: nil, header: HEADER, objectives: nil, peer: nil, **)
+                turn_start: nil, turn_id: nil, header: HEADER, objectives: nil, peer: nil, carried: nil, **)
       { role: "system", kind: KIND, note_id: note_id, source: source, from_session: from_session,
-        from_cwd: from_cwd, context_source: context_source, objectives: objectives, peer: peer,
+        from_cwd: from_cwd, context_source: context_source, objectives: objectives, peer: peer, carried: carried,
         turn_start: (true if turn_start == true), turn_id: turn_id,
         content: frame(text, source: source, created_at: created_at, from_session: from_session,
                              from_cwd: from_cwd, header: header),

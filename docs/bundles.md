@@ -508,7 +508,7 @@ repeated cancels, a hook notice across sessions), checks each on disk (the memor
 what it claims, and the problem still happens after the target's last change), and posts each with its evidence and
 the exact change: the target, its current lines and the new text. On a quiet night it says "Nothing worth changing
 today", with up to 3 `Dropped:` lines (a candidate and why it failed its checks). Every answer ends with a ledger (open, applied and rejected suggestions, at most 10 lines) that the next
-night's carry note keeps. **It never applies anything on its own**: you reply in the session, "apply 2" (made as your request,
+night's carry notes keep. **It never applies anything on its own**: you reply in the session, "apply 2" (made as your request,
 under the normal guardrails, by a session with the write tools) or "reject 1 (why)" (not suggested again unless its count doubles).
 
 The recipe, in the project's folder: one first run, which is also the chain's anchor, then one command.
@@ -545,7 +545,7 @@ chi schedule add --session <ID> --every 1d --title "reflect <project>" --keep-li
   at the cap (plus at most one generation), and the link stays busy. The next night's firing waits until it is
   answered, however long: that counts no skip and no failure ([Skip, not failure](scheduling.md#skip-not-failure)), so
   the schedule stays on. Answer Stop in the morning: it cancels the turn (one failure; the next firing that ends well
-  clears it), so the next link's carry note has no last answer and its ledger starts over. The first run,
+  clears it), so the next link's carry notes have no last answer and its ledger starts over. The first run,
   `--non-interactive`, stops on its own. A local model with no price can't be capped (one notice; it costs nothing).
 - **No asks at night**: the skill only reads (the page, `read`, `memory_read`, `rg -n`, `ls -l`, `git log -1`,
   `chi self`), all allowed under the shipped guardrails. Its "never apply" is the skill's text plus the `--no-tool`

@@ -55,7 +55,7 @@ restart it after updating. A participant's turn is denied the schedule tools
 ## The two modes
 
 - **chain** (the default) runs the prompt as the **next link of the session's chain**:
-  the head is archived, a new link is created with the carry note
+  the head is archived, a new link is created with the carry notes
   ([sessions.md, Session chains](sessions.md#session-chains)), and `head` moves to it.
   This is the "same routine, fresh context" case: a daily coordinator that starts each
   day with the recap of the last one instead of a 40-link transcript.

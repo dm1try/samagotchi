@@ -1,13 +1,13 @@
 ---
 name: reflect
-version: 0.4.2
+version: 0.4.3
 scope: system
 description: "A Reflect page in chi web (#/p/reflect, chi page run reflect): how one project's sessions went over 14 days and the last 24 hours (failures, cancels, tool errors, approvals, plugins, cost, context) and the worst turns' failing calls; read-only, no model. And skill_reflect, the steps of a nightly reflect session that suggests changes and never applies them. And a Corrections page (chi page run corrections: your messages after chi's answers, text from your sessions) with skill_reflect_corrections, which looks there for what you had to correct or repeat, when you ask. And a Guards page (chi page run guards): what known-names, loop-guard and other guards blocked, what the model did next, and which blocks look wrong; counts, and the text of single cases when you choose it"
 trust_level: reviewed
 requires_chi: ">= 0.227.0"
 files:
   skill_reflect.md:
-    sha256: sha256:c10841bce4fdb4b629cdeda7651c79a2e20a192ce7f8cf7dc2cd6aec01e129bd
+    sha256: sha256:0cda361768592929fa0574e8846cd41463e810989888e757724f8616e48704a5
     description: "Nightly reflect: read this project's reflect page, pick at most 3 problems, verify each, suggest the exact change; never apply"
   skill_reflect_corrections.md:
     sha256: sha256:3ca93972dc220ddbc5b9c6677dafcad128111a0eda20dd1001f21fa9a64a53e2
