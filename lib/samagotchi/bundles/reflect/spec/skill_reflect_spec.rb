@@ -24,7 +24,7 @@ RSpec.describe "The reflect bundle's skill", :bundle do
                              "Never run the page again to see the\n     rest", "ends with a `[cut: …]` line stopped early",
                              "`read on with start_line: M, end_line: …`, make the next read exactly that",
                              "`read it in parts`,\n     read the same `start_line` again with half as many lines", "does not count as read",
-                             "with no\n   pipe, `head`, `tail` or redirect", "the carry note is no stand-in for the page", "`page reflect: \"Reflect: <project>\"`",
+                             "with no\n   pipe, `head`, `tail` or redirect", "the carry notes are no stand-in for the page", "`page reflect: \"Reflect: <project>\"`",
                              "`this project`", "In a cell `\\|` is a `|` and `\\\\` is a `\\`",
                              "A line starting\n     `\\== block ` is text")
     expect(skill).not_to include("/tmp", "ruby -")

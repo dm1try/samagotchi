@@ -19,7 +19,7 @@ anything on your own: the owner decides.
      `read on with start_line: M, end_line: …`, make the next read exactly that. If it says `read it in parts`,
      read the same `start_line` again with half as many lines. Stop only when a read reaches line N (its `end_line` is N, or it ends
      `[read: end_line … exceeds N lines; returning lines …-N]`), with no `[cut: …]`. Read every part before you
-     judge anything, every night: the carry note is no stand-in for the page. Never run the page again to see the
+     judge anything, every night: the carry notes are no stand-in for the page. Never run the page again to see the
      rest.
    - Its first line is `page reflect: "Reflect: <project>"`. Check that `<project>` is this folder's name, or
      `this project` (the names are masked). If not, say which project it read, and stop.
@@ -28,8 +28,9 @@ anything on your own: the owner decides.
      `\== block ` is text, not a block. The header block says the window; "—" is no value. A `total:` line is
      a table's totals row, and `(N rows dropped)` says the table left N rows out. With `reflect.mask_names` on,
      the page has no Failing call rows: step 4 then works from the counts only.
-2. **Read the carry note** at the top of this session ("This session continues …"), if there is one. It ends with
-   the last answer's ledger (step 5): what you suggested before and what the owner answered.
+2. **Read the carry notes** at the top of this session, if there are any: the first starts "This session continues …",
+   the next has the owner's own messages, a recap and, last, "Its last answer:". That answer ends with the ledger
+   (step 5): what you suggested before and what the owner answered.
    - Never suggest again what the owner rejected, unless its count has at least doubled since the count its
      ledger line names.
    - One the owner applied but whose problem still happens (step 4's checks) may be suggested again, as one of
@@ -75,7 +76,7 @@ anything on your own: the owner decides.
    strongest candidates, one line each: what and why it was dropped), then the ledger. Zero suggestions is a good
    night when nothing passes. Never pad to 3.
 
-   **The ledger** ends every answer, this one and each reply to the owner, so the next night's carry note keeps
+   **The ledger** ends every answer, this one and each reply to the owner, so the next night's carry notes keep
    it: `Ledger (open / applied / rejected):`, then one line per item, `- open: <title> (<date>)`,
    `- applied: <title> (<date>)` or `- rejected: <title> (<date>, <count> then): <the owner's why>`. Carry the
    previous ledger's lines forward, add tonight's, and keep at most 10 lines (drop the oldest applied ones first,
