@@ -1,12 +1,17 @@
 # frozen_string_literal: true
 
+require_relative "context_status"
+require_relative "llm_context_apply"
+require_relative "llm_context_batch"
 require_relative "llm_context_edit"
 require_relative "llm_context_listing"
+require_relative "llm_context_notice"
 require_relative "llm_context_stale"
 require_relative "llm_context_view"
+require_relative "log"
 require_relative "token_usage"
+require_relative "tool_output_files"
 require_relative "tool_response"
-require_relative "working_set"
 
 module Samagotchi
   # chi's own cut of the context: old tool outputs are sent as short
@@ -15,7 +20,9 @@ module Samagotchi
   # user set. Old outputs only: never a message, an answer, a call, or what
   # .protection_reason names.
   #
-  # The rules here are pure: they read a conversation and build a value.
+  # .limit, .pointer and .plan are the rules, and pure: they read a
+  # conversation and build a value. .make! does one cut (ToolHost
+  # #cut_llm_context! calls it for both loops).
   module LLMContextCut
     # Tools whose output carries skills or tool-discovery rules, rather than
     # the model's own work.
@@ -114,6 +121,98 @@ module Samagotchi
 
       shorten(conversation, runs, [runs.last.step], protection, file)
     end
+
+    # What a cut needs of its session: the folder its files go to (nil: only
+    # reads can go), the folder paths start from, the pinned outputs' ids,
+    # the steps whose edited files' reads stay, the ids of the tasks still
+    # running, the turn's LLM context layers (what the sizes are measured
+    # under) and its model, for the log.
+    Place = Data.define(:session_dir, :cwd, :pinned, :protect_steps, :running_tasks, :layers, :model)
+
+    # What the model reads on the tail after a cut.
+    LINE = "#{ContextStatus::LINE_PREFIX}chi removed the text of %<outputs>d old tool outputs to save space; you can't see it " \
+           "any more. Before you state or use a detail of one, read it again: each one says where. The user's messages, " \
+           "your answers and your last %<steps>d steps are whole.]".freeze
+
+    # Cuts +conversation+ (a loop's own copy of the entries) as .plan says:
+    # the whole texts to files, the pointers as one batch of edits, a line
+    # for the model on the tail, the ✂ row and one llm_context_cut log
+    # record. A cut that holds changes nothing. An output whose file can't
+    # be written stays whole.
+    # @param place [Place]
+    # @param limit [Limit, nil] nil when none is known (after a refusal)
+    # @param size [Integer] the request's estimated tokens
+    # @param window [Integer, nil] the model's window, for the log
+    # @param refused [Boolean] the host refused the request as too long
+    # @param log_hold [Boolean] log a hold too (once when it starts: the caller knows)
+    # @return [Boolean] whether something was cut
+    def make!(conversation, place, limit:, size:, window: nil, iteration: nil, refused: false, emit: nil, log_hold: true)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      plan = plan(conversation, limit: limit&.tokens, size: size, refused: refused, pinned: place.pinned,
+                                protect_steps: place.protect_steps, running_tasks: place.running_tasks, root: place.cwd || Dir.pwd,
+                                file: place.session_dir && ->(run) { planned_file(place, run).path })
+      why = refused ? :overflow : limit.why
+      record = { why: why, limit: limit&.tokens, before: size, window: window, kept_steps: plan.kept_steps,
+                 protected: plan.protected.map { |reason, count| "#{reason}:#{count}" }.join(","), iteration: iteration, model: place.model }
+      outputs = saved(place, plan.outputs)
+      if outputs.empty?
+        Log.info(:model, "llm_context_cut", **record, outputs: 0, held: true) if log_hold
+        return false
+      end
+
+      result = save_edits(conversation, place, outputs)
+      conversation << { role: "system", kind: ContextStatus::LINE_KIND,
+                        content: format(LINE, outputs: outputs.size, steps: plan.kept_steps) }
+      freed = tokens(result.freed_chars)
+      Log.info(:model, "llm_context_cut", **record, after: size - freed, freed: freed, tail: tokens(result.tail_chars),
+                                                    outputs: outputs.size, batch: result.batch_id, entry: outputs.first.index,
+                                                    seconds: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(3))
+      emit_row(emit, conversation, result, why, limit, place) if emit
+      true
+    end
+
+    def planned_file(place, run) = ToolOutputFiles.planned_cut(place.session_dir, body_of(run), tool: run.call[:name])
+    private_class_method :planned_file
+
+    # The +outputs+ whose whole text the model can read again: a read's file
+    # is there, the others' are written here.
+    def saved(place, outputs)
+      failed = []
+      kept = outputs.select do |output|
+        next true unless output.path
+
+        ToolOutputFiles.save_cut(place.session_dir, body_of(output.run), tool: output.run.call[:name])
+      rescue SystemCallError, IOError => e
+        failed << e
+        false
+      end
+      unless failed.empty?
+        Log.warn(:model, "llm_context_cut_unsaved", outputs: failed.size, error: failed.first.class.name, message: failed.first.message)
+      end
+      kept
+    end
+    private_class_method :saved
+
+    def save_edits(conversation, place, outputs)
+      texts = outputs.to_h { |output| [output.id, output.text] }
+      op = LLMContextBatch::Op.new(kind: LLMContextEdit::CUT, refs: texts.keys, texts: texts)
+      weigh = ->(pairs) { LLMContextApply.weigh(conversation, layers: place.layers, edits: pairs) }
+      LLMContextBatch.call(conversation, LLMContextBatch::Request.new(ops: [op], note: ""), actor: LLMContextStale::BY, weigh: weigh)
+    end
+    private_class_method :save_edits
+
+    # The cut's ✂ row; one that can't be built never breaks the turn.
+    def emit_row(emit, conversation, result, why, limit, place)
+      outcome = LLMContextApply::Outcome.new(applied: result.places.map(&:last), staged: 0, freed_chars: result.freed_chars,
+                                             tail_chars: result.tail_chars, why: why, places: result.places)
+      emit.call(LLMContextNotice.event(conversation, outcome, moment: :request, cwd: place.cwd || Dir.pwd, budget: limit&.tokens))
+    rescue StandardError => e
+      Log.warn(:model, "llm_context_notice_failed", error: e.class.name, message: e.message)
+    end
+    private_class_method :emit_row
+
+    def tokens(chars) = (chars / TokenUsage::CHARS_PER_TOKEN).ceil
+    private_class_method :tokens
 
     # What keeps an old output whole besides its own shape.
     Protection = Data.define(:pinned, :running_tasks, :reads, :user_answers)

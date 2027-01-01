@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "tmpdir"
 require "samagotchi/llm_context_cut"
 
 RSpec.describe Samagotchi::LLMContextCut do
@@ -254,6 +255,126 @@ RSpec.describe Samagotchi::LLMContextCut do
       expect(first).to be_frozen
       expect(first.outputs).to be_frozen
       expect(first.protected).to be_frozen
+    end
+  end
+
+  describe ".make!" do
+    around { |example| Dir.mktmpdir("chi-cut") { |dir| (@dir = dir) && example.run } }
+
+    let(:events) { [] }
+    let(:logged) { [] }
+
+    before do
+      allow(Samagotchi::Log).to receive(:info) { |_tag, event, **fields| logged << [event, fields] }
+      allow(Samagotchi::Log).to receive(:warn) { |_tag, event, **fields| logged << [event, fields] }
+    end
+
+    def place(**fields)
+      described_class::Place.new(session_dir: @dir, cwd: "/work/shop", pinned: Set.new, protect_steps: 0, running_tasks: [], layers: [],
+                                 model: "m", **fields)
+    end
+
+    def make!(entries, place: self.place, **fields)
+      limit = Samagotchi::LLMContextCut::Limit.new(tokens: 1000, why: :window)
+      described_class.make!(entries, place, limit: limit, size: 9000, window: 1250, iteration: 3, emit: ->(event) { events << event }, **fields)
+    end
+
+    def sent(entries) = Samagotchi::LLMContextView.new.messages(entries)
+
+    it "sends old outputs as pointers to files that hold their text, and tells the model on the tail" do
+      entries = conversation
+      replace_step(entries, 1, "read", { "path" => "lib/cart.rb" }, "a" * 4000)
+      expect(make!(entries)).to be(true)
+
+      texts = sent(entries)
+      expect(texts[3][:content]).to start_with("[read] (removed by chi to save space: 4007 characters.").and include("Read the file again")
+      path = texts[5][:content][%r{Read (/\S+\.txt) before}, 1]
+      expect(path).to start_with(File.join(@dir, "tool_output", "cut", "execute-"))
+      expect("[execute]\n#{File.read(path)}").to eq(entries[5][:content])
+      expect(Dir.glob(File.join(@dir, "tool_output", "cut", "*")).size).to eq(1) # t2 and t3 hold the same text; a read needs none
+      expect(entries.last).to eq(
+        role: "system", kind: "context",
+        content: "[CONTEXT: chi removed the text of 3 old tool outputs to save space; you can't see it any more. Before you state or use " \
+                 "a detail of one, read it again: each one says where. The user's messages, your answers and your last 5 steps are whole.]"
+      )
+    end
+
+    it "shows one row and logs one record" do
+      entries = conversation
+      make!(entries)
+
+      expect(events.map { |event| event.values_at(:type, :why) }).to eq([[:llm_context_edited, "window"]])
+      expect(events.first[:text]).to match(/\A✂ chi shortened 3 old outputs · frees ~2\.\dk tokens \(the context window was full\)\z/)
+      expect(logged.map(&:first)).to eq(["llm_context_cut"])
+      fields = logged.first.last
+      batch = Samagotchi::LLMContextEdit.batches(entries).first
+      expect(fields).to include(why: :window, limit: 1000, before: 9000, window: 1250, outputs: 3, kept_steps: 5, batch: batch, entry: 3,
+                                iteration: 3, model: "m")
+      expect(fields[:freed]).to be_between(2400, 3000)
+      expect(fields[:after]).to eq(9000 - fields[:freed])
+      expect(fields[:tail]).to be_positive
+      expect(fields).to have_key(:seconds)
+    end
+
+    it "names the budget that was reached, and an overflow" do
+      limit = Samagotchi::LLMContextCut::Limit.new(tokens: 4000, why: :budget)
+      described_class.make!(conversation, place, limit: limit, size: 4000, emit: ->(event) { events << event })
+      make!(conversation, refused: true)
+
+      expect(events.map { |event| event[:text][/\(.*\)/] }).to eq(["(the budget of 4k was reached)", "(after a context overflow)"])
+      expect(logged.map { |_, fields| fields[:why] }).to eq(%i[budget overflow])
+    end
+
+    it "gives the same bytes when it is made again, and after a restore" do
+      first = conversation
+      second = conversation
+      [first, second].each { |entries| make!(entries) }
+      expect(sent(first).map { |entry| entry[:content] }).to eq(sent(second).map { |entry| entry[:content] })
+
+      first.each { |entry| entry.delete(:edits) }
+      first.pop
+      make!(first)
+      expect(sent(first).map { |entry| entry[:content] }).to eq(sent(second).map { |entry| entry[:content] })
+    end
+
+    it "leaves the caller's messages as they were (a checkpoint's shallow copies)" do
+      entries = conversation
+      before = Marshal.dump(entries)
+      make!(entries.map(&:dup))
+      expect(Marshal.dump(entries)).to eq(before)
+    end
+
+    it "holds without a change, and logs the hold once when asked to" do
+      entries = conversation(steps: 3)
+      before = Marshal.dump(entries)
+      expect([make!(entries), make!(entries, log_hold: false)]).to eq([false, false])
+
+      expect(Marshal.dump(entries)).to eq(before)
+      expect(events).to be_empty
+      expect(logged.map { |event, fields| [event, fields[:outputs], fields[:held]] }).to eq([["llm_context_cut", 0, true]])
+    end
+
+    it "leaves an output whole when its file can't be written" do
+      entries = conversation
+      replace_step(entries, 1, "read", { "path" => "lib/cart.rb" }, "a" * 4000)
+      allow(Samagotchi::AtomicFile).to receive(:write).and_raise(Errno::ENOSPC)
+
+      expect(make!(entries)).to be(true)
+      expect(Samagotchi::LLMContextEdit.on(entries[3]).keys).to eq(["t1"])
+      expect(entries[5]).not_to have_key(:edits)
+      expect(logged.map(&:first)).to eq(%w[llm_context_cut_unsaved llm_context_cut])
+
+      entries = conversation
+      expect(make!(entries)).to be(false)
+      expect(entries.none? { |entry| entry.key?(:edits) || entry[:kind] }).to be(true)
+    end
+
+    it "cuts only reads in a session with no folder" do
+      entries = conversation
+      replace_step(entries, 1, "read", { "path" => "lib/cart.rb" }, "a" * 4000)
+      make!(entries, place: place(session_dir: nil))
+
+      expect(entries.flat_map { |entry| Samagotchi::LLMContextEdit.on(entry).keys }).to eq(["t1"])
     end
   end
 end

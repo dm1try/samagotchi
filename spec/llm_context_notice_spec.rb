@@ -75,4 +75,26 @@ RSpec.describe Samagotchi::LLMContextNotice do
                                   moment: :request)
     expect(event[:text]).to eq("✂ stubbed 1 stale read · frees ~500 tokens (after a context overflow)")
   end
+
+  describe "chi's own cut" do
+    def event(why, count: 2, freed: 504_000, **fields)
+      edits = (1..count).map do |n|
+        Samagotchi::LLMContextEdit.new(id: "t#{n}", kind: :cut, note: "", by: "chi", staged_at: "s", applied_at: "s", batch: "bc0c0", text: "(gone)")
+      end
+      described_class.event(conversation, outcome(edits, freed: freed, why: why), moment: :request, cwd: root, **fields)
+    end
+
+    it "says how many old outputs chi shortened, what it frees and why" do
+      expect(event(:window)[:text]).to eq("✂ chi shortened 2 old outputs · frees ~126.0k tokens (the context window was full)")
+      expect(event(:budget, budget: 200_000)[:text]).to end_with("(the budget of 200k was reached)")
+      expect(event(:overflow, count: 1, freed: 2_000)[:text])
+        .to eq("✂ chi shortened 1 old output · frees ~500 tokens (after a context overflow)")
+    end
+
+    it "is one group and one batch of chi's" do
+      made = event(:window)
+      expect(made[:groups].map { |group| [group[:kind], group[:by], group[:items].size] }).to eq([["cut", "chi", 2]])
+      expect(made[:batches]).to eq([{ id: "bc0c0", kind: "cut", by: "chi" }])
+    end
+  end
 end

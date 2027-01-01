@@ -5,6 +5,7 @@ require_relative "context_window"
 require_relative "degrade"
 require_relative "llm/turn_settings"
 require_relative "llm_context_apply"
+require_relative "llm_context_cut"
 require_relative "llm_context_forget"
 require_relative "llm_context_overflow"
 require_relative "log"
@@ -13,6 +14,7 @@ require_relative "tool_activity"
 require_relative "tool_host/tool_context"
 require_relative "tools/builtin_calls"
 require_relative "tools/builtins"
+require_relative "tools/task_runtime"
 require_relative "tools/tool_surface"
 require_relative "turn_context"
 require_relative "working_set"
@@ -199,6 +201,21 @@ module Samagotchi
     # @return [LLMContextApply::Outcome]
     def apply_llm_context!(conversation, llm_context = turn_settings&.llm_context, model: turn_settings&.model_name, **)
       LLMContextApply.apply!(conversation, llm_context, model: model, overflow: @llm_context_overflow.for_apply(**), **)
+    end
+
+    # chi's own cut of +conversation+ (LLMContextCut.make!, which takes the
+    # rest), for +context+'s session: both loops ask it through their
+    # LLMContextPass.
+    # @return [Boolean] whether something was cut
+    def cut_llm_context!(conversation, context = own_context, **)
+      llm_context = context.settings&.llm_context
+      place = LLMContextCut::Place.new(
+        session_dir: context.session_dir, cwd: context.cwd, pinned: pinned_ids(conversation, context),
+        protect_steps: llm_context&.protect_steps || LLMContextStrategy::DEFAULT_PROTECT_STEPS,
+        running_tasks: Tools::TaskRuntime.running_created_in(conversation).map { |task| task[:id] },
+        layers: context.llm_context_layers, model: context.settings&.model_name
+      )
+      LLMContextCut.make!(conversation, place, **)
     end
 
     private
