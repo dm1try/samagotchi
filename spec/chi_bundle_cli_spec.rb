@@ -50,8 +50,8 @@ RSpec.describe "chi bundle (CLI)" do
         needs you: a file that stays behind, is missing or can't be read, or a rule that won't load;
         not a memory or script you edited.
 
-      diff <bundle> [file]
-        Show diffs between base/current/incoming for a bundle.
+      diff <bundle> [file] [--full]
+        Show your changes and, for a file behind, the new version's changes and clashes; --full shows whole texts.
 
       list
         List installed bundles and the ones shipped with chi that aren't installed.
@@ -998,7 +998,7 @@ Removed: hooks/guardrails.rb\n\z})
       expect(chi("status", "nope")).to eq(["Bundle 'nope' not installed.\n", "", 0])
       # The bare word help is a bundle's name.
       expect(chi("status", "help")).to eq(["Bundle 'help' not installed.\n", "", 0])
-      expect(chi("diff")).to eq(["", "Usage: chi bundle diff <bundle> [file]\n", 2])
+      expect(chi("diff")).to eq(["", "Usage: chi bundle diff <bundle> [file] [--full]\n", 2])
       expect(chi("diff", "nope")).to eq(["", "Bundle 'nope' not installed\n", 1])
       expect(chi("diff", "help")).to eq(["", "Bundle 'help' not installed\n", 1])
     end
@@ -1226,9 +1226,9 @@ Removed: hooks/guardrails.rb\n\z})
 
     after { FileUtils.rm_rf(@root) }
 
-    let(:memory_diff) { "=== a.md ===\n--- base (provenance) ---\none\n--- current (on-disk) ---\nedited\n" }
+    let(:memory_diff) { "=== a.md ===\nYour changes:\n@@ -1 +1 @@\n-one\n+edited\n" }
     let(:plugin_diff) do
-      "=== plugin/plug.rb ===\n--- base (provenance) ---\n# plugin\n--- current (on-disk) ---\n# edited plugin\n" \
+      "=== plugin/plug.rb ===\nYour changes:\n@@ -1 +1 @@\n-# plugin\n+# edited plugin\n" \
         "--- metadata: sha256=sha256:#{Digest::SHA256.hexdigest("# plugin\n")}\n"
     end
 
@@ -1247,7 +1247,7 @@ Removed: hooks/guardrails.rb\n\z})
       FileUtils.rm(File.join(memories, "a.md"))
       FileUtils.rm(File.join(memories, ".bundles", "demo", "bases", "a.md"))
       expect(chi("diff", "demo", "a.md")).to eq(
-        ["=== a.md ===\n--- base (provenance) ---\n(no base)\n--- current (on-disk) ---\n(missing)\n\n", "", 0]
+        ["=== a.md ===\nYour changes:\nno saved old text (an older install).\nthe file on disk is missing.\n\n", "", 0]
       )
     end
   end
@@ -1279,7 +1279,7 @@ Removed: hooks/guardrails.rb\n\z})
 
     it "keeps the edit and exits 2 with --no-agent" do
       expect(chi("upgrade", @v3, "--no-agent")).to eq([
-        "#{conflict_head}The rest is upgraded. chi bundle diff demo FILE shows the base; " \
+        "#{conflict_head}The rest is upgraded. chi bundle diff demo FILE shows your changes and the new version's changes; " \
         "--force takes the bundle's version, your file copied to the trash first.\n", "", 2
       ])
     end
@@ -1292,11 +1292,12 @@ Removed: hooks/guardrails.rb\n\z})
         expect(chi("status")[0]).to include("  demo v3.0.0 scope=system files=1 issues=1\n")
       end
 
-      it "diff shows the bundle's new text after base and current" do
+      it "diff shows your changes, the new version's changes, and the clash" do
         out = chi("diff", "demo", "a.md")
         expect(out).to eq([
-          "=== a.md ===\n--- base (provenance) ---\none\n--- current (on-disk) ---\nedited\n" \
-          "--- incoming (the bundle's 3.0.0, which this file stays behind) ---\nthree\n\n", "", 0
+          "=== a.md ===\nYour changes:\n@@ -1 +1 @@\n-one\n+edited\n" \
+          "What the new version changes (3.0.0):\n@@ -1 +1 @@\n-one\n+three\n" \
+          "Both changed:\nno heading: 1 place\n\n", "", 0
         ])
       end
 
@@ -1305,8 +1306,8 @@ Removed: hooks/guardrails.rb\n\z})
         FileUtils.rm(incoming)
         FileUtils.mkdir(incoming)
         expect(chi("diff", "demo", "a.md")[0]).to eq(
-          "=== a.md ===\n--- base (provenance) ---\none\n--- current (on-disk) ---\nedited\n" \
-          "--- incoming: the bundle's saved copy can't be read ---\n\n"
+          "=== a.md ===\nYour changes:\n@@ -1 +1 @@\n-one\n+edited\n" \
+          "What the new version changes (3.0.0):\nthe bundle's saved copy can't be read.\n\n"
         )
       end
 
@@ -1509,14 +1510,13 @@ Removed: hooks/guardrails.rb\n\z})
       expect(chi("diff", "sample-memory-bundle", "--stat")).to eq(["", "Unknown bundle diff flag: --stat\n", 2])
       expect(chi("list", "--format", "json")).to eq(["", "Unknown bundle list flag: --format\n", 2])
       expect(chi("status", "--help")).to eq(["#{Samagotchi::BundleCommand::STATUS_HELP}\n", "", 0])
-      expect(chi("diff", "--help")).to eq(["#{Samagotchi::BundleCommand::DIFF_HELP}\n", "", 0])
+      expect(chi("diff", "--help")).to eq([Samagotchi::BundleCommand::DIFF_HELP, "", 0])
       expect(chi("list", "--help")).to eq(["#{Samagotchi::BundleCommand::LIST_HELP}\n", "", 0])
       expect(chi("status", "sample-plugin").last).to eq(0)
     end
 
     it "diff shows every file, one file, and an unknown file: an older chi's hook is none of the bundle's" do
-      identity = File.read(File.join(BUNDLE_FIXTURES, "sample_memory_bundle", "identity.md"))
-      identity_block = "=== identity.md ===\n--- base (provenance) ---\n#{identity}--- current (on-disk) ---\n#{identity}\n"
+      identity_block = "=== identity.md ===\nno changes of yours\n\n"
 
       expect(chi("diff", "sample-memory-bundle")).to eq([identity_block, "", 0])
       expect(chi("diff", "sample-memory-bundle", "identity.md")).to eq([identity_block, "", 0])
@@ -1525,11 +1525,10 @@ Removed: hooks/guardrails.rb\n\z})
     end
 
     it "diff shows a plugin" do
-      plugin = File.read(File.join(BUNDLE_FIXTURES, "sample_plugin_bundle", "plugin.rb"))
       out, err, code = chi("diff", "sample-plugin")
 
       expect([err, code]).to eq(["", 0])
-      expect(out).to match(%r{\A=== plugin/plugin\.rb ===\n--- base \(provenance\) ---\n#{Regexp.escape(plugin)}--- current \(on-disk\) ---\n#{Regexp.escape(plugin)}--- metadata: sha256=\S+ requires_chi=>= 0\.1\.28\n\n\z})
+      expect(out).to match(%r{\A=== plugin/plugin\.rb ===\nno changes of yours\n--- metadata: sha256=\S+ requires_chi=>= 0\.1\.28\n\n\z})
     end
   end
 

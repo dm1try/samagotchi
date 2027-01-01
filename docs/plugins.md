@@ -3073,8 +3073,8 @@ gem.
 - `chi bundle status [<name>]`: shows `plugin=plugin.rb` in the list. For
   one bundle it shows `Plugin: plugin.rb [ok|modified|missing]`, a line per part that isn't ok
   (`part client.rb [modified]`) and a `requires_chi` failure.
-- `chi bundle diff <name> [plugin.rb | <part>]`: shows the installed base and the
-  file on disk; for a memory file that stays behind, also the bundle's new text.
+- `chi bundle diff <name> [plugin.rb | <part>]`: shows your changes and, for a memory file that stays behind, the new
+  version's changes and clash headings; `--full` prints the whole texts.
 - `chi bundle build --name <name>`: puts the installed plugin (and
   `requires_chi`, its `scripts/` and `context_providers:`) into the built
   bundle.

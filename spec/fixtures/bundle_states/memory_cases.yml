@@ -180,7 +180,7 @@ cases:
       - "34 spec/chi_bundle_cli_spec.rb: says so in list"
       - "39 spec/update_command_spec.rb: reads 'up to date' only when nothing stays behind, a warning in its note"
       - "50 spec/samagotchi/memory_bundle/kept_edits_spec.rb: keeps the mark and the base on a file it skipped"
-      - "16 spec/chi_bundle_cli_spec.rb: diff shows the bundle's new text after base and current"
+      - "16 spec/chi_bundle_cli_spec.rb: diff shows your changes, the new version's changes, and the clash"
   - id: diverged_clean_legacy
     kind: diverged
     base: abc

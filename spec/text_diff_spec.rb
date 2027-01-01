@@ -73,6 +73,32 @@ RSpec.describe Samagotchi::TextDiff do
     expect(text).to include("+bad �")
   end
 
+  it "optionally labels each hunk with the nearest real Markdown heading" do
+    before = <<~MD
+      ## Real
+      old
+      keep 1
+      keep 2
+      keep 3
+      keep 4
+      keep 5
+      keep 6
+      keep 7
+      keep 8
+      ```
+      ## Fake
+      old fence
+      ```
+    MD
+    after = before.sub("old\n", "new\n").sub("old fence\n", "new fence\n")
+    plain = diff(before, after)
+    labelled = diff(before, after, headings: true, max_lines: Float::INFINITY, max_bytes: Float::INFINITY)
+
+    expect(labelled[:text].lines.grep(/^## /).map(&:chomp)).to eq(["## Real", "## Real"])
+    expect(labelled[:text]).not_to include("## Fake\n@@")
+    expect(plain[:text]).to eq(diff(before, after, headings: false)[:text])
+  end
+
   it "cuts the text at max_lines and keeps the counts exact" do
     result = diff("", numbered(1..300))
     lines = result[:text].lines

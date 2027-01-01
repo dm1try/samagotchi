@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- `chi bundle diff` now shows your changes, the new version's changes and clash headings, with `--full` for the whole texts; the upgrade agent gets the same real three-way diffs ([docs/cli.md](docs/cli.md#updating)).
+
 ## [0.229.0] - 2027-01-01
 
 ### Added

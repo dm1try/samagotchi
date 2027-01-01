@@ -18,16 +18,20 @@ module Samagotchi
     MAX_BYTES = 8 * 1024
     MAX_EDIT_DISTANCE = 1000 # D² work: ~0.35 s for a dense 5 000-line edit
     NO_NEWLINE = "\\ No newline at end of file"
+    FALLBACK_NOTE = "The diff couldn't be minimized, so the middle is shown as removed and added."
+    HEADING = /\A {0,3}(\#{1,6})(?:[ \t]|\z)/
+    FENCE = /\A {0,3}(`{3,}|~{3,})/
 
     module_function
 
-    def unified(before, after, context: CONTEXT, max_lines: MAX_LINES, max_bytes: MAX_BYTES)
+    def unified(before, after, context: CONTEXT, max_lines: MAX_LINES, max_bytes: MAX_BYTES, headings: false, fallback_note: false)
       a = clean(before).lines
       b = clean(after).lines
-      ops = edit_script(a, b)
+      ops, fallback = edit_script(a, b, with_fallback: true)
       added = ops.count { |op| op[0] == :add }
       removed = ops.count { |op| op[0] == :del }
-      text, truncated = render(hunks(ops, context), a, b, max_lines, max_bytes)
+      text, truncated = render(hunks(ops, context), a, b, max_lines, max_bytes, headings: headings,
+                               fallback_note: fallback_note && fallback)
       { text: text, added: added, removed: removed, truncated: truncated }
     end
 
@@ -36,7 +40,9 @@ module Samagotchi
     end
 
     # Ops are [:eq, ai, bi], [:del, ai, nil] or [:add, nil, bi] in file order.
-    def edit_script(a, b)
+    # with_fallback: true also returns whether Myers gave up, rather than merely
+    # choosing the all-removed/all-added fallback for a full rewrite.
+    def edit_script(a, b, with_fallback: false)
       pre = 0
       pre += 1 while pre < a.size && pre < b.size && a[pre] == b[pre]
       suf = 0
@@ -45,11 +51,12 @@ module Samagotchi
       ops = (0...pre).map { |i| [:eq, i, i] }
       a_mid = a[pre...(a.size - suf)]
       b_mid = b[pre...(b.size - suf)]
-      middle = myers(a_mid, b_mid) ||
-               (a_mid.each_index.map { |i| [:del, i, nil] } + b_mid.each_index.map { |j| [:add, nil, j] })
+      middle = myers(a_mid, b_mid)
+      fallback = middle.nil? && !(a_mid.uniq & b_mid.uniq).empty?
+      middle ||= a_mid.each_index.map { |i| [:del, i, nil] } + b_mid.each_index.map { |j| [:add, nil, j] }
       middle.each { |t, i, j| ops << [t, i && (i + pre), j && (j + pre)] }
       (0...suf).each { |s| ops << [:eq, a.size - suf + s, b.size - suf + s] }
-      ops
+      with_fallback ? [ops, fallback] : ops
     end
 
     # Myers' greedy forward search, keeping one slice of V per round for the
@@ -136,9 +143,12 @@ module Samagotchi
       groups.map { |first, last| ops[[first - context, 0].max..[last + context, ops.size - 1].min] }
     end
 
-    def render(hunks, a, b, max_lines, max_bytes)
+    def render(hunks, a, b, max_lines, max_bytes, headings: false, fallback_note: false)
       lines = []
+      lines << FALLBACK_NOTE if fallback_note
       hunks.each do |hunk|
+        heading = hunk_heading(hunk, a, b) if headings
+        lines << heading if heading
         lines << header(hunk)
         hunk.each do |t, i, j|
           line = t == :add ? b[j] : a[i]
@@ -149,6 +159,38 @@ module Samagotchi
         end
       end
       cut(lines, max_lines, max_bytes)
+    end
+
+    # The nearest ATX heading at or above the first changed line. A fence's
+    # contents are not Markdown headings, even when they start with #.
+    def hunk_heading(hunk, a, b)
+      change = hunk.find { |type, _, _| type != :eq }
+      return nil unless change
+
+      type, i, j = change
+      lines = type == :add ? b : a
+      markdown_heading(lines, type == :add ? j : i)
+    end
+
+    def markdown_heading(lines, index)
+      heading = nil
+      fence = nil
+      lines.each_with_index do |line, i|
+        break if i > index
+
+        bare = line.chomp
+        if fence
+          closing = bare[FENCE, 1]
+          fence = nil if closing && closing[0] == fence[0] && closing.size >= fence.size && bare.strip == closing
+          next
+        end
+        if (opening = bare[FENCE, 1])
+          fence = opening
+          next
+        end
+        heading = bare if bare.match?(HEADING)
+      end
+      heading
     end
 
     # @@ -start,len +start,len @@ with diff -u's conventions: ",1" is left

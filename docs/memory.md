@@ -660,8 +660,8 @@ memory still marked as behind an earlier upgrade keeps its mark either way.
   tell whether the file holds edits of yours and says that; the file
   stays behind until you resolve it by hand, with `--agent` or with `--force`, and
   the retry can't fix that. A file left behind makes the upgrade
-  exit 2; `chi bundle diff NAME FILE` shows the base, your file and the bundle's new text, and `--force` takes
-  the bundle's version, copying a file that differs to the bundle trash first
+  exit 2; `chi bundle diff NAME FILE` shows your changes, the new version's changes and the clash headings (`--full` prints
+  the whole texts), and `--force` takes the bundle's version, copying a file that differs to the bundle trash first
   (the output says `Copied to the trash first: …`).
 - **Every merge is noted on the file's record.** The system bundle's upgrade and
   retry run at each start, a worker's only output is its log, and no one may read
