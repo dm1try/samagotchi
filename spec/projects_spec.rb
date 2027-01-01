@@ -37,6 +37,18 @@ RSpec.describe Samagotchi::Projects do
     )
   end
 
+  it "checks each root once when several sessions share it" do
+    root = project("alpha")
+    allow(described_class).to receive(:valid_root?).and_call_original
+
+    described_class.group([
+      { root: root, updated_at: "2027-01-01T10:00:00Z", waiting: false },
+      { root: root, updated_at: "2027-01-01T11:00:00Z", waiting: true }
+    ])
+
+    expect(described_class).to have_received(:valid_root?).with(root).once
+  end
+
   it "recognizes only a folder that is its own project root" do
     root = project("alpha")
     sub = File.join(root, "lib")

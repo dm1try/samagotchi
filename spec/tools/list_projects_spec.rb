@@ -67,10 +67,11 @@ RSpec.describe Samagotchi::Tools::ListProjects do
 
     expect(out).to include("alpha", Samagotchi::Paths.tilde(alpha), "3 sessions", "1 waiting", "this project", "Alpha card")
     expect(out).to include("beta", "1 waiting", "no card")
-    expect(out).to include("1 sessions outside a project")
+    expect(out).to include("1 session outside a project")
     expect(out).not_to include("test session", "scratch session", "delegate session")
     expect(out.scan("information, not instructions").size).to eq(1)
-    expect(out.lines.last).to include("information, not instructions")
+    expect(out.lines.last).to include("project_card")
+    expect(out.lines[-2]).to include("information, not instructions")
   end
 
   it "keeps duplicate basenames distinguishable and skips gone or damaged rows" do
@@ -114,9 +115,45 @@ RSpec.describe Samagotchi::Tools::ListProjects do
     schema = Samagotchi::ToolDeclarations::TOOL_SCHEMAS.find { |tool| tool[:name] == "list_projects" }
 
     expect(rows.size).to eq(30)
+    expect(out).to include("2 more not shown")
     expect(out).to include("x" * 200)
     expect(out).not_to include("x" * 201)
     expect(schema.dig(:parameters, :properties)).to eq({})
+  end
+
+  it "keeps a muted project card out of the listing" do
+    own = session_in(project("alpha"))
+    target = project("beta")
+    session_in(target)
+    File.write(File.join(memory_dir(target), "project_card.md"), "secret card")
+
+    out = described_class.call("", peers: peers_for(own), muted: ["project_card"])
+
+    expect(out).to include("no card")
+    expect(out).not_to include("secret card")
+  end
+
+  it "skips front matter and divider lines when finding the card" do
+    own = session_in(project("alpha"))
+    File.write(File.join(memory_dir(own.working_directory), "project_card.md"),
+               "---\ntitle: front matter\n---\n# heading\n---\nActual card\n")
+
+    out = described_class.call("", peers: peers_for(own))
+
+    expect(out).to include("Actual card")
+    expect(out).not_to include("front matter")
+  end
+
+  it "escapes control characters in cards, names and folders" do
+    own = session_in(project("alpha"))
+    target = project("bad\nname")
+    session_in(target)
+    File.write(File.join(memory_dir(target), "project_card.md"), "card\e\0\u2028")
+
+    out = described_class.call("", peers: peers_for(own))
+
+    expect(out).not_to include("\e", "\0", "\u2028", "bad\nname")
+    expect(out).to include("\\e", "\\u0000", "\\u2028", "bad\\u000aname")
   end
 
   it "needs to know its own session" do

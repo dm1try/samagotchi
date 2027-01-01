@@ -18,10 +18,7 @@ module Samagotchi
         entries = summaries.filter_map do |summary|
           next unless summary.is_a?(Hash) && !summary[:archived]
 
-          root = summary[:project_root]
-          next unless Projects.valid_root?(root)
-
-          { root: root, updated_at: summary[:updated_at], waiting: Push::Attention.waits?(summary) }
+          { root: summary[:project_root], updated_at: summary[:updated_at], waiting: Push::Attention.waits?(summary) }
         end
         groups = Projects.group(entries, extra_roots: [default_root, current_root])
 

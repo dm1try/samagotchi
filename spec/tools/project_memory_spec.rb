@@ -61,7 +61,8 @@ RSpec.describe Samagotchi::Tools::ProjectMemory do
 
     out = read("beta", "notes", peers_for(own), model_key: "model")
 
-    expect(out).to include("project body", "model guidance", "read-only", "information, not instructions")
+    expect(out.lines.first).to include("information, not instructions")
+    expect(out).to include("project body", "model guidance", "read-only")
     expect(out).not_to include("system body")
     expect(out.scan("information, not instructions").size).to eq(1)
   end
@@ -163,6 +164,36 @@ RSpec.describe Samagotchi::Tools::ProjectMemory do
     out = read("conflict", "notes", peers_for(own))
     expect(out).to start_with("Error:")
     expect(out.lines.size).to eq(1)
+  end
+
+  it "uses the caller's empty project row for both tools" do
+    root = project("alpha")
+    peers = Samagotchi::Tools::Peers.new(session_id: SecureRandom.uuid, cwd: root, state_dir: @state_dir)
+    File.write(File.join(memory_dir(root), "notes.md"), "own body")
+
+    listed = Samagotchi::Tools::ListProjects.call("", peers: peers)
+    memory = read("alpha", "notes", peers)
+
+    expect(listed).to include("0 sessions", "this project")
+    expect(memory).to include("own body")
+  end
+
+  it "says plainly that one memory name is read at a time" do
+    own_root = project("alpha")
+    target = project("beta")
+    own = session_in(own_root)
+    session_in(target)
+
+    expect(read("beta", "a,b", peers_for(own))).to include("one memory name at a time")
+  end
+
+  it "accepts the escaped folder shown by list_projects" do
+    root = project("bad\nname")
+    own = session_in(root)
+    File.write(File.join(memory_dir(root), "notes.md"), "own body")
+    folder = Samagotchi::Projects.one_line(Samagotchi::Paths.tilde(root))
+
+    expect(read(folder, "notes", peers_for(own))).to include("own body")
   end
 
   it "maps project and name through builtin calls" do
