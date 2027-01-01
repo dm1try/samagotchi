@@ -50,7 +50,7 @@ module Samagotchi
         unless body.is_a?(Hash)
           return error_response(400, "invalid_json", "invalid JSON body")
         end
-        return handle_ask_create(body, deadline, asked_at) if AskCreate.inline?(body)
+        return handle_ask_create(req, body, deadline, asked_at) if AskCreate.inline?(body)
 
         prompt = body["prompt"]
         # idle: a session with no first turn, for a first message with

@@ -10,6 +10,7 @@ require_relative "../reply_wait"
 require_relative "../session"
 require_relative "../session_command_catalog"
 require_relative "../session_inbox"
+require_relative "../speaker"
 require_relative "../turn_flow"
 require_relative "../session_access/ask"
 require_relative "../session_access/exchange"
@@ -17,6 +18,7 @@ require_relative "../session_access/exchange/token"
 require_relative "../reply_for"
 require_relative "../turn_anchors"
 require_relative "ask_follow"
+require_relative "client_socket"
 require_relative "last_ask"
 require_relative "request_body"
 
@@ -127,7 +129,7 @@ module Samagotchi
 
         outcome = run_ask(id, prompt: prompt, client_id: client_id, options: options, deadline: deadline, body: body)
         record_last(outcome, client_id, asked_at)
-        ask_response(id, outcome, request_id: options[:request_id], reply_for: reply_for)
+        asked_response(req, id, outcome, client_id, request_id: options[:request_id], reply_for: reply_for)
       rescue SessionManager::OwnedByTUI => e
         owned_by_tui(e)
       end
@@ -319,6 +321,35 @@ module Samagotchi
         end
       end
 
+      # #ask_response as it goes out to the client of +req+ (#spoken).
+      def asked_response(req, id, outcome, client_id, request_id: nil, reply_for: nil)
+        response = ask_response(id, outcome, request_id: request_id, reply_for: reply_for)
+        spoken(req, outcome.session_id, outcome.result, reply_for, client_id: client_id) if outcome.is_a?(SessionAccess::Ask::Reply)
+        response
+      end
+
+      # A wait's +result+ goes out as an answer with +reply_for+: the
+      # question it asks is what the owner hears now (LastAsk.hear), which
+      # their next ask of `last` may answer; an answer that asks nothing
+      # takes its place. Not for an agent's ask (+client_id+), nor when the
+      # client is gone: nobody heard it. A timeout is no answer yet.
+      def spoken(req, id, result, reply_for, client_id: nil)
+        return if reply_for.nil? || %i[timeout canceled].include?(result.status)
+        return if ClientId.parent_line?(client_id) || !ClientSocket.open?(req.env)
+
+        LastAsk.hear(id, (result.question.id if heard?(result, reply_for)), state_dir: default_state_dir)
+      end
+
+      # Whether +result+ asks the owner something in words: not a question a
+      # full screen answers, nor one an agent's turn asks (a token doesn't
+      # say who waits with it).
+      def heard?(result, reply_for)
+        return false unless result.status == :waiting_for_answer && SpokenAnswer.question(result.question, reply_for)
+
+        opener = Array(result.session&.messages).reverse_each.find { |message| Speaker.turn_prompt?(message) }
+        !ClientId.parent_line?(opener && opener[:client_id])
+      end
+
       # Neutral words for a Busy, not chi send's flags.
       ASK_BUSY_WORDS = { "busy" => "a turn is running: ask with queue, or wait for it",
                          "waiting" => "a question waits for an answer" }.freeze
@@ -381,6 +412,7 @@ module Samagotchi
                  follow(full, result, reply_for, json)
                end
         json[:token] = body["token"] if result.status == :timeout
+        spoken(req, full, result, reply_for)
         json_response(200, json)
       rescue SessionAccess::Exchange::Token::Invalid => e
         error_response(400, "invalid_wait", e.message)
@@ -417,7 +449,7 @@ module Samagotchi
       # turn's (its saved opener's, read before the answer went in), which
       # shapes the reply and rides its token. A reply that follows a
       # forwarded message (AskFollow) has a session_id of its own.
-      def answered_wait(id, question_id, start, seconds, answered:, reply_for: nil)
+      def answered_wait(req, id, question_id, start, seconds, answered:, client_id: nil, reply_for: nil)
         head = answered ? { status: "answered" } : { status: "not_pending", answered_here: false }
         head = { **head, session_id: id, id: question_id }
         target = ReplyWait::Target.answer(start)
@@ -429,6 +461,7 @@ module Samagotchi
         reply = wait_result_json(result, session_access.parent_strategy(id), reply_for: reply_for)
         reply[:token] = SessionAccess::Exchange::Token.dump(id, target, reply_for: reply_for) if result.status == :timeout
         reply = follow(id, result, reply_for, reply)
+        spoken(req, id, result, reply_for, client_id: client_id)
         json_response(200, { **head, reply: reply })
       rescue ArgumentError => e # deleted while waiting
         answer_wait_error(head, "not_found", e.message)

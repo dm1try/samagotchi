@@ -124,7 +124,7 @@ module Samagotchi
                                              detail: reply_detail(reply, "the worker refused that option") })
           end
         end
-        relayed.is_a?(Symbol) ? answered_wait(id, qid, start, wait, answered: relayed == :answered, reply_for: reply_for) : relayed
+        relayed.is_a?(Symbol) ? answered_wait(req, id, qid, start, wait, answered: relayed == :answered, client_id: client_id, reply_for: reply_for) : relayed
       end
 
       # A request to the worker sent once more when the worker dropped it as

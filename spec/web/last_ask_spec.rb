@@ -67,6 +67,41 @@ RSpec.describe Samagotchi::Web::LastAsk do
     end
   end
 
+  describe ".heard" do
+    let(:id) { make.id }
+    let(:now) { Time.utc(2027, 1, 1, 12) }
+
+    def heard(at = now) = described_class.heard(state_dir: state_dir, now: at)&.then { |h| [h.session, h.question] }
+
+    before { described_class.hear(id, "q1", state_dir: state_dir, at: now) }
+
+    it "is the question the newest answer asked, for half an hour" do
+      expect(heard).to eq([id, "q1"])
+      expect(heard(now + (30 * 60))).to eq([id, "q1"])
+      expect(heard(now + (30 * 60) + 1)).to be_nil
+      expect(heard(now - 1)).to be_nil # a clock set back tells nothing
+
+      described_class.hear(id, nil, state_dir: state_dir, at: now)
+      expect(heard).to be_nil
+    end
+
+    it "ends with a new ask, in any session, and stays over a retry; neither loses the other's half" do
+      described_class.record(id, state_dir: state_dir, retried: true)
+      expect(heard).to eq([id, "q1"])
+      expect(described_class.recorded(state_dir: state_dir)).to eq(id)
+      described_class.record(make.id, state_dir: state_dir)
+      expect(heard).to be_nil
+    end
+
+    it "is nothing when the file holds something else" do
+      ["x", { "session" => "../etc", "question" => "q1", "at" => now.iso8601 }, { "session" => id, "question" => 1, "at" => now.iso8601 },
+       { "session" => id, "question" => "q1" }].each do |kept|
+        File.write(described_class.path(state_dir: state_dir), JSON.generate("session_id" => id, "heard" => kept))
+        expect(heard).to be_nil
+      end
+    end
+  end
+
   describe ".target" do
     it "is the recorded session while it is there" do
       a = make

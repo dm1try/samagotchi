@@ -63,7 +63,7 @@ module Samagotchi
       # parent_answers_warning); a refusal after the spawn keeps its code
       # and carries session_id and created. The owner's own create is their
       # `last` (LastAsk), refused or not.
-      def handle_ask_create(body, deadline, asked_at)
+      def handle_ask_create(req, body, deadline, asked_at)
         if body["idle"] == true || body.key?("continues")
           return error_response(400, "invalid_ask", INLINE_ONLY)
         end
@@ -95,11 +95,11 @@ module Samagotchi
           extra = { session_id: sid, created: !session.nil?, model_warning: notice_result.model_warning,
                     notice_lines: notice_result.saved_lines,
                     parent_answers_warning: Guardrails::ParentPolicy.capped_note(parent_answers) }
-          response = ask_create_run(sid, prompt, client_id, options, reply_for, deadline, body, extra)
+          # Before the ask, whose answer may say what the owner hears (#spoken).
           unless ClientId.parent_line?(client_id)
             LastAsk.record(sid, state_dir: default_state_dir, asked_at: asked_at, retried: session.nil?)
           end
-          response
+          ask_create_run(req, sid, prompt, client_id, options, reply_for, deadline, body, extra)
         end
       end
 
@@ -138,9 +138,9 @@ module Samagotchi
       # The Ask on the new (or retried) session, its answer a 201 with
       # +extra+ (a refusal keeps its code). Not a :session route: a session
       # deleted meanwhile is 404 here, and a one-turn chi run's 409 too.
-      def ask_create_run(sid, prompt, client_id, options, reply_for, deadline, body, extra)
+      def ask_create_run(req, sid, prompt, client_id, options, reply_for, deadline, body, extra)
         outcome = run_ask(sid, prompt: prompt, client_id: client_id, options: options, deadline: deadline, body: body)
-        response = ask_response(sid, outcome, request_id: options[:request_id], reply_for: reply_for)
+        response = asked_response(req, sid, outcome, client_id, request_id: options[:request_id], reply_for: reply_for)
         with_fields(response, status: (201 if response.first == 200), **extra)
       rescue SessionManager::OwnedByTUI => e
         with_fields(owned_by_tui(e), **extra)

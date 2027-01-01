@@ -5,6 +5,7 @@ require "support/outdated_grants"
 require "tmpdir"
 require "json"
 require "rack/mock"
+require "socket"
 
 require "samagotchi/web/app"
 require "samagotchi/grants"
@@ -266,6 +267,33 @@ RSpec.describe Samagotchi::Web::App, "participant gate" do
       status, body = json("/api/sessions/last/ask", method: "POST", headers: { input: JSON.generate(prompt: "hi") })
       expect([status, body["error"]]).to eq([404, "not_found"])
       expect(File).not_to exist(Samagotchi::Web::LastAsk.path(state_dir: state_dir))
+    end
+
+    it "neither reads nor changes what the owner heard last: every road there is refused" do
+      last_ask = Samagotchi::Web::LastAsk
+      last_ask.record(session.id, state_dir: state_dir)
+      last_ask.hear(session.id, "q-heard", state_dir: state_dir)
+      kept = File.read(last_ask.path(state_dir: state_dir))
+      session.pending_question = { id: "q-heard", question: "Gross or net prices?", options: %w[gross net] }
+      session.save(state_dir: state_dir)
+      target = Samagotchi::ReplyWait::Target.new(turn: "t1", report_turn_id: "t1", queued: true)
+      held = Samagotchi::SessionAccess::Exchange::Token.dump(session.id, target, reply_for: Samagotchi::ReplyFor.parse("voice"))
+      said = { prompt: "net", reply_for: "voice", request_id: "r1" }
+
+      roads = { "last/ask" => said, "#{session.id}/ask" => said, "#{session.id}/wait" => { token: held },
+                "#{session.id}/answer" => { id: "q-heard", selected: ["net"], wait: 1, reply_for: "voice" } }
+      served, phone_side = UNIXSocket.pair
+      roads.each do |road, body|
+        status, text = call("/api/sessions/#{road}", method: "POST",
+                                                     headers: { input: JSON.generate(body), Samagotchi::Web::ClientSocket::ENV_KEY => served })
+                       .values_at(0, 2)
+        expect(status).to be_between(400, 404), road
+        expect(text).not_to include("q-heard"), road
+        expect(text).not_to include("Gross"), road
+      end
+      expect(File.read(last_ask.path(state_dir: state_dir))).to eq(kept)
+    ensure
+      [served, phone_side].each { |io| io&.close }
     end
 
     it "is refused a create that answers its first turn (403), web.ask_dir set or not: no session made" do
