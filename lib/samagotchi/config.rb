@@ -43,6 +43,9 @@ module Samagotchi
   # handled by ConfigFile (same file, below), which reads the *same* parsed YAML
   # through ConfigFile.read_yaml so the file is parsed once per change.
   module Config
+    # The checks of system_one.judgments' entries; they need the constants below.
+    autoload :Judgments, File.expand_path("config/judgments", __dir__)
+
     # invalid: what an enum's or an integer's invalid value falls to, when not
     # the default (guardrails.parent_answers: the strictest).
     # session: true for a key a session may set for itself (chi --set KEY=VALUE,
@@ -798,7 +801,7 @@ module Samagotchi
       # A section's leaf: a key the registry knows, or a mapping of a
       # third level (web.participants.cap) whose keys it knows.
       def leaf_problems(path, value)
-        return judgment_problems(value) if path == "system_one.judgments"
+        return Judgments.problems(value) if path == "system_one.judgments"
         return hidden_actions_problems(value) if path == "web.hidden_message_actions"
 
         if value.is_a?(Hash) && ENTRIES.any? { |e| e.key.start_with?("#{path}.") }
@@ -813,29 +816,6 @@ module Samagotchi
         return [] if value.nil? || value.is_a?(String) || (value.is_a?(Array) && value.all?(String))
 
         ["config: 'web.hidden_message_actions' must be a list of bundles (btw), buttons (btw/aside) or all; it hides nothing"]
-      end
-
-      # system_one.judgments' entries: a map entry bypasses the registry, so
-      # its keys and mode are checked here (an unquoted on/off is a boolean).
-      # An undeclared name can only be told once the plugins have loaded
-      # (SystemOne::Judgments#warn_undeclared).
-      def judgment_problems(value)
-        return value.nil? ? [] : ["config: 'system_one.judgments' must be a mapping of judgments; ignored"] unless value.is_a?(Hash)
-
-        value.flat_map do |name, entry|
-          where = "system_one.judgments.#{name}"
-          if RESERVED_JUDGMENTS.include?(name.to_s.split(".").first)
-            next ["config: #{where}: core's judgments take no settings of their own; ignored (see docs/system-one.md)"]
-          end
-          next ["config: #{where} must be a mapping of #{JUDGMENT_ENTRY_KEYS.join(", ")}; ignored"] unless entry.is_a?(Hash)
-
-          unknown = (entry.keys.map(&:to_s) - JUDGMENT_ENTRY_KEYS).map do |k|
-            unknown_key_message("#{where}.#{k}", k, JUDGMENT_ENTRY_KEYS, prefix: "#{where}.")
-          end
-          mode = entry.key?("mode") && judgment_mode(entry["mode"]).nil? ? ["config: #{where}.mode must be off, audit or on; it is off"] : []
-          text = %w[host model].reject { |k| entry[k].nil? || entry[k].is_a?(String) }.map { |k| "config: #{where}.#{k} must be text" }
-          unknown + mode + text
-        end
       end
 
       # What a model ref in config.yml won't do as written: an alias whose
@@ -886,6 +866,17 @@ module Samagotchi
           [leaf, leaf.tr("_", "-"), *Array(entry.yaml_aliases)].map { |l| [*section, l].join(".") }
         end.to_set.merge(SECTION_EXTRA_KEYS.flat_map { |s, leaves| leaves.map { |l| "#{s}.#{l}" } })
                                 .merge(FREE_FORM_MAPS).merge(MAP_ENTRY_KEYS.keys).freeze
+      end
+
+      # "config: unknown key 'x'", with a "did you mean" naming the candidates
+      # within edit distance 2 of +probe+ (closest first) and the ones that
+      # share its last segment, at most three.
+      def unknown_key_message(key, probe, candidates, prefix: "")
+        candidates = candidates.uniq
+        near = near_names(probe, candidates)
+        close = (near + candidates.select { |c| c.split(".").last == probe.split(".").last }).uniq.first(3)
+        hint = close.empty? ? "" : " (did you mean #{close.map { |c| "'#{prefix}#{c}'" }.join(" or ")}?)"
+        "config: unknown key '#{key}'#{hint}"
       end
 
       private
@@ -972,17 +963,6 @@ module Samagotchi
           # A renamed key is compared by its new name, so that name is the hint.
           unknown_key_message("#{prefix}#{k}", RENAMED_PRICE_KEYS.fetch(k, k), MODEL_PRICE_KEYS, prefix: prefix)
         end
-      end
-
-      # "config: unknown key 'x'", with a "did you mean" naming the candidates
-      # within edit distance 2 of +probe+ (closest first) and the ones that
-      # share its last segment, at most three.
-      def unknown_key_message(key, probe, candidates, prefix: "")
-        candidates = candidates.uniq
-        near = near_names(probe, candidates)
-        close = (near + candidates.select { |c| c.split(".").last == probe.split(".").last }).uniq.first(3)
-        hint = close.empty? ? "" : " (did you mean #{close.map { |c| "'#{prefix}#{c}'" }.join(" or ")}?)"
-        "config: unknown key '#{key}'#{hint}"
       end
 
       def levenshtein(a, b)
