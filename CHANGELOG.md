@@ -12,7 +12,7 @@ and commands may change between minor versions. How releases are made:
 
 - **Answer chi's question with your next message from the phone.** When the Shortcut says "shop asks: Gross or net prices? Choices: gross, net.", run it again with Last and say "net", "two" or words of your own: that is the answer, and you hear what came of it. A question you have not heard, or heard more than 30 minutes ago, is read out first and your message is not sent; an approval still needs a full screen. The Shortcut itself needs no change ([docs/thin-clients.md](docs/thin-clients.md#the-next-message-answers-the-question)).
 
-- **knowledge** 0.3.10: searches by meaning can use an optional gem, `chi-knowledge-ext`, that compares the question with a big catalog in C. On one machine with 62,000 chunks that step took 17 ms instead of 843 ms. `/knowledge` shows `scan: C` when it is in use; without the gem nothing changes ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
+- **knowledge** 0.3.10: searches by meaning can use an optional gem, `chi-knowledge-ext`, that compares the question with a big catalog in C. On one machine with 62,000 chunks that step took 17 ms instead of 843 ms. Install it into the chi home's gems and restart the session's worker. `/knowledge` shows `scan: C` when it is in use; without the gem nothing changes ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
 
 ### Fixed
 
