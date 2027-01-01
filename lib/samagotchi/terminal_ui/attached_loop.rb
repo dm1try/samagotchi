@@ -236,9 +236,9 @@ module Samagotchi
         read = input || method(:read_input_line)
         # A command typed after /unqueue's text echoes as the command alone.
         # A typed prompt after a quiet gap has its divider above its echo.
-        echoed_read = lambda do |prompt, prefill|
+        echoed_read = lambda do |prompt, prefill, &opened|
           RelineSeam.echo_as(method(:prefilled_echo)) do
-            RelineSeam.echo_above(method(:gap_above_echo)) { read.call(prompt, prefill) }
+            RelineSeam.echo_above(method(:gap_above_echo)) { read.call(prompt, prefill, &opened) }
           end
         end
         @reader = LineReader.new(queue, prompt: method(:prompt_text), read: echoed_read, prefill: @draft || default_input_text,

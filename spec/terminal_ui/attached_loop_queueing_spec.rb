@@ -45,30 +45,67 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "a removed queued prompt" d
     join!(@thread, "the attached loop")
   end
 
+  # The text of the read after an /unqueue: the read the removal finds open is
+  # empty and starts again with the text; one that opens after it has the text
+  # at once. Never more than that one empty read.
+  def text_put_back
+    # A queued nil and a timeout look the same: the text has to come then.
+    reads.pop(timeout: 5) || pop!(reads, "the read with the text put back")
+  end
+
   it "puts the removed text into the next read" do
     typed << "/queue fix the tests"
     expect(reads.pop(timeout: 2)).to be_nil
     typed << "/unqueue"
 
-    # The read after the line opens empty; the removal then restarts it with the text.
-    expect([reads.pop(timeout: 2), reads.pop(timeout: 2)]).to eq([nil, "fix the tests"])
+    expect(text_put_back).to eq("fix the tests")
     expect(screen.lines).to include("removed: fix the tests")
+  end
+
+  it "puts it in once when the removal finds the next read open, and when it comes before it" do
+    typed << "/queue fix the tests"
+    expect(reads.pop(timeout: 2)).to be_nil
+    gate = Queue.new
+    removed = Samagotchi::BridgeClient::Response.new(status: 200, body: '{"status":"removed","enqueued_id":"e1","prompt":"fix the tests"}')
+    allow(client).to receive(:dequeue) do
+      gate << reads.pop(timeout: 5).inspect
+      removed
+    end
+    typed << "/unqueue"
+    expect(pop!(gate, "the read open at the removal")).to eq("nil")
+    expect(pop!(reads, "the read after it")).to eq("fix the tests")
+
+    typed << "/queue fix the tests"
+    expect(reads.pop(timeout: 2)).to be_nil
+    allow(client).to receive(:dequeue).and_return(removed)
+    allow_any_instance_of(Samagotchi::TerminalUI::LineReader).to receive(:take).and_wrap_original do |take|
+      # The read after /unqueue opens only once the text is handed over.
+      wait_for("the text handed over") { take.receiver.typed_text } if @hold_next
+      @hold_next = false
+      take.call
+    end
+    @hold_next = true
+    typed << "/unqueue"
+    expect(pop!(reads, "the read with the text")).to eq("fix the tests")
+    typed << "done"
+    expect(reads.pop(timeout: 2)).to be_nil
+    expect(reads).to be_empty
   end
 
   it "runs a command typed after the removed text as the command, and puts the text back" do
     typed << "/queue fix the tests"
     reads.pop(timeout: 2)
     typed << "/unqueue"
-    2.times { reads.pop(timeout: 2) }
+    text_put_back
 
     # What the read holds once /unqueue is typed again without clearing it.
     typed << "fix the tests/unqueue"
-    expect([reads.pop(timeout: 2), reads.pop(timeout: 2)]).to eq([nil, "fix the tests"])
+    expect(text_put_back).to eq("fix the tests")
     expect(client).to have_received(:post_turn).once
     expect(screen.lines).to include("(nothing queued: /queue TEXT queues a message for after the running turn)")
 
     typed << "fix the tests/queue later"
-    expect([reads.pop(timeout: 2), reads.pop(timeout: 2)]).to eq([nil, "fix the tests"])
+    expect(text_put_back).to eq("fix the tests")
     expect(client).to have_received(:post_turn).with(prompt: "later", client_id: "tui:1")
     # The echo shows the command that ran, as a plain /unqueue's does.
     expect(Array.new(4) { echoes.pop(timeout: 2) }).to eq([nil, nil, "/unqueue", "/queue later"])
@@ -78,7 +115,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "a removed queued prompt" d
     typed << "/queue fix the tests"
     reads.pop(timeout: 2)
     typed << "/unqueue"
-    2.times { reads.pop(timeout: 2) }
+    text_put_back
 
     sent = []
     allow(client).to receive(:post_turn) do |**options|

@@ -100,7 +100,7 @@ module Samagotchi
           # What was typed at the prompt waits for the question to close.
           # Not over text already set aside (a question that closed while a
           # continue offer waits): the ? read holds an answer then, if anything.
-          @set_aside = @reader&.typed_text.to_s.then { |typed| typed.empty? ? nil : typed } unless @question || @set_aside
+          @set_aside = @reader&.take_text.to_s.then { |typed| typed.empty? ? nil : typed } unless @question || @set_aside
           @question = QuestionPrompt.new(pending)
           @question_pending = pending
           # The step-limit question stands for the continue offer's own slot
