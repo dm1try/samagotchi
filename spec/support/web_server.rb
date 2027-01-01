@@ -2,6 +2,7 @@
 
 require "webrick"
 require "rackup"
+require "samagotchi/web/client_socket"
 
 # chi web's Web::App served for real, as `chi web` serves it (rackup's
 # WEBrick: a hijacked stream is raw bytes, not chunked), on 127.0.0.1 and
@@ -26,6 +27,8 @@ module WebServer
   # @param app [Samagotchi::Web::App]
   # @return [Running] listening
   def self.start(app)
+    # As Web::Server does: chi looks at the client's socket before an answer counts as heard.
+    WEBrick::HTTPRequest.prepend(Samagotchi::Web::ClientSocket::InEnv)
     ready = Queue.new
     thread = Thread.new do
       Rackup::Handler::WEBrick.run(app, Host: "127.0.0.1", Port: 0, AccessLog: [],

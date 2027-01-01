@@ -1,0 +1,13 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# A dev tool: makes the phone Shortcut of docs/thin-clients.md ("iOS Shortcut
+# recipe") as a file to open once on a Mac.
+#
+#   script/phone-shortcut build --help
+#
+# Plain Ruby, macOS' own `shortcuts` signs. See docs/testing.md.
+
+require_relative "phone_shortcut/command"
+
+exit PhoneShortcut::Command.new(ARGV).run

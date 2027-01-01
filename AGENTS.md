@@ -140,6 +140,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - CLI commands and the terminal → `docs/cli.md`
 - Gemma 4 native tool calls and thought context → `docs/internals/gemma4-contract.md`
 - Specs, affected specs, lint, worktrees → `docs/testing.md`
+- The phone Shortcut as a file (`script/phone-shortcut`; its steps and the recipe change together) → `docs/testing.md` (The phone Shortcut tool)
 - A log event that starts or ends a turn, question, command, message or worker (renamed, or a new one) → `docs/testing.md` (The log as a witness)
 - Versions, bundle versions, release runbook → `docs/releasing.md`
 
