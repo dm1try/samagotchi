@@ -32,9 +32,10 @@ module Samagotchi
         # notify.js DONE_MIN_SECONDS, UNWATCHED_ORIGINS: a finished turn
         # shorter than this was watched (no "done"), unless nobody started
         # it (a delegate child's report, a context change, a peer's message, a
-        # finished task, a plugin switch's result).
+        # finished task, a plugin switch's result) or the user is in the
+        # session that forwarded it.
         DONE_MIN_SECONDS = 10
-        UNWATCHED_ORIGINS = %w[delegate_report context peer task switch].freeze
+        UNWATCHED_ORIGINS = %w[delegate_report context peer task switch forward].freeze
         TITLE_MAX = 61
         BODIES = { "question" => "needs an answer", "approval" => "needs approval", "continue" => "hit its step limit",
                    "card" => "needs you", "failed" => "turn failed" }.freeze
