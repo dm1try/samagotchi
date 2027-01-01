@@ -49,8 +49,8 @@ module Samagotchi
 
     module_function
 
-    # Whether nobody is there for a turn: never a person's or one naming no
-    # sender; a schedule's and an unattended parent's always; another sender's
+    # Whether nobody is there for a turn: never a person's, one naming no
+    # sender or a forward's (#here?); a schedule's and an unattended parent's always; another sender's
     # that is no person (an agent, a peer, a finished task…) where the mark
     # is on (.mark) or in a session a schedule runs against (not when the
     # schedules can't be read).
@@ -59,7 +59,7 @@ module Samagotchi
     # @param state_dir [String, nil] the sessions' directory
     # @return [Boolean]
     def unattended?(origin, session:, state_dir:)
-      return false if origin.human?
+      return false if here?(origin)
       return true if mark(origin, session.unattended)
 
       # Loaded here: most turns are a person's.
@@ -68,8 +68,8 @@ module Samagotchi
     end
 
     # The session's mark (Session#unattended) once a turn of +origin+ starts:
-    # on for a schedule's and an unattended parent's, off for a person's and
-    # an attended parent's; any other sender's turn goes on with +saved+.
+    # on for a schedule's and an unattended parent's, off for a person's, a
+    # forward's and an attended parent's; any other sender's turn goes on with +saved+.
     # @param origin [TurnOrigin]
     # @param saved [true, nil]
     # @return [true, nil]
@@ -77,8 +77,13 @@ module Samagotchi
       id = origin.client_id
       return true if ClientId.schedule?(id) || ClientId.unattended_delegate?(id)
 
-      saved unless origin.human? || ClientId.delegate?(id)
+      saved unless here?(origin) || ClientId.delegate?(id)
     end
+
+    # Whether the owner (or another person) just wrote the turn's words: only
+    # the owner's turn can forward, so a forward's (ClientId.forward?) too.
+    def here?(origin) = origin.human? || ClientId.forward?(origin.client_id)
+    private_class_method :here?
 
     # The minutes a question of +turn+ waits, read now: the session's own
     # setting (chi --set), else config.yml's. 0 or less, and a value that is

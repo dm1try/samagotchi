@@ -62,6 +62,13 @@ RSpec.describe Samagotchi::UnansweredLimit do
       expect(people.select { |id| unattended?(id) }).to eq([])
     end
 
+    it "is never a turn the owner's own words were forwarded into: they wrote them just now" do
+      schedule_on(session.id)
+      session.unattended = true
+      expect(Samagotchi::Schedules).not_to receive(:runs_against?)
+      expect(unattended?("forward:ab12cd34")).to be(false)
+    end
+
     it "is not an agent's turn while the schedules can't be read" do
       schedule_on(session.id)
       File.write(schedules.path, "{ not json")
@@ -73,9 +80,9 @@ RSpec.describe Samagotchi::UnansweredLimit do
   describe ".mark" do
     def mark(client_id, saved) = described_class.mark(Samagotchi::TurnOrigin.new(client_id: client_id), saved)
 
-    it "is set by a schedule or an unattended parent, cleared by a person or an attended parent, kept by any other" do
+    it "is set by a schedule or an unattended parent, cleared by a person, a forward or an attended parent, kept by any other" do
       expect(["system:schedule:s1", "delegate:ab12cd34:unattended"].map { |id| mark(id, nil) }).to eq([true, true])
-      expect([nil, "web:t", "cli:send", "participant:p_1", "delegate:ab12cd34"].map { |id| mark(id, true) }.compact).to eq([])
+      expect([nil, "web:t", "cli:send", "participant:p_1", "forward:ab12cd34", "delegate:ab12cd34"].map { |id| mark(id, true) }.compact).to eq([])
       kept = %w[cli:answer task:t1 context:c1 child:ab12 system:reminder agent:claude]
       expect(kept.map { |id| [mark(id, true), mark(id, nil)] }.uniq).to eq([[true, nil]])
     end
