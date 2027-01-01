@@ -39,7 +39,7 @@
       "chars": 1000,
       "head": "0000000000000000",
       "kind": "tools",
-      "label": "27 declared",
+      "label": "30 declared",
       "lead": 1000,
       "len": 1000,
       "params": {
@@ -102,10 +102,19 @@
             "name": "list_sessions"
           },
           {
+            "name": "list_projects"
+          },
+          {
+            "name": "project_memory"
+          },
+          {
             "name": "send_note"
           },
           {
             "name": "ask_session"
+          },
+          {
+            "name": "forward"
           },
           {
             "name": "context_read"
@@ -250,5 +259,5 @@
   "used_memory_names": [],
   "working_directory": "/compat-fixture",
   "working_set_pins": [],
-  "written_by": "0.227.0"
+  "written_by": "0.230.0"
 }

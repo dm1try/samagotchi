@@ -27,6 +27,7 @@
       "firing_token": null,
       "pending_session_id": null,
       "pending_turn_id": null,
+      "waiting_seen_at": null,
       "failures": 0,
       "skips": 0,
       "enabled": true,

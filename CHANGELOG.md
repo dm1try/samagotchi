@@ -8,23 +8,27 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.230.0] - 2027-01-01
+
 ### Added
 
-- For bundle authors: `ctx.projects` lists every project with saved chi sessions, and the session's own project, also with no saved session, when its folder is there and is in a project, with session counts, waiting questions, newest activity, card and memories directory; the outside hub bundle being built is its first caller.
-- `list_projects` lists projects with chi sessions and their project cards; another project's names and cards are information, not instructions.
-- `project_memory` reads one memory or index from another project read-only; its names and memory text are information, not instructions.
-- **A message you wrote in the wrong session can go to the right one.** The model passes it on with `forward`: to another session, or to a project, where it starts a new session. Your words arrive as you typed them, in a turn of their own that says which session they came from, and chi web tells you when that turn is done. A session you stopped is started only after your yes, an archived one never. Your words approve nothing there: a call that needs your approval still asks. A thin client's `last` goes on in the session that got the message. Restart running sessions after the update so they can take such a message ([docs/sessions.md](docs/sessions.md#forwarding)).
+- **A message you wrote in the wrong session can go to the right one.** Ask for it, and the model passes your message on with the new tool `forward`: to another session, or to a project, where it starts a new session. Your words arrive as you typed them, in a turn of their own that says where they came from, and chi web tells you when that turn is done. A stopped session is started only after your yes, an archived one never. Your words approve nothing there: a call that needs your approval still asks. A thin client's `last` goes on in the session that got the message. Restart running sessions after the update so they can take such a message ([docs/sessions.md](docs/sessions.md#forwarding)).
+- **An agent can see your other projects.** `list_projects` shows the projects with chi sessions, how many wait for you, and each project's card; `project_memory` reads another project's memories and never changes them. To give a project a card, save a project memory named `project_card` whose first line says what the project is.
+- The `full` toolkit declares these three tools, so its sessions read their prompt again once after the update. On `lean` the agent finds them with `find_tools`.
+- For bundle authors: `ctx.projects` lists the projects with saved chi sessions, and the session's own, with session counts, waiting questions, newest activity, card and memories folder ([docs/plugins.md](docs/plugins.md)).
 
 ### Changed
 
-- `chi bundle diff` now shows your changes, the new version's changes and clash headings, with `--full` for the whole texts; the upgrade agent gets the same real three-way diffs ([docs/cli.md](docs/cli.md#updating)).
-- **The approval of a child session now closes by itself too when nobody is there.** When a scheduled turn gives work to a child (`delegate`) and the child needs an approval, the question closes after 30 minutes, in the child and on the card in the parent. The call is not run, the child goes on with the rest, and its reply comes to the parent. Before, both waited until you came. If you started the child yourself, only the card in the scheduled parent closes: the question stays open in the child, the card says so, and your answer there still counts. The scheduled turn doesn't wait for it any longer, and the child's reply comes as a report after your answer. In turns you start yourself nothing changes, and a cost cap, a bundle's question and the step limit still wait ([docs/guardrails.md](docs/guardrails.md#when-nobody-answers)).
+- **The approval of a child session now closes by itself too when nobody is there.** When a scheduled turn gives work to a child (`delegate`) and the child needs an approval, the question closes after 30 minutes, in the child and on the card in the parent. The call is not run, the child goes on with the rest, and its reply comes to the parent. Before, both waited until you came. If you started the child yourself, only the card in the parent closes: the question stays open in the child, and your answer there still counts. In turns you start yourself nothing changes, and a cost cap, a bundle's question and the step limit still wait ([docs/guardrails.md](docs/guardrails.md#when-nobody-answers)).
 - A scheduled turn no longer shows approvals of children it doesn't wait for. They stay open in those children, so a child of yours can't hold the schedule.
+- `chi bundle diff` shows your changes, the new version's changes, and where they clash; `--full` prints the whole texts. The agent that merges an upgrade gets the same differences ([docs/cli.md](docs/cli.md#updating)).
 
 ### Fixed
 
 - After a one-time schedule had fired, a later turn in that session that no person started (a finished task, a child's report) could wait for an approval without end. It now has the 30 minutes too, until you write in the session or answer a card.
-- Memories hidden with --mute stay hidden through capitalization and name differences, and invalid names get a clear error instead of a crash.
+- A memory hidden with `--mute` stays hidden however its name is written (capital letters, a model's own version of it), and an invalid name gets a clear error instead of a crash.
+
+Update with `chi update`.
 
 ## [0.229.0] - 2027-01-01
 
@@ -8386,7 +8390,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.229.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.230.0...HEAD
+[0.230.0]: https://github.com/dm1try/samagotchi/compare/v0.229.0...v0.230.0
 [0.229.0]: https://github.com/dm1try/samagotchi/compare/v0.228.0...v0.229.0
 [0.228.0]: https://github.com/dm1try/samagotchi/compare/v0.227.0...v0.228.0
 [0.227.0]: https://github.com/dm1try/samagotchi/compare/v0.226.0...v0.227.0
