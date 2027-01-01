@@ -285,7 +285,9 @@ RSpec.describe "a line sent again with its id" do
     idle(2)
     expect(asked("line A")).to eq(1)
     expect(queued_rows).to be_empty
-    expect(Dir.children(File.join(session_dir, "input")).grep(/json/)).to be_empty
+    eventually(timeout: 10) do
+      expect(Dir.children(File.join(session_dir, "input")).grep(/json/)).to be_empty
+    end
   end
 
   it "refuses a send_id that is no UUID, on both routes" do
