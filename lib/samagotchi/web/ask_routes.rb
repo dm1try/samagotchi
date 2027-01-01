@@ -16,6 +16,7 @@ require_relative "../session_access/exchange"
 require_relative "../session_access/exchange/token"
 require_relative "../reply_for"
 require_relative "../turn_anchors"
+require_relative "ask_follow"
 require_relative "last_ask"
 require_relative "request_body"
 
@@ -29,6 +30,8 @@ module Samagotchi
     # helpers (json_response, body_hash, wait_result_json, busy_json,
     # parent_gate, owned_by_tui, refused_delivery, record_history, …) answer.
     module AskRoutes
+      include AskFollow
+
       # One ask answers within this many seconds from its request's start,
       # whatever it waits for (a continue in flight, the Bridge of a worker
       # starting, the wait's slice): a proxy or a Shortcut with a 60 s limit
@@ -308,6 +311,7 @@ module Samagotchi
 
           json = wait_result_json(result, session_access.parent_strategy(outcome.session_id), reply_for: reply_for)
                  .merge(session_id: outcome.session_id)
+          json = follow(outcome.session_id, result, reply_for, json)
           json[:asked] = outcome.asked if outcome.asked && outcome.asked != outcome.session_id
           json[:token] = SessionAccess::Exchange::Token.carrying(outcome.token, reply_for) if outcome.token
           json[:request_id] = request_id if request_id
@@ -371,6 +375,11 @@ module Samagotchi
         return error_response(503, "server_stopping", "chi web is stopping; wait again") if result.status == :canceled
 
         json = wait_result_json(result, session_access.parent_strategy(full), reply_for: reply_for).merge(session_id: full)
+        json = if reply_for && SessionAccess::Exchange::Token.followed?(body["token"])
+                 followed_json(json, full, target.turn, result, reply_for)
+               else
+                 follow(full, result, reply_for, json)
+               end
         json[:token] = body["token"] if result.status == :timeout
         json_response(200, json)
       rescue SessionAccess::Exchange::Token::Invalid => e
@@ -406,7 +415,8 @@ module Samagotchi
       # {error: server_stopping | not_found | wait_failed, detail} in place
       # of reply (an answer retried would be 409). +reply_for+: the pending
       # turn's (its saved opener's, read before the answer went in), which
-      # shapes the reply and rides its token.
+      # shapes the reply and rides its token. A reply that follows a
+      # forwarded message (AskFollow) has a session_id of its own.
       def answered_wait(id, question_id, start, seconds, answered:, reply_for: nil)
         head = answered ? { status: "answered" } : { status: "not_pending", answered_here: false }
         head = { **head, session_id: id, id: question_id }
@@ -418,6 +428,7 @@ module Samagotchi
 
         reply = wait_result_json(result, session_access.parent_strategy(id), reply_for: reply_for)
         reply[:token] = SessionAccess::Exchange::Token.dump(id, target, reply_for: reply_for) if result.status == :timeout
+        reply = follow(id, result, reply_for, reply)
         json_response(200, { **head, reply: reply })
       rescue ArgumentError => e # deleted while waiting
         answer_wait_error(head, "not_found", e.message)

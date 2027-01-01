@@ -9,6 +9,22 @@ RSpec.describe Samagotchi::Web::SpokenAnswer do
 
   def question(text, options: nil, **fields) = Samagotchi::PendingQuestion.new(id: "q1", question: text, options: options, **fields)
 
+  describe ".ended" do
+    def result(status, **) = Samagotchi::ReplyWait::Result.new(status: status, **)
+
+    it "says in a sentence how a wait ended that has no text, without a command to type" do
+      { result(:done) => "the turn ended with no visible answer.",
+        result(:no_reply, outcome: "failed") => "the turn failed.",
+        result(:no_reply, outcome: "exhausted", limit: 5) => "the turn ran out of iterations (5 steps) before it answered.",
+        result(:no_reply) => "the turn ended without a reply (canceled, failed or empty).",
+        result(:stopped) => "the session was stopped.",
+        result(:worker_gone) => "its worker is gone.",
+        result(:error) => "its worker failed." }.each do |ended, words|
+        expect(described_class.ended(ended)).to eq(words)
+      end
+    end
+  end
+
   describe ".question" do
     it "is the question, then its choices; no choices without options" do
       expect(described_class.question(question("Gross or net prices?", options: %w[gross net]), voice))

@@ -125,6 +125,9 @@ module Samagotchi
       LogLine.escape_controls(LogLine.clean(text.to_s)).gsub(/\s+/, " ").strip
     end
 
+    # The name a person knows +session+'s project by: its folder's, one line.
+    def folder_name(session) = one_line(File.basename((session.project_root || session.working_directory).to_s))
+
     # Whether +root+ is an existing folder and its own project root.
     def valid_root?(root)
       return false unless root.is_a?(String) && !root.empty?

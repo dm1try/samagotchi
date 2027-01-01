@@ -289,8 +289,7 @@ module Samagotchi
       end
 
       def folder_name(id)
-        session = Session.load(id, state_dir: @state_dir, messages: false)
-        Projects.one_line(File.basename((session.project_root || session.working_directory).to_s))
+        Projects.folder_name(Session.load(id, state_dir: @state_dir, messages: false))
       end
 
       def to_project(given, words)

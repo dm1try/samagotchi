@@ -14,7 +14,7 @@ module Samagotchi
   # = {"to": [{"session", "turn", "at"}, …]}, beside the session's other
   # per-input records. It belongs to the turn, not to a client: whoever
   # waited for that turn can go on waiting for the one it handed the message
-  # to (chi web's Web::AskRoutes#follow). Written before the turn ends, kept
+  # to (Web::AskFollow). Written before the turn ends, kept
   # SessionInbox::TOMBSTONE_MAX_AGE. It only says where a message went:
   # reading it sends nothing.
   module ForwardedTurn

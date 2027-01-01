@@ -571,6 +571,17 @@ RSpec.describe Samagotchi::Web::App, "a participant's turn", :participants_insta
       expect(call("/api/sessions/#{session.id}/wait/prepare", body: { turn: "e-1" }).last["last_turn_id"]).to eq("e-1")
     end
 
+    it "answers their own turn's wait as it is when that turn has a record of a forward" do
+      turn({ prompt: "Is step 3 safe?" })
+      FileUtils.mkdir_p(session_dir = Samagotchi::Session.session_dir(session.id, state_dir: state_dir))
+      target = SecureRandom.uuid
+      Samagotchi::ForwardedTurn.record(session_dir, "e-1", to: target, to_turn: "s1")
+      allow(access).to receive(:wait_reply).and_return(Samagotchi::ReplyWait::Result.new(status: :done, text: "Sent on.", turn_id: "e-1"))
+
+      status, body = call("/api/sessions/#{session.id}/wait", body: { turn: "e-1", reply_for: "voice" })
+      expect([status, body]).to eq([200, { "status" => "done", "text" => "Sent on.", "turn_id" => "e-1" }])
+    end
+
     def wait_on(result)
       turn({ prompt: "q" })
       allow(access).to receive(:wait_reply).and_return(result)
