@@ -113,7 +113,7 @@ module LLMContextBench
         o.on("--dry-run", "with --live: count the requests and tokens, call nothing") { options.dry_run = true }
       end
       rest = parser.parse(@argv)
-      options.dir = File.expand_path(rest.first || @env[ENV_DIR] || Samagotchi::Session.default_sessions_dir)
+      options.dir = File.expand_path(rest.first || @env[ENV_DIR] || Samagotchi::Session.default_state_dir(env: @env))
       options
     rescue OptionParser::ParseError => e
       @err.puts "llm_context_bench: #{e.message}\n#{parser}"
