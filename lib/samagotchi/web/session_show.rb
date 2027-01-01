@@ -32,9 +32,10 @@ module Samagotchi
     # worker's turn snapshot and state snapshot (both nil without one), the
     # messages shown (the snapshot's, else the file's) and the stream cursor
     # the page goes on from (+event_seq+, and the snapshot's +event_id+
-    # `<seq>-<epoch>`), and how the snapshot read went (+live_read+: "ok",
-    # "failed" or "none"). Each assembler makes its own payload from it.
-    ShowReads = Data.define(:id, :session, :turn_snapshot, :state, :event_seq, :event_id, :raw_messages, :live_read) do
+    # `<seq>-<epoch>`), how the snapshot read went (+live_read+: "ok",
+    # "failed" or "none") and how long it took (+snapshot_ms+). Each
+    # assembler makes its own payload from it.
+    ShowReads = Data.define(:id, :session, :turn_snapshot, :state, :event_seq, :event_id, :raw_messages, :live_read, :snapshot_ms) do
       # The turn in progress, as the worker's snapshot has it (nil: none).
       def current_turn = turn_snapshot && turn_snapshot["current_turn"]
 
@@ -63,6 +64,8 @@ module Samagotchi
       # timeout) won't answer the next one either. A quicker failure (a 500,
       # a refused connect) may be over, so event_seq is still asked for.
       SLOW_FAILURE_SECONDS = 5
+      # A full read that took this long is logged at info (#log_slow_show).
+      SLOW_SHOW_MS = 500
 
       private
 
@@ -75,13 +78,28 @@ module Samagotchi
         return handle_timing_read(id) if req.GET["timing"] == "1"
         return handle_brief_read(id) if req.GET["brief"] == "1"
 
+        started = snapshot_clock
         session = @session_class.load(id, state_dir: default_state_dir)
         # A tab opened at a chi scratch session's id: its terminal's alone.
         # (The light re-reads come after a full read only.)
         return scratch_refused(id) if session.scratch
 
-        owner_show(req, show_reads(id, session))
+        reads = show_reads(id, session)
+        owner_show(req, reads).tap { |response| log_slow_show(reads, response, ms_since(started)) }
       end
+
+      # One info record for a full read that took SLOW_SHOW_MS or more: the
+      # whole, the worker's snapshot read and the rest (the file, the
+      # payload and its JSON), the answer's bytes and whether a turn runs.
+      # The page's side of a slow open is `open_slow` (PushRoutes).
+      def log_slow_show(reads, response, took)
+        return if took < SLOW_SHOW_MS
+
+        Log.info(:web, "show_slow", sid: reads.id, ms: took, snapshot_ms: reads.snapshot_ms, rest_ms: took - reads.snapshot_ms,
+                                    bytes: response[1]["Content-Length"].to_i, running: !reads.current_turn.nil?)
+      end
+
+      def ms_since(started) = ((snapshot_clock - started) * 1000).round
 
       # The reads a session's show is made of, whoever it is for (ShowReads).
       # Read-only preview: selecting a session never spawns a worker.
@@ -96,7 +114,9 @@ module Samagotchi
       # behind it, all at one event_seq the client streams on from.
       # @return [ShowReads]
       def show_reads(id, session)
+        started = snapshot_clock
         live, live_read, slow = live_snapshot(id)
+        snapshot_ms = ms_since(started)
         turn_snapshot = live && live["snapshot"]
         state = live && live["session_state_snapshot"]
         ShowReads.new(
@@ -108,7 +128,8 @@ module Samagotchi
           # instead of taking the seq as its own. Only the snapshot has it.
           event_id: turn_snapshot && turn_snapshot["event_id"],
           raw_messages: live_or_saved_messages(turn_snapshot, session),
-          live_read: live_read
+          live_read: live_read,
+          snapshot_ms: snapshot_ms
         )
       end
 
@@ -145,7 +166,7 @@ module Samagotchi
         [nil, "failed", elapsed >= SLOW_FAILURE_SECONDS]
       end
 
-      # Seconds on the clock a snapshot read is timed by (specs drive it).
+      # Seconds on the clock a read is timed by (specs drive it).
       def snapshot_clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
       # Every finished turn of +reads+ drawn from a line (a real one, else

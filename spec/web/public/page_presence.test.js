@@ -192,3 +192,11 @@ test("presenceSender: a beacon (JSON) when leaving, else the api; errors swallow
   assert.deepEqual(fallback, ["/api/push/presence", "/api/push/presence"]);
   await new Promise((r) => setImmediate(r));
 });
+
+test("a slow open goes with a report of its own, once", () => {
+  const p = fakePage({ front: true });
+  p.reports.length = 0;
+  p.presence.slowOpen({ id: "s1", ms: 1500 });
+  p.presence.ask();
+  assert.deepEqual(p.reports, [{ page: "page-1", front: true, slow_open: { id: "s1", ms: 1500 } }, { page: "page-1", front: true }]);
+});

@@ -193,7 +193,8 @@ no line for (an older worker's, one from before drawings, a dropped one) gets on
   failed one logs `web live_snapshot_failed` with the why — the Bridge's status, or no reply at all (a refused
   connect, a timeout, a cut reply; the record's ms tells them apart) — and the elapsed ms, so a page showing a running session with nothing on its
   stage can be told from a stream that replayed the turn's end; the page's `stage_missing.js` reads the key
-  (internals/web-frontend.md, "A running session without a turn"). Participants get the same key.
+  (internals/web-frontend.md, "A running session without a turn"). Participants get the same key. An owner's full read
+  of `SLOW_SHOW_MS` (500 ms) or more logs `web show_slow` at info: the snapshot read and the rest apart.
 - **The show's waiting messages.** `queued` (and its `turn_enqueued` events in `replay`) is `SessionShow#queued_prompts`:
   the snapshot's `queued` entries whose input file is gone, then the files that wait in `input/`
   (`SessionInbox.waiting_inputs`, which only reads: chi web never claims, renames or deletes one), an id in both once,
