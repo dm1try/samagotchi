@@ -213,6 +213,8 @@ module Samagotchi
         # Always on and never grouped: who made it and its note.
         mark[:by] = edit.by
         mark[:note] = edit.note
+      when LLMContextEdit::CUT
+        mark[:by] = edit.by
       else
         key = [edit.note, edit.by, edit.staged_at]
         if first.key?(key)
@@ -227,9 +229,9 @@ module Samagotchi
       mark
     end
 
-    # +output+'s ✂ mark (+marks+ by +id+); an applied stale stub or a
-    # user's drop says what it frees: its output, ~chars/4.
-    WHOLE_STUBS = %w[stale drop].freeze
+    # +output+'s ✂ mark (+marks+ by +id+); an applied stale stub, a user's
+    # drop or chi's cut says what it frees: its output, ~chars/4.
+    WHOLE_STUBS = %w[stale drop cut].freeze
 
     def mark_of(id, marks, output)
       mark = marks[id]

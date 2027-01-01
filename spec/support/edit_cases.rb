@@ -153,6 +153,12 @@ module EditCases
     conversation
   end
 
+  # chi's own cut (LLMContextCut) of +texts+' outputs: {id => what the model reads instead}.
+  def cut!(conversation, texts)
+    op = Samagotchi::LLMContextBatch::Op.new(kind: :cut, refs: texts.keys, texts: texts)
+    Samagotchi::LLMContextBatch.call(conversation, Samagotchi::LLMContextBatch::Request.new(ops: [op], note: ""), actor: "chi")
+  end
+
   # Every staged edit marked applied (as the apply rule saves them).
   def applied!(conversation)
     conversation.each do |entry|

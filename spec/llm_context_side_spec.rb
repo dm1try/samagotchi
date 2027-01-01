@@ -87,4 +87,30 @@ RSpec.describe "LLMContextView.side" do
     expect(copy[:edits].keys).to eq(["t2"])
     expect(copy[:hidden]).to be(true)
   end
+
+  # chi's cut saves space, it hides nothing: a side request reads the whole text.
+  it "is the same Array with only a cut by chi, and a drop beside it leaves the cut output whole and unmarked" do
+    EditCases.cut!(chat, "t2" => "(removed by chi)")
+    expect(side(chat)).to equal(chat)
+    expect(Samagotchi::LLMContextView.hidden_edits(chat)).to be_empty
+
+    batch(chat, :drop, "t3", note: "noise")
+    copies = side(chat)
+    cut = chat.index { |entry| entry[:tool_ids] == ["t2"] }
+    dropped = chat.index { |entry| entry[:tool_ids] == ["t3"] }
+
+    expect(copies[cut]).to equal(chat[cut])
+    expect(copies[dropped]).to include(hidden: true)
+    expect(Samagotchi::LLMContextView.hidden_edits(chat).map { |found| found[1] }).to eq(["t3"])
+  end
+
+  it "reads the cut run whole when the entry's other run is dropped" do
+    native = EditCases.native_entries(EditCases.batch_history, :gemma4)
+    result = native.index { |entry| entry[:tool_ids] == %w[t2 t3] }
+    EditCases.cut!(native, "t2" => "(removed by chi)")
+    batch(native, :drop, "t3", note: "noise")
+
+    expect(side(native)[result][:content]).to eq(["[read] A", "[read] #{Samagotchi::LLMContextEdit::DROP_STUB}"]
+                                                   .join(Samagotchi::ToolResponse::SEPARATOR))
+  end
 end

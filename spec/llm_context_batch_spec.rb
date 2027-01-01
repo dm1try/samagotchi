@@ -289,6 +289,39 @@ RSpec.describe Samagotchi::LLMContextBatch do
     end
   end
 
+  describe ".call with a cut" do
+    def cut(texts)
+      request = described_class::Request.new(ops: [described_class::Op.new(kind: :cut, refs: texts.keys, texts: texts)], note: "")
+      described_class.call(conversation, request, actor: "chi", now: now)
+    end
+
+    it "saves each output's own text, applied at once, in one batch" do
+      result = cut("t1" => "(one)", "t2" => "(two)")
+
+      expect(result.stored).to eq(%w[t1 t2])
+      edits = [conversation[2], conversation[4]].map { |entry| Samagotchi::LLMContextEdit.on(entry).values.first }
+      expect(edits).to all(have_attributes(kind: :cut, by: "chi", note: "", applied_at: now, batch: result.batch_id))
+      expect(edits.map(&:text)).to eq(["(one)", "(two)"])
+      expect(Samagotchi::LLMContextListing.state(edits.first)).to eq("shortened by chi (#{result.batch_id})")
+    end
+
+    it "makes no row of its own (the cut's caller does), and its restore takes the whole cut back" do
+      result = cut("t1" => "(one)", "t2" => "(two)")
+      expect(described_class.notice_event(conversation, result, moment: :request)).to be_nil
+
+      edit(:restore, result.batch_id)
+      expect(conversation.none? { |entry| entry.key?(:edits) }).to be(true)
+    end
+
+    it "keeps what a drop over it replaced, so the drop's restore is the cut again" do
+      cut("t1" => "(one)")
+      edit(:drop, "t1")
+      edit(:restore, "t1")
+
+      expect(Samagotchi::LLMContextEdit.on(conversation[2])["t1"]).to have_attributes(kind: :cut, text: "(one)")
+    end
+  end
+
   describe ".call with no ops" do
     it "raises" do
       expect { described_class.call(conversation, described_class::Request.new(ops: [], note: "n"), actor: "model", now: now) }

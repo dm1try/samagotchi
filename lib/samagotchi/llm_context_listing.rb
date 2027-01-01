@@ -172,7 +172,8 @@ module Samagotchi
     # "sent", or the edit on the row and its batch (public: a plugin's rows
     # say it too, LLMContextPlugin): "forgotten (b7k2)",
     # "forgotten, staged (b7k2)", "dropped by the user (b3x9)", "edited by
-    # redact (b1c2)", "stubbed by chi" (an outdated output).
+    # redact (b1c2)", "shortened by chi (b2e0)" (its own cut), "stubbed by
+    # chi" (an outdated output).
     def state(edit)
       return "sent" unless edit
 
@@ -180,6 +181,7 @@ module Samagotchi
               when :forget then edit.applied? ? "forgotten" : "forgotten, staged"
               when LLMContextEdit::DROP then "dropped by #{edit.who}"
               when LLMContextEdit::REPLACE then "edited by #{edit.who}"
+              when LLMContextEdit::CUT then "shortened by chi"
               else "stubbed by chi"
               end
       edit.batch ? "#{words} (#{edit.batch})" : words

@@ -164,4 +164,15 @@ RSpec.describe "A fork from ctx.messages with hidden text" do
     expect_no_marks(prompt)
     expect(prompt).to include("call:execute{command:<|\"|>ls lib<|\"|>}", "(dropped by the user: old answer)")
   end
+
+  it "keeps chi's cut with its whole text, beside what is hidden" do
+    conversation = EditCases.chat_entries(items, thinking: true)
+    EditCases.cut!(conversation, "t3" => "(removed by chi)")
+    child, = fork_of(parent_with(conversation))
+    cut = child.messages.find { |entry| entry[:tool_ids] == ["t3"] }
+
+    expect_no_marks(child.messages)
+    expect(cut[:content]).to eq("[execute] lib/config.rb:9")
+    expect(Samagotchi::LLMContextEdit.on(cut)["t3"]).to have_attributes(kind: :cut, text: "(removed by chi)")
+  end
 end

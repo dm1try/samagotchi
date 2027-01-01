@@ -42,7 +42,7 @@ module Samagotchi
 
       # One edit: +id+ (the batch, else its first output's id), +by+ (as
       # saved: "model", "user", "plugin:NAME", "chi"), +kind+ ("forget",
-      # "drop", "replace"), +turn+ and +order+ (nil while waiting), +note+,
+      # "drop", "replace", "cut"), +turn+ and +order+ (nil while waiting), +note+,
       # +items+ (LLMContextNotice's: outputs, steps, answers, messages),
       # +counts+ (by noun), +freed+ and +restore_tail+ in chars, +at+ (its
       # staged_at), +waiting+ (a staged forget), +indexes+ (the entries it

@@ -75,4 +75,12 @@ RSpec.describe Samagotchi::LLMContextForms do
     expect(result.outputs.keys).to eq(["t2"])
     expect(result.outputs["t2"][:text]).to eq(Samagotchi::LLMContextEdit::DROP_STUB)
   end
+
+  it "gives a cut output the pointer the model reads, by chi, under every strategy" do
+    EditCases.cut!(chat, "t2" => "(removed by chi)")
+
+    [Samagotchi::LLMContextView::NONE, forget].each do |strategy|
+      expect(build(strategy).outputs).to match("t2" => include(text: "(removed by chi)", who: "chi", kind: "cut", order: 1))
+    end
+  end
 end

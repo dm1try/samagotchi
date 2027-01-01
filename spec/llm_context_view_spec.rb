@@ -265,6 +265,32 @@ RSpec.describe Samagotchi::LLMContextView do
       end
     end
 
+    describe "chi's own cut (sent under every strategy)" do
+      let(:cut) do
+        { "kind" => "cut", "note" => "", "by" => "chi", "staged_at" => "s", "applied_at" => "s", "batch" => "bc0c0",
+          "text" => "(removed by chi: 20 characters.)" }
+      end
+
+      it "sends the output as its pointer, under none too, and the other runs and entries as they are" do
+        conversation = [batch_calls, batch.merge(edits: { "t3" => cut })]
+        [described_class.new, described_class.new(strategy: [:stale])].each do |view|
+          sent = view.messages(conversation)
+          expect(sent.first).to equal(conversation.first)
+          expect(sent.last[:content])
+            .to eq("[read] lib/x.rb\n1: x\n\n---\n\n[shot] two images\n\n---\n\n[execute] (removed by chi: 20 characters.)")
+          expect(sent.last[:images]).to eq(batch[:images])
+        end
+      end
+
+      it "is an edit that is always sent and hides nothing" do
+        entry = batch.merge(edits: { "t3" => cut })
+        expect(Samagotchi::LLMContextEdit.always_sent_on?(entry)).to be(true)
+        expect(Samagotchi::LLMContextEdit.drop_on?(entry)).to be(false)
+        expect(described_class.new.sends?(Samagotchi::LLMContextEdit.on(entry)["t3"])).to be(true)
+        expect(Samagotchi::LLMContextEdit.always_sent_on?(batch)).to be(false)
+      end
+    end
+
     it "sends an entry whole when its runs don't match its ids, or its images can't be told apart" do
       short = batch.merge(tool_ids: %w[t1 t2], edits: { "t1" => edit("stale", "superseded") })
       uncounted = batch.except(:image_counts).merge(edits: { "t1" => edit("stale", "superseded") })
@@ -383,6 +409,13 @@ RSpec.describe Samagotchi::LLMContextEdit do
     expect(edit).not_to be_applied
     expect(edit.to_h).to eq(saved)
     expect(described_class.from_h(:t4, saved.transform_keys(&:to_sym))).to eq(edit)
+  end
+
+  it "keeps a cut's text through a save and load" do
+    cut = { "kind" => "cut", "note" => "", "by" => "chi", "staged_at" => "s", "applied_at" => "s", "batch" => "bc0c0", "text" => "(removed)" }
+    edit = described_class.from_h("t4", cut)
+    expect(edit).to have_attributes(kind: :cut, text: "(removed)", stub: "(removed)")
+    expect(edit.to_h).to eq(cut)
   end
 
   it "stores an edit in a new edits Hash, so a shallow copy of the entry (a checkpoint, a fork) keeps its own" do

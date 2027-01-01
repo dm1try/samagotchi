@@ -82,6 +82,44 @@ RSpec.describe "LLM context edits on the request formats" do
     end
   end
 
+  # chi's cut shortens outputs only: every other byte of the request stays.
+  describe "chi's cut" do
+    let(:pointer) { "(removed by chi to save space)" }
+    let(:history) { EditCases.batch_history }
+    let(:short) do
+      history.map do |item|
+        item[0] == :batch ? [:batch, [item[1][0], [*item[1][1][0..2], pointer]], item[2]] : item
+      end
+    end
+
+    it "is the same native prompt as a conversation that held the pointer" do
+      %i[gemma4 qwen36].each do |name|
+        profile = Samagotchi::ModelProfile.normalize(name.to_s)
+        stored = EditCases.native_entries(history, name)
+        EditCases.cut!(stored, "t3" => pointer)
+        prompts = [view.messages(stored), EditCases.native_entries(short, name)].map do |entries|
+          Samagotchi::Prompt.format_with_images(entries, profile: profile).first
+        end
+        expect(prompts.first).to eq(prompts.last), name.to_s
+      end
+    end
+
+    it "is the same request on api: openai and api: anthropic, every call answered" do
+      adapter = Samagotchi::LLM::AnthropicMessages.new(base_url: "http://127.0.0.1:9", host_name: "msg", env: {}, retries: false)
+      [FakeChatAdapter.new(FakeChatAdapter.text("x")), adapter].each do |wire_adapter|
+        loop_ = test_chat_loop(tool_host, strip: ->(text) { text.to_s }, adapter: wire_adapter)
+        stored = EditCases.chat_entries(history, thinking: true)
+        EditCases.cut!(stored, "t3" => pointer)
+        wires = [stored, EditCases.chat_entries(short, thinking: true)].map { |entries| loop_.wire_messages(entries, reasoning: :all) }
+        expect(wires.first).to eq(wires.last)
+        bodies = wires.map { |wire| adapter.send(:request_body, wire, [], "claude-sonnet-5-5", { max_tokens: 1000 }) }
+        expect(bodies.first).to eq(bodies.last)
+        expect(anthropic_problems(bodies.first)).to eq([])
+        expect(openai_problems(wires.first)).to eq([])
+      end
+    end
+  end
+
   # Every tool message answers an open call of the assistant message
   # before it; no call or result goes as text.
   def openai_problems(wire)

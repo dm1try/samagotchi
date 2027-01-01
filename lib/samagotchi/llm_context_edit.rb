@@ -15,9 +15,11 @@ module Samagotchi
   # a checkpoint it was rolled back from.
   #
   # kind: :stale (chi saw a later read or edit supersede it), :forget
-  # (the model forgot it, its note keeping the finding) or :drop (the user
+  # (the model forgot it, its note keeping the finding), :drop (the user
   # dropped it from the working set: WorkingSetSteer; sent whatever the
-  # strategy, LLMContextView#sends?); note: what the
+  # strategy, LLMContextView#sends?) or :cut (chi shortened an old output to
+  # make room: LLMContextCut; sent whatever the strategy, but it hides
+  # nothing: a side request reads the whole text); note: what the
   # stub says; by: who made it ("chi", the model, "user"); staged_at/applied_at:
   # ISO 8601 times, applied_at nil while it waits to reach the prompt;
   # keep: the output's lines a forget keeps ([[first, last], …], as the
@@ -30,7 +32,7 @@ module Samagotchi
   # batch: the one call's short id (e.g. "b7k2") tying the entries of one
   # batch together (LLMContextBatch); saved only when there is one;
   # text: a :replace's text, what the model reads after its first line
-  # (saved only for a replace).
+  # or a :cut's pointer, all the model reads of it (saved only for those).
   #
   # Any entry may hold edits (messages-edit P2): a tool result keeps its
   # run's id as the key ("t41"); a whole entry (a user message, an answer,
@@ -57,6 +59,7 @@ module Samagotchi
       when :forget then "(forgotten) #{note}"
       when :drop then whole || plugin? ? LLMContextEdit.marked(:dropped, by, note) : LLMContextEdit::DROP_STUB
       when :replace then "#{LLMContextEdit.marked(:edited, by, note)}\n#{text}"
+      when :cut then text.to_s
       else note.to_s
       end
     end
@@ -81,16 +84,23 @@ module Samagotchi
   end
 
   class LLMContextEdit
-    KINDS = %i[stale forget drop replace].freeze
+    KINDS = %i[stale forget drop replace cut].freeze
     # A user's drop is sent whatever the strategy (no layer names it).
     DROP = :drop
     # "Send this instead": the entry or output is sent as its +text+, under
     # a first line that says who edited it and why.
     REPLACE = :replace
-    # Kinds sent whatever the strategy says (no layer names them): the
-    # always-on kinds, never staged (a drop and a replace are saved as
-    # sent); read by LLMContextView#sends? and by LLMContextEdit.drop_on?.
+    # chi's own cut (LLMContextCut): an old output sent as its +text+, a
+    # pointer to where the whole text is.
+    CUT = :cut
+    # The kinds that hide or mask (the always-on kinds), sent whatever the
+    # strategy says (no layer names them) and never staged (a drop and a
+    # replace are saved as sent): every later request to a model goes
+    # without what they cover, a side request too (LLMContextView.side).
     ALWAYS_ON = [DROP, REPLACE].freeze
+    # Every kind sent whatever the strategy (LLMContextView#sends?): those,
+    # and chi's cut, which only saves space.
+    ALWAYS_SENT = [*ALWAYS_ON, CUT].freeze
     # The key of an edit of a whole entry (a tool result keeps its id).
     SELF = "self"
     USER = "user"
@@ -163,7 +173,7 @@ module Samagotchi
           keep_offset: field.call(:keep_offset).is_a?(Integer) ? [field.call(:keep_offset), 0].max : 0,
           was: field.call(:was).is_a?(Hash) ? field.call(:was) : nil,
           batch: field.call(:batch).is_a?(String) && !field.call(:batch).empty? ? field.call(:batch) : nil,
-          text: kind == REPLACE ? field.call(:text).to_s : nil)
+          text: [REPLACE, CUT].include?(kind) ? field.call(:text).to_s : nil)
     end
 
     # Saved keep ranges as [[first, last], …]: pairs of positive Integers,
@@ -201,15 +211,22 @@ module Samagotchi
       end
     end
 
-    # Whether +entry+ holds a saved always-on edit (applied or not): the
-    # cheap check LLMContextView#messages makes under none.
-    def self.drop_on?(entry)
+    # Whether +entry+ holds a saved edit that hides or masks (ALWAYS_ON;
+    # applied or not).
+    def self.drop_on?(entry) = holds?(entry, ALWAYS_ON)
+
+    # Whether +entry+ holds a saved edit that is sent under every strategy
+    # (ALWAYS_SENT): the cheap check LLMContextView#messages makes under none.
+    def self.always_sent_on?(entry) = holds?(entry, ALWAYS_SENT)
+
+    def self.holds?(entry, kinds)
       saved = entry[:edits]
       saved.is_a?(Hash) && saved.each_value.any? do |hash|
         # both-keys: a nested hash, symbols when made and strings after a reload
-        hash.is_a?(Hash) && ALWAYS_ON.include?((hash["kind"] || hash[:kind]).to_s.to_sym)
+        hash.is_a?(Hash) && kinds.include?((hash["kind"] || hash[:kind]).to_s.to_sym)
       end
     end
+    private_class_method :holds?
 
     # The edits saved on +entry+, by id.
     # @return [Hash{String => LLMContextEdit}]

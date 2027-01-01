@@ -245,6 +245,13 @@ RSpec.describe Samagotchi::WorkingSet do
     end
   end
 
+  it "does not hold a read chi cut as live: the model can't see it" do
+    cut = edit("cut", "").merge("by" => "chi", "text" => "(removed by chi)")
+    conversation = [head, *read_turn("lib/cart.rb", "c1", "t1", edits: { "t1" => cut }), *read_turn("lib/tax.rb", "c2", "t2")]
+
+    expect(states(conversation)).to eq(cart => "forgotten", tax => "live")
+  end
+
   describe "dropped (the user's drop, always on)" do
     let(:drop) { edit("drop", "").merge("by" => "user") }
 
