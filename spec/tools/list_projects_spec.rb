@@ -156,6 +156,15 @@ RSpec.describe Samagotchi::Tools::ListProjects do
     expect(out).to include("\\e", "\\u0000", "\\u2028", "bad\\u000aname")
   end
 
+  it "loads the caller's session once when resolving its project" do
+    own = session_in(project("alpha"))
+    allow(Samagotchi::Session).to receive(:load).and_call_original
+
+    described_class.call("", peers: peers_for(own))
+
+    expect(Samagotchi::Session).to have_received(:load).once
+  end
+
   it "needs to know its own session" do
     expect(described_class.call("", peers: nil)).to start_with("Error:")
   end
