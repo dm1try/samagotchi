@@ -115,12 +115,13 @@ token's (`Exchange::Token`'s `f`, `Token.reply_for`) for `/wait`, the pending tu
 **Following a forwarded message** (`Web::AskFollow#follow`, for `/ask`, the create, `/wait` on a token and `/answer`'s
 reply). `Forward` records the session and turn a message went to beside the turn that sent it
 (`ForwardedTurn`, `input/forwarded/<enqueued_id>`: the delivery's own id, never one guessed from the target). When a
-wait with capabilities ends (`done`, `no_reply`) on a turn with exactly one such record, its answer is that turn's
-sentence with a token for the target's turn: `Target.wait_only(start, requested: turn).with(queued: true)` over
-`prepare_wait(question_id: nil)`, so a question the target asked before the token was made is still its answer. The
-token's `w: true` marks such a wait: its texts carry the target's folder name (`Web::SpokenAnswer`, the name read each
-time) and it is never followed again. It only reads, so a retry sends nothing; a target that can't be read leaves the
-answer as it was. `LastAsk` keeps the session that was asked. A participant's wait (`participant_wait`) never gets here.
+wait with capabilities ends (`done`, `no_reply`) on a turn with exactly one such record, its answer is chi's "Sent to
+<folder>." (`SpokenAnswer.sent_to`, never that turn's words) with a token for the target's turn:
+`Target.wait_only(start, requested: turn).with(queued: true)` over `prepare_wait(question_id: nil)`, so a question the
+target asked before the token was made is still its answer. The token's `w: true` marks such a wait: its texts carry
+the target's folder name (`Web::SpokenAnswer`, the name read each time) and it is never followed again. It only reads,
+so a retry sends nothing; a target that can't be read leaves the answer as it was. `LastAsk` keeps the session that
+was asked. A participant's wait (`participant_wait`) never gets here.
 **The next ask of `last` answers a question** (`Web::AskAnswer#answer_heard`, feature `ask_last_answers`). Every answer
 with capabilities passes `AskRoutes#spoken` as it goes out (`/ask`, the create, `/wait` on a token, `/answer`'s reply):
 it writes the question it asks into `last_ask.json`'s `heard` (`LastAsk.hear`: session, question id, time), or clears it

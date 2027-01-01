@@ -42,6 +42,9 @@ RSpec.describe Samagotchi::Web::App, "following a forwarded message" do
   let(:token_module) { Samagotchi::SessionAccess::Exchange::Token }
   let(:question) { { id: "q1", question: "Gross or net prices?", options: %w[gross net] } }
   let(:today) { %w[status text file outcome limit error_kind retryable cancel_reason stopped_by kept_steps turn_id origin question parent_strategy] }
+  # What the hub's model says after a forward: too long, and wrong for a
+  # client that waits for the answer itself.
+  let(:hub_words) { "Your question went to the shop session, which starts a turn now. Go on there for the answer." }
 
   before { allow(Process).to receive(:spawn).and_return(12_345) }
 
@@ -96,8 +99,8 @@ RSpec.describe Samagotchi::Web::App, "following a forwarded message" do
     end
   end
 
-  # The hub's turn forwards to shop's turn s1 and says so.
-  def hub_forwards(text = "Sent to shop.")
+  # The hub's turn forwards to shop's turn s1 and says +text+.
+  def hub_forwards(text = hub_words)
     worker do |_id, turn|
       forwarded(hub, turn, shop, "s1")
       text ? reply(hub, turn, text) : update(hub, last_turn: last_turn(turn, outcome: "completed"))
@@ -109,8 +112,8 @@ RSpec.describe Samagotchi::Web::App, "following a forwarded message" do
     ask(hub.id, body).last
   end
 
-  it "answers the forwarding turn's own sentence, and the token of the turn that runs the message" do
-    hub_forwards("**Sent** to shop.")
+  it "says where the message went, not the forwarding turn's words, with the token of the turn that runs the message" do
+    hub_forwards
     status, answer = ask(hub.id, body)
 
     expect(status).to eq(200)
@@ -125,7 +128,7 @@ RSpec.describe Samagotchi::Web::App, "following a forwarded message" do
     expect(wait(answer)).to include("status" => "done", "text" => "From shop: Three lamps are 90 euros.", "session_id" => shop.id)
   end
 
-  it "says where the message went itself when the forwarding turn left no text, failed or was stopped" do
+  it "says the same when the forwarding turn left no text, failed or was stopped" do
     hub_forwards(nil)
     expect(ask(hub.id, body).last).to include("status" => "timeout", "text" => "Sent to shop.", "session_id" => shop.id)
 
@@ -156,14 +159,12 @@ RSpec.describe Samagotchi::Web::App, "following a forwarded message" do
       expect(wait(followed)).to include("status" => "waiting_for_answer", "needs" => "detail", "text" => "chi needs an approval: open it on a full screen.")
     end
 
-    it "of an older turn is not followed: the hub's sentence says what the message waits for" do
+    it "of an older turn is not followed: the answer says where the message went and what it waits for" do
       runs(shop, "older", pending_question: question)
       expect(followed).to include("status" => "done", "session_id" => hub.id,
                                   "text" => "Sent to shop. shop waits for your answer to another question first.")
-      hub_forwards("Sent to shop")
-      expect(ask(hub.id, body.merge(request_id: "r2")).last["text"]).to eq("Sent to shop. shop waits for your answer to another question first.")
       hub_forwards(nil)
-      expect(ask(hub.id, body.merge(request_id: "r3")).last["text"]).to eq("Sent to shop. shop waits for your answer to another question first.")
+      expect(ask(hub.id, body.merge(request_id: "r2")).last["text"]).to eq("Sent to shop. shop waits for your answer to another question first.")
     end
 
     it "of an older turn that comes up while we wait is said in place of still working" do
@@ -219,7 +220,7 @@ RSpec.describe Samagotchi::Web::App, "following a forwarded message" do
       worker do |id, turn|
         hub_session = Samagotchi::Session.load(id, state_dir: state_dir)
         forwarded(hub_session, turn, shop, "s1")
-        reply(hub_session, turn, "Sent to shop.")
+        reply(hub_session, turn, hub_words)
       end
       answers = Array.new(2) { call("/api/sessions", body: { **body, dir: hub.working_directory }) }
 
@@ -249,7 +250,7 @@ RSpec.describe Samagotchi::Web::App, "following a forwarded message" do
       answer = ask(hub.id, body.merge(timeout: 0.05)).last
       expect(answer).to include("status" => "timeout", "text" => nil, "session_id" => hub.id)
       forwarded(hub, key, shop, "s1")
-      reply(hub, key, "Sent to shop.")
+      reply(hub, key, hub_words)
       expect(wait(answer)).to include("status" => "timeout", "text" => "Sent to shop.", "session_id" => shop.id, "forwarded_from" => hub.id)
     end
 
@@ -260,7 +261,7 @@ RSpec.describe Samagotchi::Web::App, "following a forwarded message" do
       allow(app).to receive(:bridge_client).with(hub.id).and_return(client)
       allow(client).to receive(:answer) do
         forwarded(hub, "t1", shop, "s1")
-        reply(hub, "t1", "Sent to shop.")
+        reply(hub, "t1", hub_words)
         Samagotchi::BridgeClient::Response.new(status: 200, body: "{}")
       end
 
@@ -273,7 +274,7 @@ RSpec.describe Samagotchi::Web::App, "following a forwarded message" do
   end
 
   describe "the answer as it was" do
-    let(:as_before) { [{ "status" => "done", "text" => "Sent to shop.", "session_id" => hub.id }, [*today, "session_id", "request_id"]] }
+    let(:as_before) { [{ "status" => "done", "text" => hub_words, "session_id" => hub.id }, [*today, "session_id", "request_id"]] }
 
     # The answer's values that tell, and its keys in their order.
     def answer_to(body)
@@ -290,7 +291,7 @@ RSpec.describe Samagotchi::Web::App, "following a forwarded message" do
       [[], [[shop, "s1"], [hub, "s2"]], [[shop, nil]]].each_with_index do |sent, index|
         worker do |_id, turn|
           sent.each { |to, to_turn| forwarded(hub, turn, to, to_turn) }
-          reply(hub, turn, "Sent to shop.")
+          reply(hub, turn, hub_words)
         end
         expect(answer_to(body.merge(request_id: "p#{index}"))).to eq(as_before)
       end
