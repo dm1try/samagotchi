@@ -70,6 +70,24 @@ module Samagotchi
         Projects.group(entries, extra_roots: [root])
       end
 
+      # The one of +rows+ (.project_rows) +requested+ names: a name or a
+      # folder as list_projects shows them (project_memory, forward).
+      # @return [Hash, String] the row, or the "Error: …" line
+      def self.find_project(rows, requested)
+        folder = File.expand_path(requested)
+        folder = File.realpath(folder) if File.directory?(folder)
+        matches = rows.select do |row|
+          row[:root] == folder || row[:name] == requested ||
+            Projects.one_line(Paths.tilde(row[:root])) == requested || Projects.one_line(row[:name]) == requested
+        end
+        names = rows.map { |row| Projects.one_line(row[:name]) }.uniq.join(", ")
+        return "Error: unknown project '#{Projects.one_line(requested)}'; list_projects shows: #{names}" if matches.empty?
+        return matches.first if matches.one?
+
+        folders = matches.map { |row| Projects.one_line(Paths.tilde(row[:root])) }.join(", ")
+        "Error: project '#{Projects.one_line(requested)}' is ambiguous: #{folders}; use a folder from list_projects"
+      end
+
       def self.session_entries(peers)
         state_dir = peers.state_dir || Session.default_state_dir
         cache = {}

@@ -33,7 +33,7 @@ module Samagotchi
         requested = project.to_s.strip
         return "Error: give a project from list_projects" if requested.empty?
 
-        row = select_project(ListProjects.project_rows(peers), requested)
+        row = ListProjects.find_project(ListProjects.project_rows(peers), requested)
         return row if row.is_a?(String)
 
         dir = MemoryPaths.project_dir(cwd: row[:root])
@@ -53,22 +53,6 @@ module Samagotchi
       rescue StandardError => e
         "Error: #{Projects.one_line(e.message)}"
       end
-
-      def self.select_project(rows, requested)
-        folder = File.expand_path(requested)
-        folder = File.realpath(folder) if File.directory?(folder)
-        matches = rows.select do |row|
-          row[:root] == folder || row[:name] == requested ||
-            Projects.one_line(Paths.tilde(row[:root])) == requested || Projects.one_line(row[:name]) == requested
-        end
-        names = rows.map { |row| Projects.one_line(row[:name]) }.uniq.join(", ")
-        return "Error: unknown project '#{Projects.one_line(requested)}'; list_projects shows: #{names}" if matches.empty?
-        return matches.first if matches.one?
-
-        folders = matches.map { |row| Projects.one_line(Paths.tilde(row[:root])) }.join(", ")
-        "Error: project '#{Projects.one_line(requested)}' is ambiguous: #{folders}; use a folder from list_projects"
-      end
-      private_class_method :select_project
 
       def self.read_named(name, dir, model_key, fallback_model_key, muted)
         raise ReadError, "read one memory name at a time" if name.include?(",")
