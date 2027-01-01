@@ -4,14 +4,15 @@ The user side is [bundles.md](../bundles.md#the-knowledge-bundle). The code is `
 `plugin.rb` (the tools, `/knowledge`, the hooks) and its parts, loaded first in this order: `store.rb` (`Store`),
 `query.rb` (`Query`), `chunker.rb` (`Chunker`), `adapters.rb` (`FolderAdapter`, `MemoriesAdapter`),
 `chi_adapters.rb` (`SessionsAdapter`, `ContextAdapter`), `github.rb` (`GithubAdapter`), `catalog.rb` (`Catalog`),
-`refresh.rb` (`Refresh`), `query_log.rb` (`QueryLog`), `vectors.rb` (`Vectors`), `embedder.rb` (`Embedder`), `move.rb` (project moves). It is written only against the plugin API: the core seams it
+`refresh.rb` (`Refresh`), `query_log.rb` (`QueryLog`), `vectors.rb` (`Vectors`),
+`fast_scan.rb` (`FastScan`), `embedder.rb` (`Embedder`), `move.rb` (project moves). It is written only against the plugin API: the core seams it
 needs are `chi.tool(declare:)` ([plugins.md](../plugins.md#declare-which-kits-declare-it); the three seats are in
 [engine.md](engine.md#toolsurface)), `ctx.project`, `ctx.sessions.list` / `present_ids` (`SessionStats.summaries`,
 the listing reflect's counts read too), `ctx.redact` and `ctx.context.snapshots`.
 
 ## The store: the sqlite3 CLI
 
-One SQLite file per catalog, `index.db`, through the system `sqlite3` CLI (no gem: nothing to build on a user's
+One SQLite file per catalog, `index.db`, through the system `sqlite3` CLI (no SQLite gem: nothing to build on a user's
 machine or a pod). Every run is
 
 ```
@@ -246,7 +247,8 @@ sources, since, hits, top (pointers), stale (names), ms, author (owner|participa
 session's previous search in this turn, in any catalog; `null` for a turn's first: kept apart from the follow-up
 count, cleared by `before_turn`, so a line with the key is one "searched again" can be said of exactly), and, only when `embed_url` is
 set, `rank` (`words` | `meaning`), `meaning_rank` (`and` | `or_fill`, on a `meaning` line only), `embed_ms` (the query's embedding) and `scan_ms` (the vector read, scan and
-re-rank: how a catalog outgrowing meaning search's v1 shows). An `after_tool_call` hook
+re-rank: how a catalog outgrowing meaning search's v1 shows), and `scan: "c"` only when the chi-knowledge-ext gem did
+the scan (a line without it says nothing of who scanned: a worker of an older release never writes it). An `after_tool_call` hook
 appends the **next 3 tool calls of the same turn** after a search, raw: `{after: <the search's at>, tool, arg}`
 (`arg`, at most 200 chars: a plugin tool's `path` / `name` / `url` / `open` / `query` argument; a built-in's
 target, the flattened call's (`Tools::BuiltinCalls.build`) `path`, else its main argument in `content` (`read`'s
@@ -373,8 +375,8 @@ only its timeout.
    selected sources: `find`, line `Ranked by words only: nothing is indexed yet.` (no query embedded).
 2. The query embedded (`task: search result | query: …`, timeout 2 s, the turn's cancel). A failure: `find`, line
    `Ranked by words only: <the error>.`
-3. The vector list: `short_vectors` (the search's `sources`, `since`, `skip`) → `Vectors.scan` (best 100 by the
-   256-d bytes) → `full_vectors` → `Vectors.rerank` (768 d) → the best chunk per item, the first `limit × 5`.
+3. The vector list: `short_vectors` (the search's `sources`, `since`, `skip`) → the best 100 by the
+   256-d bytes (`FastScan#scan`: `Vectors.scan`, or the gem's C; The C scan below) → `full_vectors` → `Vectors.rerank` (768 d) → the best chunk per item, the first `limit × 5`.
 4. The keyword list: the **AND pass only** (no OR fill: the vector list is the fill; in the eval the fill, merged in,
    cost 2 to 5 of 35 right answers, and the AND pass is what keeps identifiers at rank 1). With the setting
    `meaning_rank: or_fill` it is `find`'s list instead (the OR pass filling it, depth `limit × 5`), for an owner to
@@ -386,11 +388,34 @@ only its timeout.
 
 The line is the answer's last, after `Sources:`. The participant rules hold (the chi sources are dropped before
 either list), as do `open:`, `since:`, `limit:`, `catalog:`, the sweeps and the own-rows skip. `/knowledge` adds
-`meaning search: <model> · N of M chunks indexed[ · indexing now][ · last pass failed: …][ · meaning_rank "x" unknown, using and]`.
+`meaning search: <model> · N of M chunks indexed[ · indexing now][ · last pass failed: …][ · meaning_rank "x" unknown, using and][ · scan: C (chi-knowledge-ext X.Y.Z)]`.
+
+**The C scan** (`fast_scan.rb`, `Plugin::FastScan`): an optional gem, `chi-knowledge-ext`, does `Vectors.scan` in C.
+No chi gemspec or Gemfile names it, so a chi under Bundler keeps Ruby's scan. `Vectors.scan` stays the reference.
+
+- **The gem's side:** `require "chi_knowledge_ext"` defines `::ChiKnowledgeExt` with `VERSION`, `API` (1) and
+  `scan_hex(hexes, query, keep)`: the rows' hex Strings, the query's numbers, how many to keep → the indexes of the best
+  rows, best first (on a tie the lower index), all of them when `keep` is over the row count. The maths of
+  `Vectors.dot`, so equal scores; of chunks that tie at the last place it may keep another than Ruby does (Ruby's
+  order on a tie is not fixed). It raises `TypeError` or `ArgumentError` for other input.
+- **Loading:** once per plugin load, only when meaning search is on. Not installed (a `LoadError` whose `path` is the
+  gem's own, and RubyGems lists no such gem): nothing is said. Installed but not usable (not compiled for this Ruby,
+  which RubyGems passes over as if it were not there; it raises, a `ScriptError` too; another `API`; no `VERSION`):
+  one `Log.warn` `knowledge_ext_unusable`, Ruby's scan.
+- **A failed scan:** an ext that raises, or returns anything but the right number of different row indexes, is followed
+  by `Vectors.scan` on the same input. When that answers, the gem is at fault: one `Log.warn` `knowledge_ext_failed`,
+  and the gem is dropped until the plugin loads again (in practice a worker restart). When that raises too, the input is at fault: its error goes up
+  as without the gem, and the gem stays.
+- **After installing or updating the gem,** the worker must restart. `/reload knowledge` loads nothing while the bundle
+  on disk is the one that runs ("already running what is on disk"), and RubyGems in a running process doesn't see a gem
+  installed since it looked.
+- **Specs** need no gem: `spec/support/stand_in_ext.rb` puts a stand-in first on the load path (`ABSENT` for a machine
+  without it). A new spec that turns meaning search on does the same.
 
 **Costs** (measured in the eval on the Studio, 12,122 chunks, pure Ruby, nothing cached between searches): per search
 +18 ms query embedding, +50 ms reading the 256-byte vectors out of SQLite (6 MB of hex JSON), +120 ms scan, ~+10 ms
 small reads, minus the OR fill: ~240 ms against ~35 ms by words. Linear in chunks (~500 ms at 25,000). Memory:
 transient only (~6 MB JSON + 3 MB packed per search). Disk: 1 KB per chunk. First pass ~155 chunks/s (four requests
 at once, the server's `-np 4`); the server holds ~600 MB. The first follow-up when `scan_ms` grows: a per-worker
-cache of the packed vectors, keyed by a `meta` revision.
+cache of the packed vectors, keyed by a `meta` revision. The C scan takes the scan's part only, not the read: on one
+machine with 62,000 chunks the scan alone took 843 ms in Ruby and 17 ms in C, all scores equal.

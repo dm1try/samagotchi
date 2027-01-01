@@ -1,12 +1,12 @@
 ---
 name: knowledge
-version: 0.3.9
+version: 0.3.10
 scope: system
 description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog. And a Knowledge page in chi web (#/p/knowledge, chi page run knowledge): how searches went on this machine (rankings, what the agent did next, speed by week, the last searches) and each catalog's health; read-only, no model"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:cff6cf9086df2654534a329647994ee2fa6c9b8e7010541ebbad2074b58d0c56
+  sha256: sha256:e2faf729c16ae0adc5b7466cc533b87e0c97ea905d8bb73a7422c5f184a4af8f
   # Loaded in this order, before plugin.rb.
   parts:
     store.rb: sha256:2b06f74bfb16e823885a2c8b194726c6cbef51d22e2ccfea7cc2a86625996d2c
@@ -19,6 +19,7 @@ plugin:
     refresh.rb: sha256:3a1d85d182c081b4465c8f7a93fb620258de39e4d6e3a4b7040b92e7c01c2014
     query_log.rb: sha256:6f090df379e9f801cbc2f7b6813779a809fb80c025d97c62ff6d8cba0e69dd78
     vectors.rb: sha256:0225fd830df75aa0a78b92b3422065fc8e33a9debd4a35fa6cfe78d3fa02831c
+    fast_scan.rb: sha256:4601a4ec976f3ec553815b52c2a2cd8867fcbe7f78a01e4d58dd041cb180d7e1
     embedder.rb: sha256:e8e7fd78c9cf8478be670b77d769ca592c739081066cc74807359bbe8b4ef894
     move.rb: sha256:03599e56cff2d6780195b1cdbd2f10cff720db12024867d7f1b269a96586e45c
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.

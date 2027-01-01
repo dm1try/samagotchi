@@ -16,7 +16,8 @@
 # chunker.rb (Chunker), adapters.rb (FolderAdapter, MemoriesAdapter),
 # chi_adapters.rb (SessionsAdapter, ContextAdapter), github.rb (GithubAdapter),
 # catalog.rb (Catalog), refresh.rb (Refresh), query_log.rb (QueryLog),
-# vectors.rb (Vectors), embedder.rb (Embedder), and move.rb (project moves).
+# vectors.rb (Vectors), fast_scan.rb (FastScan: the scan in C with the optional
+# chi-knowledge-ext gem), embedder.rb (Embedder), and move.rb (project moves).
 # Meaning search is on only with embed_url (a loopback llama-server chi never
 # starts): words and meaning rank together, with keyword fallback and the answer
 # saying which ran; new chunks get vectors in the background. Unset, nothing runs.
@@ -97,6 +98,7 @@ class Plugin
     @mutex = Mutex.new
     Samagotchi::Log.warn(:plugins, "knowledge_unavailable", bundle: "knowledge", msg: @unavailable) if @unavailable
     @embedder, @meaning_off = meaning_search unless @unavailable
+    @fast_scan = FastScan.load if @embedder
     @meaning_rank, @rank_unknown = meaning_rank
     @passes = {}
     @warned_missing = {}
@@ -356,7 +358,7 @@ class Plugin
     query_vector = @embedder.query(query.to_s, ctx: ctx)
     embedded = clock
     rows = store.short_vectors(sources: sources, since: since, skip: skip)
-    best = Vectors.scan(rows, Vectors.head(query_vector), keep: Vectors::RESCORE)
+    best, in_c = @fast_scan.scan(rows, Vectors.head(query_vector), keep: Vectors::RESCORE)
     order = Vectors.rerank(store.full_vectors(best), query_vector)
     scanned = clock
     item_of = rows.to_h { |row| [row["chunk"], [row["source"], row["key"]]] }
@@ -374,7 +376,9 @@ class Plugin
     hits = merged.filter_map { |item| keyword[item] || rows_of[chunk_of[item]] }
     line = "Ranked by words and meaning (#{@embedder.model}#{", or-fill" if @meaning_rank == "or_fill"})."
     line += " #{total - done} chunk#{"s" unless total - done == 1} not yet indexed for meaning." if done < total
-    [hits, line, { rank: "meaning", meaning_rank: @meaning_rank, embed_ms: ms(embedded - started), scan_ms: ms(scanned - embedded) }]
+    timing = { rank: "meaning", meaning_rank: @meaning_rank, embed_ms: ms(embedded - started), scan_ms: ms(scanned - embedded) }
+    timing[:scan] = "c" if in_c
+    [hits, line, timing]
   end
 
   def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -458,6 +462,7 @@ class Plugin
     error = store.vector_meta["vec_error"]
     parts << "last pass failed: #{error}" if error
     parts << "meaning_rank #{@rank_unknown.inspect} unknown, using and" if @rank_unknown
+    parts << "scan: C (chi-knowledge-ext #{@fast_scan.version})" if @fast_scan.version
     parts.join(" · ")
   rescue Store::Error => e
     "meaning search: #{@embedder.model} · #{e.message}"
@@ -925,7 +930,7 @@ class Plugin
 
   # ── the query log ────────────────────────────────────────────────────
 
-  # +timing+: meaning search's keys (rank, meaning_rank, embed_ms, scan_ms), appended
+  # +timing+: meaning search's keys (rank, meaning_rank, embed_ms, scan_ms, scan), appended
   # only when embed_url is set. prev: the at of the same session's previous
   # search in this turn (in any catalog), null for the turn's first: a line
   # with the key is one the knowledge page can say "searched again" of.
