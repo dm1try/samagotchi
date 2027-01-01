@@ -4,11 +4,21 @@ require "fileutils"
 require "json"
 require "open3"
 require "samagotchi/testing/rspec"
+require_relative "support/stand_in_ext"
 
 # The knowledge bundle's tools and /knowledge through the kit, against the
 # real sqlite3 CLI (SAMAGOTCHI_SKIP_SQLITE=1 skips them where there is none).
 RSpec.describe "The knowledge bundle's tools", :bundle do
-  before { skip "SAMAGOTCHI_SKIP_SQLITE=1" if ENV["SAMAGOTCHI_SKIP_SQLITE"] == "1" }
+  include StandInExt
+
+  # No chi-knowledge-ext here, whatever this machine has (the C scan's own
+  # examples stand one in).
+  before do
+    skip "SAMAGOTCHI_SKIP_SQLITE=1" if ENV["SAMAGOTCHI_SKIP_SQLITE"] == "1"
+    stand_in_ext(StandInExt::ABSENT)
+  end
+
+  after { remove_stand_in_ext }
 
   let(:bundle_dir) { File.expand_path("..", __dir__) }
   let(:repo) { File.join(sandbox.root, "acme").tap { |dir| git_repo(dir) } }
@@ -460,6 +470,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       stdins << opts[:stdin_data].to_s
       original.call(*args, **opts)
     end
+    stand_in_ext('raise "no C scan with embed_url unset"')
     bundle.plugin.spawn = ->(&_pass) { raise "no embedding pass with embed_url unset" }
     out = search("SSO state cookie")
     expect(out.lines.last).to match(/\ASources: project-docs as of just now · chi-memories as of just now\z/)
@@ -476,6 +487,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
     expect(bundle.command("/knowledge")).not_to include("meaning")
     expect(bundle.http.requests).to eq([])
     expect(stdins.grep(/sha3|vec/)).to eq([])
+    expect(sandbox.log_records("knowledge_ext_unusable")).to eq([])
   end
 
   describe "meaning search (embed_url set)" do
@@ -713,6 +725,67 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(other.command("/knowledge")).to include("meaning search off: meaning search needs the sqlite3 CLI's sha3(); " \
                                                      "#{wrapper}: Parse error: no such function: sha3")
       expect(other.tool("knowledge_search", query: "login")).to include("sso.md")
+    end
+
+    describe "with the chi-knowledge-ext gem" do
+      let(:plain_line) { "meaning search: embeddinggemma-2 · 3 of 3 chunks indexed" }
+      let(:plain_keys) do
+        %w[at session_id toolkit model model_configured catalog query words sources since hits top stale ms author prev
+           rank meaning_rank embed_ms scan_ms]
+      end
+
+      # The plugin as a worker builds it on a machine with +source+ as its gem.
+      def searching_with(source)
+        stand_in_ext(source)
+        load_bundle(bundle_dir, settings: settings, host: { cwd: repo, session_id: "s-1" }).tap do |loaded|
+          loaded.plugin.spawn = ->(&pass) { pass.call }
+          serve(loaded)
+        end
+      end
+
+      def ask(on) = on.tool("knowledge_search", query: "gateway outage", catalog: "kb")
+
+      def knowledge_line(on) = on.command("/knowledge kb").lines.grep(/meaning search/).join.chomp
+
+      def ext_warnings = sandbox.log_records.select { |record| record.event.start_with?("knowledge_ext") }
+
+      before do
+        serve
+        add
+      end
+
+      it "is as it was without the gem: the log line's keys, /knowledge's line, no warning" do
+        expect(ask(bundle).lines.last).to eq("Ranked by words and meaning (embeddinggemma-2).")
+        expect(log_lines(kb_dir).last.keys).to eq(plain_keys)
+        expect(knowledge_line(bundle)).to eq(plain_line)
+        expect(ext_warnings).to eq([])
+      end
+
+      it "scans through the gem: the same answer, and the log line and /knowledge say so" do
+        without = ask(bundle)
+        fast = searching_with(StandInExt::GOOD)
+        expect(ask(fast)).to eq(without)
+        expect(ChiKnowledgeExt::CALLS).to eq([3])
+        expect(log_lines(kb_dir).last.keys).to eq([*plain_keys, "scan"])
+        expect(log_lines(kb_dir).last).to include("rank" => "meaning", "scan" => "c")
+        expect(knowledge_line(fast)).to eq("#{plain_line} · scan: C (chi-knowledge-ext 0.1.0)")
+        expect(ext_warnings).to eq([])
+      end
+
+      it "keeps the tools and the answer with a gem that doesn't load, or fails in a scan" do
+        without = ask(bundle)
+        { "raise NotImplementedError, 'no'" => "knowledge_ext_unusable",
+          StandInExt.scanning("raise 'lost'") => "knowledge_ext_failed",
+          StandInExt.scanning("[99]") => "knowledge_ext_failed" }.each_with_index do |(source, event), index|
+          broken = searching_with(source)
+          expect(broken.bundle_tools.map(&:name)).to eq(bundle.bundle_tools.map(&:name))
+          2.times { expect(ask(broken)).to eq(without) }
+          expect(log_lines(kb_dir).last.keys).to eq(plain_keys)
+          expect(knowledge_line(broken)).to eq(plain_line)
+          expect(ext_warnings.size).to eq(index + 1)
+          expect(ext_warnings.last.event).to eq(event)
+        end
+      end
     end
   end
 
