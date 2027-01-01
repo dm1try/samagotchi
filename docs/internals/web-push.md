@@ -269,7 +269,9 @@ public URL, or `web.push.enabled: false`):
   `participant_gate_spec`'s `path_for` fills only those), 400 `invalid_prefs`; logs `push_prefs`. ROUTES' first
   PATCH row.
 - `POST /api/push/presence {page, front}` → 204 (also with push off: a desk tab has nothing to be told), 400
-  `invalid_presence`; with `look` in the body → 200 `{away}` (While you were away, below).
+  `invalid_presence`; with `look` in the body → 200 `{away}` (While you were away, below). One report after a slow
+  open also carries `slow_open: {id, ms, wait_ms, read_ms, draw_ms, events, bytes, tries}` (`slow_open.js`), logged as
+  `open_slow` ([Debug Log File](../configuration.md#debug-log-file)); anything else in it is dropped.
 - `POST /api/push/test {endpoint?}` → a test push to that device or every one on this origin, answered per device
   (`{devices: [{id, label, status, code, ms}]}`); the bell sends one after subscribing. The payload is
   `Push::TEST_PAYLOAD` (TTL `TEST_TTL`), shared with `chi web push test`.

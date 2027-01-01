@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- **A session that opens slowly in the browser now says why in chi's log.** When opening takes a second or more, one `open_slow` line has the time spent waiting, receiving and drawing; `show_slow` says when chi web or the session's worker was the slow part. Numbers only, no text of yours ([docs/configuration.md](docs/configuration.md#debug-log-file)).
+
 ## [0.230.0] - 2027-01-01
 
 ### Added

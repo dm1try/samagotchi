@@ -15,6 +15,10 @@ module Samagotchi
     # docs/internals/web-push.md.
     module PushRoutes
       PUSH_BODY_LIMIT = 8192
+      # A presence report's +slow_open+ (slow_open.js): its numbers, and the
+      # most one may say.
+      SLOW_OPEN_COUNTS = %w[ms wait_ms read_ms draw_ms events bytes tries].freeze
+      SLOW_OPEN_MOST = 1_000_000_000
 
       private
 
@@ -128,11 +132,22 @@ module Samagotchi
         page, front = Push::Presence.parse(body)
         return error_response(400, "invalid_presence", "give {page: id, front: true|false}") unless page
 
+        log_slow_open(body["slow_open"])
         @push&.presence&.report(page, front)
         away = @away.report(body)
         return json_response(200, { away: away }) if body.key?("look")
 
         [204, { "Cache-Control" => "no-store" }, []]
+      end
+
+      # A session that took the page a second or more to open, once per open:
+      # one info record with the page's numbers (a wrong one is left out) and
+      # the session's id, nothing else it sent.
+      def log_slow_open(slow)
+        return unless slow.is_a?(Hash) && slow["id"].is_a?(String) && slow["id"].valid_encoding? && Session.valid_id?(slow["id"])
+
+        counts = slow.slice(*SLOW_OPEN_COUNTS).select { |_, n| n.is_a?(Integer) && n.between?(0, SLOW_OPEN_MOST) }
+        Log.info(:web, "open_slow", sid: slow["id"], **counts.transform_keys(&:to_sym))
       end
 
       def unknown_device(id) = error_response(404, "unknown_device", "no device #{id[0, 16]} pushes from this origin")

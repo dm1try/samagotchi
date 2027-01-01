@@ -150,6 +150,42 @@ RSpec.describe Samagotchi::Web::App, "the show's live_read" do
     app
   end
 
+  # The app whose snapshot read takes +snapshot+ seconds and whose payload +rest+.
+  def app_taking(snapshot:, rest:, body:)
+    app = app(body: body)
+    now = 100.0
+    allow(app).to receive(:snapshot_clock) { now }
+    allow(app).to receive(:bridge_get).with("s1", "snapshot") do
+      now += snapshot
+      [200, body]
+    end
+    allow(app).to receive(:owner_show).and_wrap_original do |original, *args|
+      now += rest
+      original.call(*args)
+    end
+    app
+  end
+
+  it "logs a read of 500 ms or more at info, in its parts, and nothing of what the session says" do
+    turn = { "turn_id" => "t1", "prompt" => "a secret prompt" }
+    app = app_taking(snapshot: 0.45, rest: 0.05, body: { "snapshot" => { "current_turn" => turn } })
+    _status, headers, = app.call(Rack::MockRequest.env_for("/api/sessions/s1", "HTTP_HOST" => "127.0.0.1"))
+
+    records = web_records("show_slow")
+    expect(records.map(&:level)).to eq(["INFO"])
+    expect(records.first.sid).to eq("s1")
+    expect(records.first.fields).to eq("ms" => "500", "snapshot_ms" => "450", "rest_ms" => "50",
+                                       "bytes" => headers["Content-Length"], "running" => "true")
+  end
+
+  it "logs no read below 500 ms, and says when no turn runs" do
+    show(app_taking(snapshot: 0.4, rest: 0.099, body: { "snapshot" => {} }))
+    expect(web_records("show_slow")).to be_empty
+
+    show(app_taking(snapshot: 0, rest: 2, body: { "snapshot" => {} }))
+    expect(web_records("show_slow").first.fields).to include("rest_ms" => "2000", "running" => "false")
+  end
+
   it "asks a worker that failed slowly nothing more: no event_seq, a frozen worker is waited for once" do
     [5, 30].each do |seconds|
       app = app_failing_after(seconds)

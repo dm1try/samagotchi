@@ -98,6 +98,16 @@ RSpec.describe Samagotchi::Web::App, "away routes" do
     end
   end
 
+  it "logs a report's slow open: its numbers and the session's id, nothing else the page sent" do
+    slow = { id: "abc", ms: 2400, wait_ms: 90, read_ms: 2000, draw_ms: 310, events: 1323, bytes: 1_700_000, tries: 1 }
+    expect(look(slow_open: slow.merge(title: "Secret plan", url: "/?dir=/secret"))).to eq([200, { "away" => nil }])
+    expect(look(slow_open: { id: "abc", ms: "Secret", wait_ms: -1, bytes: 1e30, tries: 2 }).first).to eq(200)
+    [{ id: "../x", ms: 2000 }, { id: 7, ms: 2000 }, "Secret", nil].each { |bad| expect(look(slow_open: bad).first).to eq(200) }
+
+    expect(logged.select { |event, _| event == "open_slow" }.map(&:last)).to eq([slow.except(:id).merge(sid: "abc"), { sid: "abc", tries: 2 }])
+    expect(logged.inspect).not_to match(/secret/i)
+  end
+
   it "opens a row and closes the list: one record each, no name in any" do
     done = session("Secret plan", ended_ago: 60)
     other = session("Secret two", ended_ago: 50)
