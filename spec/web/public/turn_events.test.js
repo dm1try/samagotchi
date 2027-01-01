@@ -25,7 +25,8 @@ const none = { myId: ME, known: () => false };
 
 test("newClientId is web:<random>, different per call", () => {
   const a = newClientId(null);
-  assert.match(a, /^web:[a-z0-9]{8,}$/);
+  // ClientId::TYPED_FORMS reads this very form: another one is no typed message there.
+  assert.match(a, /^web:[a-z0-9]{8}$/);
   assert.notEqual(a, newClientId(null));
 });
 

@@ -125,9 +125,12 @@ module Samagotchi
     # @param notify            [#call] (text) → a line to the user
     # @param turn_id           [#call] → String, nil: the running turn's id
     # @param person_waiting    [#call] → Boolean: a person's message waits for the turn (Engine#input_waiting?)
+    # @param closed            [#call] (fields, result, turn_id) → a blocking question closed:
+    #   its fields, #open_question's result (nil: it raised) and the turn it was asked in
     # @param clock             [#call] → monotonic seconds
     def initialize(session:, state_dir:, emit:, cancel_controller:, interface:, user_input:, notify: ->(_text) {},
-                   turn_id: -> {}, person_waiting: -> { false }, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
+                   turn_id: -> {}, person_waiting: -> { false }, closed: ->(*) {},
+                   clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
       @session_lookup = session
       @state_dir_lookup = state_dir
       @emit = emit
@@ -137,6 +140,7 @@ module Samagotchi
       @notify = notify
       @turn_id_lookup = turn_id
       @person_waiting = person_waiting
+      @closed = closed
       @clock = clock
       # A Monitor: re-entered by the specs from the same thread.
       @lock = Monitor.new
@@ -237,6 +241,13 @@ module Samagotchi
     # @return [QuestionAnswer, Hash, String] the answer, or {error:, …}; a
     #   String when a sync handler returned text itself
     def open_question(fields, watch: nil)
+      turn_id = @turn_id_lookup.call
+      result = open_and_wait(fields, watch)
+    ensure
+      @closed.call(fields, result, turn_id)
+    end
+
+    private def open_and_wait(fields, watch)
       # The turn it is asked in: that one's Stop ends it, also when the turn
       # is gone before this thread looks again.
       asker = Asker.new(fields: fields, watch: watch, controller: cancel_controller, turn: (@turn_id_lookup.call if fields[:closes_after]))

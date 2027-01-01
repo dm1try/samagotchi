@@ -181,6 +181,17 @@ RSpec.describe Samagotchi::SessionMetrics do
       .to eq([{ rule: "git-push", p: 0.95, judgment_id: "j1" }, nil])
   end
 
+  it "keeps that your message asked for the call, and that question's p" do
+    guardrail = { rule: "git-push", verdict: "allow", decided_by: "system one", scope: "once", p: 0.93, via: "message", asked_p: 0.97, judgment_id: "j1" }
+    feed([
+      { type: :turn_started, session_id: "sess-1", prompt: "push it" },
+      { type: :tool_call_started, iteration: 1, call_index: 1, tool: "execute" },
+      { type: :tool_call_completed, iteration: 1, call_index: 1, tool: "execute", activity: { tool: "execute", status: "ok", guardrail: guardrail } }
+    ])
+    expect(metrics.snapshot[:tool_records].map { |record| record[:guardrail] })
+      .to eq([{ rule: "git-push", p: 0.93, judgment_id: "j1", via: "message", asked_p: 0.97 }])
+  end
+
   it "keeps a built-in run through call_tool on its record, never counted as an alias" do
     feed([
       { type: :turn_started, session_id: "sess-1", prompt: "hi" },

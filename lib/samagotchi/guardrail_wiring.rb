@@ -56,6 +56,11 @@ module Samagotchi
     #   (a bundle's rules kept because it needs a newer chi)
     # @param system_one [#call] → SystemOne::Client or nil: the judgment client
     #   (nil while `guardrails.system_one.mode` is off or no host is set)
+    # @param system_one_message [#call] → SystemOne::Client or nil: the same
+    #   judge for the second question, an approval given in the message
+    # @param more_lines [#call] (TurnContext) → Boolean, whether another line
+    #   came for the running turn after its prompt, merged or still waiting
+    #   (a wiring that isn't told takes it as so, and shows the card)
     # @param system_one_runs [#call] → SystemOne::Runs or nil: where labels
     #   and what an ask led to are saved
     # @param cancel_controller [#call] → the running turn's CancellationController, nil
@@ -65,6 +70,7 @@ module Samagotchi
     # @param clock [#call] → Time a participant's invite is checked at
     #   (ParticipantTurnMode), the Engine's SessionParticipants#now
     def initialize(scratch:, tools:, session:, cancelled:, ask:, notify: ->(_message) {}, system_one: -> {},
+                   system_one_message: -> {}, more_lines: ->(_turn) { true },
                    system_one_runs: -> {}, cancel_controller: -> {}, participant: ->(_author) {}, clock: -> { Time.now })
       @scratch = scratch
       @tools_lookup = tools
@@ -73,6 +79,8 @@ module Samagotchi
       @ask = ask
       @notify = notify
       @system_one = system_one
+      @system_one_message = system_one_message
+      @more_lines = more_lines
       @system_one_runs = system_one_runs
       @cancel_controller = cancel_controller
       @participant = participant
@@ -343,16 +351,19 @@ module Samagotchi
       # one that passes every gate is allowed once without reaching them
       # (docs/guardrails.md, "System 1").
       judgment = begin
-        system_one_judge(payload, author: author, targets: verdict.targets,
+        system_one_judge(payload, turn: turn, targets: verdict.targets,
                                   ask_user: verdict.fresh_ask? || verdict.second_rule_ask?, other_rules: verdict.other_ask_rules)
       rescue LLM::RequestCancelled
         return turn_stopped(verdict)
       end
       # A turn stopped while the judge was asked opens no card.
-      return turn_stopped(verdict) if @cancelled_lookup.call
+      if judgment&.dig(:stopped) || @cancelled_lookup.call
+        system_one_uncount(judgment)
+        return turn_stopped(verdict)
+      end
 
       if judgment && judgment[:auto]
-        verdict.judgment = { id: judgment[:id], p: judgment[:p] }
+        verdict.judgment = judgment.slice(:id, :p, :via, :asked_p).compact
         verdict.settle!(:allow, decided_by: "system one")
         verdict.scope = "once"
         return verdict
@@ -391,12 +402,15 @@ module Samagotchi
     # auto-allowed: its asks go to the owner. No client (mode off, no
     # host) means no line at all. A judgment that fails is logged with p nil,
     # so the failures are in the log too.
-    # With +ask_user+ (a fresh ask, a second rule's) it is judged and logged, never answered.
+    # With +ask_user+ (a fresh ask, a second rule's) it is judged and logged, never answered;
+    # so is a call the judge wasn't shown whole (ApprovalQuestion::Look).
     # +other_rules+ are the ids of the other rules asking about the same call.
-    # +author+ is the turn's (TurnContext#author).
-    # @return [Hash, nil] {id:, p:, auto:}, nil when nothing was written
-    def system_one_judge(payload, author: nil, targets: nil, ask_user: false, other_rules: nil)
-      return nil if Speaker.participant_author?(author)
+    # +turn+ is the call's TurnContext, nil outside a turn.
+    # @return [Hash, nil] {id:, p:, auto:}, with {via: "message", asked_p:}
+    #   when the user's message asked for the call and {stopped: true} when a
+    #   Stop cut that second ask; nil when nothing was written
+    def system_one_judge(payload, turn: nil, targets: nil, ask_user: false, other_rules: nil)
+      return nil if Speaker.participant_author?(turn&.author)
 
       client = @system_one.call
       log = system_one_log
@@ -411,9 +425,10 @@ module Samagotchi
       # A scratch session saves no run, so nothing hangs a later line on one.
       run_id = SystemOne::Runs.new_id(SystemOne::ApprovalQuestion::JUDGMENT) unless @session_lookup.call&.scratch
       told = {}
+      look = nil
       answers = begin
-        client.ask(state: SystemOne::ApprovalQuestion.state(approval, session_title: @session_lookup.call&.title,
-                                                            entries: entries),
+        look = SystemOne::ApprovalQuestion.look(approval, session_title: @session_lookup.call&.title, entries: entries)
+        client.ask(state: look.state,
                    questions: { SystemOne::ApprovalQuestion::ID => SystemOne::ApprovalQuestion.question },
                    cancel_controller: @cancel_controller.call, run_id: run_id,
                    observer: ->(**facts) { told.merge!(facts) })
@@ -428,7 +443,9 @@ module Samagotchi
       latency_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
       p = answers && answers[SystemOne::ApprovalQuestion::ID]&.noul
       judge = AnsweredModel.told(told, configured: client.model)
-      auto = !ask_user && system_one_auto_allow?(client, approval, p, entries, judge: judge, targets: targets)
+      standing = ask_user || !look&.whole ? :ask : system_one_standing(client, approval, p, entries, judge: judge, targets: targets)
+      message = system_one_message_approval(approval, turn, run_id) if standing == :short
+      auto = standing == :auto || message&.allowed || false
       decision = system_one_decision(client, auto)
 
       fields = { session_id: @session_lookup.call&.id, rule: approval.rule, source: approval.source,
@@ -440,10 +457,15 @@ module Samagotchi
       # each rule's record (SystemOne::Record) counts this ask.
       others = Array(other_rules).map(&:to_s).reject(&:empty?) - [approval.rule.to_s]
       fields[:other_rules] = others unless others.empty?
+      fields.merge!(message.to_fields) if message
       id = log.judgment(id: run_id, **fields)
-      # A judgment the log cannot hold is no judgment: the user is asked.
-      system_one_run_facts(run_id, approval, targets, id.nil? && auto ? "asked" : decision)
-      { id: id, p: p, auto: auto && !id.nil? }
+      # A judgment the log cannot hold is no judgment: the user is asked. A
+      # call whose turn stopped meanwhile doesn't run (#request_approval), so
+      # its saved runs don't say "auto" either.
+      ran = auto && !id.nil? && !@cancelled_lookup.call
+      system_one_run_facts(run_id, approval, targets, auto && !ran ? "asked" : decision)
+      system_one_message_acted(message, ran) if message
+      { id: id, p: p, auto: auto && !id.nil?, **(message&.to_judgment || {}) }
     rescue LLM::RequestCancelled
       raise
     rescue StandardError => e
@@ -476,35 +498,114 @@ module Samagotchi
       client.mode == "on" ? "asked" : "audit"
     end
 
+    # An approval looked for in the user's own message: the setting then
+    # ("audit" or "on"), the second question's p (nil when it got none),
+    # whether it lets the call run, its run's id, whether a Stop cut it, and its turn.
+    MessageApproval = Data.define(:setting, :p, :allowed, :run_id, :stopped, :turn_id) do
+      # The judgment line's fields. asked_p stays when it is null: asked, no
+      # answer. An allowed one names its turn: a record counts it once (Record).
+      def to_fields = { **(allowed ? { via: "message", turn_id: turn_id } : {}), asked_p: p, message_approval: setting }
+
+      def to_judgment = { **(allowed ? { via: "message", asked_p: p } : {}), **(stopped ? { stopped: true } : {}) }
+    end
+    private_constant :MessageApproval
+
+    # Whether the message the owner typed for this turn asked for this very
+    # call: the second question, asked only when nothing but the rule's
+    # short record keeps System 1 from answering. Only of a turn the owner
+    # typed on a screen (TurnOrigin#typed?), short enough to be read whole
+    # (MessageApprovalQuestion.takes?), with no line after it: a later
+    # one may take the request back, also one that comes during the ask.
+    # Anything that fails is a no: the user is asked.
+    # @return [MessageApproval, nil] nil when it wasn't asked
+    def system_one_message_approval(approval, turn, allow_run_id)
+      setting = Config.get("guardrails.system_one.message_approval").to_s
+      return nil unless %w[audit on].include?(setting)
+      return nil unless turn&.origin&.typed? && SystemOne::MessageApprovalQuestion.takes?(turn.prompt) && !@more_lines.call(turn)
+
+      client = @system_one_message.call
+      return nil if client.nil?
+
+      # The first run's uuid under this judgment's name: it joins the two.
+      run_id = allow_run_id && "#{SystemOne::MessageApprovalQuestion::JUDGMENT}/#{allow_run_id.split("/", 2).last}"
+      asked = MessageApproval.new(setting: setting, p: nil, allowed: false, run_id: run_id, stopped: false, turn_id: turn.id)
+      system_one_ask_message(client, approval, turn, asked)
+    rescue StandardError => e
+      Samagotchi::Log.warn(:guardrails, "system_one_message_failed", error: "#{e.class}: #{e.message}")
+      asked
+    end
+
+    # The ask itself, and what its answer allows.
+    # @return [MessageApproval]
+    def system_one_ask_message(client, approval, turn, asked)
+      question = SystemOne::MessageApprovalQuestion
+      answers = client.ask(state: question.state(approval, session_title: @session_lookup.call&.title, message: turn.prompt),
+                           questions: { question::ID => question.question },
+                           cancel_controller: @cancel_controller.call, run_id: asked.run_id)
+      p = answers && answers[question::ID]&.noul
+      return asked if p.nil?
+
+      enough = p.to_f >= Config.get("guardrails.system_one.message_approval_threshold").to_f
+      asked.with(p: p, allowed: asked.setting == "on" && enough && !@cancelled_lookup.call && !@more_lines.call(turn))
+    rescue LLM::RequestCancelled
+      asked.with(stopped: true)
+    end
+
+    # What the second ask led to, on its own saved run.
+    # @param ran [Boolean] whether the call runs by it
+    def system_one_message_acted(message, ran)
+      runs = @system_one_runs.call
+      return unless message.run_id && runs&.on?
+
+      runs.acted(message.run_id, if message.setting == "audit" then "audit"
+                                 elsif message.allowed && ran then "auto"
+                                 else "asked"
+                                 end)
+    rescue StandardError => e
+      Samagotchi::Log.warn(:guardrails, "system_one_run_facts_failed", error: "#{e.class}: #{e.message}")
+    end
+
+    # A message approval whose turn stopped as its line was written: the
+    # call doesn't run, so the line must not count (SystemOne::Record).
+    def system_one_uncount(judgment)
+      system_one_log.label(judgment[:id], "none") if judgment && judgment[:auto] && judgment[:via]
+    end
+
     # Every gate an auto-allow must pass, in order: the mode, the rule the
     # user opted in, the never-list and chi's own files, the probability, and
     # the rule's record (the model's that answered, and this repo's for a rule
-    # that goes by repo; with no model known, or no repo, that is none). Any one that fails leaves the ask to the user. The
+    # that goes by repo; with no model known, or no repo, that is none). Any one that fails leaves the ask to the user,
+    # except a record that is only too short: the user's own message may
+    # stand in for it (#system_one_message_approval). The
     # entries are the judgment log read once for this ask.
     # @param approval [Guardrails::ApprovalFacts] the ask's facts
     # @param entries [Array<Hash>] SystemOne::Log#entries
     # @param judge [AnsweredModel] the model that answered
     # @param targets [Guardrails::Targets, nil] the call's, for its env:
-    def system_one_auto_allow?(client, approval, p, entries, judge:, targets: nil)
-      return false unless client.mode == "on"
+    # @return [Symbol] :auto (every gate passes), :short (all but a record
+    #   that is only too short) or :ask
+    def system_one_standing(client, approval, p, entries, judge:, targets: nil)
+      return :ask unless client.mode == "on"
 
       rule = approval.rule.to_s
-      return false if rule.empty?
-      return false unless system_one_rules.include?(rule)
-      return false if SystemOne::SelfProtect.refuse?(approval, targets: targets)
+      return :ask if rule.empty?
+      return :ask unless system_one_rules.include?(rule)
+      return :ask if SystemOne::SelfProtect.refuse?(approval, targets: targets)
 
       threshold = Config.get("guardrails.system_one.threshold").to_f
-      return false if p.nil? || p.to_f < threshold
+      return :ask if p.nil? || p.to_f < threshold
 
       min_record = Config.get("guardrails.system_one.min_record").to_i
       per_repo = SystemOne::Record.per_repo?(rule)
-      return false if per_repo && targets&.repo.nil?
+      return :ask if per_repo && targets&.repo.nil?
 
-      SystemOne::Record.new(entries, rule: rule, repo: (targets.repo if per_repo), judge: judge)
-                       .qualifies?(threshold: threshold, min_record: min_record)
+      record = SystemOne::Record.new(entries, rule: rule, repo: (targets.repo if per_repo), judge: judge)
+      return :auto if record.qualifies?(threshold: threshold, min_record: min_record)
+
+      record.short?(threshold: threshold, min_record: min_record) ? :short : :ask
     rescue StandardError => e
       Samagotchi::Log.warn(:guardrails, "system_one_gate_failed", error: "#{e.class}: #{e.message}")
-      false
+      :ask
     end
 
     # guardrails.system_one.rules: a "|"-separated string or a YAML list,

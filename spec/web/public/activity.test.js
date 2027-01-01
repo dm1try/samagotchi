@@ -255,6 +255,13 @@ test("a replayed running call with the snapshot's elapsed_ms starts that long be
   assert.equal(addCompleted(m, { iteration: 1, call_index: 1 }, 51_000).duration_ms, 13_000);
 });
 
+test("addCompleted keeps that your message asked for the call, and that question's p", () => {
+  const m = newActivity();
+  const guardrail = { rule: "git-push", decided_by: "system one", p: 0.93, judgment_id: "j", via: "message", asked_p: 0.97 };
+  addCompleted(m, { iteration: 1, call_index: 1, tool: "execute", activity: { status: "ok", guardrail } });
+  assert.deepEqual(m.rows[0].guardrail, { rule: "git-push", p: 0.93, judgment_id: "j", via: "message", asked_p: 0.97 });
+});
+
 test("addCompleted marks a call System 1 allowed once, through a snapshot's replay; other verdicts leave no mark", () => {
   const m = newActivity();
   const guardrail = { rule: "git-push", verdict: "allow", decided_by: "system one", scope: "once", p: 0.97, judgment_id: "j" };

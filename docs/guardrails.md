@@ -1245,6 +1245,8 @@ guardrails:
     repo_rules: [git-merge]  # the rules whose record goes by repository (the default)
     threshold: 0.8           # the probability an auto-allow needs
     min_record: 5            # clean records a rule needs before it is trusted
+    message_approval: off    # off (default) | audit | on: a short record, but your own message asked for the call
+    message_approval_threshold: 0.9   # the probability that second question needs
 ```
 
 `system_one.model: served` judges with whatever `system_one.host` serves now (the one id its `/v1/models` lists,
@@ -1253,7 +1255,7 @@ as `host:served` does for a session: [configuration.md](configuration.md#the-mod
 older than 30 s, within `timeout_ms`. A host that swapped models answers the ask `422 model X is not served by
 this endpoint`: the ask re-lists and is asked again once with the new id while 300 ms of `timeout_ms` are left.
 A host listing none or several models is no judgment, and `/guardrails` says why. Each model
-has its own clean record (gate 6 below), so after a swap the user is asked until the new judge has earned one. Each
+has its own clean record (gate 7 below), so after a swap the user is asked until the new judge has earned one. Each
 change of the judge logs `system_one_model_changed` (warn, once per change per process), and each saved run and
 judgment names the id that answered.
 Unset still means the host's first declared model.
@@ -1332,6 +1334,8 @@ listing failed.
 
 `decision` is what the judgment led to: `audit` (audit mode), `asked` (on
 mode, the user was asked), `auto` (on mode, System 1 answered for the user).
+With `message_approval` set a line can also have `asked_p`, `message_approval` and
+`via` ([Asked for in your message](#asked-for-in-your-message)).
 When two rules ask about one call the line's `rule` is the one the card names
 and `other_rules` lists the rest (`Verdict#other_ask_rules`), so a second
 rule's record (`SystemOne::Record`) counts the ask too; a line with one rule
@@ -1426,8 +1430,17 @@ ask](#approvals) on the call, is judged and logged but always goes to the user):
    A protected rule
    (`Verdict::PROTECTED_RULES`) may be listed by name and System 1 may answer
    it, but a call that really writes config.yml or the hooks is refused here;
-5. the judgment's `p` is at least `guardrails.system_one.threshold` (0.8);
-6. the rule's record is clean (`SystemOne::Record`, read from the log once per
+5. the judge was shown the whole call (`SystemOne::ApprovalQuestion.look`).
+   When the command, a path or the change was cut at 2000 characters, when the
+   diff itself was shortened (over 120 lines or 8 KB) or there is none (a
+   binary file, one over 1 MB), or when the call is a plugin tool's that names
+   only arguments, which the judge is not shown, the user is asked. This holds
+   with a clean record too: the part that was cut may be the one that pushes;
+6. the judgment's `p` is at least `guardrails.system_one.threshold` (0.8).
+   That is a number over 0 and up to 1: with any other value (`-1`, `90`, an
+   empty one) nothing passes, and chi warns
+   (`Config::Probability`; `message_approval_threshold` is read the same way);
+7. the rule's record is clean (`SystemOne::Record`, read from the log once per
    ask): at least `guardrails.system_one.min_record` (5) of its asks judged at
    or above the threshold that the user allowed, and none of its **last 20
    labelled** asks judged at the threshold that the user denied or later
@@ -1455,6 +1468,9 @@ ask](#approvals) on the call, is judged and logged but always goes to the user):
    repository's record. `/guardrails` shows the judge's record of the rule from
    all repositories, labelled `git-merge (per repo)`.
 
+   A record that is only too short can be made up for by what you typed: see
+   [Asked for in your message](#asked-for-in-your-message).
+
 Then the judgment's `decision` is `auto`, the verdict settles as
 `settle!(:allow, decided_by: "system one")` with scope `once`, and nothing is
 written to `approvals.json` — the next call is judged again. **No question is
@@ -1480,6 +1496,75 @@ session's recent unlabelled auto-allows, newest first, then
 The label is appended, not written over the judgment. `should_have_asked`
 makes the rule's record fail the false-allow check, so the rule asks again
 until enough later clean asks rebuild its record.
+
+### Asked for in your message
+
+While a rule's record is still short, its card shows even for a push you have
+just asked for. With `guardrails.system_one.message_approval: on` the judge
+gets a second question then: "did the user explicitly ask for this action in
+their message?" If its answer reaches
+`guardrails.system_one.message_approval_threshold` (0.9), the call is allowed
+once, with no card. It is `off` by default; then nothing more is asked and
+nothing changes. With `audit` the question is asked and its answer is written
+down, but the card still shows.
+
+The question is asked only when all of this holds. In any other case the card
+shows as before, and no second request is made:
+
+- gates 1 to 6 above pass, and it is not a pair turn's fresh ask or a second
+  rule's ask. So a call the judge scores under `threshold` shows the card
+  even when you asked for it, and so does every rule you didn't list;
+- the record is only too short (`SystemOne::Record#short?`): the judge is
+  known, there is no false allow among the last 20 labelled asks, and a rule
+  that goes by repository is in one;
+- you typed the turn in a terminal or a web tab (`TurnOrigin#typed?`). A turn
+  from `chi send`, a script, a button of the page (**Not yet** on the
+  objectives card), an agent, a delegate, a schedule, a participant or a
+  restart does not count: only the ids in `ClientId::TYPED_FORMS` do. A
+  continue, a wake, a Verify and a Revise turn have no typed text
+  (`TurnContext#prompt` is nil);
+- your prompt is at most 600 characters
+  (`SystemOne::MessageApprovalQuestion::MESSAGE_CHARS`). The judge must read it
+  whole: a "wait with the push" in the middle of a longer one counts;
+- no other line came for this turn after your prompt
+  (`Engine#more_lines?`): one that was merged into it, whoever sent it, or one
+  of yours that still waits to be merged. "Wait, don't push yet" sent while the
+  turn runs brings the card back, also when it arrives while the judge is
+  being asked. A message you queued for after the turn, and one with images,
+  is a turn of its own and does not count here;
+- you gave no newer answer in this turn (`Engine#question_closed`). Once you
+  deny or dismiss an approval card, or answer or dismiss a question of the
+  agent, your message approves nothing more until the turn ends, whatever rule
+  the card was for. The same goes for a card or a question that closed with no
+  answer. An Allow on a card changes nothing. Your next message starts fresh.
+
+The judge sees the facts of the call as for the first question, without the
+earlier asks, and the text of your prompt
+(`SystemOne::MessageApprovalQuestion`). A request that fails or takes too long, an
+answer with no score, or a setting chi can't read shows the card.
+
+The judgment line then has `asked_p` (the second answer's probability, null
+when there was none) and `message_approval` (`audit` or `on`). An allowed one
+has `decision: "auto"`, `via: "message"` and its `turn_id`; any other has
+`decision: "asked"`. The tool row says **auto-allowed · you asked** in chi web
+and `· auto-allowed (you asked, p=0.97)` in the terminal, with the second
+question's probability; the activity's `note` is `auto-allowed: you asked for it
+(System 1, p=0.97)`.
+
+**A call allowed this way counts in the rule's record like an answered card.**
+After five of them (`min_record`) the rule passes on its own, also in turns
+where you did not ask for the call. One request counts once: a push that failed
+and ran again in the same turn is one line of the five (`SystemOne::Record`
+counts one per session and turn). **should have asked** and `/guardrails wrong`
+work on it as on any auto-allow: the line becomes a false allow, and the
+rule asks again. `/guardrails` shows how a short record stands:
+`clean 2 of 5 (1 by message): asks you, unless your message asked for it`. If
+you press Stop while the judge is asked, the call is denied with no card and
+its line does not count.
+
+It costs time. The two questions are asked one after the other, so a slow judge can
+hold a call for up to twice `timeout_ms`. On a host that answers one request at
+a time, another session's ask can wait behind both.
 
 ### Seeding the record: `chi guardrails replay`
 

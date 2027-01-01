@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
+require_relative "../guardrails/approval"
+require_relative "../speaker"
+
 module Samagotchi
   class Engine
     # The tool guardrails (GuardrailWiring, forwarded): who answers an
     # approval, the rules and approvals, their state dir, and the load
     # warnings the first turn announces. Writes @state_dir,
-    # @guardrail_failures_announced; reads @guardrail_wiring,
+    # @guardrail_failures_announced; reads @guardrail_wiring, @turn_state,
     # @guardrail_failures, @plugin_failures, @hook_routes.
     module GuardrailsPart
       # ── Guardrails ─────────────────────────────────────────────────────────────
@@ -86,6 +89,38 @@ module Samagotchi
       def request_approval(verdict)
         @guardrail_wiring.request_approval(verdict, turn_context || last_turn_context)
       end
+
+      # A question of turn +turn_id+ closed (QuestionDesk's closed:). What
+      # the owner said on it is newer than the turn's message, so no later
+      # call of the turn runs by that message (#more_lines?). This goes for
+      # the model's question however it closed, and for an approval card,
+      # its own or a relayed one, that closed with anything but an Allow.
+      # A hook's or a command's question says nothing of the calls.
+      # @param result [QuestionAnswer, Hash, String, nil] QuestionDesk#open_question's
+      def question_closed(fields, result, turn_id)
+        return unless [nil, Guardrails::Approval::KIND].include?(fields[:kind])
+        return if fields[:approval] && Guardrails::Approval.allowed_scope(result, fields[:approval][:scopes])
+
+        @turn_state.owner_answered!(turn_id)
+      end
+      private :question_closed
+
+      # Whether another line came for the running +turn+ after its prompt:
+      # one merged into it, or a person's that waits for the next boundary
+      # (it may take the request back), or an answer on a card or a question
+      # (#question_closed). True too when the turn's prompt isn't
+      # found in its conversation; a probe that raises, raises.
+      # @param turn [TurnContext]
+      def more_lines?(turn)
+        return true if @turn_state.owner_answered?(turn.id)
+
+        messages = live_conversation&.dup
+        prompt = messages&.rindex { |message| Speaker.turn_prompt?(message) && message[:turn_id] == turn.id }
+        return true if prompt.nil? || messages.drop(prompt + 1).any? { |message| Speaker.input?(message) }
+
+        !!@turn_state.input_waiting&.call(person: true)
+      end
+      private :more_lines?
     end
   end
 end

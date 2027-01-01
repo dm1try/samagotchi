@@ -91,6 +91,19 @@ RSpec.describe Samagotchi::TurnOrigin do
       expect(described_class.new(client_id: "task:t1")).not_to be_human
     end
 
+    it "is typed for the owner's own tab or terminal alone, not a script's, a restart's or anyone else's" do
+      %w[web:ab12cd34 web:create tui:1 tui:4242@mac-studio].each { |id| expect(described_class.new(client_id: id)).to be_typed, id }
+      # What a button of the page sends (the objectives card's), and any other form.
+      %w[web:ab12cd34:objectives tui:1:x tui:1@mac:x web:button web: tui: tui:x web:AB12CD34].each do |id|
+        expect(described_class.new(client_id: id)).not_to be_typed, id
+      end
+      expect(described_class.new(client_id: "web:ab12cd34\nx")).not_to be_typed
+      expect(described_class.new(client_id: "web:ab12cd34", author: "p:p1")).not_to be_typed
+      others = Samagotchi::ClientId::ROWS.map { |row| row.prefix? ? "#{row.match}x" : row.match } - %w[web:x web:create tui:x]
+      [*others, "", "nobody-knows"].each { |id| expect(described_class.new(client_id: id)).not_to be_typed, id }
+      expect(described_class::NONE).not_to be_typed
+    end
+
     it "is the owner's own for their web tab, terminal and send, not a participant's, an agent's or one with no client" do
       %w[web:1 tui:1 cli:send].each { |id| expect(described_class.new(client_id: id)).to be_owner }
       expect(described_class.new(client_id: "web:1", author: "p:p1")).not_to be_owner

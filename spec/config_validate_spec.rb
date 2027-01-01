@@ -108,6 +108,35 @@ RSpec.describe "Samagotchi::Config.validate_yaml_sections" do
     expect(Samagotchi::Config.resolve("guardrails.system_one.mode", file_data: { "guardrails" => { "system_one" => { "mode" => "sometimes" } } }, env: {})).to eq("off")
   end
 
+  it "takes the message approval settings; a word it doesn't know is off" do
+    expect(problems("guardrails: {system_one: {message_approval: on, message_approval_threshold: 0.95}}")).to eq([])
+    resolve = lambda { |key, settings|
+      Samagotchi::Config.resolve("guardrails.system_one.#{key}", file_data: { "guardrails" => { "system_one" => settings } }, env: {})
+    }
+    expect(resolve.call("message_approval", {})).to eq("off")
+    expect(resolve.call("message_approval", { "message_approval" => true })).to eq("on")
+    expect(resolve.call("message_approval", { "message_approval" => "audit" })).to eq("audit")
+    expect(resolve.call("message_approval_threshold", {})).to eq(0.9)
+    allow(Samagotchi::Log).to receive(:warn)
+    expect(resolve.call("message_approval", { "message_approval" => "sometimes" })).to eq("off")
+  end
+
+  %w[threshold message_approval_threshold].each do |name|
+    it "takes a #{name} over 0 and up to 1; any other lets nothing pass, with a warning" do
+      key = "guardrails.system_one.#{name}"
+      resolve = ->(value) { Samagotchi::Config.resolve(key, file_data: { "guardrails" => { "system_one" => { name => value } } }, env: {}) }
+      echoes = []
+      allow(Samagotchi::Log).to receive(:warn) { |*, echo:, **| echoes << echo }
+      expect([1, 1.0, 0.01, "0.95"].map(&resolve)).to eq([1.0, 1.0, 0.01, 0.95])
+      expect(echoes).to be_empty
+
+      bad = [-1, 0, 0.0, 1.01, 90, "high", "", " ", Float::NAN, Float::INFINITY, [], true]
+      expect(bad.map(&resolve)).to all(be > 1)
+      expect(echoes.size).to eq(bad.size)
+      expect(echoes).to all(include(key, "over 0 and up to 1", "no call passes by it"))
+    end
+  end
+
   it "warns once per old System 1 key, naming the new one and that nothing is judged until it moves" do
     found = problems("guardrails: {system_one: {mode: on, host: splash, model: m, timeout_ms: 1200}}")
     expect(found).to contain_exactly(

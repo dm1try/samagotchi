@@ -30,6 +30,12 @@ RSpec.describe "TerminalUI System 1 tool rows" do
     expect(view(color: false).format_tool_guardrail_suffix(nil)).to eq("")
   end
 
+  it "says you asked, with that question's p, for a call your message asked for" do
+    asked = system_one.merge(p: 0.93, via: "message", asked_p: 0.97)
+    expect(view(color: false).format_tool_guardrail_suffix(asked)).to eq(" · auto-allowed (you asked, p=0.97)")
+    expect(view(color: false).format_tool_guardrail_suffix(asked.transform_keys(&:to_s))).to eq(" · auto-allowed (you asked, p=0.97)")
+  end
+
   it "puts it after the live completed row's line through the EventRenderer" do
     surface = RecordingSurface.new(columns: 100)
     attached_view = Samagotchi::TerminalUI::AttachedView.new(surface)

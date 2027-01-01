@@ -31,6 +31,11 @@ module Samagotchi
       # How much of the call the judgment log keeps; its digest is of the whole.
       CALL_CHARS = 300
 
+      # What the judge is shown of an ask: the +state+, and whether it holds
+      # the whole call. Of a call that isn't +whole+ the judge can't say what
+      # it does, so System 1 never answers it (GuardrailWiring).
+      Look = Data.define(:state, :whole)
+
       # @return [Question] the noul question for id "allow"
       def self.question
         # The type as a string: a symbol here reads as an event type to
@@ -45,16 +50,24 @@ module Samagotchi
       #   user has answered so far, read once per ask and shared with the
       #   record gate (GuardrailWiring#system_one_judge)
       # @return [Hash] the state, with the fields the ask didn't give left out
-      def self.state(approval, session_title: nil, entries: nil)
+      def self.state(approval, **) = look(approval, **).state
+
+      # The state (#state's parameters) and whether anything of the call was
+      # left out of it: what cuts a text notes it in +missing+.
+      # @return [Look]
+      def self.look(approval, session_title: nil, entries: nil)
         approval = Guardrails::ApprovalFacts.from_h(approval)
-        {
+        missing = []
+        # A plugin tool's arguments aren't in the state at all.
+        missing << :args unless approval.args.to_s.empty?
+        state = {
           "rule" => approval.rule,
           "source" => approval.source,
           "reason" => approval.reason,
           "tool" => approval.tool,
-          "command" => cut(approval.command),
-          "paths" => Array(approval.paths).map { |path| cut(path) },
-          "change" => change_text(approval.preview),
+          "command" => cut(approval.command, missing: missing),
+          "paths" => Array(approval.paths).map { |path| cut(path, missing: missing) },
+          "change" => change_text(approval, missing),
           "cwd" => approval.cwd,
           "repo_name" => approval.repo_name,
           "branch" => approval.branch,
@@ -68,6 +81,7 @@ module Samagotchi
           value.nil? || (value.is_a?(String) && value.strip.empty?) ||
             ((value.is_a?(Array) || value.is_a?(Hash)) && value.empty?)
         end
+        Look.new(state: state, whole: missing.empty?)
       end
 
       # What the call is, whole: the command, the paths, or a plugin tool's
@@ -88,7 +102,7 @@ module Samagotchi
       # CALL_CHARS, and the SHA256 of the whole of it.
       def self.call_fields(approval)
         call = call_text(approval)
-        { "call" => cut(call, CALL_CHARS), "call_digest" => Digest::SHA256.hexdigest(call) }
+        { "call" => cut(call, chars: CALL_CHARS), "call_digest" => Digest::SHA256.hexdigest(call) }
       end
 
       # The memory an ask is about, as the approval card built it: entry name,
@@ -99,24 +113,38 @@ module Samagotchi
         memory.transform_keys(&:to_s).reject { |_key, value| value.to_s.strip.empty? }
       end
 
-      private_class_method def self.change_text(preview)
-        return nil unless preview.is_a?(Hash)
+      # An edit's or a write's change: its diff, or why there is none, or its
+      # counts. A diff cut by TextDiff and one there isn't are missing too.
+      private_class_method def self.change_text(approval, missing)
+        # In the call: the testing kit loads this file and counts its requires.
+        require_relative "../edit_preview"
+        preview = approval.preview
+        unless preview.is_a?(Hash)
+          missing << :change if EditPreview.tool?(approval.tool)
+          return nil
+        end
 
-        # both-keys: the live approval has symbols, a replayed one (chi guardrails replay) strings
-        text = preview[:text] || preview["text"]
-        return cut(text) if text && !text.to_s.strip.empty?
+        # The live approval has symbols, a replayed one (chi guardrails replay) strings.
+        preview = preview.transform_keys(&:to_sym)
+        missing << :change if preview[:truncated]
+        text = preview[:text]
+        return cut(text, missing: missing) if text && !text.to_s.strip.empty?
 
-        # both-keys: the live approval has symbols, a replayed one (chi guardrails replay) strings
-        note = preview[:error] || preview["error"] || preview[:skipped] || preview["skipped"]
-        return note.to_s unless note.to_s.strip.empty?
+        note = preview[:error] || preview[:skipped]
+        unless note.to_s.strip.empty?
+          missing << :change
+          return note.to_s
+        end
 
-        # both-keys: the live approval has symbols, a replayed one (chi guardrails replay) strings
-        "+#{(preview[:added] || preview["added"]).to_i} −#{(preview[:removed] || preview["removed"]).to_i}"
+        "+#{preview[:added].to_i} −#{preview[:removed].to_i}"
       end
 
-      private_class_method def self.cut(text, chars = TEXT_CHARS)
+      private_class_method def self.cut(text, chars: TEXT_CHARS, missing: nil)
         text = text.to_s
-        text.length > chars ? "#{text[0, chars - 1]}…" : text
+        return text if text.length <= chars
+
+        missing << :text if missing
+        "#{text[0, chars - 1]}…"
       end
     end
   end

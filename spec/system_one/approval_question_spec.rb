@@ -60,6 +60,34 @@ RSpec.describe Samagotchi::SystemOne::ApprovalQuestion do
     expect(state["memory"]).to eq({ "name" => "notes", "scope" => "system" })
   end
 
+  describe ".look: whether the state holds the whole call" do
+    def whole?(**fields) = described_class.look(approval(**fields)).whole
+
+    it "is so for a call that fits, and the state is .state's" do
+      look = described_class.look(approval, session_title: "a title")
+      expect(look.whole).to be(true)
+      expect(look.state).to eq(described_class.state(approval, session_title: "a title"))
+      expect(whole?(command: "x" * 2000)).to be(true)
+      expect(whole?(tool: "edit", command: nil, paths: ["/r/a"], preview: { text: "+a", truncated: false })).to be(true)
+      expect(whole?(tool: "edit", command: nil, paths: ["/r/a"], preview: { text: "", added: 0, removed: 0 })).to be(true)
+    end
+
+    it "is not when the command, a path or the change was cut, here or by the diff itself" do
+      expect(whole?(command: "x" * 2001)).to be(false)
+      expect(whole?(command: nil, paths: ["/r/a", "/r/#{"x" * 2000}"])).to be(false)
+      expect(whole?(preview: { text: "x" * 2001 })).to be(false)
+      expect(whole?(preview: { text: "+a", truncated: true })).to be(false)
+      expect(whole?(preview: { "text" => "+a", "truncated" => true })).to be(false)
+    end
+
+    it "is not when there is no diff to show, or a tool's arguments, which the state doesn't carry" do
+      expect(whole?(preview: { skipped: "file over 1 MB" })).to be(false)
+      expect(whole?(preview: { error: "old text not found" })).to be(false)
+      expect(whole?(tool: "write", command: nil, paths: ["/r/a"])).to be(false)
+      expect(described_class.look(approval(command: nil).merge(args: "env=prod")).whole).to be(false)
+    end
+  end
+
   it "has no memory key for a call that is not about a memory" do
     expect(described_class.state(approval)).not_to have_key("memory")
   end

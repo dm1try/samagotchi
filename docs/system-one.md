@@ -19,6 +19,7 @@ one warn and never changes the answer. A use that needs the run's id at once pas
 | Judgment | Asked by | Later lines |
 |---|---|---|
 | `approvals.allow` | `GuardrailWiring#system_one_judge` | gates, acted (the judgment line's decision), labels |
+| `approvals.message` | `GuardrailWiring#system_one_message_approval` | acted (`auto`, `asked`, or `audit` with `message_approval: audit`), no labels |
 | `toolkit.suggest` | `ToolkitSuggest.judge` | acted (the log's `did`), no labels |
 | `context.candidate` | `ContextJudge.ask` | labels |
 | `objectives.incoming`, `objectives.outgoing` | `ObjectivesAudit` | none: nothing acts on them |
@@ -41,7 +42,7 @@ Changed questions produce a new digest pair, as after a restart: `chi judgments 
 Only bundles' judgments have settings of their own (`JudgmentSettings`). Core's take no host, model or mode here, whatever
 `system_one.judgments` says: one judge does all of core's. `Record` goes by judge (the exact id), so a changed judge, by hand or
 because `system_one.model: served`'s host loaded another model, starts with no clean record and the user is asked
-([guardrails.md](guardrails.md#system-1-experimental), gate 6). `Similar`'s examples are the user's answers, so they stay shared by all judges, one per card. Each saved run's `model` is the id that answered (after a not-served retry, the
+([guardrails.md](guardrails.md#system-1-experimental), gate 7). `Similar`'s examples are the user's answers, so they stay shared by all judges, one per card. Each saved run's `model` is the id that answered (after a not-served retry, the
 retried one), and the change logs `system_one_model_changed`. A run whose listing failed or was refused (nothing was asked)
 names no model: it has `model_unknown: true` and `model_configured: "served"`, with the failure.
 
@@ -103,6 +104,12 @@ hosted System 1 sees the machine's tool output, not just what the agent asked ab
 `chain_link` is the session's parent, else the session it continues. It isn't the chain's root: following a
 chain takes a session listing (`SessionChain`), too slow on an approval's path. An export splitting by chain
 follows the links.
+
+`approvals.message` is an approval's second question, whether your own message asked for the call
+([guardrails.md](guardrails.md#asked-for-in-your-message)). Its state holds **the text you typed for the turn** (a longer
+one than 600 characters is not asked about), which goes to the System 1 host. It is asked only with `guardrails.system_one.message_approval` set. Its
+run has the uuid of the `approvals.allow` run before it, and that uuid joins the two. What you say later
+(**should have asked**) is a label on the first run.
 
 A run's id is `<judgment>/<uuid>`, carrying its judgment. Approvals use it as the judgment line's id in
 `judgments.jsonl`, so `verdict.judgment[:id]` and `/guardrails wrong` carry it with no new field; toolkit's

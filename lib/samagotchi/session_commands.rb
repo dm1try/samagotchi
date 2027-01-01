@@ -465,6 +465,10 @@ module Samagotchi
       threshold = Config.get("guardrails.system_one.threshold").to_f
       min_record = Config.get("guardrails.system_one.min_record").to_i
       clean = record.clean(threshold: threshold)
+      if by_message_too?(record, mode, threshold: threshold, min_record: min_record)
+        by = record.by_message(threshold: threshold)
+        return "clean #{clean} of #{min_record}#{" (#{by} by message)" if by.positive?}: asks you, unless your message asked for it"
+      end
       but = if clean < min_record then ""
             elsif record.false_allow?(threshold: threshold) then ", but a recent false allow"
             elsif !ModelMatch.parse(Config.get("guardrails.system_one.rules")).include?(record.rule)
@@ -472,6 +476,16 @@ module Samagotchi
             elsif mode != "on" then ", but the mode is #{mode}"
             end
       "clean #{clean} of #{min_record}#{but ? "#{but}: asks you" : ": allowed for you"}"
+    end
+
+    # Whether a call of the rule may pass by the user's own message: message
+    # approvals are on, only the record is short, and the rule is listed and
+    # one System 1 may answer.
+    def by_message_too?(record, mode, threshold:, min_record:)
+      require_relative "system_one/self_protect"
+      mode == "on" && Config.get("guardrails.system_one.message_approval") == "on" &&
+        ModelMatch.parse(Config.get("guardrails.system_one.rules")).include?(record.rule) &&
+        !SystemOne::SelfProtect::NEVER_AUTO.include?(record.rule) && record.short?(threshold: threshold, min_record: min_record)
     end
 
     CALL_SHOWN = 100

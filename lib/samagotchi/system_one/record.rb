@@ -23,7 +23,9 @@ module Samagotchi
     #
     # An ask with no label, no probability, or a `none` label counts for
     # neither side: only a judgment the user actually answered teaches
-    # anything.
+    # anything. A call the user's own message asked for is answered by that
+    # message: its line (`via: "message"`) counts as a clean allow by itself,
+    # once per turn: a push that failed and ran again was one request.
     class Record
       # The labels that mean the user let the call through.
       ALLOW_LABELS = %w[allow_once allow_wide].freeze
@@ -75,9 +77,26 @@ module Samagotchi
         !false_allow?(threshold: threshold)
       end
 
-      # @return [Integer] the judge's asks at the threshold the user allowed
+      # Whether the record only lacks clean allows: a known judge and no false
+      # allow, but fewer than +min_record+. Only then may the user's own
+      # message stand in for it (GuardrailWiring#system_one_message_approval).
+      def short?(threshold:, min_record:)
+        return false if @judge && @judge.first.nil?
+
+        clean(threshold: threshold) < min_record.to_i && !false_allow?(threshold: threshold)
+      end
+
+      # @return [Integer] the judge's asks at the threshold the user allowed,
+      #   on the card or in their message (.by_message?)
       def clean(threshold:)
-        own.count { |entry| high?(entry, threshold) && ALLOW_LABELS.include?(entry["answer"].to_s) }
+        own.count { |entry| high?(entry, threshold) && ALLOW_LABELS.include?(entry["answer"].to_s) } + by_message(threshold: threshold)
+      end
+
+      # @return [Integer] how many of the #clean ones the user's message
+      #   allowed: one per session and turn (a line that names no turn is one)
+      def by_message(threshold:)
+        own.select { |entry| high?(entry, threshold) && by_message?(entry) }
+           .uniq { |entry| entry["turn_id"].to_s.empty? ? entry.object_id : entry.values_at("session_id", "turn_id") }.size
       end
 
       # Whether a false allow holds the rule back: one of the last WINDOW
@@ -152,6 +171,10 @@ module Samagotchi
         end
         nil
       end
+
+      # A call the user's own message approved, with no label since (a
+      # should_have_asked makes it a false allow; none, a stopped turn's).
+      def by_message?(entry) = entry["decision"] == "auto" && entry["via"] == "message" && entry["answer"].nil?
 
       # Judged at or above +threshold+.
       def high?(entry, threshold) = !entry["p"].nil? && entry["p"].to_f >= threshold.to_f

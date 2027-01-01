@@ -24,6 +24,15 @@ RSpec.describe Samagotchi::SystemOne::Log do
     expect(JSON.parse(lines.first)["at"]).to match(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\z/)
   end
 
+  it "keeps a message approval's fields, a failed ask's null score too" do
+    log.judgment(rule: "git-push", p: 0.9, decision: "auto", via: "message", asked_p: 0.97, message_approval: "on")
+    log.judgment(rule: "git-push", p: 0.9, decision: "asked", asked_p: nil, message_approval: "audit")
+    first, second = log.entries
+    expect(first).to include("decision" => "auto", "via" => "message", "asked_p" => 0.97, "message_approval" => "on", "answer" => nil)
+    expect(second).to include("asked_p" => nil, "message_approval" => "audit")
+    expect(second).not_to have_key("via")
+  end
+
   it "writes generic entries to a caller-named file" do
     suggestion_log = described_class.new(dir: dir, file: "toolkit_suggestions.jsonl")
     expect(suggestion_log.entry(:suggestion, "session_id" => "s1", "kit" => "lean")).to be(true)
