@@ -50,6 +50,13 @@ RSpec.describe Samagotchi::Relay do
     expect(card).to include(multi_select: false, allow_freeform: true)
   end
 
+  it "closes an approval's card after the child's limit or the parent's turn's, the shorter; a hook's never" do
+    closes = ->(own, minutes, **fields) { described_class.card(child, as_saved(pending.merge(closes_after: own, **fields)), relay_id: "r-1", minutes: minutes)[:closes_after] }
+    expect([closes.call(nil, 30), closes.call(5, 30), closes.call(30, 5), closes.call(5, nil), closes.call(nil, nil)]).to eq([30, 5, 5, 5, nil])
+    expect(closes.call(nil, 30, kind: "hook", approval: nil)).to be_nil
+    expect(described_class.card(child, as_saved(pending), relay_id: "r-1")).not_to have_key(:closes_after)
+  end
+
   it "keeps what a file ask's session option covers, and says whose session" do
     file_ask = pending.merge(options: ["Allow once", "Allow edits to a.rb for the session", "Allow this call in this repo", "Deny"])
     card = described_class.card(child, as_saved(file_ask), relay_id: "r-1")

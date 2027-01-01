@@ -692,6 +692,7 @@ RSpec.describe "delegate reports" do
       desk = Samagotchi::RelayDesk.new
       opened = cards
       Struct.new(:relay_desk) do
+        def unanswered_minutes = nil
         define_method(:open_question) do |fields, watch:|
           opened << fields
           { error: "cancelled", reason: "child_gone" }

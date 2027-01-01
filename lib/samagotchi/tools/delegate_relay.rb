@@ -14,6 +14,8 @@ require_relative "../question_answer"
 module Samagotchi
   # Loaded on first use (a require cycle otherwise; see delegate.rb).
   autoload :SessionManager, File.expand_path("../session_manager", __dir__)
+  # Loaded on the first relay (the bundle test kit's load budget).
+  autoload :UnansweredLimit, File.expand_path("../unanswered_limit", __dir__)
 
   module Tools
     # A child's approval, met by DelegateWait, reopened as the parent's own
@@ -22,8 +24,9 @@ module Samagotchi
     # (RelayVerifier), and the parent's model sees only the outcome line.
     # Runs on the parent's turn thread, which blocks in the parent's
     # question flow until the card is answered, dismissed, closed by its
-    # watch (the child answered first, or its worker went) or the turn is
-    # stopped.
+    # watch (the child's question ended first, or its worker went) or by the
+    # limit of the parent's turn (UnansweredLimit), or the turn is stopped.
+    # Only the child's desk decides its question: a card's own limit leaves it open.
     module DelegateRelay
       # How often the card's watch looks at the child.
       WATCH_EVERY = 0.5
@@ -32,6 +35,12 @@ module Samagotchi
       # to relay. A look reads the children's own session files; the listing
       # of the children behind it is re-made every Others::RE_LIST_AFTER.
       OTHERS_EVERY = 2.0
+
+      # How long a card that closed at the child's own limit waits for the
+      # child's question to close too: both clocks look at it a few times a
+      # second, so the card's may be the first.
+      CHILD_CLOSES_WITHIN = 2.0
+      CHILD_CLOSES_EVERY = 0.1
 
       # What happened to one relayed approval.
       # @!attribute line [String] the outcome line for the tool result
@@ -44,10 +53,17 @@ module Samagotchi
       HOOK_KIND = "hook"
 
       # The outcome when the child's question is no longer pending: answered,
-      # dismissed or stopped there, or nobody answered it in time.
+      # dismissed or stopped there.
       CLOSED_ON_CHILD = "closed on the child"
+      # The outcomes when nobody answered: the child's question closed so;
+      # that question was itself a card for one further down, which may be open
+      # still; only the card closed (or wasn't opened).
+      NOT_RUN = "nobody answered in time; the call was not run"
+      CARD_GONE = "nobody answered in time there; its own delegate's question may still wait for the user"
+      STILL_OPEN = "nobody answered here; it still waits for the user on the child"
+      WORKER_GONE = "not delivered (the child's worker is gone)"
 
-      # @param relay [#open_question, #relay_desk] Peers#relay
+      # @param relay [#open_question, #relay_desk, #unanswered_minutes] Peers#relay
       # @param strategy [Guardrails::ParentPolicy::Strategy] the child's
       #   (ParentPolicy.for_session(child))
       # @return [Boolean] a relay can take this question
@@ -91,13 +107,13 @@ module Samagotchi
         post(client, "opened", relay_id, qid)
         Log.info(:turn, "relay_opened", child: child_id[0, 8], id: qid)
 
-        fields = Relay.card(child, question, relay_id: relay_id, more: more)
+        fields = Relay.card(child, question, relay_id: relay_id, more: more, minutes: relay.unanswered_minutes)
         # Only an answer to this very card is passed on (Approval.own_answer).
         card_id = SecureRandom.uuid
-        answer = relay.open_question({ id: card_id, **fields }, watch: watch(child_id, qid, state_dir))
+        answer = relay.open_question({ id: card_id, **fields }, watch: watch(child_id, qid, state_dir, client: client, relay_id: relay_id))
         answer = Guardrails::Approval.own_answer(answer, card_id)
         settle(answer, fields, label: label(question), client: client, desk: desk, relay_id: relay_id, qid: qid,
-                        child_id: child_id)
+                        child_id: child_id, child_limit: question.closes_after)
       ensure
         # A relay that failed before it settled closes, so the desk (which
         # prunes only settled ones) keeps none open; a settled one stays.
@@ -105,15 +121,19 @@ module Samagotchi
       end
 
       # Closes the card when the child's question is no longer pending (it
-      # was answered or cancelled there) or its worker is gone.
-      def watch(child_id, qid, state_dir)
+      # was answered or cancelled there, or nobody answered it in time) or its
+      # worker is gone.
+      def watch(child_id, qid, state_dir, client:, relay_id:)
         lambda do
           unless WorkerLink.resolve(Session.session_dir(child_id, state_dir: state_dir), unlink: false).worker_owned?
             next "child_gone"
           end
 
           pending = Session.load(child_id, state_dir: state_dir).pending_question
-          pending && pending.id.to_s == qid ? nil : "answered_on_child"
+          next if pending && pending.id.to_s == qid
+
+          # The same reason as an own card's, so the card says the same.
+          unanswered?(post(client, "closed", relay_id, qid, reason: "answered_on_child")) ? UnansweredLimit::REASON : "answered_on_child"
         rescue ArgumentError
           "child_gone"
         end
@@ -121,10 +141,14 @@ module Samagotchi
 
       # Record the parent's answer, tell the child, and say what came of it.
       # @param label [String] the outcome line's start (#label)
-      def settle(answer, fields, label:, client:, desk:, relay_id:, qid:, child_id:)
+      # @param child_limit [Integer, nil] the child's question's own closes_after
+      def settle(answer, fields, label:, client:, desk:, relay_id:, qid:, child_id:, child_limit: nil)
         if answer.is_a?(Hash) && answer[:error] == "cancelled"
           desk.close(relay_id)
-          return closed(answer[:reason].to_s, label, client: client, relay_id: relay_id, qid: qid)
+          # Shown (it has an id) for as long as the child's own question is.
+          closing = answer[:id] && child_limit && child_limit == fields[:closes_after]
+          return closed(answer[:reason].to_s, label, client: client, relay_id: relay_id, qid: qid, closing: closing,
+                                                     hops: Array(fields.dig(:relay, :chain)).size)
         end
 
         dismissed = !answer.is_a?(QuestionAnswer)
@@ -135,11 +159,15 @@ module Samagotchi
         Outcome.new(line: line(label, delivered(response, answer, fields, dismissed, child_id)), stopped: false)
       end
 
-      def closed(reason, label, client:, relay_id:, qid:)
+      # @param hops [Integer] how far down the question is (Relay.card's chain)
+      # @param closing [Boolean] the child's question reached its own limit too
+      def closed(reason, label, client:, relay_id:, qid:, hops: 1, closing: false)
         case reason
         when "answered_on_child" then Outcome.new(line: line(label, CLOSED_ON_CHILD), stopped: false)
-        when "child_gone"
-          Outcome.new(line: line(label, "not delivered (the child's worker is gone)"), stopped: false)
+        when "child_gone" then Outcome.new(line: line(label, WORKER_GONE), stopped: false)
+        when UnansweredLimit::REASON
+          response = ended_on_child(client, relay_id, qid, closing: closing)
+          Outcome.new(line: line(label, nobody_answered(response, hops: hops)), stopped: false)
         else
           # A Stop: the child's question stays open there.
           post(client, "closed", relay_id, qid, reason: "stopped")
@@ -147,9 +175,42 @@ module Samagotchi
         end
       end
 
+      # Tells the child that the card closed, again until its question closed
+      # too when that is due (+closing+).
+      # @return [BridgeClient::Response, nil]
+      def ended_on_child(client, relay_id, qid, closing:)
+        give_up = monotonic + CHILD_CLOSES_WITHIN
+        loop do
+          response = post(client, "closed", relay_id, qid, reason: "closed")
+          return response unless closing && response&.status == 200 && monotonic < give_up
+
+          sleep(CHILD_CLOSES_EVERY)
+        end
+      end
+
+      def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+      # The outcome of a card nobody answered, from what the child says of its
+      # question now: the user may have answered it there meanwhile.
+      # @param response [BridgeClient::Response, nil] to "closed"
+      def nobody_answered(response, hops:)
+        return WORKER_GONE unless response
+        return hops > 1 ? CARD_GONE : NOT_RUN if unanswered?(response)
+
+        case response.status
+        when 200 then STILL_OPEN
+        when 409 then CLOSED_ON_CHILD
+        else "nobody answered here; the child could not be asked (#{response.json&.fetch("error", nil) || response.status})"
+        end
+      end
+
+      # Whether the child says that nobody answered its question in time
+      # (Bridge::QuestionRoutes#relay_closed; an older child doesn't say).
+      def unanswered?(response) = response&.status == 409 && response.json&.fetch("unanswered", nil) == true
+
       # The outcome of an answer the child was told about.
       def delivered(response, answer, fields, dismissed, child_id)
-        return "not delivered (the child's worker is gone)" unless response
+        return WORKER_GONE unless response
 
         # The child's Bridge asked for a secret this worker didn't send (one
         # from before the child's chi): not the child's guardrails refusing.

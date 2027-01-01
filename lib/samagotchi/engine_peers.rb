@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "objectives"
+require_relative "unanswered_limit"
 
 module Samagotchi
   # The views of an Engine its peers get: the tool host's tools
@@ -14,6 +15,9 @@ module Samagotchi
     # Whether nobody is there for the running turn (TurnContext#unattended):
     # what PeerView#unattended? reads.
     def running_turn_unattended? = !!@turn_state.context&.unattended
+
+    # The minutes a question of the running turn waits (RelayPeer), nil: for good.
+    def running_turn_unanswered_minutes = UnansweredLimit.minutes(@turn_state.context)
 
     # The tool host's Tools::Peers, following the current session. cancelled?
     # is the running turn's cancel, for a tool that waits (delegate_result):
@@ -56,7 +60,10 @@ module Samagotchi
     # What the approval relay needs from the parent's Engine (Peers#relay):
     # its own question flow, which every UI attached to it answers.
     RelayPeer = Struct.new(:engine) do
-      def open_question(fields, watch: nil) = engine.open_question(fields, watch: watch)
+      # A card with the child's limit only, in a turn with none (a person's):
+      # its end doesn't keep the turn's later cards from being shown.
+      def open_question(fields, watch: nil) = engine.open_question(fields, watch: watch, counts: !unanswered_minutes.nil?)
+      def unanswered_minutes = engine.running_turn_unanswered_minutes
       def interface = engine.interface
       def relay_desk = engine.relay_desk
     end

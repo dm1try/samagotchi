@@ -58,10 +58,11 @@ module Samagotchi
       # @param fields [Hash] question:, options:, header:, multi_select:, allow_freeform:, …
       #   (as a Hash or as keywords)
       # @param watch [#call, nil] closes the question with the reason it returns
+      # @param counts [Boolean] QuestionDesk#open_question's
       # @return [QuestionAnswer, Hash, String] the answer, or {error:, …}, or a
       #   sync handler's text
-      def open_question(fields = nil, watch: nil, **more)
-        @question_desk.open_question({ **fields.to_h, **more }, watch: watch)
+      def open_question(fields = nil, watch: nil, counts: true, **more)
+        @question_desk.open_question({ **fields.to_h, **more }, watch: watch, counts: counts)
       end
 
       # Publish a standing question that blocks nobody (QuestionDesk#post: a

@@ -168,7 +168,13 @@ module Samagotchi
       # The turn in which a question ended unanswered: its later ones with a
       # limit aren't opened (#nobody_answers?), until somebody is there.
       @unanswered_turn = nil
+      # The id of the last question shown that ended so (#unanswered?).
+      @unanswered_id = nil
     end
+
+    # Whether question +id+ closed because nobody answered it (the last one
+    # that did: a parent's relay asks within a second).
+    def unanswered?(id) = @lock.synchronize { !@unanswered_id.nil? && @unanswered_id == id.to_s }
 
     # @return [Integer] how many questions wait for the open one to close
     def waiting = @lock.synchronize { @line.size }
@@ -238,19 +244,22 @@ module Samagotchi
     #   that reason, announced and returned as a cancel; nil keeps waiting.
     #   An answer or a Stop that came first wins. Asked in line too; not on the
     #   sync-handler path once the question is open.
+    # @param counts [Boolean] false: closes_after: isn't its turn's limit (a
+    #   relayed card's, from its child), so it always shows, and its end
+    #   leaves the turn's later questions alone
     # @return [QuestionAnswer, Hash, String] the answer, or {error:, …}; a
     #   String when a sync handler returned text itself
-    def open_question(fields, watch: nil)
+    def open_question(fields, watch: nil, counts: true)
       turn_id = @turn_id_lookup.call
-      result = open_and_wait(fields, watch)
+      result = open_and_wait(fields, watch, counts)
     ensure
       @closed.call(fields, result, turn_id)
     end
 
-    private def open_and_wait(fields, watch)
+    private def open_and_wait(fields, watch, counts)
       # The turn it is asked in: that one's Stop ends it, also when the turn
       # is gone before this thread looks again.
-      asker = Asker.new(fields: fields, watch: watch, controller: cancel_controller, turn: (@turn_id_lookup.call if fields[:closes_after]))
+      asker = Asker.new(fields: fields, watch: watch, controller: cancel_controller, turn: (@turn_id_lookup.call if counts && fields[:closes_after]))
       ended = nobody_answers?(asker) ? UnansweredLimit::REASON : take_floor(asker)
       return { error: "cancelled", reason: ended } if ended
       # Again with the floor: the question it waited for may have ended so.
@@ -803,7 +812,10 @@ module Samagotchi
         closed = @lock.synchronize do
           next false if over?(asker)
 
-          mark_unanswered(asker) if reason == UnansweredLimit::REASON
+          if reason == UnansweredLimit::REASON
+            mark_unanswered(asker)
+            @unanswered_id = @pending.id.to_s
+          end
           @pending = @pending.with(status: "cancelled")
           true
         end

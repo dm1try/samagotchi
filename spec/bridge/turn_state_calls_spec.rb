@@ -42,7 +42,7 @@ module HostTurnStateCalls
   # thread until an answer); post/withdraw are ContinueOffer's, non-blocking.
   PARTS = {
     steer_cut: [Samagotchi::SteerCut, %i[cut_for_steer input_epoch generation_snapshot]],
-    question_desk: [Samagotchi::QuestionDesk, %i[pending answer cancel annotate post withdraw]]
+    question_desk: [Samagotchi::QuestionDesk, %i[pending unanswered? answer cancel annotate post withdraw]]
   }.freeze
 
   # Calls on @turn_state, a local turn_state, or a turn_state reader

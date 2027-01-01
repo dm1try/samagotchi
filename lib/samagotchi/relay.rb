@@ -26,8 +26,11 @@ module Samagotchi
     #   keys inside its approval and relay when it came from a saved session)
     # @param relay_id [String] RelayDesk's id
     # @param more [Integer] other delegates' approvals waiting behind this one
+    # @param minutes [Integer, nil] how long a question of the parent's own
+    #   turn waits (UnansweredLimit.minutes). An approval's card closes after
+    #   that or the child's own limit, the shorter; a hook's has no limit
     # @return [Hash] Engine#open_question fields
-    def card(child, pending, relay_id:, more: 0)
+    def card(child, pending, relay_id:, more: 0, minutes: nil)
       facts = pending.approval.is_a?(Hash) ? deep_symbolize(pending.approval) : {}
       short = child.id.to_s[0, 8]
       inner = pending.relay.is_a?(Hash) ? deep_symbolize(pending.relay) : nil
@@ -50,7 +53,8 @@ module Samagotchi
         multi_select: false,
         allow_freeform: pending.allow_freeform.nil? || !!pending.allow_freeform,
         # Same order: only the session option's label changes.
-        **{ effects: pending.effects, user_only: pending.user_only }.compact,
+        **{ effects: pending.effects, user_only: pending.user_only,
+            closes_after: [pending.closes_after, minutes].compact.min }.compact,
         kind: Guardrails::Approval::KIND,
         approval: facts,
         relay: relay
