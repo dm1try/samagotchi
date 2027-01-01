@@ -778,7 +778,11 @@ module Samagotchi
       # +kept_steps+: set by the Engine when the turn's work stays
       # (Engine#failed_messages): the tool results it got to; nil when it
       # got to none, or failed in a way that rolls it back (#keeps_work?).
-      attr_accessor :partial_conversation, :kept_steps
+      # +steps+, +files+, +tasks+ (all created task ids) and +running_tasks+
+      # are the turn's own facts for a note after a rollback: the conversation
+      # entries are gone, but the calls' effects are not. They never make
+      # +kept_steps+ non-nil.
+      attr_accessor :partial_conversation, :kept_steps, :steps, :files, :tasks, :running_tasks
 
       TOOL_ROLES = %w[tool_response tool].freeze
 

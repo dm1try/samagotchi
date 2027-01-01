@@ -253,6 +253,17 @@ RSpec.describe Samagotchi::TurnFlow do
 
     def restored_note(error) = Samagotchi::TurnNote.failed(error.summary, restored: true)
 
+    def overflow_with_facts
+      overflow = Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400,
+                                                  context_overflow: true)
+      Samagotchi::LLM::FailedTurn.attach(overflow, nil).tap do |error|
+        error.steps = 2
+        error.files = %w[b a]
+        error.tasks = %w[t1]
+        error.running_tasks = [{ id: "t1", command: "sleep 10" }]
+      end
+    end
+
     it "restores the pre-turn conversation and drops the checkpoint" do
       run_prompt("go", [])
 
@@ -340,6 +351,46 @@ RSpec.describe Samagotchi::TurnFlow do
 
         expect(engine.messages).to eq(before + [restored_note(error)])
         expect(flow.rollback!).to be(false)
+      end
+
+      it "uses the rollback facts in the restored note without a kept marker" do
+        run_prompt("go", steps)
+        error = overflow_with_facts
+
+        expect(flow.prompt_turn_failed(error: error)).to eq(:restored)
+
+        expect(engine.messages.last).to eq(Samagotchi::TurnNote.failed(error.summary, restored: true, steps: 2,
+                                                                        files: %w[b a], tasks: error.tasks,
+                                                                        running_tasks: error.running_tasks, rolled_back: true))
+        expect(engine.messages.last).not_to have_key(:kept)
+        expect(engine.messages.last[:lost]).to eq(steps: 2, files: %w[b a], tasks: %w[t1])
+      end
+
+      it "carries the old lost facts through a later failure with no steps" do
+        run_prompt("go", steps)
+        flow.prompt_turn_failed(error: overflow_with_facts)
+        run_prompt("again", [])
+
+        flow.prompt_turn_failed(error: failure("connection refused"))
+
+        expect(engine.messages.last[:lost]).to eq(steps: 2, files: %w[b a], tasks: %w[t1])
+        expect(engine.messages.last[:content]).to include("An earlier failed turn was taken out of the conversation too, but what it did stays.",
+                                                          "Files written or edited: b, a.", "Tasks it started: t1 (see task_list).")
+        expect(engine.messages.last[:content]).not_to include("Still running:")
+      end
+
+      it "keeps a wake turn's ending when its tool steps were rolled back" do
+        run_prompt("go", steps)
+        error = overflow_with_facts
+
+        flow.prompt_turn_failed(error: error, wake: "a delegate's report", wake_kept: "chi keeps the report.")
+
+        expect(engine.messages.last).to eq(Samagotchi::TurnNote.failed(error.summary, wake: "a delegate's report",
+                                                                        kept: "chi keeps the report.", steps: 2,
+                                                                        files: %w[b a], tasks: error.tasks,
+                                                                        running_tasks: error.running_tasks, rolled_back: true))
+        expect(engine.messages.last[:content]).to include("The wake turn for a delegate's report was not answered")
+        expect(engine.messages.last[:content]).not_to include("The message went back to the user")
       end
 
       it "words a wake turn's note for what woke it, without the news the rollback would keep" do

@@ -2,7 +2,10 @@
 
 require_relative "llm/errors"
 require_relative "failure_line"
+require_relative "degrade"
 require_relative "tools/task_runtime"
+require_relative "llm_context_stale"
+require_relative "working_set"
 require_relative "turn_note"
 
 module Samagotchi
@@ -119,7 +122,17 @@ module Samagotchi
       return nil unless kept
 
       steps = LLM::FailedTurn.progress(turn.session.messages, kept)
-      error.kept_steps = steps if steps && error.is_a?(LLM::FailedTurn) && LLM::FailedTurn.keeps_work?(error)
+      if error.is_a?(LLM::FailedTurn)
+        keeps_work = LLM::FailedTurn.keeps_work?(error)
+        error.steps = steps
+        error.kept_steps = keeps_work ? steps : nil
+        if steps && !keeps_work
+          own = own_tool_messages(kept, steps)
+          error.files = changed_files(kept, own_tool_indices(kept, steps), turn.session)
+          error.tasks = TaskTranscript.created_ids_in(own)
+          error.running_tasks = Tools::TaskRuntime.running_created_in(own)
+        end
+      end
       line = @served_line.call(error) || self.class.failure_line(error)
       TurnNote.replace_trailing(kept, TurnNote.failed(line, continued: turn.continue, steps: steps))
     end
@@ -164,6 +177,40 @@ module Samagotchi
     end
 
     private
+
+    # The last +steps+ tool entries are this turn's: earlier turns' entries
+    # remain in the loop's conversation, but are not facts to report again.
+    def own_tool_messages(messages, steps)
+      Array(messages).select { |message| LLM::FailedTurn::TOOL_ROLES.include?(field(message, :role).to_s) }.last(steps)
+    end
+
+    def own_tool_indices(messages, steps)
+      messages.each_index.select do |index|
+        LLM::FailedTurn::TOOL_ROLES.include?(field(messages[index], :role).to_s)
+      end.last(steps)
+    end
+
+    # Use the stale layer's paired calls and the working set's failed-run
+    # rule: a successful write/edit has a call and a path even when its output
+    # is not the usual "Written"/"Edited" text.
+    def changed_files(messages, indices, session)
+      Degrade.call(:turn, "overflow_file_facts_failed", fallback: []) do
+        cwd = session.respond_to?(:working_directory) ? session.working_directory : nil
+        LLMContextStale.paired_runs(messages).reverse_each.filter_map do |run|
+          next unless indices.include?(run.index) && %w[write edit].include?(run.call[:name].to_s)
+          next if WorkingSet.failed?(run.text)
+
+          file = LLMContextStale.file_run(run.index, run.ref, run.call, run.text, cwd || Dir.pwd, run.step)
+          file&.shown
+        end.uniq
+      end
+    end
+
+    def field(hash, key)
+      return nil unless hash.is_a?(Hash)
+
+      hash.key?(key) ? hash[key] : hash[key.to_s]
+    end
 
     def failure_summary(error) = @failure_summary.call(error)
   end

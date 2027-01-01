@@ -351,7 +351,7 @@ module Samagotchi
           entry.is_a?(Hash) ? entry.each_with_object({}) { |(k, v), h| h[k.to_sym] = v } : entry
         end
       end
-      symbolize_empty_answer(message)
+      symbolize_lost(symbolize_empty_answer(message))
     end
 
     # An empty-answer note's marker (TurnNote.empty), its steps and its
@@ -366,6 +366,15 @@ module Samagotchi
       message.merge(empty_answer: marker)
     end
     private_class_method :symbolize_empty_answer
+
+    # A rolled-back turn's lost-fact marker, with its data keys as symbols.
+    def symbolize_lost(message)
+      marker = message[:lost]
+      return message unless marker.is_a?(Hash)
+
+      message.merge(lost: marker.transform_keys(&:to_sym))
+    end
+    private_class_method :symbolize_lost
 
     # A Session's messages on disk: how its #save writes them and what it
     # wrote (or read) last. One per Session, used under its save lock;

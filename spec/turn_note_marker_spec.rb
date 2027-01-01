@@ -32,17 +32,42 @@ RSpec.describe "a failed-turn note's marker" do
     end
   end
 
+  it "keeps lost facts on save and reload, but strips their marker from the payload" do
+    lost = Samagotchi::TurnNote.failed("lost summary", restored: true, steps: 2, files: %w[a], tasks: %w[t1])
+    Dir.mktmpdir do |dir|
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: dir)
+      session.messages = [lost]
+      session.save(state_dir: dir)
+      loaded = Samagotchi::Session.load(session.id, state_dir: dir)
+      expect(loaded.messages.last[:lost]).to eq(steps: 2, files: %w[a], tasks: %w[t1])
+      expect(Samagotchi::AnswerDisplay.strip(loaded.messages.last)).not_to have_key(:lost)
+    end
+
+    adapter = FakeChatAdapter.new(FakeChatAdapter.text("next answer"))
+    tool_host = test_tool_host
+    backend = test_chat_loop(tool_host, adapter: adapter)
+    result = backend.complete(messages: [lost, { role: "user", content: "again" }], model_name: "m",
+                              on_stream_event: ->(_) {}, context: run_context(settings: tool_host.turn_settings, tools: tool_host.tools))
+    saved = result.conversation.find { |message| message[:content] == lost[:content] }
+    expect(saved[:lost]).to eq(steps: 2, files: %w[a], tasks: %w[t1])
+    payload = adapter.requests.first[:messages].find { |message| message[:content] == lost[:content] }
+    expect(payload.keys.map(&:to_s)).not_to include("lost")
+  end
+
   it "survives a real ChatLoop turn, and the request carries the note's text only" do
     adapter = FakeChatAdapter.new(FakeChatAdapter.text("next answer"))
     tool_host = test_tool_host
     backend = test_chat_loop(tool_host, adapter: adapter)
-    restored = Samagotchi::TurnNote.failed("restored-marker-summary", restored: true)
+    restored = Samagotchi::TurnNote.failed("restored-marker-summary", restored: true, steps: 2, files: %w[a])
     messages = [{ role: "user", content: "go" }, note, restored, { role: "user", content: "again" }]
     result = backend.complete(messages: messages, model_name: "m", on_stream_event: ->(_) {},
                               context: run_context(settings: tool_host.turn_settings, tools: tool_host.tools))
 
     kept = result.conversation.find { |m| m[:content] == note[:content] }
     expect(Samagotchi::TurnNote.failure(kept)).to eq(summary: "HTTP 500 marker-summary", kept: 2)
+    saved_restored = result.conversation.find { |m| m[:content] == restored[:content] }
+    expect(saved_restored).to include(restored: true)
+    expect(saved_restored).not_to have_key(:kept)
     sent = adapter.requests.first[:messages]
     marked = sent.find { |m| m[:content] == note[:content] }
     restored_sent = sent.find { |m| m[:content] == restored[:content] }
