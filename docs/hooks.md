@@ -656,6 +656,8 @@ stripped of surrounding whitespace, except file text, an edit's
 | `list_schedules` | — | — | `include_disabled`, `all` |
 | `cancel_schedule` | `name` | — | `all` |
 | `list_sessions` | — | — | `cwd` |
+| `list_projects` | — | — | — |
+| `project_memory` | `name` | — | `project` |
 | `send_note` | `text` | — | `session` |
 | `ask_session` | `question` | — | `session`, `token` |
 | `context_read` | `name` | — | `offset`, `limit` |

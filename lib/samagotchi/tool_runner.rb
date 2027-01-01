@@ -301,25 +301,31 @@ module Samagotchi
     def cut(call, output, cap, result, context, text_at:)
       ToolOutputCut.apply(output, cap: cap, tool: call[:name],
                                   save: ->(text, dry: false) { save_output(call, text, context.session_dir, dry: dry) },
-                                  line: (memory_cut_line(call) if call[:name] == MEMORY_READ),
+                                  line: (memory_cut_line(call, result) if [MEMORY_READ, PROJECT_MEMORY].include?(call[:name])),
                                   text_at: text_at, file_lines: result[:file_lines],
                                   whole: result[:cut_text],
                                   ref: result[:ref_path], ref_stderr: result[:ref_stderr_path],
+                                  keep_lines: (call[:name] == PROJECT_MEMORY ? 2 : 0),
                                   head_chars: Tools::OutputGuardrails.config_positive_int("execute.cut_head_chars",
                                                                                           ToolOutputCut::HEAD_CHARS))
     end
 
     MEMORY_READ = Tools::MemoryRead::NAME
+    PROJECT_MEMORY = ToolNames::ProjectMemory::NAME
 
     # The most chars +call+'s result may hold: +cap+ (max_tool_output_chars)
     # for every tool but memory_read, which memory.read_max_chars caps (0:
     # no fixed cap) and, with none set, a known window's half (#window_guard).
+    # project_memory keeps its normal cap when no fixed memory cap is set.
     # A nil +cap+ stays nil.
     def output_cap(call, cap, context)
-      return cap unless cap && call[:name] == MEMORY_READ
+      return cap unless cap && [MEMORY_READ, PROJECT_MEMORY].include?(call[:name])
 
       fixed = Config.get("memory.read_max_chars").to_i
-      fixed.positive? ? fixed : window_guard(context.settings)
+      return fixed if fixed.positive?
+      return cap if call[:name] == PROJECT_MEMORY
+
+      window_guard(context.settings)
     end
 
     # Half the model's context window in characters, the most one memory_read
@@ -336,9 +342,17 @@ module Samagotchi
       end
     end
 
-    # memory_read's cut line: the rest is in the memory's file, in the dir(s)
-    # the call searched (a scope, else project then system).
-    def memory_cut_line(call)
+    # A memory read's cut line: the rest is in the memory's file, which read
+    # takes with start_line. project_memory's result carries its source path;
+    # memory_read names the directory or directories it searched.
+    def memory_cut_line(call, result)
+      if call[:name] == PROJECT_MEMORY
+        path = result[:ref_path]
+        return ToolOutputCut.memory_line([path], single: true) if path
+
+        return nil
+      end
+
       scope = call[:scope].to_s.strip
       scopes = Tools::VALID_SCOPES.include?(scope) ? [scope] : Tools::VALID_SCOPES
       names = Tools::MemoryRead.parse_names(call[:content].to_s)

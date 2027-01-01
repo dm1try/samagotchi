@@ -22,6 +22,8 @@ require_relative "schedule_task"
 require_relative "list_schedules"
 require_relative "cancel_schedule"
 require_relative "list_sessions"
+require_relative "list_projects"
+require_relative "project_memory"
 require_relative "send_note"
 require_relative "ask_session"
 require_relative "context_read"
@@ -63,6 +65,8 @@ module Samagotchi
         ListSchedules,
         CancelSchedule,
         ListSessions,
+        ListProjects,
+        ProjectMemory,
         SendNote,
         AskSession,
         ContextRead,
@@ -126,6 +130,12 @@ module Samagotchi
           CancelSchedule.call(call[:content], all: call[:all], peers: kctx.peers)
         end,
         ListSessions::NAME => ->(call, kctx) { ListSessions.call(call[:content], peers: kctx.peers, cwd: call[:cwd]) },
+        ListProjects::NAME => ->(call, kctx) { ListProjects.call(call[:content], peers: kctx.peers, muted: kctx.muted_memory_names) },
+        ProjectMemory::NAME => lambda do |call, kctx|
+          ProjectMemory.call(call[:content], project: call[:project], peers: kctx.peers,
+                             model_key: kctx.model_key, fallback_model_key: kctx.fallback_model_key,
+                             muted: kctx.muted_memory_names)
+        end,
         SendNote::NAME => ->(call, kctx) { SendNote.call(call[:content], session: call[:session], peers: kctx.peers) },
         AskSession::NAME => lambda do |call, kctx|
           AskSession.call(call[:content], session: call[:session], token: call[:token], peers: kctx.peers)

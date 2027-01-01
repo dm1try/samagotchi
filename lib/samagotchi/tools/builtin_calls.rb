@@ -50,6 +50,7 @@ module Samagotchi
         "schedule_task" => { content: "prompt", fallback: :prefix_or_raw },
         "cancel_schedule" => { content: "name", fallback: :prefix_or_raw },
         "list_sessions" => { fallback: :prefix, fallback_key: "cwd" },
+        "project_memory" => { content: "name" },
         "send_note" => { content: "text" },
         "ask_session" => { content: "question" },
         "context_read" => { content: "name", fallback: :prefix_or_raw },

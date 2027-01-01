@@ -686,7 +686,7 @@ message:
   that read the owner's background tasks and their output, `task_wait`,
   `task_get`, `task_list` (a pair turn starts none); and the ones that read
   the owner's other sessions, reminders and schedules and the session's
-  attached context: `list_sessions`, `list_reminders`, `list_schedules`,
+  attached context: `list_sessions`, `list_projects`, `project_memory`, `list_reminders`, `list_schedules`,
   `context_read`. Every built-in tool has its place in
   `PairBoundary::TOOL_CLASSES` (a spec fails on one that hasn't);
 - a plugin tool its bundle gave a bundle privilege

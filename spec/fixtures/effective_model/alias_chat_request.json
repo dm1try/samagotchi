@@ -53,6 +53,8 @@
       "list_schedules",
       "cancel_schedule",
       "list_sessions",
+      "list_projects",
+      "project_memory",
       "send_note",
       "ask_session",
       "context_read",
@@ -63,7 +65,7 @@
       "plugin_reload",
       "forget_outputs"
     ],
-    "digest": "sha256:3ecbb618f5cdaef5babad104fb468e3d27b16bd21b9e23e1a13847ba8cd6a02b"
+    "digest": "sha256:c72c59e4d17c5bd99a884ac0afe9e4738db88efc4c83891527ef2a4ac2c12f72"
   },
   "tool_choice": "auto",
   "chat_template_kwargs": {

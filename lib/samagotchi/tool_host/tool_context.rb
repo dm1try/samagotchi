@@ -27,6 +27,8 @@ module Samagotchi
       # The memory overlay key (TurnContext#model_key, frozen at the turn's
       # generate).
       def model_key = @context.model_key
+      def fallback_model_key = @context.fallback_model_key
+      def muted_memory_names = @host.services.muted_memory_names || []
       # The call's turn (TurnContext): the agent's plugin switch asks its
       # card on it (Plugin::AgentSwitch).
       def turn = @context

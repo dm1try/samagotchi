@@ -36,6 +36,13 @@ RSpec.describe Samagotchi::MemoryBundle::SystemBundle do
       expect(guide).to include("When anything looks unexpected", "don't improvise a fix", "including warnings")
     end
 
+    it "keeps context and ask_session in one bullet, with project tools after it" do
+      text = File.read(File.join(dir, "self_map.md"))
+
+      expect(text.index("`ask_session`")).to be < text.index("session.max_wakes")
+      expect(text.index("- `list_projects`")).to be > text.index("session.max_wakes")
+    end
+
     it "has checksums matching the bundled files (edit a file → refresh its sha256 and bump the version)" do
       manifest.files.each_key do |file_key|
         actual = Digest::SHA256.hexdigest(File.read(File.join(dir, file_key.to_s)))

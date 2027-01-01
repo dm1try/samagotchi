@@ -149,13 +149,13 @@ module Samagotchi
     # @param whole [Tools::WebFetch::CutText, nil] :head_file: the page
     #   when the tool cut it itself, so +output+ holds only its start
     def apply(output, cap:, tool:, save: nil, ref: nil, ref_stderr: nil, head_chars: HEAD_CHARS, line: nil, text_at: 0,
-              file_lines: nil, whole: nil)
+              file_lines: nil, whole: nil, keep_lines: 0)
       kind = policy(tool)
       if file_lines && (text = read_head(output, cap, file_lines, text_at))
         return [text, nil]
       end
       return head_file(output, cap, text_at, save, whole) if kind == :head_file
-      return [head(output, cap, line: line), nil] if kind == :head || cap < MIN_TAIL * 3
+      return [head(output, cap, line: line, keep_lines: keep_lines), nil] if kind == :head || cap < MIN_TAIL * 3
 
       if kind == :head_tail_ref
         text = head_tail(output, cap: cap, blocks: [Block.new(from: 0, length: output.length)], head_chars: head_chars,
@@ -196,9 +196,13 @@ module Samagotchi
     # what it didn't get. A cap smaller than the line keeps +cap+ chars and
     # the line goes past it.
     # @param line [#call, nil] (kept, total) → the cut line, head_line when nil
-    def head(output, cap, line: nil)
+    def head(output, cap, line: nil, keep_lines: 0)
       line ||= method(:head_line)
       keep = cap - line.call(cap, output.length).length
+      if keep_lines.positive?
+        prefix = output.lines.first(keep_lines).join
+        keep = [keep, prefix.length].max
+      end
       keep = cap unless keep.positive?
       "#{output[0, keep]}#{line.call(keep, output.length)}"
     end

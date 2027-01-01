@@ -44,7 +44,7 @@ RSpec.describe "ChatLoop's deferred tools" do
     run(chat)
 
     tools = chat.requests.first[:tools]
-    expect(deferred_names(chat.requests.first)).to eq(%w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions
+    expect(deferred_names(chat.requests.first)).to eq(%w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions list_projects project_memory
                                                          send_note ask_session delegate delegate_result objectives plugin_reload])
     expect(tools.index { |t| t[:defer_loading] }).to eq(tools.count { |t| !t[:defer_loading] })
     expect(tools.last).to include(type: "function", defer_loading: true)
