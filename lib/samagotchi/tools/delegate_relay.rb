@@ -57,10 +57,15 @@ module Samagotchi
       CLOSED_ON_CHILD = "closed on the child"
       # The outcomes when nobody answered: the child's question closed so;
       # that question was itself a card for one further down, which may be open
-      # still; only the card closed (or wasn't opened).
+      # still; only the card closed (or wasn't opened), the child's question
+      # waiting for good, or closing by its own limit.
       NOT_RUN = "nobody answered in time; the call was not run"
       CARD_GONE = "nobody answered in time there; its own delegate's question may still wait for the user"
       STILL_OPEN = "nobody answered here; it still waits for the user on the child"
+      # These two are read later too, in a result that has the child's reply:
+      # true before and after the child's limit.
+      CLOSES_THERE = "nobody answered here; the child closes it by itself if nobody answers there"
+      NOT_SHOWN = "not shown here, as nobody answers in this turn; the child closes it by itself if nobody answers there"
       WORKER_GONE = "not delivered (the child's worker is gone)"
 
       # @param relay [#open_question, #relay_desk, #unanswered_minutes] Peers#relay
@@ -143,12 +148,15 @@ module Samagotchi
       # @param label [String] the outcome line's start (#label)
       # @param child_limit [Integer, nil] the child's question's own closes_after
       def settle(answer, fields, label:, client:, desk:, relay_id:, qid:, child_id:, child_limit: nil)
+        hops = Array(fields.dig(:relay, :chain)).size
         if answer.is_a?(Hash) && answer[:error] == "cancelled"
           desk.close(relay_id)
           # Shown (it has an id) for as long as the child's own question is.
           closing = answer[:id] && child_limit && child_limit == fields[:closes_after]
+          still = answer[:id] ? CLOSES_THERE : NOT_SHOWN
+          still = STILL_OPEN unless child_limit
           return closed(answer[:reason].to_s, label, client: client, relay_id: relay_id, qid: qid, closing: closing,
-                                                     hops: Array(fields.dig(:relay, :chain)).size)
+                                                     hops: hops, still: still)
         end
 
         dismissed = !answer.is_a?(QuestionAnswer)
@@ -156,18 +164,19 @@ module Samagotchi
         desk.record(relay_id, selected_indices: dismissed ? [] : answer.selected_indices,
                               freeform: dismissed ? nil : answer.freeform, dismissed: dismissed, by: by)
         response = post(client, "answered", relay_id, qid)
-        Outcome.new(line: line(label, delivered(response, answer, fields, dismissed, child_id)), stopped: false)
+        Outcome.new(line: line(label, delivered(response, answer, fields, dismissed, child_id, hops: hops)), stopped: false)
       end
 
       # @param hops [Integer] how far down the question is (Relay.card's chain)
       # @param closing [Boolean] the child's question reached its own limit too
-      def closed(reason, label, client:, relay_id:, qid:, hops: 1, closing: false)
+      # @param still [String] the outcome while that question is open
+      def closed(reason, label, client:, relay_id:, qid:, hops: 1, closing: false, still: STILL_OPEN)
         case reason
         when "answered_on_child" then Outcome.new(line: line(label, CLOSED_ON_CHILD), stopped: false)
         when "child_gone" then Outcome.new(line: line(label, WORKER_GONE), stopped: false)
         when UnansweredLimit::REASON
           response = ended_on_child(client, relay_id, qid, closing: closing)
-          Outcome.new(line: line(label, nobody_answered(response, hops: hops)), stopped: false)
+          Outcome.new(line: line(label, nobody_answered(response, hops: hops, still: still)), stopped: false)
         else
           # A Stop: the child's question stays open there.
           post(client, "closed", relay_id, qid, reason: "stopped")
@@ -193,23 +202,29 @@ module Samagotchi
       # The outcome of a card nobody answered, from what the child says of its
       # question now: the user may have answered it there meanwhile.
       # @param response [BridgeClient::Response, nil] to "closed"
-      def nobody_answered(response, hops:)
+      def nobody_answered(response, hops:, still:)
         return WORKER_GONE unless response
-        return hops > 1 ? CARD_GONE : NOT_RUN if unanswered?(response)
 
         case response.status
-        when 200 then STILL_OPEN
-        when 409 then CLOSED_ON_CHILD
+        when 200 then still
+        when 409 then over_on_child(response, hops: hops)
         else "nobody answered here; the child could not be asked (#{response.json&.fetch("error", nil) || response.status})"
         end
       end
 
+      # The outcome when the child's question is no longer pending (409).
+      def over_on_child(response, hops:)
+        return CLOSED_ON_CHILD unless unanswered?(response)
+
+        hops > 1 ? CARD_GONE : NOT_RUN
+      end
+
       # Whether the child says that nobody answered its question in time
-      # (Bridge::QuestionRoutes#relay_closed; an older child doesn't say).
+      # (QuestionDesk#not_pending_body; an older child doesn't say).
       def unanswered?(response) = response&.status == 409 && response.json&.fetch("unanswered", nil) == true
 
       # The outcome of an answer the child was told about.
-      def delivered(response, answer, fields, dismissed, child_id)
+      def delivered(response, answer, fields, dismissed, child_id, hops:)
         return WORKER_GONE unless response
 
         # The child's Bridge asked for a secret this worker didn't send (one
@@ -223,7 +238,7 @@ module Samagotchi
           return dismissed ? "dismissed" : answer.selected.join(", ") if hook
 
           dismissed ? "dismissed (denied)" : verdict(answer, fields)
-        when 409 then CLOSED_ON_CHILD
+        when 409 then over_on_child(response, hops: hops)
         when 403
           "refused by the child (a parent agent may not #{hook ? "pick it" : "allow it"}); it waits for the user there"
         else "not delivered (#{response.json&.fetch("error", nil) || response.status})"

@@ -145,6 +145,27 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "a child's card nobody answers" 
       expect(answer[:answer]).to include(reason: "unanswered")
     end
 
+    # B's card isn't opened once A's closed unanswered; B's own limit runs on.
+    it "says of a question with its own limit, not shown after another one closed here, that it closes by itself there" do
+      other = new_session(parent_id: top.id)
+      other_engine = worker(other)
+      ask(child_engine, approval(closes_after: 0.005))
+      expect(wait).to include("#{not_run}\n")
+      late = ask(other_engine, approval(closes_after: 0.02, command: "rm -rf tmp"))
+
+      expect(wait(on: other)).to include("approval relayed to your user: execute: rm -rf tmp → not shown here, as nobody answers in " \
+                                         "this turn; the child closes it by itself if nobody answers there\n")
+      expect(cards.size).to eq(1)
+      wait_for("the other child's own limit") { late[:answer] }
+      expect(late[:answer]).to include(reason: "unanswered")
+    end
+
+    it "says the same of one shown here whose own limit is the longer" do
+      ask(child_engine, approval(closes_after: 5))
+      expect(wait).to include("#{label} → nobody answered here; the child closes it by itself if nobody answers there\n")
+      expect(cards.first[:relay]).to include(outlives_card: true)
+    end
+
     it "never says that of a call the user answered on the child as the card closed" do
       answer = ask(child_engine, approval)
       id = child_engine.pending_question.id
@@ -197,6 +218,20 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "a child's card nobody answers" 
 
   context "in a person's turn" do
     before { turn(unattended: false) }
+
+    it "says the call was not run when the answer here came just after the child's question closed unanswered" do
+      late = ask(child_engine, approval(closes_after: 0.005))
+      # The card's watch hasn't seen the child's question go.
+      allow(Samagotchi::Tools::DelegateRelay).to receive(:watch).and_return(-> {})
+      box = {}
+      allow(Samagotchi::Tools::DelegateRelay).to receive(:settle).and_wrap_original do |original, _cancelled, *args, **fields|
+        wait_for("the child's limit") { late[:answer] }
+        answer = Samagotchi::QuestionAnswer.new(id: "x", selected: ["Allow once"], selected_indices: [0], freeform: nil)
+        box[:result] = original.call(answer, *args, **fields)
+      end
+      expect(wait).to include("#{not_run}\n")
+      expect(box[:result].stopped).to be(false)
+    end
 
     it "gives the card no limit, and shows the other children's too" do
       other = new_session(parent_id: top.id)

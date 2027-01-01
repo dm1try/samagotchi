@@ -176,6 +176,12 @@ module Samagotchi
     # that did: a parent's relay asks within a second).
     def unanswered?(id) = @lock.synchronize { !@unanswered_id.nil? && @unanswered_id == id.to_s }
 
+    # What a parent's relay gets for +id+ when it is no longer pending (409).
+    # @return [Hash]
+    def not_pending_body(id)
+      { error: "question_not_pending", detail: "no pending question #{id}", unanswered: unanswered?(id) || nil }.compact
+    end
+
     # @return [Integer] how many questions wait for the open one to close
     def waiting = @lock.synchronize { @line.size }
 

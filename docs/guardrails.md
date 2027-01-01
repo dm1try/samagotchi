@@ -115,7 +115,8 @@ shown in the parent session. Each session's own turn decides about its own card,
   The question stays open in the child until you answer it there. The card says "Nobody answered here in 30 min: still
   open in ab12cd34", and the parent's model reads that it still waits.
 - A turn nobody is there for shows only the card of the child it waits for. Your answer to another child's question is
-  given in that child's session.
+  given in that child's session. After a card that nobody answered, the turn shows no card of the next child either:
+  the parent's model is told that it wasn't shown, and whether the child closes it by itself.
 - In a turn you started, the card closes only when the child's question closes (or after the minutes you set for every
   turn, below).
 - A child's cost cap or another hook's question has no limit, also not as a card in the parent.

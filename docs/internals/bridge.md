@@ -546,7 +546,7 @@ The Bridge exposes:
   pending question's `relayed_to` mark (`QuestionDesk#annotate`, `:question_relay`); `answered`
   makes the child ask its parent's Bridge for the answer (`RelayVerifier`) and take it only for
   this child and the question pending now. `200` (to `closed`: the question is open here), `409` no longer pending (to
-  `closed` with `unanswered: true` when nobody answered it in time), `403` a parent agent's
+  `closed` and `answered` with `unanswered: true` when nobody answered it in time), `403` a parent agent's
   pick beyond the child's own `guardrails.parent_answers` and session `parent_answers` (`parent_answer_refused`; the
   relay card in the parent was held to the parent's), `422 relay_unverified` (the question
   stays open).

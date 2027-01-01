@@ -95,7 +95,7 @@ module Samagotchi
     end
 
     def not_pending(question_id)
-      [{}, 409, { error: "question_not_pending", detail: "no pending question #{question_id}" }]
+      [{}, 409, @question_desk.not_pending_body(question_id)]
     end
 
     def unverified(why, relay_id)

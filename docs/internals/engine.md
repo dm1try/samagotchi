@@ -882,9 +882,11 @@ answer, a dismiss or a watch's close is only ever the open one's.
   UI's dismiss or a person's message (`Engine#person_here`, from `Worker::SendersPart#user_input`) forgets it, and
   `Engine#input_waiting?(person: true)` exempts; an agent's or a delegating parent's message does neither. Caps, hooks' questions and `#post` have no limit and always show.
 - **A relayed card's end is read from the child, never guessed** (`DelegateRelay.closed`): the parent posts `closed` and
-  the child's desk says how its question stands. 200: still open there. 409 with `unanswered: true`
-  (`QuestionDesk#unanswered?`): nobody answered it in time, not run. Any other 409: closed on the child. No reply: its
-  worker is gone. A card that closed at the child's own limit asks again for up to 2 s, as the two clocks may differ by a
+  the child's desk says how its question stands. 200: still open there, and if it has a limit of its own, that the child
+  closes it by itself (`CLOSES_THERE`; `NOT_SHOWN` for a card that wasn't opened). 409 with `unanswered: true`
+  (`QuestionDesk#not_pending_body`, also the reply to a late `answered`): nobody answered it in time, not run. Any other 409: closed on the child. No reply: its
+  worker is gone. The card itself says "still open in ab12" from `relay.outlives_card`, set as it opens when its limit is
+  not the child's own (`Relay.card`). A card that closed at the child's own limit asks again for up to 2 s, as the two clocks may differ by a
   look. A card whose limit is only the child's (`counts: false`, in a person's turn) doesn't keep that turn's later cards
   from being shown.
 - **The open question may be older than the running turn** (a command asked while the session was idle): a UI that joins

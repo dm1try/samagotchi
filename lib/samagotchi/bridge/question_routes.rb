@@ -198,9 +198,7 @@ module Samagotchi
       end
 
       def relay_question_over(qid)
-        body = { error: "question_not_pending", detail: "no pending question #{qid}" }
-        body[:unanswered] = true if @question_desk.unanswered?(qid)
-        [{}, 409, body]
+        [{}, 409, @question_desk.not_pending_body(qid)]
       end
     end
   end
