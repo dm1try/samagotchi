@@ -459,9 +459,12 @@ module Samagotchi
       fields[:other_rules] = others unless others.empty?
       fields.merge!(message.to_fields) if message
       id = log.judgment(id: run_id, **fields)
-      # A judgment the log cannot hold is no judgment: the user is asked.
-      system_one_run_facts(run_id, approval, targets, id.nil? && auto ? "asked" : decision)
-      system_one_message_acted(message, id) if message
+      # A judgment the log cannot hold is no judgment: the user is asked. A
+      # call whose turn stopped meanwhile doesn't run (#request_approval), so
+      # its saved runs don't say "auto" either.
+      ran = auto && !id.nil? && !@cancelled_lookup.call
+      system_one_run_facts(run_id, approval, targets, auto && !ran ? "asked" : decision)
+      system_one_message_acted(message, ran) if message
       { id: id, p: p, auto: auto && !id.nil?, **(message&.to_judgment || {}) }
     rescue LLM::RequestCancelled
       raise
@@ -549,12 +552,13 @@ module Samagotchi
     end
 
     # What the second ask led to, on its own saved run.
-    def system_one_message_acted(message, line_id)
+    # @param ran [Boolean] whether the call runs by it
+    def system_one_message_acted(message, ran)
       runs = @system_one_runs.call
       return unless message.run_id && runs&.on?
 
       runs.acted(message.run_id, if message.setting == "audit" then "audit"
-                                 elsif message.allowed && line_id then "auto"
+                                 elsif message.allowed && ran then "auto"
                                  else "asked"
                                  end)
     rescue StandardError => e

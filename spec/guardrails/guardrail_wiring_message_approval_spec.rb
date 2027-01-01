@@ -334,6 +334,10 @@ RSpec.describe "GuardrailWiring: an approval given in the message" do
       end
       expect_stopped(ask)
       expect(line).to include("answer" => "none")
+      # The call never ran, so neither saved run says it did.
+      %w[approvals.allow approvals.message].each do |judgment|
+        expect(run_lines(judgment, "acted").map { |acted| acted["what"] }).to eq(["asked"]), judgment
+      end
     end
   end
 
