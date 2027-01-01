@@ -12,6 +12,11 @@ module Samagotchi
     # session's (AskFollow: +name+ is its folder's): whole sentences, for a
     # voice that reads only +text+ aloud.
     module SpokenAnswer
+      NOT_SENT = "Your message was not sent."
+      QUESTION_CLOSED = "That question is no longer open. #{NOT_SENT}".freeze
+      # A choice's number as it is dictated ("2" is a digit's).
+      NUMBERS = %w[one two three four five six seven eight nine].freeze
+
       module_function
 
       def sent_to(name) = "Sent to #{name}."
@@ -58,6 +63,27 @@ module Samagotchi
 
         "#{sentence(text)} Choices: #{options.join(", ")}."
       end
+
+      # The option the spoken +words+ name as a whole: its label, in any case
+      # and with any end punctuation, or its number ("2", "two"). No number
+      # when a label has one of its own: "2" may mean "2 bags" then.
+      # @param question [PendingQuestion]
+      # @return [String, nil] the option as it is; nil: words of their own
+      def choice(question, words)
+        options = Array(question.options)
+        words = heard_as(words)
+        return nil if words.empty?
+
+        labels = options.map { |option| heard_as(option) }
+        named = options.each_index.select { |index| labels[index] == words }
+        return (options[named.first] if named.size == 1) if named.any?
+        return nil if labels.any? { |label| label.match?(/\d/) || label.split.intersect?(NUMBERS) }
+
+        number = words.match?(/\A[1-9]\z/) ? words.to_i : NUMBERS.index(words)&.succ
+        options[number - 1] if number
+      end
+
+      def heard_as(text) = PlainReply.strip(text.to_s).downcase.split.join(" ").sub(/[[:punct:]\s]+\z/, "")
     end
   end
 end

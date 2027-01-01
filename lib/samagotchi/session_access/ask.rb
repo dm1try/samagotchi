@@ -233,13 +233,8 @@ module Samagotchi
         Reply.new(session_id: id, asked: id, result: result, token: token, answered_here: answered_here)
       end
 
-      # The words for an answer the worker didn't take in time
-      # (AnswerCommand's own, copied).
-      LATE_WORDS = "the worker did not take the answer in time; the question is still open: try again"
-
-      private
-
       # The answer posted, its reply read as AnswerCommand#post reads it.
+      # @param within [Numeric, nil] the most seconds for it
       # @return [Boolean, Refused] true answered, false no longer open (409)
       def post_answer(id, qid, selected, freeform, client_id, within)
         more = within ? { within: within } : {}
@@ -268,6 +263,12 @@ module Samagotchi
       rescue SystemCallError, IOError, SocketError => e
         answer_refused(:failed, id, "#{e.class}: #{e.message}")
       end
+
+      # The words for an answer the worker didn't take in time
+      # (AnswerCommand's own, copied).
+      LATE_WORDS = "the worker did not take the answer in time; the question is still open: try again"
+
+      private
 
       def not_live(id) = answer_refused(:not_live, id, "no worker runs session #{id[0, 8]}: the question went with it; send the task again")
 

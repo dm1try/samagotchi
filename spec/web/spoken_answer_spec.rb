@@ -46,4 +46,33 @@ RSpec.describe Samagotchi::Web::SpokenAnswer do
       expect(described_class.question(question("Go on?", kind: "continue", options: %w[Continue Stop]), voice)).to eq("Go on? Choices: Continue, Stop.")
     end
   end
+
+  describe ".choice" do
+    def choice(words, options) = described_class.choice(Samagotchi::PendingQuestion.new(question: "Which?", options: options), words)
+
+    it "is the option whose label the words are as a whole, in any case and with any end" do
+      expect(choice("net", %w[Gross Net])).to eq("Net")
+      expect(choice(" GROSS. ", %w[Gross Net])).to eq("Gross")
+      expect(choice("with  tax!", ["With tax", "**Without** tax?"])).to eq("With tax")
+      expect(choice("without tax", ["With tax", "**Without** tax?"])).to eq("**Without** tax?")
+      expect(["net please", "the net one", "", "?"].map { |words| choice(words, %w[Gross Net]) }).to all(be_nil)
+    end
+
+    it "is the option of that number, by its digit or its word" do
+      expect(["1", "2.", "Two", "one"].map { |words| choice(words, %w[gross net]) }).to eq(%w[gross net net gross])
+      expect(%w[3 0 three 12].map { |words| choice(words, %w[gross net]) }).to all(be_nil)
+    end
+
+    it "is never a number's guess: labels with numbers of their own are named by their labels only" do
+      expect(choice("3", %w[1 3 5])).to eq("3")
+      expect(choice("2", %w[1 3 5])).to be_nil
+      expect(choice("2", ["1 bag", "3 bags"])).to be_nil
+      expect(choice("two", ["one bag", "three bags"])).to be_nil
+    end
+
+    it "is nothing when two labels sound the same, or there are none" do
+      expect(choice("c", ["C", "C++"])).to be_nil
+      expect(choice("yes", nil)).to be_nil
+    end
+  end
 end

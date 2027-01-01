@@ -1160,7 +1160,7 @@ module Samagotchi
       # it and start the session without them, so chi --remote asks first.
       BUNDLES_FEATURE = "on_demand_bundles"
       INFO_FEATURES = ["dir", "newest_workers", SessionAccessRoutes::FEATURE, SessionAccessRoutes::ATTACH_FEATURE,
-                       BOUND_FEATURE, CHAIN_DELETE_FEATURE, STOP_TASKS_FEATURE, DELETE_PLAN_FEATURE, BUNDLES_FEATURE, ASK_FEATURE, ASK_LAST_FEATURE, AskCreate::FEATURE, AskFollow::FEATURE, McpRoute::FEATURE, Delivery::AGENT_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE].freeze
+                       BOUND_FEATURE, CHAIN_DELETE_FEATURE, STOP_TASKS_FEATURE, DELETE_PLAN_FEATURE, BUNDLES_FEATURE, ASK_FEATURE, ASK_LAST_FEATURE, AskCreate::FEATURE, AskFollow::FEATURE, AskAnswer::FEATURE, McpRoute::FEATURE, Delivery::AGENT_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE].freeze
 
       # The models a new session can start on, spelled as chi spells them
       # elsewhere: bare for the default host (what default.model holds), and

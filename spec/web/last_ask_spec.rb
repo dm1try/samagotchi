@@ -102,7 +102,44 @@ RSpec.describe Samagotchi::Web::LastAsk do
     end
   end
 
+  describe ".remember and .sent" do
+    def sent(turn) = described_class.sent(turn, state_dir: state_dir)
+
+    it "keeps where a request_id's words went and as what, over new asks" do
+      a = make.id
+      ask = described_class::Sent.new(session: a)
+      answer = described_class::Sent.new(session: a, question: "q1", token: "w1.x", went: false)
+      described_class.remember("t1", ask, state_dir: state_dir)
+      described_class.remember("t2", answer, state_dir: state_dir)
+      described_class.record(make.id, state_dir: state_dir)
+      expect([sent("t1"), sent("t2"), sent("t3")]).to eq([ask, answer, nil])
+    end
+
+    it "keeps the last twenty; an ask without a request_id leaves none" do
+      a = described_class::Sent.new(session: make.id)
+      described_class.remember(nil, a, state_dir: state_dir)
+      expect(File).not_to exist(described_class.path(state_dir: state_dir))
+      21.times { |n| described_class.remember("t#{n}", a, state_dir: state_dir) }
+      expect([sent("t0"), sent("t1"), sent("t20")]).to eq([nil, a, a])
+    end
+
+    it "loses no write of two asks at the same moment" do
+      a = described_class::Sent.new(session: make.id)
+      Array.new(10) { |n| Thread.new { described_class.remember("t#{n}", a, state_dir: state_dir) } }.each { |writing| join!(writing, "a write") }
+      expect(Array.new(10) { |n| sent("t#{n}") }).to all(eq(a))
+    end
+  end
+
   describe ".target" do
+    it "is the session a request_id went to, also when another was asked since" do
+      a = make
+      b = make
+      described_class.remember("t1", described_class::Sent.new(session: a.id), state_dir: state_dir)
+      described_class.record(b.id, state_dir: state_dir)
+      expect(described_class.target(state_dir: state_dir, turn: "t1")).to eq(a.id)
+      expect(described_class.target(state_dir: state_dir, turn: "t2")).to eq(b.id)
+    end
+
     it "is the recorded session while it is there" do
       a = make
       make

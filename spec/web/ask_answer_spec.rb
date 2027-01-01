@@ -173,4 +173,275 @@ RSpec.describe Samagotchi::Web::App, "a question the owner heard" do
       expect(heard).not_to eq([hub.id, "q1"])
     end
   end
+
+  describe "the next ask of last" do
+    let(:answered) { [] }
+    let(:bridge) { { status: 200 } }
+
+    # shop's worker takes the answer to the question it has now; the block
+    # does what its turn does next.
+    def shop_answers(session = shop, &after)
+      allow_any_instance_of(Samagotchi::SessionAccess::Local).to receive(:answer) do |_access, id, question_id:, selected:, freeform:, client_id:, **|
+        next response(bridge[:status]) unless bridge[:status] == 200
+
+        pending = Samagotchi::Session.load(id, state_dir: state_dir).pending_question
+        next response(409, "error" => "question_not_pending") unless id == session.id && pending&.id == question_id
+
+        answered << [question_id, selected, freeform, client_id]
+        update(session, pending_question: nil)
+        after&.call
+        response(200)
+      end
+    end
+
+    def response(status, body = {}) = Samagotchi::BridgeClient::Response.new(status: status, body: JSON.generate(body))
+
+    # shop asked, and the phone said so.
+    def heard_from_shop(at: Time.now)
+      asks(shop, "s1")
+      last_ask.record(hub.id, state_dir: state_dir)
+      last_ask.hear(shop.id, "q1", state_dir: state_dir, at: at)
+      worker { |_id, turn| reply(shop, turn, "ok") }
+    end
+
+    it "answers the question heard, with the option the words name, and says what came of it" do
+      heard_from_shop
+      shop_answers { reply(shop, "s1", "Three lamps are **90** euros.") }
+      status, body = ask("last", "Net.", request_id: "r1")
+
+      expect([status, body]).to match([200, include("status" => "done", "text" => "Three lamps are 90 euros.", "session_id" => shop.id, "request_id" => "r1")])
+      expect(answered).to eq([["q1", ["net"], nil, nil]])
+      expect(deliveries).to be_empty
+      # The conversation is there now, and the next message is a message.
+      expect(last_ask.recorded(state_dir: state_dir)).to eq(shop.id)
+      update(shop, status: "idle")
+      ask("last", "and 4 lamps?", request_id: "r2")
+      expect(deliveries).to eq([[shop.id, "and 4 lamps?"]])
+      expect(answered.size).to eq(1)
+    end
+
+    it "answers with the words themselves when they name no option" do
+      heard_from_shop
+      shop_answers { reply(shop, "s1", "ok") }
+      ask("last", "net, but gross for the blue one")
+      expect(answered).to eq([["q1", [], "net, but gross for the blue one", nil]])
+    end
+
+    it "gives a token while the turn goes on, and the turn's next question is heard in its turn" do
+      heard_from_shop
+      shop_answers
+      _, body = ask("last", "net", request_id: "r1")
+      expect(body).to include("status" => "timeout", "session_id" => shop.id, "token" => start_with("w1."))
+      asks(shop, "s1", question.merge(id: "q2", question: "Which colour?", options: %w[red blue]))
+      expect(wait(body)).to include("status" => "waiting_for_answer", "text" => "Which colour? Choices: red, blue.")
+      expect(heard).to eq([shop.id, "q2"])
+    end
+
+    it "wins over a message forwarded since" do
+      heard_from_shop
+      last_ask.record(hub.id, state_dir: state_dir, asked_at: Time.now - 5, retried: true)
+      Samagotchi::LastForward.record(from: hub.id, to: make("garden").id, state_dir: state_dir)
+      shop_answers
+      ask("last", "net")
+      expect(answered.map(&:first)).to eq(%w[q1])
+    end
+
+    describe "a question that wasn't heard" do
+      before do
+        asks(shop, "s1")
+        last_ask.record(shop.id, state_dir: state_dir)
+        worker { raise "nothing is sent" }
+        shop_answers { reply(shop, "s1", "90 euros.") }
+      end
+
+      let(:read_first) { "Your message was not sent. shop asks: Gross or net prices? Choices: gross, net." }
+
+      it "is said first, nothing sent or answered; then the next message answers it" do
+        expect(ask("last", "add milk")).to match([409, include("error" => "waiting", "detail" => read_first, "question" => include("id" => "q1"))])
+        expect(answered).to be_empty
+        expect(ask("last", "two").last["text"]).to eq("90 euros.")
+        expect(answered).to eq([["q1", ["net"], nil, nil]])
+      end
+
+      it "is one heard more than half an hour ago" do
+        last_ask.hear(shop.id, "q1", state_dir: state_dir, at: Time.now - (30 * 60) - 5)
+        expect(ask("last", "add milk")).to match([409, include("detail" => read_first)])
+        expect(answered).to be_empty
+      end
+
+      it "stays so when the phone was gone as it was said, and for a retry of the message it stopped" do
+        phone_gone = UNIXSocket.pair.tap { |ours, _| ours.close }.last
+        body = { prompt: "add milk", reply_for: "voice", request_id: "r1", timeout: 0.1 }
+        2.times { expect(call("/api/sessions/last/ask", body, phone: phone_gone).last["detail"]).to eq(read_first) }
+        expect(heard).to be_nil
+        2.times { expect(call("/api/sessions/last/ask", body).last["detail"]).to eq(read_first) }
+        expect(heard).to eq([shop.id, "q1"])
+        expect(answered).to be_empty
+      ensure
+        phone_gone.close
+      end
+
+      it "keeps today's words without reply_for, by the session's own id, and for an agent" do
+        today = include("error" => "waiting", "detail" => "a question waits for an answer")
+        expect(ask("last", "net", reply_for: nil)).to match([409, today])
+        expect(ask(shop.id, "net")).to match([409, today])
+        expect(ask("last", "net", client_id: "agent:claude")).to match([409, today])
+        expect([heard, answered]).to eq([nil, []])
+      end
+
+      it "is an approval's or a spending question's for ever: a yes answers nothing, however often" do
+        { "approval" => "chi needs an approval: open it on a full screen.",
+          "hook" => "chi has a question only a full screen can answer: open it there." }.each do |kind, words|
+          update(shop, pending_question: question.merge(kind: kind, options: %w[yes no]))
+          2.times { expect(ask("last", "yes")).to match([409, include("detail" => "Your message was not sent. #{words}", "needs" => "detail")]) }
+          last_ask.hear(shop.id, "q1", state_dir: state_dir)
+          expect(ask("last", "yes").first).to eq(409)
+        end
+        expect(answered).to be_empty
+      end
+    end
+
+    it "sends nothing when the question was answered elsewhere, also when another one waits by then; the next message goes out" do
+      gone = [409, include("error" => "question_not_pending", "detail" => "That question is no longer open. Your message was not sent.")]
+      [nil, question.merge(id: "q2"), question.merge(id: "q3", kind: "approval")].each_with_index do |now, index|
+        heard_from_shop
+        shop_answers
+        update(shop, pending_question: now)
+        2.times { expect(ask("last", "net", request_id: "g#{index}")).to match(gone) }
+        expect(heard).to be_nil
+      end
+      expect([answered, deliveries]).to eq([[], []])
+      update(shop, status: "idle", pending_question: nil)
+      last_ask.record(shop.id, state_dir: state_dir)
+      expect(ask("last", "net", request_id: "g9").first).to eq(200)
+      expect(deliveries).to eq([[shop.id, "net"]])
+    end
+
+    it "sends nothing when the browser was faster, or the session or its worker is gone" do
+      heard_from_shop
+      bridge[:status] = 409
+      shop_answers
+      expect(ask("last", "net").last["detail"]).to start_with("That question is no longer open.")
+
+      last_ask.hear(shop.id, "q1", state_dir: state_dir)
+      File.delete(Samagotchi::Session.session_file(shop.id, state_dir: state_dir))
+      expect(ask("last", "net").last["detail"]).to start_with("That question is no longer open.")
+      last_ask.hear(make("garden", status: "running", pending_question: question).id, "q1", state_dir: state_dir)
+      expect(ask("last", "net").last["detail"]).to start_with("That question is no longer open.")
+      expect([answered, deliveries]).to eq([[], []])
+    end
+
+    it "leaves a step-limit question its options only: other words are a message, as ever" do
+      limit = question.merge(kind: "continue", question: "Continue it?", options: %w[Continue Stop])
+      heard_from_shop
+      update(shop, status: "idle", pending_question: limit)
+      last_ask.record(shop.id, state_dir: state_dir)
+      last_ask.hear(shop.id, "q1", state_dir: state_dir)
+      shop_answers { reply(shop, "s1", "done") }
+      ask("last", "add milk")
+      expect([answered, deliveries]).to eq([[], [[shop.id, "add milk"]]])
+      last_ask.hear(shop.id, "q1", state_dir: state_dir)
+      ask("last", "continue")
+      expect(answered).to eq([["q1", ["Continue"], nil, nil]])
+    end
+
+    it "answers nothing for an agent, nor as a session command" do
+      heard_from_shop
+      last_ask.record(shop.id, state_dir: state_dir, retried: true)
+      shop_answers
+      expect(ask("last", "net", client_id: "agent:claude")).to match([409, include("error" => "waiting", "detail" => "a question waits for an answer")])
+      expect(heard).to eq([shop.id, "q1"])
+      ask("last", "/model x")
+      expect(answered).to be_empty
+    end
+
+    describe "the same request_id again, after a lost reply" do
+      it "waits for what the answer led to: answered once, no message" do
+        heard_from_shop
+        shop_answers
+        expect(ask("last", "net", request_id: "r1").last["status"]).to eq("timeout")
+        reply(shop, "s1", "90 euros.")
+        update(shop, status: "idle")
+        2.times { expect(ask("last", "net", request_id: "r1").last).to include("status" => "done", "text" => "90 euros.", "session_id" => shop.id) }
+        expect([answered.size, deliveries]).to eq([1, []])
+      end
+
+      it "never answers the turn's next question: it says that one again" do
+        heard_from_shop
+        shop_answers { update(shop, pending_question: question.merge(id: "q2", question: "Which colour?", options: %w[net blue])) }
+        answers = Array.new(2) { ask("last", "net", request_id: "r1").last }
+        expect(answers).to all(include("status" => "waiting_for_answer", "text" => "Which colour? Choices: net, blue."))
+        expect(answered.map(&:first)).to eq(%w[q1])
+        expect(heard).to eq([shop.id, "q2"])
+      end
+
+      it "gives the same answer again when the worker didn't take it" do
+        heard_from_shop
+        shop_answers { reply(shop, "s1", "90 euros.") }
+        bridge[:status] = 408
+        expect(ask("last", "net", request_id: "r1")).to match([504, include("error" => "worker_timeout", "detail" => include("still open"))])
+        bridge[:status] = 200
+        expect(ask("last", "net", request_id: "r1").last["text"]).to eq("90 euros.")
+        expect([answered.size, deliveries]).to eq([1, []])
+      end
+
+      it "says what came of the question when the first try may have gone in after all" do
+        heard_from_shop
+        shop_answers { reply(shop, "s1", "90 euros.") && raise(Errno::ETIMEDOUT) }
+        expect(ask("last", "net", request_id: "r1")).to match([504, include("error" => "worker_timeout")])
+        expect(ask("last", "net", request_id: "r1").last).to include("status" => "done", "text" => "90 euros.")
+        expect([answered.size, deliveries]).to eq([1, []])
+      end
+
+      it "of an ask whose reply was a question answers nothing, also after another session was asked" do
+        last_ask.record(hub.id, state_dir: state_dir)
+        worker { |_id, turn| asks(hub, turn) }
+        shop_answers(hub)
+        2.times { expect(ask("last", "price?", request_id: "r1").last).to include("status" => "waiting_for_answer", "session_id" => hub.id) }
+        expect(deliveries.size).to eq(1)
+
+        # Another phone asked shop meanwhile, and heard its question.
+        last_ask.record(shop.id, state_dir: state_dir)
+        asks(shop, "s1", question.merge(id: "q5"))
+        last_ask.hear(shop.id, "q5", state_dir: state_dir)
+        expect(ask("last", "price?", request_id: "r1").last).to include("status" => "waiting_for_answer", "session_id" => hub.id)
+        expect([deliveries.size, answered]).to eq([1, []])
+      end
+
+      it "of an ask from before the keys were kept answers nothing either (the session ran it)" do
+        turn = Samagotchi::SessionInbox.enqueued_id_for("ask:r1")
+        asks(hub, turn)
+        last_ask.record(hub.id, state_dir: state_dir)
+        last_ask.hear(hub.id, "q1", state_dir: state_dir)
+        shop_answers(hub)
+        expect(ask("last", "price?", request_id: "r1").last["status"]).to eq("waiting_for_answer")
+        expect(answered).to be_empty
+      end
+
+      it "at the same moment answers once, and both say the same" do
+        heard_from_shop
+        shop_answers { reply(shop, "s1", "90 euros.") }
+        both = Array.new(2) { Thread.new { ask("last", "net", request_id: "r1").last["text"] } }.map { |asking| join!(asking, "an ask").value }
+        expect(both).to eq(["90 euros."] * 2)
+        expect(answered.size).to eq(1)
+      end
+    end
+
+    it "of two phones at the same moment takes one answer and tells the other" do
+      heard_from_shop
+      shop_answers { reply(shop, "s1", "90 euros.") }
+      # The second one reads the question as open, the first one's answer is in by its post.
+      session = Samagotchi::Session.load(shop.id, state_dir: state_dir)
+      ask("last", "net", request_id: "r1")
+      last_ask.hear(shop.id, "q1", state_dir: state_dir)
+      allow(app).to receive(:open_question).and_return(session.pending_question)
+      expect(ask("last", "gross", request_id: "r2")).to match([409, include("detail" => "That question is no longer open. Your message was not sent.")])
+      expect(answered.map { |answer| answer[1] }).to eq([["net"]])
+    end
+  end
+
+  it "lists the ask_last_answers feature in GET /api/info" do
+    env = Rack::MockRequest.env_for("/api/info", "HTTP_HOST" => "127.0.0.1")
+    expect(JSON.parse(app.call(env).last.to_a.join)["features"]).to include("ask_last_answers")
+  end
 end

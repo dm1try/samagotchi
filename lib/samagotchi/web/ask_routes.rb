@@ -17,6 +17,7 @@ require_relative "../session_access/exchange"
 require_relative "../session_access/exchange/token"
 require_relative "../reply_for"
 require_relative "../turn_anchors"
+require_relative "ask_answer"
 require_relative "ask_follow"
 require_relative "client_socket"
 require_relative "last_ask"
@@ -33,6 +34,7 @@ module Samagotchi
     # parent_gate, owned_by_tui, refused_delivery, record_history, …) answer.
     module AskRoutes
       include AskFollow
+      include AskAnswer
 
       # One ask answers within this many seconds from its request's start,
       # whatever it waits for (a continue in flight, the Bridge of a worker
@@ -117,7 +119,7 @@ module Samagotchi
         body = body_hash(req) or return error_response(400, "invalid_json", "invalid JSON body")
         # `last` (LastAsk): the session the owner last asked, resolved here
         # (the route's gates saw the address: a participant's is a 404).
-        if id == LastAsk::ADDRESS
+        if (last = id == LastAsk::ADDRESS)
           id = LastAsk.target(state_dir: default_state_dir, turn: ask_turn_id(body["request_id"])) or return error_response(404, "not_found", LastAsk::NOT_FOUND)
         end
 
@@ -127,9 +129,16 @@ module Samagotchi
         gated = ask_gate(id, prompt, client_id)
         return gated if gated
 
+        if last
+          answered = answer_heard(req, prompt, client_id, options, reply_for, asked_at, deadline)
+          return answered if answered
+
+          LastAsk.remember(ask_turn_id(options[:request_id]), LastAsk::Sent.new(session: id), state_dir: default_state_dir)
+        end
         outcome = run_ask(id, prompt: prompt, client_id: client_id, options: options, deadline: deadline, body: body)
         record_last(outcome, client_id, asked_at)
-        asked_response(req, id, outcome, client_id, request_id: options[:request_id], reply_for: reply_for)
+        unheard = unheard_response(req, id, outcome, reply_for) if last && !ClientId.parent_line?(client_id)
+        unheard || asked_response(req, id, outcome, client_id, request_id: options[:request_id], reply_for: reply_for)
       rescue SessionManager::OwnedByTUI => e
         owned_by_tui(e)
       end
@@ -354,7 +363,23 @@ module Samagotchi
       ASK_BUSY_WORDS = { "busy" => "a turn is running: ask with queue, or wait for it",
                          "waiting" => "a question waits for an answer" }.freeze
 
-      def ask_refused(id, refused, reply_for: nil)
+      # An ask of `last` refused because a question waits which the owner
+      # hasn't heard: the question is what the error says, so the next ask
+      # can answer it (#answer_heard); nil for any other outcome.
+      def unheard_response(req, id, outcome, reply_for)
+        question = outcome.busy&.question if outcome.is_a?(SessionAccess::Ask::Refused)
+        return nil unless question && reply_for
+
+        asked = SpokenAnswer.question(question, reply_for)
+        return nil unless asked || !reply_for.answers?(question)
+
+        words = asked ? SpokenAnswer.asks(Projects.folder_name(session_access.show(outcome.session_id)), asked) : reply_for.needs_detail_text(question)
+        response = ask_refused(id, outcome, reply_for: reply_for, words: "#{SpokenAnswer::NOT_SENT} #{words}")
+        LastAsk.hear(outcome.session_id, question.id, state_dir: default_state_dir) if asked && ClientSocket.open?(req.env)
+        response
+      end
+
+      def ask_refused(id, refused, reply_for: nil, words: nil)
         case refused.kind
         when :canceled then error_response(503, "server_stopping", "chi web is stopping; ask again")
         when :unknown
@@ -365,7 +390,7 @@ module Samagotchi
         when :continuing then refusal(409, "continuing", refused.message, session_id: refused.session_id)
         when :private_command then error_response(400, CommandIntake::PRIVATE_COMMAND_ERROR, refused.message)
         when :busy
-          words = ASK_BUSY_WORDS.fetch(refused.busy.error)
+          words ||= ASK_BUSY_WORDS.fetch(refused.busy.error)
           json = busy_json(refused.busy).merge(detail: words, message: words)
           json[:question] = question_json(refused.busy.question, reply_for) if refused.busy.question
           json_response(409, json.merge(needs_detail_fields(reply_for, refused.busy.question)))
@@ -394,28 +419,34 @@ module Samagotchi
           return error_response(400, "invalid_wait", "timeout is positive seconds")
         end
 
-        session_id, target = SessionAccess::Exchange::Token.load(body["token"])
-        reply_for = SessionAccess::Exchange::Token.reply_for(body["token"])
         # The URL's id may be a prefix (as the ask's): resolved first (no
         # such session, or several: session_route's 404).
+        session_id, = SessionAccess::Exchange::Token.load(body["token"])
         full = session_access.resolve(id)
         return error_response(400, "invalid_wait", "the token is another session's wait") unless session_id == full
 
-        result = plain_exchange.wait(full, target, timeout: [timeout || WAIT_MAX_SECONDS, WAIT_MAX_SECONDS].min,
-                                                   **wait_extras)
+        token_wait_response(req, full, body["token"], [timeout || WAIT_MAX_SECONDS, WAIT_MAX_SECONDS].min)
+      rescue SessionAccess::Exchange::Token::Invalid => e
+        error_response(400, "invalid_wait", e.message)
+      end
+
+      # The wait +token+ holds, in its session +full+, for up to +seconds+;
+      # +extra+: fields the answer carries too.
+      def token_wait_response(req, full, token, seconds, **extra)
+        _, target = SessionAccess::Exchange::Token.load(token)
+        reply_for = SessionAccess::Exchange::Token.reply_for(token)
+        result = plain_exchange.wait(full, target, timeout: seconds, **wait_extras)
         return error_response(503, "server_stopping", "chi web is stopping; wait again") if result.status == :canceled
 
         json = wait_result_json(result, session_access.parent_strategy(full), reply_for: reply_for).merge(session_id: full)
-        json = if reply_for && SessionAccess::Exchange::Token.followed?(body["token"])
+        json = if reply_for && SessionAccess::Exchange::Token.followed?(token)
                  followed_json(json, full, target.turn, result, reply_for)
                else
                  follow(full, result, reply_for, json)
                end
-        json[:token] = body["token"] if result.status == :timeout
+        json[:token] = token if result.status == :timeout
         spoken(req, full, result, reply_for)
-        json_response(200, json)
-      rescue SessionAccess::Exchange::Token::Invalid => e
-        error_response(400, "invalid_wait", e.message)
+        json_response(200, { **json, **extra })
       end
 
       # The answer's wait: [seconds, nil] (nil seconds: none asked), or
