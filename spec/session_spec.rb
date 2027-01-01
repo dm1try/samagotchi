@@ -80,6 +80,7 @@ RSpec.describe Samagotchi::Session do
       session.review = { "subjects" => ["docs/plan.md"], "from" => "abc" }
       session.first_turn_id = "turn-1"
       session.first_turn_client_id = "delegate:0123abcd"
+      session.first_turn_reply_for = { "room" => "one_line", "detail" => false }
       session.driver = "agent:claude"
       session.unattended = true
       session.bundles_out = ["btw"]
@@ -100,6 +101,7 @@ RSpec.describe Samagotchi::Session do
       expect(data["review"]).to eq("subjects" => ["docs/plan.md"], "from" => "abc")
       expect(data["first_turn_id"]).to eq("turn-1")
       expect(data["first_turn_client_id"]).to eq("delegate:0123abcd")
+      expect(data["first_turn_reply_for"]).to eq("room" => "one_line", "detail" => false)
       expect(data["project_id"]).to eq("notes-0a1b2c3d")
       expect(data["verdicts"]).to eq([
         { "anchor" => { "turn_id" => "source-turn", "quote" => "claim" }, "verdict" => "confirmed",

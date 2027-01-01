@@ -296,19 +296,19 @@ module Samagotchi
       # The id the prompt a session is created with gets (SessionManager
       # .spawn_session), so its first turn is a turn with an id like one sent
       # later: the worker's first turn takes it as its origin, its reply file
-      # and last_turn carry it, and a wait for it (`chi send --new --wait`,
-      # chi web's create) can name it (`--wait --turn T ID`). nil for a
-      # session created idle, and for one saved before the field existed.
+      # and last_turn carry it, and a wait for it (`chi send --new --wait`, chi web's create)
+      # can name it (`--wait --turn T ID`). nil for a session created idle or saved before the field.
       SessionField.plain("first_turn_id", nil, optional: true),
       # Who sent that prompt (a ClientId): any sender that is no human's
       # (a delegating parent's delegate:<parent8>, a schedule's chain link
       # system:schedule:<id>, an agent's agent:<name>) and an interactive
       # one (a web tab's web:…, a TUI's tui:…): the first turn's origin, so
-      # the command intake treats it as theirs (CommandIntake) and
-      # last_turn names them. nil for chi send --new, a continue, an idle
-      # session and a file saved before interactive ids were kept. Set
-      # once, by spawn_session; a continue and a fork don't carry it.
+      # the command intake treats it as theirs (CommandIntake) and last_turn names them.
+      # nil for chi send --new, a continue, an idle session and a file saved before
+      # interactive ids were kept. Set once, by spawn_session; a continue and a fork don't carry it.
       SessionField.plain("first_turn_client_id", nil, optional: true),
+      # The surface that prompt was sent from (ReplyFor#to_file; a forwarded message's: Tools::Forward); carried as the two above.
+      SessionField.plain("first_turn_reply_for", nil, optional: true),
       # The agent that drives this session (agent:<name>, a ClientId): the
       # one that created it (spawn_session, a prompt or none), or the one
       # the owner named (chi send --new --driver, /driver). Its messages are
@@ -337,7 +337,7 @@ module Samagotchi
     attr_accessor :id, :metadata_version, :mode, :model_name, :model_typed, :working_directory, :messages,
                   :created_at, :updated_at, :status, :last_prompt, :first_preview, :title, :test_run,
                   :used_memory_names, :preloaded_memory_names, :muted_memory_names, :parent_id, :scratch,
-                  :continues, :first_turn_id, :first_turn_client_id, :driver, :project_id, :unattended
+                  :continues, :first_turn_id, :first_turn_client_id, :first_turn_reply_for, :driver, :project_id, :unattended
     attr_writer :project_root, :delegate
     attr_reader :appended_prompt_files, :written_by, :bundles_out
 

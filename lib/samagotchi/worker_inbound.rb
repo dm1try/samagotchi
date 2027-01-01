@@ -344,6 +344,15 @@ module Samagotchi
       TurnOrigin.of(client_id: client_id || ClientId::FIRST_PROMPT, enqueued_id: session.first_turn_id)
     end
 
+    # What the first prompt points at: a Verify fresh child's claim, and the
+    # surface its reply is for (Session#first_turn_reply_for).
+    # @return [TurnAnchors]
+    def initial_anchors = self.class.initial_anchors(@session)
+
+    def self.initial_anchors(session)
+      TurnAnchors.new(verify: session.verify_fresh&.anchor, reply_for: session.first_turn_reply_for)
+    end
+
     # Its worker crashed before the first prompt's turn began
     # (#initial_prompt_over?): the prompt waits in input/, as a message sent
     # since does, and the next start runs it, once: its file is written as one
@@ -362,7 +371,7 @@ module Samagotchi
 
       kept = SessionInbox.write_input(session_dir, prompt: session.last_prompt, client_id: origin.client_id,
                                                    enqueued_id: origin.enqueued_id, delivery: Delivery::QUEUE,
-                                                   anchors: { verify: session.verify_fresh&.anchor }, retried: true,
+                                                   anchors: initial_anchors(session), retried: true,
                                                    now: Time.parse(session.created_at).localtime)
       Log.info(:worker, "first_prompt_requeued", kept: !!kept, enqueued_id: origin.enqueued_id)
     rescue ArgumentError => e

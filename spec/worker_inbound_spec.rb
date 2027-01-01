@@ -401,6 +401,14 @@ RSpec.describe Samagotchi::WorkerInbound do
     end
   end
 
+  describe "#initial_anchors" do
+    it "is the first prompt's surface and claim; none for a session saved without them" do
+      expect(inbound.initial_anchors).to eq(Samagotchi::TurnAnchors.new)
+      session.first_turn_reply_for = Samagotchi::ReplyFor.parse("voice").to_file
+      expect(inbound.initial_anchors.reply_for).to eq(Samagotchi::ReplyFor.parse("voice"))
+    end
+  end
+
   describe ".requeue_initial_prompt" do
     before do
       session.last_prompt = "first"
@@ -428,6 +436,13 @@ RSpec.describe Samagotchi::WorkerInbound do
       session.verify_fresh = Samagotchi::VerifyFreshOrigin.new(author: nil, mode: nil, of: "t1", anchor: anchor)
 
       expect(queued.first.anchors.verify).to eq(anchor)
+    end
+
+    it "keeps the surface its reply is for" do
+      voice = Samagotchi::ReplyFor.parse("voice")
+      session.first_turn_reply_for = voice.to_file
+
+      expect(queued.first.anchors).to eq(Samagotchi::TurnAnchors.new(reply_for: voice))
     end
 
     it "queues nothing for a schedule's prompt, a crash's reason, or a session with a conversation" do

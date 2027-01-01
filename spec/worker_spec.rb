@@ -714,6 +714,17 @@ RSpec.describe Samagotchi::Worker do
       expect(kwargs[:origin]).to eq(Samagotchi::TurnOrigin.new(client_id: "delegate:1234abcd", enqueued_id: "first-1"))
     end
 
+    it "runs the first prompt for the surface it was sent from (a forwarded voice message)" do
+      session.last_prompt = "the first thing"
+      session.first_turn_id = "first-1"
+      session.first_turn_reply_for = Samagotchi::ReplyFor.parse("voice").to_file
+      session.status = Samagotchi::Session::STATUS_RUNNING
+      session.save(state_dir: tmpdir)
+      start_worker
+
+      expect(next_turn.last[:reply_for]).to eq(Samagotchi::ReplyFor.parse("voice"))
+    end
+
     it "records a turn that failed before the Engine began it as last_turn, so a wait ends with no_reply" do
       allow(engine).to receive(:run_turn).and_raise(RuntimeError, "boom before the turn")
       start_worker

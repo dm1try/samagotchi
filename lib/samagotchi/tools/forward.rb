@@ -40,6 +40,8 @@ module Samagotchi
       # How much of what was sent the result quotes.
       QUOTE_MAX = 80
       NO_REPLY = "Nothing comes back here: tell your user where it went."
+      # Their thin client goes on waiting there (ForwardedTurn.followable).
+      REPLY_NEXT = "Your user hears its answer next: say in a few words only where it went."
 
       # How many messages a turn sent on. One per Engine: its tools run one
       # at a time, and a new turn's id starts it anew.
@@ -115,7 +117,7 @@ module Samagotchi
         raise Refused, "the message was not sent (this turn was canceled)" if @peers.cancelled?
 
         line = project.empty? ? to_session(session, words, start) : to_project(project, words)
-        [line, NO_REPLY, images_line(words.images)].compact.join(" ")
+        [line, reply_line, images_line(words.images)].compact.join(" ")
       rescue SessionManager::OwnedByTUI => e
         "Error: #{e.is_a?(SessionManager::ScratchSession) ? e.message : "a one-turn chi run holds that session now; it can't take a message"}"
       rescue Session::NotFound => e
@@ -209,13 +211,29 @@ module Samagotchi
       def to_session(given, words, start)
         id = target(given)
         started = start_stopped(id, start)
-        result = SessionManager.deliver_turn(id, prompt: words.text, client_id: client_id, delivery: Delivery::QUEUE,
-                                                 follow: true, state_dir: @state_dir)
+        result = deliver(id, words)
         sent!(id, result.enqueued_id) if result.accepted?
         sent!(id, nil) if result.arrival_unknown?
         raise Refused, undelivered(id, result, started) unless result.accepted?
 
         "Forwarded your user's message (#{words.quote}) to session #{id[0, 8]} (#{folder_name(id)}): #{when_it_runs(id, result)}."
+      end
+
+      # The message, with what the surface it came from can show, so the
+      # answer fits it. A worker that can't vouch for that gets the message
+      # without it: sent once more, surely not in before, and under the same
+      # id, so it can't run twice.
+      # @return [SessionManager::DeliverResult]
+      def deliver(id, words)
+        sending = lambda do |**more|
+          SessionManager.deliver_turn(id, prompt: words.text, client_id: client_id, delivery: Delivery::QUEUE,
+                                          follow: true, state_dir: @state_dir, **more)
+        end
+        return sending.call unless @turn.reply_for
+
+        enqueued_id = SessionInbox.new_enqueued_id
+        result = sending.call(enqueued_id: enqueued_id, anchors: { reply_for: @turn.reply_for })
+        result.unvouched? ? sending.call(enqueued_id: enqueued_id) : result
       end
 
       # The chain's newest link from +given+, never this session.
@@ -281,7 +299,8 @@ module Samagotchi
         raise Refused, row.delete_prefix("Error: ") if row.is_a?(String)
 
         session = SessionManager.spawn_session(prompt: words.text, client_id: client_id, working_directory: row[:root],
-                                               preview: words.first_line, without_cli_model: true, state_dir: @state_dir)
+                                               preview: words.first_line, without_cli_model: true, state_dir: @state_dir,
+                                               **{ reply_for: @turn.reply_for }.compact)
         sent!(session.id, session.first_turn_id)
         "Started session #{session.id[0, 8]} in #{Projects.one_line(Paths.tilde(row[:root]))} with your user's message (#{words.quote}).#{also_there(entries, row)}"
       rescue SystemCallError => e
@@ -318,9 +337,13 @@ module Samagotchi
       # (ForwardedTurn), and a thin client's `last` does.
       def sent!(id, turn)
         @peers.forward_count.add(@turn.id)
-        ForwardedTurn.record(Session.session_dir(@peers.session_id, state_dir: @state_dir), @turn.origin.enqueued_id, to: id, to_turn: turn)
+        ForwardedTurn.record(session_dir, @turn.origin.enqueued_id, to: id, to_turn: turn)
         LastForward.record(from: @peers.session_id, to: id, state_dir: @state_dir)
       end
+
+      def reply_line = @turn.reply_for && ForwardedTurn.followable(session_dir, @turn.origin.enqueued_id) ? REPLY_NEXT : NO_REPLY
+
+      def session_dir = Session.session_dir(@peers.session_id, state_dir: @state_dir)
 
       def images_line(images)
         "#{count(images, "image")} #{images == 1 ? "was" : "were"} not sent: forward carries text only." if images.positive?

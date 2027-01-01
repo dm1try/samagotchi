@@ -26,12 +26,11 @@ module Samagotchi
       # wait for it (--new --wait) names it, and its sender
       # (WorkerInbound#initial_origin).
       # A Verify fresh child's is a Verify turn on its claim (its verdict is
-      # recorded and forwarded to the parent).
+      # recorded and forwarded to the parent); a forwarded voice message's
+      # reply is for that voice (#initial_anchors).
       def run_initial_prompt(prompt)
         @initial_turn = true
-        fresh = @session.verify_fresh
-        run_prompt(WorkerInbound::Prompt.new(text: prompt, origin: @inbound.initial_origin,
-                                             anchors: { verify: fresh&.anchor }))
+        run_prompt(WorkerInbound::Prompt.new(text: prompt, origin: @inbound.initial_origin, anchors: @inbound.initial_anchors))
         @inbound.forget_initial_prompt
       ensure
         @initial_turn = false

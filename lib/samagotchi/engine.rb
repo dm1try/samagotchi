@@ -939,9 +939,9 @@ module Samagotchi
                  input_waiting: nil, opener_source: nil, reply_for: nil)
       turn = begin_turn(session, prompt, on_event: on_event, cancel_controller: cancel_controller, origin: origin,
                                          continue: continue, id: id, verify: verify, revises: revises,
-                                         input_waiting: input_waiting, image_count: continue ? 0 : images.size)
+                                         input_waiting: input_waiting, image_count: continue ? 0 : images.size,
+                                         reply_for: ReplyFor.from(reply_for))
       turn.opener_source = opener_source.to_s unless opener_source.to_s.empty?
-      turn.reply_for = ReplyFor.from(reply_for)
       if continue
         turn.resumed = resumed
         turn.resume_from = resume_from
@@ -999,7 +999,7 @@ module Samagotchi
     # its TurnContext, the turn flag, its cancel controller and sink. The
     # cross-thread state is set here and cleared in #release_turn only.
     def begin_turn(session, prompt, on_event:, cancel_controller:, origin:, continue:, id: nil, verify: nil, revises: nil,
-                   input_waiting: nil, image_count: 0)
+                   input_waiting: nil, image_count: 0, reply_for: nil)
       # The tracker's automatic read still out: any turn's start frees its
       # request first, before this turn's own probes and waits.
       @objectives_stage.cancel_track
@@ -1020,7 +1020,7 @@ module Samagotchi
       effective_controller = cancel_controller || CancellationController.new
       # The turn's context, whole before the turn is published: who queued
       # it, a participant's mode (participants.json), git asked afresh.
-      context = new_turn_context(session, origin, effective_controller, id || SecureRandom.uuid, prompt: typed, image_count: image_count)
+      context = new_turn_context(session, origin, effective_controller, id || SecureRandom.uuid, prompt: typed, image_count: image_count, reply_for: reply_for)
       # The turn runs, with its context, controller and sink, in one step:
       # a Stop, a plugin's card or its ctx.turn_author from another thread
       # never sees a running turn without them (or with the last turn's).
@@ -1042,7 +1042,7 @@ module Samagotchi
     # (GuardrailWiring#begin_turn), the session's folders. Its settings and
     # model come in #generate.
     # @param prompt [String, nil] the text typed for it (TurnContext#prompt)
-    def new_turn_context(session, origin, controller, id, prompt: nil, image_count: 0)
+    def new_turn_context(session, origin, controller, id, prompt: nil, image_count: 0, reply_for: nil)
       start = @guardrail_wiring.begin_turn(origin, session: session)
       unattended = UnansweredLimit.unattended?(origin, session: session, state_dir: session_state_dir)
       # For the session's later turns; saved with it.
@@ -1051,7 +1051,8 @@ module Samagotchi
                       participant_mode: start.mode, participant: start.participant, prompt: prompt, controller: controller,
                       unattended: unattended, cwd: session.working_directory, session_dir: turn_session_dir(session),
                       state_dir: session_state_dir, git: start.git, settings: nil, model_key: nil,
-                      fallback_model_key: nil, model_name: nil, surface: nil, image_count: image_count, wall: MessageTime.now)
+                      fallback_model_key: nil, model_name: nil, surface: nil, image_count: image_count,
+                      wall: MessageTime.now, reply_for: reply_for)
     end
     private :new_turn_context
 
