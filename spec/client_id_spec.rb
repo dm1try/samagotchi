@@ -146,6 +146,7 @@ RSpec.describe Samagotchi::ClientId do
   describe ".delegate" do
     it "makes a delegating parent's id from its first 8 characters" do
       expect(described_class.delegate("0123abcd-ffff")).to eq("delegate:0123abcd")
+      expect(described_class.delegate("0123abcd-ffff", unattended: true)).to eq("delegate:0123abcd:unattended")
       expect(described_class.origin(described_class.delegate("0123abcd-ffff"))).to eq("delegate")
     end
   end

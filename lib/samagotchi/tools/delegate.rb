@@ -88,7 +88,7 @@ module Samagotchi
                              elsif bundles.any?
                                "Error: bundles starts a new child; a follow-up keeps the child's bundles"
                              else
-                               follow_up(task, session: session.to_s.strip, parent: parent, state_dir: sd)
+                               follow_up(task, session: session.to_s.strip, parent: parent, state_dir: sd, peers: peers)
                              end
         return child_id if child_id.start_with?("Error:")
 
@@ -197,7 +197,7 @@ module Samagotchi
                                              model_name: child_model(model, parent),
                                              parent_id: parent.id, delegate: true, setup: setup, state_dir: state_dir,
                                              kit_bundles: peers.kit_bundles, bundles: bundles,
-                                             client_id: ClientId.delegate(parent.id))
+                                             client_id: ClientId.delegate(parent.id, unattended: peers.unattended?))
         DelegateWait.mark_started(parent.id, child, state_dir: state_dir)
         # An unlisted model's line: notice_lines when the child's conversation
         # holds it, else model_warning (the setup above has no thinking or
@@ -391,7 +391,7 @@ module Samagotchi
       private_class_method :same_project?
 
       # @return [String] the child's id, or an Error: line
-      def self.follow_up(task, session:, parent:, state_dir:)
+      def self.follow_up(task, session:, parent:, state_dir:, peers:)
         id = Session.resolve!(session, state_dir: state_dir)
         child = begin
           Session.load(id, state_dir: state_dir)
@@ -406,8 +406,8 @@ module Samagotchi
 
         # Only a reply after this delivery counts as the follow-up's.
         DelegateWait.mark_seen(parent.id, child, state_dir: state_dir)
-        delivered = SessionManager.deliver_turn(id, prompt: task, client_id: ClientId.delegate(parent.id),
-                                                    state_dir: state_dir)
+        sender = ClientId.delegate(parent.id, unattended: peers.unattended?)
+        delivered = SessionManager.deliver_turn(id, prompt: task, client_id: sender, state_dir: state_dir)
         case delivered.status
         when :accepted
           DelegateWait.mark_turn(parent.id, id, follow_up_turn(id, delivered.enqueued_id, state_dir: state_dir), state_dir: state_dir)

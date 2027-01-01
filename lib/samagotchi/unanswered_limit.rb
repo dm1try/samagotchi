@@ -49,20 +49,35 @@ module Samagotchi
 
     module_function
 
-    # Whether nobody is there for a turn: a schedule started it, or another
-    # sender that is no person (an agent, a peer, a finished task…) in a
-    # session a schedule runs against. A person's turn, one naming no sender,
-    # and one whose schedules can't be read are not.
+    # Whether nobody is there for a turn: never a person's or one naming no
+    # sender; a schedule's and an unattended parent's always; another sender's
+    # that is no person (an agent, a peer, a finished task…) where the mark
+    # is on (.mark) or in a session a schedule runs against (not when the
+    # schedules can't be read).
     # @param origin [TurnOrigin]
+    # @param session [Session] the turn's, as its last turn left it
     # @param state_dir [String, nil] the sessions' directory
     # @return [Boolean]
-    def unattended?(origin, session_id:, state_dir:)
+    def unattended?(origin, session:, state_dir:)
       return false if origin.human?
-      return true if ClientId.schedule?(origin.client_id)
+      return true if mark(origin, session.unattended)
 
       # Loaded here: most turns are a person's.
       require_relative "schedules"
-      Schedules.runs_against?(session_id, state_dir: state_dir)
+      Schedules.runs_against?(session.id, state_dir: state_dir)
+    end
+
+    # The session's mark (Session#unattended) once a turn of +origin+ starts:
+    # on for a schedule's and an unattended parent's, off for a person's and
+    # an attended parent's; any other sender's turn goes on with +saved+.
+    # @param origin [TurnOrigin]
+    # @param saved [true, nil]
+    # @return [true, nil]
+    def mark(origin, saved)
+      id = origin.client_id
+      return true if ClientId.schedule?(id) || ClientId.unattended_delegate?(id)
+
+      saved unless origin.human? || ClientId.delegate?(id)
     end
 
     # The minutes a question of +turn+ waits, read now: the session's own

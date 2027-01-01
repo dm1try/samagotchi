@@ -11,6 +11,10 @@ module Samagotchi
     # between turns: what PeerView#turn_id reads.
     def running_turn_id = @turn_state.context&.id
 
+    # Whether nobody is there for the running turn (TurnContext#unattended):
+    # what PeerView#unattended? reads.
+    def running_turn_unattended? = !!@turn_state.context&.unattended
+
     # The tool host's Tools::Peers, following the current session. cancelled?
     # is the running turn's cancel, for a tool that waits (delegate_result):
     # the controller is set from another thread and a tool gets no other
@@ -28,6 +32,8 @@ module Samagotchi
       def cancelled? = !!engine.active_cancel_controller&.cancelled?
       def cancel_reason = engine.active_cancel_controller&.reason
       def input_waiting? = engine.input_waiting?
+      # Whether nobody is there for the running turn: its delegates are told so.
+      def unattended? = engine.running_turn_unattended?
       def relay = engine.relay_peer
       def model_ref = engine.effective_model_ref
       def thinking = engine.thinking_override

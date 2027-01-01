@@ -999,6 +999,31 @@ RSpec.describe "delegate tools" do
         expect(Samagotchi::SessionManager).not_to have_received(:resume_session)
       end
 
+      it "tells the child when nobody is there for the parent's turn: a new child, waited for or not, and a follow-up" do
+        senders = []
+        allow(Samagotchi::SessionManager).to receive(:deliver_turn) do |_id, client_id:, **|
+          senders << client_id
+          Samagotchi::SessionManager::DeliverResult.new(status: :accepted, via: :bridge)
+        end
+        allow(Samagotchi::Tools::DelegateWait).to receive(:call).and_return("session: x")
+        new_sender = lambda do |wait|
+          before = session_files
+          described_class.call("look", wait: wait, peers: worker_peers)
+          Samagotchi::Session.load((session_files - before).first, state_dir: tmpdir).first_turn_client_id
+        end
+
+        described_class.call("and?", session: child.id, wait: false, peers: worker_peers)
+        attended = [new_sender.call(false), new_sender.call(true)]
+        allow(worker_peers).to receive(:unattended?).and_return(true)
+        described_class.call("and?", session: child.id, wait: false, peers: worker_peers)
+        unattended = [new_sender.call(false), new_sender.call(true)]
+
+        plain = "delegate:#{parent.id[0, 8]}"
+        expect(senders).to eq([plain, "#{plain}:unattended"])
+        expect(attended).to eq([plain, plain])
+        expect(unattended).to eq(["#{plain}:unattended"] * 2)
+      end
+
       it "delivers the message as delegate:<parent> and returns the reply after it, not the earlier one" do
         write_reply(child, "the first answer")
         allow(Samagotchi::SessionManager).to receive(:deliver_turn) do |id, prompt:, client_id:, state_dir:|

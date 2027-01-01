@@ -317,10 +317,11 @@ module Samagotchi
       # (SessionContinue.spawn_continuation); a fork and a delegate child
       # have none. nil: no agent drives it.
       SessionField.plain("driver", nil, optional: true),
-      # A Verify fresh child's requester, rules and claim (VerifyFreshOrigin),
-      # nil for any other session. Set once, at spawn (VerifyFresh.start).
-      # Autoloaded on the first one (the bundle test kit's load budget).
-      SessionField.value("verify_fresh", :of, optional: true) { VerifyFreshOrigin }
+      # A Verify fresh child's requester, rules and claim (VerifyFreshOrigin), else nil. Set once, at
+      # spawn (VerifyFresh.start). Autoloaded on the first one (the bundle test kit's load budget).
+      SessionField.value("verify_fresh", :of, optional: true) { VerifyFreshOrigin },
+      # The mark automatic turns go by (UnansweredLimit.mark): true or nil; not carried by a fork or a continue.
+      SessionField.plain("unattended", nil, cast: ->(value) { true if value == true }, optional: true)
     ].to_h { |field| [field.key, field] }.freeze
 
     # FIELDS a session file has only when set: a session without them saves
@@ -336,7 +337,7 @@ module Samagotchi
     attr_accessor :id, :metadata_version, :mode, :model_name, :model_typed, :working_directory, :messages,
                   :created_at, :updated_at, :status, :last_prompt, :first_preview, :title, :test_run,
                   :used_memory_names, :preloaded_memory_names, :muted_memory_names, :parent_id, :scratch,
-                  :continues, :first_turn_id, :first_turn_client_id, :driver, :project_id
+                  :continues, :first_turn_id, :first_turn_client_id, :driver, :project_id, :unattended
     attr_writer :project_root, :delegate
     attr_reader :appended_prompt_files, :written_by, :bundles_out
 

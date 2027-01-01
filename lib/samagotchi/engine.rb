@@ -1044,10 +1044,12 @@ module Samagotchi
     # @param prompt [String, nil] the text typed for it (TurnContext#prompt)
     def new_turn_context(session, origin, controller, id, prompt: nil)
       start = @guardrail_wiring.begin_turn(origin, session: session)
+      unattended = UnansweredLimit.unattended?(origin, session: session, state_dir: session_state_dir)
+      # For the session's later turns; saved with it.
+      session.unattended = UnansweredLimit.mark(origin, session.unattended)
       TurnContext.new(id: id, session: session, origin: origin, author: origin.participant_author,
                       participant_mode: start.mode, participant: start.participant, prompt: prompt, controller: controller,
-                      unattended: UnansweredLimit.unattended?(origin, session_id: session.id, state_dir: session_state_dir),
-                      cwd: session.working_directory, session_dir: turn_session_dir(session),
+                      unattended: unattended, cwd: session.working_directory, session_dir: turn_session_dir(session),
                       state_dir: session_state_dir, git: start.git, settings: nil, model_key: nil,
                       fallback_model_key: nil, model_name: nil, surface: nil)
     end
