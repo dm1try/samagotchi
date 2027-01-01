@@ -1874,7 +1874,7 @@ To take it off, `chi desktop uninstall` first, then `chi bundle uninstall deskto
 **knowledge sources** in one ranked, snippeted answer: the project's docs and memories from any session, and the
 folders, GitHub repositories, past sessions and attached context a session (most often a coordinator over a 2–3 month
 epic) adds to the project's **catalog**. Everything is
-indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite3` (no gem); the mechanism is in
+indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite3` (no gem needed); the mechanism is in
 [internals/knowledge.md](internals/knowledge.md).
 
 - **Searching:** `knowledge_search(query, sources?, since?, limit?, catalog?, open?)` is declared in **every** session
@@ -1985,6 +1985,20 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   12,000 chunks. Remove `embed_url` and nothing of it runs. To try another ranking on your own data, set
   `meaning_rank: or_fill`: the words side also takes hits that match only some of the words, and the last line ends
   `, or-fill).` The default, `and`, takes only hits that match every word.
+- **A faster scan for big catalogs** (optional): with meaning search on, each search compares the question with every
+  chunk, and that grows with the catalog. The `chi-knowledge-ext` gem does this step in C: on one machine with 62,000
+  chunks it took 17 ms, where Ruby took 843 ms. Reading the chunks' vectors before it takes as long as before. The gem
+  is not on rubygems.org yet. Once it is, install it into the [chi home](configuration.md#the-chi-home)'s gems (`chi home`
+  shows its Ruby, gem home and gem path; the gem is compiled as it installs, so it needs a C compiler):
+
+  ```
+  env GEM_HOME=<gem home> GEM_PATH=<gem path> <the folder of its ruby>/gem install chi-knowledge-ext
+  ```
+
+  Then restart the session's worker (`chi sessions restart ID`; `/reload knowledge` does not pick up a new gem). `/knowledge` ends its meaning
+  search line with `scan: C (chi-knowledge-ext …)` when the gem is in use. Without the gem, or with one that doesn't work, searches
+  run as before; for one that doesn't work, chi's log has one warning (`knowledge_ext_unusable` or
+  `knowledge_ext_failed`) with the reason. After the chi home moves to another Ruby, install it again.
 - **The query log:** each catalog keeps `queries.jsonl` (what was searched, by which model, what it found, the next 3 tool calls,
   the turn's previous search, and with meaning search how it ranked and how long the embedding and the scan took).
   Nothing leaves the machine but the hits the model reads, and the GitHub pulls.
