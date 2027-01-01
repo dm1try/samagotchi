@@ -93,6 +93,19 @@ RSpec.describe Samagotchi::QuestionDesk, "a question nobody answers" do
     finish(ask(fields)).tap { time_stands }
   end
 
+  it "tells closed: each question's end with the turn it was asked in, also of one that closed unanswered or was never shown" do
+    closed = []
+    desk.instance_variable_set(:@closed, ->(fields, result, turn_id) { closed << [fields[:question], result, turn_id] })
+    unanswered = leave_unanswered
+    never_shown = finish(ask(second_approval))
+    asker = ask_open(cap)
+    turn[:id] = "turn-2"
+    answer_open("Stop")
+    answer = finish(asker)
+    expect(closed).to eq([[approval[:question], unanswered, "turn-1"], [second_approval[:question], never_shown, "turn-1"],
+                          [cap[:question], answer, "turn-1"]])
+  end
+
   describe "the open card" do
     it "closes as unanswered, is out of the file, and says how long it waited" do
       time_runs

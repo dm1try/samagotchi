@@ -25,7 +25,8 @@ RSpec.describe Samagotchi::Engine, "an approval given in the message" do
     config_dir = File.realpath(Dir.mktmpdir("engine-message-approval-config"))
     with_config_home(config_dir) do
       config = { "default" => { "model" => "m" }, "system_one" => { "host" => "default", "model" => "judge" },
-                 "guardrails" => { "rules" => [{ "id" => "marks", "tool" => "shell", "command" => "touch", "verdict" => "ask", "reason" => "marks" }],
+                 "guardrails" => { "rules" => [{ "id" => "marks", "tool" => "shell", "command" => "touch", "verdict" => "ask", "reason" => "marks" },
+                                               { "id" => "folders", "tool" => "shell", "command" => "mkdir", "verdict" => "ask", "reason" => "folders" }],
                                    "system_one" => { "mode" => "on", "rules" => "marks", "message_approval" => message_approval } } }
       File.write(File.join(config_dir, "samagotchi", "config.yml"), YAML.dump(config))
       with_env("XDG_STATE_HOME" => base) { example.run }
@@ -38,23 +39,35 @@ RSpec.describe Samagotchi::Engine, "an approval given in the message" do
     allow_any_instance_of(Samagotchi::SystemOne::HttpBackend).to receive(:ask) do |_backend, state:, questions:, observer: nil, **|
       observer&.call(model: "judge")
       judged << [questions.first.id, state["messages"]]
-      questions.to_h { |question| [question.id, Samagotchi::SystemOne::Answer.new(id: question.id, type: :noul, noul: 0.97)] }
+      score = state["command"].to_s.include?("unsure") ? 0.5 : 0.97
+      questions.to_h { |question| [question.id, Samagotchi::SystemOne::Answer.new(id: question.id, type: :noul, noul: score)] }
     end
   end
 
-  # A turn on +prompt+ that touches a file in each of +calls+ steps: what
-  # the judge was asked is in #judged, the cards that opened in #cards.
-  def run(prompt = "touch it", calls: 1, drains: [], **options)
-    steps = Array.new(calls) { |index| FakeChatAdapter.tools(["c#{index}", "execute", { "command" => "touch #{base}/f#{index}" }]) }
+  # A turn on +prompt+ that touches a file in each of +calls+ steps, after
+  # the +first+ steps: what the judge was asked is in #judged, the questions
+  # that opened in #cards. Each is answered with the next of +answers+ (an
+  # option's text, or :dismiss), then with its first option.
+  def run(prompt = "touch it", calls: 1, first: [], answers: [], drains: [], **options)
+    steps = first + Array.new(calls) { |index| step("touch #{base}/f#{index}") }
     engine = chat_engine(FakeChatAdapter.new(*steps, FakeChatAdapter.text("done")), model_name: "m")
     engine.guardrail_state_dir = File.join(base, "samagotchi", "sessions")
     engine.interface = :worker
-    allow(engine).to receive(:open_question) do |fields|
-      cards << fields
-      Samagotchi::QuestionAnswer.new(id: fields[:id], selected: ["Allow once"], selected_indices: [0])
+    engine.set_question_sync_handler do |question|
+      cards << question
+      picked = answers.shift || question[:options].first
+      next if picked == :dismiss
+
+      { selected: [picked], selected_indices: [question[:options].index(picked)] }
     end
     engine.run_turn(session, prompt, origin: tab, pending_input: -> { drains.shift.to_a }, **options)
     engine
+  end
+
+  def step(command) = FakeChatAdapter.tools(["c-#{command.hash}", "execute", { "command" => command }])
+
+  def question_step
+    FakeChatAdapter.tools(["q", "ask_user_question", { "question" => "Which one?", "options" => %w[one two] }])
   end
 
   def second_asks = judged.select { |id, _| id == "asked" }
@@ -108,6 +121,68 @@ RSpec.describe Samagotchi::Engine, "an approval given in the message" do
     run(revises: { "turn_id" => "t0" })
     expect(second_asks).to be_empty
     expect(cards.size).to eq(3)
+  end
+
+  # The owner's answer is newer than their message, like a merged line.
+  describe "after an answer of the owner's in the same turn" do
+    # A card of a rule that isn't listed, and one the judge scores low.
+    { "a rule that isn't listed" => %w[mkdir other], "a call that scored low" => %w[touch unsure] }.each do |what, (command, name)|
+      ["Deny", :dismiss].each do |answer|
+        it "shows the next card after #{answer == :dismiss ? "a dismissed" : "a denied"} card of #{what}" do
+          run(first: [step("#{command} #{base}/#{name}")], answers: [answer])
+          expect(cards.size).to eq(2)
+          expect(second_asks).to be_empty
+        end
+      end
+
+      it "goes on after an Allow on the card of #{what}" do
+        run(first: [step("#{command} #{base}/#{name}")])
+        expect(cards.size).to eq(1)
+        expect(second_asks.size).to eq(1)
+      end
+    end
+
+    it "shows the card after a question of the model's, answered or dismissed" do
+      ["two", :dismiss].each do |answer|
+        cards.clear
+        run(first: [question_step], answers: [answer])
+        expect(cards.map { |card| card[:question] }).to match(["Which one?", /touch/])
+      end
+      expect(second_asks).to be_empty
+    end
+
+    it "shows every later card of that turn, also after an Allow" do
+      run(calls: 2, first: [step("mkdir #{base}/other")], answers: ["Deny"])
+      expect(cards.size).to eq(3)
+      expect(second_asks).to be_empty
+    end
+
+    it "is on again in the next turn of the same engine" do
+      engine = run(first: [step("mkdir #{base}/other")], answers: ["Deny"])
+      cards.clear
+      engine.instance_variable_get(:@host_registry).adapter_for("default").enqueue(step("touch #{base}/next"), FakeChatAdapter.text("done"))
+      engine.run_turn(session, "touch the next", origin: tab)
+      expect(cards).to be_empty
+      expect(second_asks.map(&:last)).to eq([["touch the next"]])
+    end
+
+    it "takes a relayed card like its own, and a hook's question as no answer to the message" do
+      engine = run
+      state = engine.instance_variable_get(:@turn_state)
+      closed = lambda do |fields, answer|
+        id = SecureRandom.uuid
+        state.begin!(controller: nil, sink: nil, context: Samagotchi::TurnContext.none(id: id))
+        engine.send(:question_closed, fields, answer, id)
+        state.owner_answered?(id).tap { state.finish! }
+      end
+      card = { kind: "approval", approval: { scopes: %w[once] }, relay: { id: "r" } }
+      picked = ->(index) { Samagotchi::QuestionAnswer.new(id: "q", selected: ["x"], selected_indices: [index]) }
+      expect(closed.call(card, picked.call(0))).to be(false)
+      expect(closed.call(card, picked.call(1))).to be(true)
+      expect(closed.call(card, { error: "cancelled", reason: "unanswered" })).to be(true)
+      expect(closed.call(card, nil)).to be(true)
+      expect(closed.call({ kind: "hook" }, picked.call(1))).to be(false)
+    end
   end
 
   context "with message_approval off" do

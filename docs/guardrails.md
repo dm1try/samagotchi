@@ -1517,7 +1517,12 @@ shows as before, and no second request is made:
   of yours that still waits to be merged. "Wait, don't push yet" sent while the
   turn runs brings the card back, also when it arrives while the judge is
   being asked. A message you queued for after the turn, and one with images,
-  is a turn of its own and does not count here.
+  is a turn of its own and does not count here;
+- you gave no newer answer in this turn (`Engine#question_closed`). Once you
+  deny or dismiss an approval card, or answer or dismiss a question of the
+  agent, your message approves nothing more until the turn ends, whatever rule
+  the card was for. The same goes for a card or a question that closed with no
+  answer. An Allow on a card changes nothing. Your next message starts fresh.
 
 The judge sees the facts of the call as for the first question, without the
 earlier asks, and the text of your prompt

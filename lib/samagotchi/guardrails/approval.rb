@@ -208,16 +208,24 @@ module Samagotchi
         end
 
         who = answer.parent_agent? ? Verdict::PARENT_AGENT : "user"
-        index = answer.selected_indices.first
-        if index && index < scopes.size
+        if (scope = allowed_scope(answer, scopes))
           verdict.settle!(:allow, decided_by: who)
-          verdict.scope = scopes[index]
+          verdict.scope = scope
           return verdict
         end
 
         freeform = answer.freeform.to_s.strip
         declined = "The #{who} declined this call"
         verdict.settle!(:deny, decided_by: who, note: freeform.empty? ? "#{declined}." : "#{declined}: #{freeform.inspect}.")
+      end
+
+      # The scope +answer+ allows the call for; nil: it allows nothing.
+      # @param answer [QuestionAnswer, Hash, String, nil] open_question's result
+      # @param scopes [Array<String>, nil] the offered scopes, in option order
+      # @return [String, nil]
+      def allowed_scope(answer, scopes)
+        index = answer.selected_indices.first if answer.is_a?(QuestionAnswer)
+        index && Array(scopes)[index]
       end
 
       # The rule's scopes; "rule" only when a rule id names what to approve.

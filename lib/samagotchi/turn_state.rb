@@ -32,6 +32,7 @@ module Samagotchi
       @input_waiting_warned = false
       @context = nil
       @last_context = nil
+      @owner_answered = nil
       @steers = []
       @carried_steers = []
       @enqueued_ids = {}
@@ -282,6 +283,18 @@ module Samagotchi
     #   outside the lock), nil outside a turn or for a turn given none
     def input_waiting
       @lock.synchronize { @running ? @input_waiting : nil }
+    end
+
+    # The owner answered a card or a question of turn +turn_id+, so that
+    # turn's message is no longer their newest word (Engine#question_closed).
+    # Kept as the turn's id; of a turn that isn't running it is dropped.
+    def owner_answered!(turn_id)
+      @lock.synchronize { @owner_answered = turn_id if turn_id && @context&.id == turn_id }
+    end
+
+    # @return [Boolean] whether #owner_answered! was told of this very turn
+    def owner_answered?(turn_id)
+      @lock.synchronize { !turn_id.nil? && @owner_answered == turn_id }
     end
 
     # A probe failed: true the first time in a turn (warn then), false after.

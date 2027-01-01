@@ -251,6 +251,26 @@ RSpec.describe Samagotchi::TurnState do
     end
   end
 
+  describe "#owner_answered? (an answer newer than the turn's message)" do
+    def begin_turn(id) = state.begin!(controller: controller, sink: nil, context: Samagotchi::TurnContext.none(id: id))
+
+    it "holds for the running turn only, and a late one of an earlier turn changes nothing" do
+      begin_turn("t1")
+      expect(state.owner_answered?("t1")).to be(false)
+      state.owner_answered!("t1")
+      expect(state.owner_answered?("t1")).to be(true)
+      state.finish!
+
+      begin_turn("t2")
+      expect(state.owner_answered?("t2")).to be(false)
+      state.owner_answered!("t2")
+      state.owner_answered!("t1")
+      state.owner_answered!(nil)
+      expect(state.owner_answered?("t2")).to be(true)
+      expect(state.owner_answered?("t1")).to be(false)
+    end
+  end
+
   describe "#own_controller (work done for the turn itself)" do
     it "is the controller on the thread that began the turn, nil on another, nil with no turn" do
       expect(state.own_controller).to be_nil

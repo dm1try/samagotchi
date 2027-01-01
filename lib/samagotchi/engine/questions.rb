@@ -120,7 +120,8 @@ module Samagotchi
           user_input: ->(sid) { ArchiveStore.user_input(sid, state_dir: session_state_dir) },
           notify: ->(text) { hook_notify(text, :info, "guardrails") },
           turn_id: -> { turn_context&.id },
-          person_waiting: -> { input_waiting?(person: true) }
+          person_waiting: -> { input_waiting?(person: true) },
+          closed: ->(fields, result, turn_id) { question_closed(fields, result, turn_id) }
         )
       end
       private :build_question_desk
