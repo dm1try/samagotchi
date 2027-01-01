@@ -10,6 +10,7 @@ require "uri"
 require "webrick"
 
 require_relative "app"
+require_relative "client_socket"
 require_relative "info_probe"
 require_relative "lan"
 require_relative "link_codes"
@@ -83,6 +84,9 @@ module Samagotchi
       # The raw header names next to Rack's env (ProxyGate's identity check):
       # chi web is the only WEBrick server chi runs.
       WEBrick::HTTPRequest.prepend(ProxyGate::RawHeaderNames) unless WEBrick::HTTPRequest < ProxyGate::RawHeaderNames
+
+      # The request's socket for the app (ClientSocket), in the Rack env.
+      WEBrick::HTTPRequest.prepend(ClientSocket::InEnv) unless WEBrick::HTTPRequest < ClientSocket::InEnv
 
       # How much of a refused body (any 4xx or 5xx to a request with a
       # body) the server still reads and drops after its answer, and for

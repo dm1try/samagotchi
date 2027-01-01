@@ -67,7 +67,79 @@ RSpec.describe Samagotchi::Web::LastAsk do
     end
   end
 
+  describe ".heard" do
+    let(:id) { make.id }
+    let(:now) { Time.utc(2027, 1, 1, 12) }
+
+    def heard(at = now) = described_class.heard(state_dir: state_dir, now: at)&.then { |h| [h.session, h.question] }
+
+    before { described_class.hear(id, "q1", state_dir: state_dir, at: now) }
+
+    it "is the question the newest answer asked, for half an hour" do
+      expect(heard).to eq([id, "q1"])
+      expect(heard(now + (30 * 60))).to eq([id, "q1"])
+      expect(heard(now + (30 * 60) + 1)).to be_nil
+      expect(heard(now - 1)).to be_nil # a clock set back tells nothing
+
+      described_class.hear(id, nil, state_dir: state_dir, at: now)
+      expect(heard).to be_nil
+    end
+
+    it "ends with a new ask, in any session, and stays over a retry; neither loses the other's half" do
+      described_class.record(id, state_dir: state_dir, retried: true)
+      expect(heard).to eq([id, "q1"])
+      expect(described_class.recorded(state_dir: state_dir)).to eq(id)
+      described_class.record(make.id, state_dir: state_dir)
+      expect(heard).to be_nil
+    end
+
+    it "is nothing when the file holds something else" do
+      ["x", { "session" => "../etc", "question" => "q1", "at" => now.iso8601 }, { "session" => id, "question" => 1, "at" => now.iso8601 },
+       { "session" => id, "question" => "q1" }].each do |kept|
+        File.write(described_class.path(state_dir: state_dir), JSON.generate("session_id" => id, "heard" => kept))
+        expect(heard).to be_nil
+      end
+    end
+  end
+
+  describe ".remember and .sent" do
+    def sent(turn) = described_class.sent(turn, state_dir: state_dir)
+
+    it "keeps where a request_id's words went and as what, over new asks" do
+      a = make.id
+      ask = described_class::Sent.new(session: a)
+      answer = described_class::Sent.new(session: a, question: "q1", token: "w1.x", went: false)
+      described_class.remember("t1", ask, state_dir: state_dir)
+      described_class.remember("t2", answer, state_dir: state_dir)
+      described_class.record(make.id, state_dir: state_dir)
+      expect([sent("t1"), sent("t2"), sent("t3")]).to eq([ask, answer, nil])
+    end
+
+    it "keeps the last twenty; an ask without a request_id leaves none" do
+      a = described_class::Sent.new(session: make.id)
+      described_class.remember(nil, a, state_dir: state_dir)
+      expect(File).not_to exist(described_class.path(state_dir: state_dir))
+      21.times { |n| described_class.remember("t#{n}", a, state_dir: state_dir) }
+      expect([sent("t0"), sent("t1"), sent("t20")]).to eq([nil, a, a])
+    end
+
+    it "loses no write of two asks at the same moment" do
+      a = described_class::Sent.new(session: make.id)
+      Array.new(10) { |n| Thread.new { described_class.remember("t#{n}", a, state_dir: state_dir) } }.each { |writing| join!(writing, "a write") }
+      expect(Array.new(10) { |n| sent("t#{n}") }).to all(eq(a))
+    end
+  end
+
   describe ".target" do
+    it "is the session a request_id went to, also when another was asked since" do
+      a = make
+      b = make
+      described_class.remember("t1", described_class::Sent.new(session: a.id), state_dir: state_dir)
+      described_class.record(b.id, state_dir: state_dir)
+      expect(described_class.target(state_dir: state_dir, turn: "t1")).to eq(a.id)
+      expect(described_class.target(state_dir: state_dir, turn: "t2")).to eq(b.id)
+    end
+
     it "is the recorded session while it is there" do
       a = make
       make

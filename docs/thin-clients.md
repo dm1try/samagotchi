@@ -19,7 +19,9 @@ its `features`. An older chi web lacks it (and answers 404 for `/ask`): update
 chi there (`chi update`). A new session answered in one call needs
 `"ask_create"`, and your last session `"ask_last"` (both below). An answer that
 follows a message passed on to another session needs `"ask_follow"`
-([below](#when-the-message-was-forwarded)).
+([below](#when-the-message-was-forwarded)). A question answered by your next
+message to `last` needs `"ask_last_answers"`
+([below](#the-next-message-answers-the-question)).
 
 ## Ask
 
@@ -66,7 +68,8 @@ another link ran it. Body fields:
   [Replies that fit the surface](#replies-that-fit-the-surface).
 
 A question that is waiting for an answer refuses the ask with 409 `waiting` and
-the `question`. Answer it first (below).
+the `question`. Answer it first ([below](#answering-a-question)), or with your
+next message to [`last`](#the-next-message-answers-the-question).
 
 ## Replies that fit the surface
 
@@ -120,7 +123,7 @@ gross, net." (`null` without `reply_for`). An approval, a spending question
 `"status": "waiting_for_answer"` with `"needs": "detail"`, a `text` to speak
 ("chi needs an approval: open it on a full screen.") and the question's `id` and
 `kind` only. Open it in chi web (the phone notification takes you there). The 409
-`waiting` of a later ask says the same. `POST …/answer` takes `reply_for` too:
+`waiting` of a later ask has the same `text`. `POST …/answer` takes `reply_for` too:
 with `detail: false` such a question is 403 `needs_detail`, nothing answered.
 Like `client_id`, this is a convention for an honest client: the token itself
 can still answer anything.
@@ -195,7 +198,8 @@ Wait on it as on any `timeout`: the answer's `session_id` and `token`. Then
   that session.
 - A question that waits there already is not followed: you get the answer of the
   session you asked (`done`), with "shop waits for your answer to another
-  question first." added. Answer it in chi web; your message runs after it.
+  question first." added. Answer it in chi web, or ask `last` (chi says the
+  question then); your message runs after it.
 - Two or more messages forwarded in one turn are not followed, nor is one that
   may not have arrived, nor one to a session that is gone since.
 - The same goes for a create that answers its first turn, for `/answer` with
@@ -224,6 +228,54 @@ would be 409): ask or wait on the session instead.
 
 Ask waits also return 409 `busy` / `waiting` / `continuing` / `owned_by_tui`, or 503
 `server_stopping` (ask again).
+
+## The next message answers the question
+
+You heard "shop asks: Gross or net prices? Choices: gross, net." Say "net" to
+[`last`](#your-last-session) and that is your answer: with `reply_for`,
+`POST /api/sessions/last/ask` answers the question you heard, in the session
+that asked it, and waits for what comes next, as an ask does.
+
+- **Your words.** The whole message may be a choice's label (in any case, with
+  any end punctuation) or its number ("2", "two"; not when a label has a number
+  of its own). Anything else goes in as free text. The "continue or stop?"
+  question takes only its choices: other words are an ordinary message.
+- **Only a question you heard**, at most 30 minutes ago: the one the newest
+  answer with `reply_for` carried to a client that was still connected. A new
+  ask, or an answer that asks nothing, takes its place. Another question that
+  waits there is said first, and your next message can answer it:
+
+  ```sh
+  # 409 {"error": "waiting", "detail": "Your message was not sent. shop asks: Gross or net prices? Choices: gross, net.", …}
+  ```
+- **Never an approval**, a spending question or one whose options only you may
+  pick: 409 `waiting` with "Your message was not sent. chi needs an approval:
+  open it on a full screen."
+- **No longer open** (answered in the browser first, or it ended without an
+  answer): 409 `question_not_pending`, "That question is no longer open. Your
+  message was not sent." The next message is an ordinary one.
+- **The same `request_id` again** never answers twice, and never makes an
+  answer of a message or a message of an answer: it gets what the first try led
+  to, or the question that one ended on. chi keeps the last 20 keys sent to
+  `last`.
+- Only `last` does this. A create starts a new session, and an ask of a session
+  by its id is 409 `waiting` as before. So is an agent's (`client_id`).
+
+**Two phones.** chi doesn't know your phones apart: the question said last, on
+either, is the one the next message to `last` answers. When two answer at the
+same moment the first one wins, and the other hears "That question is no
+longer open. Your message was not sent." (a moment later, its words go in as an
+ordinary message).
+
+**When the phone goes away.** chi looks whether the connection is still open
+just before the answer goes out. A Shortcut you stopped has closed it, so the
+question isn't counted as heard. Behind a proxy that works when the proxy
+closes its own connection as the client leaves (Tailscale Serve wasn't tried).
+chi can't see it when the proxy keeps its side open, or when the phone lost its
+network and nobody closed anything. Then the question
+counts as heard, and for 30 minutes your next message to `last` answers it. So
+when a Shortcut ended without a word, open chi web before you use Last, or start
+with New.
 
 ## An agent over HTTP
 
@@ -316,8 +368,11 @@ asked from a thin client:
 - A continued session's message goes to the newest link, as any ask does.
 - When that session passed your message on to another one ([Forwarding](sessions.md#forwarding)), `last` goes on there:
   you said "add 1 bag of Brazil", it went to the coffee project, and "and one of Kenya" follows it. Your next ask of
-  the first session by its id brings `last` back to it. Only the newest message forwarded on the machine counts. A
-  retry with the same `request_id` stays with the session that got it, so nothing runs twice.
+  the first session by its id brings `last` back to it. Only the newest message forwarded on the machine counts.
+- A retry with the same `request_id` goes to the session that got it, also when you asked another one since, so nothing
+  runs twice.
+- A question you just heard is answered by it ([above](#the-next-message-answers-the-question)), and `last` is then the
+  session that asked.
 - When that session is gone, or archived with nothing continuing it, `last`
   is your most recently updated session that isn't archived, a delegate, a
   `chi scratch` one, one an agent drives (`driver`) or a test run. None: 404
@@ -386,6 +441,10 @@ is Form, which chi answers with 400 `invalid_json`). Set
    `detail` the text says to open chi on a full screen: an approval waits. A
    job that takes longer than the loop ends with "shop is still working.": ask
    again later with Last, or let chi web notify you.
+
+When chi asks ("shop asks: Gross or net prices?"), run the Shortcut again, choose
+Last and say your answer. Nothing in it changes for that: "Your message was not
+sent. …" is an `error`'s `detail`, which step 3 speaks.
 
 Judge success by `text` (and `created` for New), not by `status`: an older chi
 web's create answers a `status` of its own. Shortcuts can't catch a **Get

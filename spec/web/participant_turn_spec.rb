@@ -582,6 +582,16 @@ RSpec.describe Samagotchi::Web::App, "a participant's turn", :participants_insta
       expect([status, body]).to eq([200, { "status" => "done", "text" => "Sent on.", "turn_id" => "e-1" }])
     end
 
+    it "marks nothing as heard by the owner when their own turn asks: that is the owner's `last`" do
+      allow(Samagotchi::Web::ClientSocket).to receive(:open?).and_return(true)
+      asked = Samagotchi::PendingQuestion.new(id: "q1", question: "Gross or net prices?", options: %w[gross net])
+      turn({ prompt: "Is step 3 safe?" })
+      allow(access).to receive(:wait_reply)
+        .and_return(Samagotchi::ReplyWait::Result.new(status: :waiting_for_answer, question: asked, turn_id: "e-1"))
+      expect(call("/api/sessions/#{session.id}/wait", body: { turn: "e-1", reply_for: "voice" }).first).to eq(200)
+      expect(File).not_to exist(Samagotchi::Web::LastAsk.path(state_dir: state_dir))
+    end
+
     def wait_on(result)
       turn({ prompt: "q" })
       allow(access).to receive(:wait_reply).and_return(result)

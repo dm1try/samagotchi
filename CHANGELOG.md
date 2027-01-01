@@ -8,6 +8,14 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- **Answer chi's question with your next message from the phone.** When the Shortcut says "shop asks: Gross or net prices? Choices: gross, net.", run it again with Last and say "net", "two" or words of your own: that is the answer, and you hear what came of it. A question you have not heard, or heard more than 30 minutes ago, is read out first and your message is not sent; an approval still needs a full screen. The Shortcut itself needs no change ([docs/thin-clients.md](docs/thin-clients.md#the-next-message-answers-the-question)).
+
+### Fixed
+
+- **A repeated ask from a thin client says the question it missed.** When an answer with a question got lost on the way and the same `request_id` was sent again, chi said only "timeout". The same key sent to `last` also goes back to its own session now, when you asked another one in between, where it could run twice ([docs/thin-clients.md](docs/thin-clients.md#your-last-session)).
+
 ## [0.231.0] - 2027-01-01
 
 ### Added

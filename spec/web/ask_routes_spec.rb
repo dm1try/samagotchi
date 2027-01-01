@@ -13,6 +13,7 @@ require "samagotchi/session_manager"
 require "samagotchi/owner_lock"
 require "samagotchi/bridge_client"
 require "samagotchi/archive_store"
+require "samagotchi/interrupted_turn"
 require "samagotchi/model_switch_effects"
 
 # The thin-client routes (Web::AskRoutes): POST …/ask's answers (its values
@@ -734,6 +735,19 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
         .to match([403, include("error" => "parent_continue_refused")])
       expect(deliveries).to be_empty
     end
+  end
+
+  it "says a question again to a retry with the same request_id, as the reply that carried it was lost" do
+    turn = Samagotchi::SessionInbox.enqueued_id_for("ask:r1")
+    session = make(status: "running", pending_question: { id: "q1", question: "Which one?", options: %w[a b] })
+    session.interrupted_turn = Samagotchi::InterruptedTurn.new(id: "x", started_at: Time.now.iso8601, at: Time.now.iso8601, iteration: 1, enqueued_id: turn)
+    session.save(state_dir: state_dir)
+    own(session)
+    worker(accepted("no"))
+
+    expect(ask(session, { prompt: "hi", request_id: "r1", timeout: 0.1 }))
+      .to match([200, include("status" => "waiting_for_answer", "turn_id" => turn, "question" => include("id" => "q1"))])
+    expect(deliveries).to be_empty
   end
 
   describe "POST /api/sessions/last/ask" do
