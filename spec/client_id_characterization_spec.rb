@@ -46,6 +46,8 @@ RSpec.describe "ClientId: what each sender gets" do
     # Another session's question (ask_session): delivered as an agent's.
     "session:ab12cd34" => [false, false, false, :agent, "session", "session:ab12cd34"],
     ids::SESSION_PREFIX => [false, false, false, :agent, "session", "session:"],
+    "forward:ab12cd34" => [false, false, false, :agent, "forward", "forward:ab12cd34"],
+    ids::FORWARD_PREFIX => [false, false, false, :agent, "forward", "forward:"],
     "other:1" => automatic.call,
     "webby" => automatic.call,
     "web" => automatic.call,

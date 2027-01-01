@@ -610,8 +610,8 @@ RSpec.describe Samagotchi::WorkerInbound do
       end
 
       it "puts back a delegate's follow-up and an agent's message, not a schedule's" do
-        senders = ["delegate:1234abcd", "agent:codex", "session:1234abcd", Samagotchi::ClientId.schedule("s1")]
-        expect(senders.map { |sender| crash(write("hello", client_id: sender)) }).to eq([true, true, true, false])
+        senders = ["delegate:1234abcd", "agent:codex", "session:1234abcd", "forward:1234abcd", Samagotchi::ClientId.schedule("s1")]
+        expect(senders.map { |sender| crash(write("hello", client_id: sender)) }).to eq([true, true, true, true, false])
       end
 
       it "drops one whose turn began, and looks at each message anew" do

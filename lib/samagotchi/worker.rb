@@ -779,7 +779,8 @@ module Samagotchi
       end
 
       visitor = Visitor.of?(origin.client_id, @session)
-      return refuse_visitor(origin) if visitor && !count_visitor
+      # A forward's words are the owner's: no budget counts or refuses them.
+      return refuse_visitor(origin) if visitor && !ClientId.forward?(origin.client_id) && !count_visitor
 
       # A candidate the prompt mentions is attached and fetched first, so
       # the absorb below brings its note into this turn.

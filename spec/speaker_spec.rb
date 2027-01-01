@@ -83,6 +83,12 @@ RSpec.describe Samagotchi::Speaker do
       .to eq(:plugin)
   end
 
+  it "takes the owner's words another session passed on for a sender's, so nothing reads them as typed here" do
+    opener = { "role" => "user", "turn_id" => "t", "source" => "forward:ab12cd34", "client_id" => "forward:ab12cd34", "content" => "x" }
+    saved = Samagotchi::SessionMessages.symbolize(opener)
+    expect([described_class.of(saved), described_class.of(saved.merge(kind: "steer"))]).to eq(%i[sender sender])
+  end
+
   it "takes a kind-less line with an opening_id for chi's only when it has no turn_id" do
     line = { role: "user", content: "x", opening_id: "o-1" }
     expect(described_class.of(line)).to eq(:chi)
@@ -95,8 +101,8 @@ RSpec.describe Samagotchi::Speaker do
         .each { |client_id| expect(described_class.closed_sender?(client_id)).to be(true), client_id }
     end
 
-    it "is not the owner's, a participant's, a first prompt's or none" do
-      [nil, "web:tab", "tui:42", "participant:g1", "spawn:first"].each do |client_id|
+    it "is not the owner's, a participant's, a first prompt's, a forward's (the owner's words) or none" do
+      [nil, "web:tab", "tui:42", "participant:g1", "spawn:first", "forward:ab12cd34"].each do |client_id|
         expect(described_class.closed_sender?(client_id)).to be(false), client_id.inspect
       end
     end

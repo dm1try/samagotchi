@@ -727,6 +727,21 @@ RSpec.describe Samagotchi::Worker, "delegate reports" do
           expect(notice[:text]).to start_with("session ab12cd34's message was not run: 1 turns ran in a row")
         end
 
+        it "from a forward runs past a spent budget, is not counted and does not reset it, and opens with its sender" do
+          max_wakes[0] = 1
+          start_worker(parent)
+          send_as("visit", "agent:codex")
+          expect(next_turn.first).to eq("visit")
+          2.times do |i|
+            send_as("words #{i}", "forward:ab12cd34")
+            prompt, kwargs, = next_turn
+            expect([prompt, kwargs[:opener_source]]).to eq(["words #{i}", "forward:ab12cd34"])
+          end
+          refused = send_as("visit again", "agent:codex")
+          wait_for("the refused turn's record") { Samagotchi::TurnCheckpoint.settled_turn(parent_dir, refused) }
+          expect(Samagotchi::TurnCheckpoint.settled_turn(parent_dir, refused)).to have_attributes(cancel_reason: "max_wakes")
+        end
+
         it "from a visitor opens with its sender, counts, and is refused past the budget until the owner writes" do
           max_wakes[0] = 2
           drive_by("agent:claude")

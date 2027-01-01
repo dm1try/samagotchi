@@ -413,8 +413,10 @@ module Samagotchi
     # participant's file waits, as before.
     def self.turn_end_data?(data, running_author: nil)
       return true if Array(data["images"]).any? || Delivery.queue?(data["delivery"]) || TurnAnchors.named_in?(data)
-      # Another session's question (ask_session) is a turn of its own.
-      return true if ClientId.session?(data["client_id"])
+      # Another session's question (ask_session) is a turn of its own, and so
+      # are the owner's words a session passed on (forward): merged, they
+      # would read as a line typed here.
+      return true if ClientId.session?(data["client_id"]) || ClientId.forward?(data["client_id"])
 
       author = Speaker.sender_author(data["author"])
       running_author ? author != running_author : Speaker.participant_author?(data["author"])

@@ -26,7 +26,8 @@ RSpec.describe Samagotchi::ClientId do
       "relay:1234abcd" => false,
       "participant:p_0123abcd" => true,
       "agent:claude" => false,
-      "session:ab12cd34" => false
+      "session:ab12cd34" => false,
+      "forward:ab12cd34" => false
     }
   end
 
@@ -83,7 +84,7 @@ RSpec.describe Samagotchi::ClientId do
         "spawn:first" => false, "card:answer" => false, "participant:" => false,
         "cli:send" => true, "cli:answer" => true, "cli:restart" => true, "delegate:" => true, "child:" => true,
         "context:" => true, "peer:" => true, "task:" => true, "switch:" => true, "system:" => true, "system:reminder" => true,
-        "system:schedule:" => true, "plugin" => true, "relay:" => true, "agent:" => true, "session:" => true
+        "system:schedule:" => true, "plugin" => true, "relay:" => true, "agent:" => true, "session:" => true, "forward:" => false
       }
     end
 
@@ -95,8 +96,8 @@ RSpec.describe Samagotchi::ClientId do
       end
     end
 
-    it "is what no human typed, and chi send's (the desktop helper's, a script's)" do
-      described_class::ROWS.reject { |row| row.match == described_class::CLI_SEND }.each do |row|
+    it "is what no human typed, and chi send's (the desktop helper's, a script's); a forward's words are the owner's" do
+      described_class::ROWS.reject { |row| [described_class::CLI_SEND, described_class::FORWARD_PREFIX].include?(row.match) }.each do |row|
         expect(row.closed).to be(!row.human), row.match
       end
       expect(described_class.human?("cli:send")).to be(true)
@@ -131,6 +132,25 @@ RSpec.describe Samagotchi::ClientId do
       expect(%w[web:tab tui:4242 cli:send].map { |id| described_class.owner?(id) }).to all(be(true))
       expect(["participant:p_0123abcd", "delegate:1234abcd", "task:t1", "plugin"]
                .map { |id| described_class.owner?(id) }).to all(be(false))
+    end
+  end
+
+  describe ".forward (the owner's words another session's model passed on)" do
+    it "names the session by its first 8 characters, and is never the owner's: no right, no command" do
+      id = described_class.forward("ab12cd34-0000-4000-8000-000000000000")
+      expect(id).to eq("forward:ab12cd34")
+      expect([described_class.forward?(id), described_class.forward?("session:ab12cd34"), described_class.forward?(nil)])
+        .to eq([true, false, false])
+      expect([described_class.human?(id), described_class.owner?(id), described_class.interactive?(id), described_class.typed?(id),
+              described_class.agent?(id), described_class.session?(id)]).to all(be(false))
+      expect(described_class.wake_kind(id)).to eq(:agent)
+    end
+
+    it "reads its name cleaned, ? when nothing is left, nil for another id" do
+      expect(described_class.forward_name("forward:ab]\n[12cd34ef99")).to eq("ab12cd34")
+      expect(described_class.forward_name("forward:")).to eq("?")
+      expect(described_class.forward_name("session:ab12cd34")).to be_nil
+      expect(described_class.session_name("forward:ab12cd34")).to be_nil
     end
   end
 

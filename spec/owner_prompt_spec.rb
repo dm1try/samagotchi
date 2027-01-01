@@ -28,6 +28,11 @@ RSpec.describe Samagotchi::OwnerPrompt do
     end
   end
 
+  it "doesn't count the owner's words another session passed on: a model placed them here" do
+    opener = { role: "user", turn_id: "t1", content: "go", source: "forward:ab12cd34", client_id: "forward:ab12cd34" }
+    expect(described_class.message?(opener)).to be(false)
+  end
+
   describe ".turn?" do
     it "is the owner's turn, never a participant's" do
       expect(described_class.turn?(author: nil)).to be(true)

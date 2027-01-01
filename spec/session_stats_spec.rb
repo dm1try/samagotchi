@@ -571,6 +571,8 @@ RSpec.describe Samagotchi::SessionStats do
       expect(picked).to eq("newest")
       expect(picked(first_turn_client_id: "web:abc123")).to eq("newest")
       expect(picked(first_turn_client_id: "tui:4242")).to eq("newest")
+      # The owner's own words, which another session's model passed on.
+      expect(picked(first_turn_client_id: "forward:ab12cd34")).to eq("newest")
       expect(picked(continues: sid(9))).to eq("newest")
     end
 

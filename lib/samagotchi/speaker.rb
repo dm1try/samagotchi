@@ -55,10 +55,10 @@ module Samagotchi
     # A steer's sources that are the owner's (Steer.header reads "" as the user).
     OWNER_STEER_SOURCES = ["", "user"].freeze
     # A steer's or an input's sources that are another sender's: a parent agent
-    # and chi send by name, an agent, another session and an unknown client by
-    # prefix.
+    # and chi send by name, an agent, another session, a forward and an unknown
+    # client by prefix.
     SENDER_SOURCES = %w[parent_agent chi_send].freeze
-    SENDER_PREFIXES = [ClientId::AGENT_PREFIX, ClientId::SESSION_PREFIX, AUTOMATIC_SOURCE_PREFIX].freeze
+    SENDER_PREFIXES = [ClientId::AGENT_PREFIX, ClientId::SESSION_PREFIX, ClientId::FORWARD_PREFIX, AUTOMATIC_SOURCE_PREFIX].freeze
     # A plugin's sends (ClientId's plugin row): an input's or an opener's source.
     PLUGIN_SEND = "plugin_send"
 

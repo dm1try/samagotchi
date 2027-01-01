@@ -87,7 +87,8 @@ https://claude.ai/artifact/6Pe1GXxBX4qMmdUsZH2FEp): a segment in a shared line, 
   REPORTS`, `answer_fold.js REPORTS`; `answer_fold.js PROMPTS` leaves it): a user bubble with `data-agent` (the wire
   name stays `agent`; it means "not typed by the owner"): an agent's (`chi send`, client `agent:<name>`), another
   session's `ask_session` question, a schedule's, a child brief (`delegate:`), a plugin's, `chi send`'s and the
-  desktop helper's (`cli:send`). The server decides it once, by the opening's saved `client_id`
+  desktop helper's (`cli:send`). The owner's words another session passed on (`forward:<id8>`, label "forwarded
+  ab12cd34") are not one: they start open. The server decides it once, by the opening's saved `client_id`
   (`Speaker.closed_sender?`, from `ClientId.closed?`, the `closed` column of `ClientId::ROWS`; never by a saved
   `source`): a reload's item carries `agent: true` (`MessageDisplay`, an unmerged opening with a turn id), a live
   `turn_started` the same (`Engine::ParticipantsPart#agent_fields`, kept by `TurnAccumulator` for the replay and the

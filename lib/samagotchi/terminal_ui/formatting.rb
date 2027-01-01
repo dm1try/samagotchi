@@ -247,6 +247,8 @@ module Samagotchi
           return "peer #{ClientId.peer_name(id)}"
         when "session"
           return "session #{ClientId.session_name(id)}"
+        when "forward"
+          return "forwarded #{ClientId.forward_name(id)}"
         end
 
         ClientId.sender(id).label || fallback
