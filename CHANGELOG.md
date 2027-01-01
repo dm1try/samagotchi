@@ -15,6 +15,7 @@ and commands may change between minor versions. How releases are made:
 - chi web's start page offers a few commands while you type `/`, the ones that set up a new session: `/objectives`, `/title`, `/bundle` when a bundle is out of new sessions, and `/cap`, `/workcap` and `/coordinate` with their bundles (after `chi update`). Pick one, type the rest, and Enter starts the session with it ([docs/sessions.md](docs/sessions.md)).
 - For bundle authors: `start_commands:` in the manifest names the bundle's commands that the start page offers (experimental, [docs/plugins.md](docs/plugins.md#start-commands)). An older chi ignores it.
 - For a bundle that was out of the session, the agent's `plugin_reload` card says it stays in this session, after a restart too.
+- **An approval given in your message.** While System 1 is still learning a rule, its card shows even for a push you have just asked for. With `guardrails.system_one.message_approval: on` such a call runs with no card when your message asked for exactly that, and its row says **auto-allowed · you asked**. Only a turn you typed in a terminal or a web tab counts, and one more line from you while it runs brings the card back. Each such call counts in the rule's record: after five the rule passes on its own, also when you didn't ask. It is off by default; `audit` only writes the judge's answer down ([docs/guardrails.md](docs/guardrails.md#asked-for-in-your-message)).
 
 ### Changed
 
