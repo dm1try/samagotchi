@@ -75,10 +75,11 @@ RSpec.describe Samagotchi::GitEnv do
   it "keeps the developer's global git config out of the suite and its children, and a spec's own in" do
     hook = File.join(@tmp, "hooks", "pre-commit")
     FileUtils.mkdir_p(File.dirname(hook))
-    File.write(hook, "#!/bin/sh\nexit 1\n")
+    ran = File.join(@tmp, "hook-ran")
+    File.write(hook, "#!/bin/sh\necho ran >> '#{ran}'\nexit 1\n")
     File.chmod(0o755, hook)
     config = File.join(@tmp, "gitconfig")
-    File.write(config, "[core]\n\thooksPath = #{File.dirname(hook)}\n")
+    File.write(config, "[user]\n\tname = Spec\n\temail = spec@example.invalid\n\tuseConfigOnly = true\n[core]\n\thooksPath = #{File.dirname(hook)}\n")
     repo = File.join(@tmp, "repo")
     script = <<~RUBY
       require "spec_helper"
@@ -90,6 +91,7 @@ RSpec.describe Samagotchi::GitEnv do
 
     expect(status).to be_success, out
     expect(out).to eq("truefalse")
+    expect(File.read(ran)).to eq("ran\n")
   end
 
   # `chi bundle check` loads testing.rb into a real chi: only its adapters scrub.
