@@ -285,7 +285,7 @@
     },
     {
       "name": "/more",
-      "description": "answer the continue offer (yes, no or no, <reason>)",
+      "description": "go on after the step limit (yes, no or no, <reason>)",
       "anytime": false,
       "mid_turn": "refuse",
       "local": false,
