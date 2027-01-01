@@ -18,6 +18,8 @@ and commands may change between minor versions. How releases are made:
 
 - **A repeated ask from a thin client says the question it missed.** When an answer with a question got lost on the way and the same `request_id` was sent again, chi said only "timeout". The same key sent to `last` also goes back to its own session now, when you asked another one in between, where it could run twice ([docs/thin-clients.md](docs/thin-clients.md#your-last-session)).
 
+- **A forwarded message from a thin client is answered with only "Sent to shop."** before the answer itself, not with what the forwarding session's model wrote about it ([docs/thin-clients.md](docs/thin-clients.md#when-the-message-was-forwarded)).
+
 ## [0.231.0] - 2027-01-01
 
 ### Added

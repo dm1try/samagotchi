@@ -17,9 +17,12 @@ module Samagotchi
     # A thin client's answer that follows a forwarded message
     # (docs/thin-clients.md, When the message was forwarded): the turn the
     # client waited for passed the user's message on to another session
-    # (Tools::Forward), so its answer is that turn's own sentence with a
-    # wait token for the turn that runs the message there. The client waits
-    # again with the answer's session_id and token, as for any timeout.
+    # (Tools::Forward), so its answer says where the message went, with a
+    # wait token for the turn that runs it there. The client waits again with
+    # the answer's session_id and token, as for any timeout. The words are
+    # chi's (SpokenAnswer.sent_to), never the forwarding turn's: a model may
+    # write at length, or tell the user to go there for the answer that the
+    # client is about to get.
     #
     # It only reads: ForwardedTurn says which turn, by the id its delivery
     # answered, and nothing is sent or retried here. One step: a followed
@@ -38,7 +41,7 @@ module Samagotchi
       # target's session_id, turn_id and token, forwarded_from (+id+) and in
       # text where it went. The target waiting on an older question of the
       # user's is not followed (the message runs after the answer): +json+
-      # then says so.
+      # with a text that says so.
       # @param result [ReplyWait::Result]
       # @param reply_for [ReplyFor, nil]
       # @return [Hash{Symbol => Object}]
@@ -48,9 +51,7 @@ module Samagotchi
         sent = ForwardedTurn.followable(Session.session_dir(id, state_dir: default_state_dir), result.turn_id) or return json
         session = session_access.show(sent.session)
         name = Projects.folder_name(session)
-        # A turn with no reply has its failure's words as text, if any.
-        said = SpokenAnswer.sentence(json[:text]) if result.status == :done
-        said ||= SpokenAnswer.sent_to(name)
+        said = SpokenAnswer.sent_to(name)
         return { **json, text: "#{said} #{SpokenAnswer.waits_first(name)}" } if other_question?(session, sent.turn)
 
         token = follow_token(session, sent.turn, reply_for)

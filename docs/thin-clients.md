@@ -176,13 +176,16 @@ in the URL can be a prefix of it.
 ## When the message was forwarded
 
 The session you asked can pass your message on to another one
-([Forwarding](sessions.md#forwarding)). Its own answer is then only "Sent to
-shop.". With `reply_for` on the ask, the answer goes on to where the message went:
+([Forwarding](sessions.md#forwarding)). Its own answer then only says where the
+message went. With `reply_for` on the ask, the answer goes on to that session:
 
 ```sh
 # {"status": "timeout", "text": "Sent to shop.", "session_id": "<the other session>",
 #  "forwarded_from": "<the one you asked>", "token": "w1.…", …}
 ```
+
+This `text` is always chi's own "Sent to " and the other session's folder name,
+not the words of the session you asked (they are in that session).
 
 Wait on it as on any `timeout`: the answer's `session_id` and `token`. Then
 `text` is, with the other session's folder name:
@@ -197,9 +200,9 @@ Wait on it as on any `timeout`: the answer's `session_id` and `token`. Then
 - You may stop waiting at any time: the work goes on there, and your `last` is
   that session.
 - A question that waits there already is not followed: you get the answer of the
-  session you asked (`done`), with "shop waits for your answer to another
-  question first." added. Answer it in chi web, or ask `last` (chi says the
-  question then); your message runs after it.
+  session you asked (`done`), with the text "Sent to shop. shop waits for your
+  answer to another question first." Answer it in chi web, or ask `last` (chi
+  says the question then); your message runs after it.
 - Two or more messages forwarded in one turn are not followed, nor is one that
   may not have arrived, nor one to a session that is gone since.
 - The same goes for a create that answers its first turn, for `/answer` with
