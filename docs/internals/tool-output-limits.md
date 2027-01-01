@@ -137,6 +137,10 @@ fork or a continue doesn't copy them: its results point at the parent's folder. 
 sits on disk as long as the session does. Reading it (`read`, `rg`, `sed -n`) asks no approval: sessions aren't among
 the guardrails' chi dirs (keep the folder's name off `context`, which `shell-touches-chi` matches).
 
+`tool_output/cut/` beside them (`ToolOutputFiles.save_cut`) holds the outputs chi took out of the context later
+([llm-context-edits.md](llm-context-edits.md), "chi's own cut"): the same names, without the `[execute]` lead, and never
+pruned, since a pointer the model reads names each.
+
 **When it can't be saved** (no session: a bare kernel; a write that fails: the error's class, logged as
 `tool_output_save_failed`; a session-folder lookup that raises: `no session`), the gap line says so and how to see the
 rest: `[cut: N of M chars not shown; the whole output wasn't saved (Errno::ENOSPC); to look past this, rerun with the

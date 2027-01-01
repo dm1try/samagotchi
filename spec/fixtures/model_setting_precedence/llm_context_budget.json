@@ -12,6 +12,7 @@
         "budget_tokens": null,
         "budget_source": "session",
         "budget_where": "session",
+        "cut": "window",
         "own": {
           "budget_tokens": 0
         }
@@ -27,6 +28,7 @@
         "budget_tokens": 64000,
         "budget_source": "model_setting",
         "budget_where": "models: small",
+        "cut": "window",
         "own": null
       },
       "saved_chip": {
@@ -39,6 +41,7 @@
         "budget_tokens": null,
         "budget_source": "session",
         "budget_where": "session",
+        "cut": "window",
         "own": {
           "budget_tokens": 0
         }
@@ -58,6 +61,7 @@
         "budget_tokens": 50000,
         "budget_source": "session",
         "budget_where": "session",
+        "cut": "window",
         "own": {
           "budget_tokens": 50000
         }
@@ -73,6 +77,7 @@
         "budget_tokens": 64000,
         "budget_source": "model_setting",
         "budget_where": "models: small",
+        "cut": "window",
         "own": null
       },
       "saved_chip": {
@@ -85,6 +90,7 @@
         "budget_tokens": 50000,
         "budget_source": "session",
         "budget_where": "session",
+        "cut": "window",
         "own": {
           "budget_tokens": 50000
         }
@@ -104,6 +110,7 @@
         "budget_tokens": 64000,
         "budget_source": "model_setting",
         "budget_where": "models: small",
+        "cut": "window",
         "own": null
       },
       "session_budget": 64000,
@@ -117,6 +124,7 @@
         "budget_tokens": 64000,
         "budget_source": "model_setting",
         "budget_where": "models: small",
+        "cut": "window",
         "own": null
       },
       "saved_chip": {
@@ -129,6 +137,7 @@
         "budget_tokens": 64000,
         "budget_source": "model_setting",
         "budget_where": "models: small",
+        "cut": "window",
         "own": null
       }
     }
@@ -146,6 +155,7 @@
         "budget_tokens": 80000,
         "budget_source": "host_setting",
         "budget_where": "hosts.box",
+        "cut": "window",
         "own": null
       },
       "session_budget": 80000,
@@ -159,6 +169,7 @@
         "budget_tokens": 80000,
         "budget_source": "host_setting",
         "budget_where": "hosts.box",
+        "cut": "window",
         "own": null
       },
       "saved_chip": {
@@ -171,6 +182,7 @@
         "budget_tokens": 80000,
         "budget_source": "host_setting",
         "budget_where": "hosts.box",
+        "cut": "window",
         "own": null
       }
     }
@@ -188,6 +200,7 @@
         "budget_tokens": 90000,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "session_budget": 90000,
@@ -201,6 +214,7 @@
         "budget_tokens": 90000,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "saved_chip": {
@@ -213,6 +227,7 @@
         "budget_tokens": 90000,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       }
     }
@@ -230,6 +245,7 @@
         "budget_tokens": 100000,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "session_budget": 100000,
@@ -243,6 +259,7 @@
         "budget_tokens": 100000,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "saved_chip": {
@@ -255,6 +272,7 @@
         "budget_tokens": 100000,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       }
     }
@@ -272,6 +290,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "session_budget": null,
@@ -285,6 +304,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       },
       "saved_chip": {
@@ -297,6 +317,7 @@
         "budget_tokens": null,
         "budget_source": "config",
         "budget_where": "llm_context.budget_tokens",
+        "cut": "window",
         "own": null
       }
     }

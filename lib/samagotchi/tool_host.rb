@@ -203,9 +203,21 @@ module Samagotchi
       LLMContextApply.apply!(conversation, llm_context, model: model, overflow: @llm_context_overflow.for_apply(**), **)
     end
 
+    # What a run's LLMContextPass asks for chi's own cuts under +context+'s
+    # strategy (none counts as the default, window); nil under off.
+    # @return [LLMContextCut::Trigger, nil]
+    def llm_context_cut(context = own_context)
+      llm_context = context.settings&.llm_context
+      cut = llm_context&.cut || LLMContextStrategy::DEFAULT_CUT
+      return if cut == :off
+
+      LLMContextCut::Trigger.new(budget: (llm_context.budget_tokens if cut == :budget)) do |conversation, **options|
+        cut_llm_context!(conversation, context, **options)
+      end
+    end
+
     # chi's own cut of +conversation+ (LLMContextCut.make!, which takes the
-    # rest), for +context+'s session: both loops ask it through their
-    # LLMContextPass.
+    # rest), for +context+'s session.
     # @return [Boolean] whether something was cut
     def cut_llm_context!(conversation, context = own_context, **)
       llm_context = context.settings&.llm_context

@@ -18,9 +18,9 @@ RSpec.describe Samagotchi::LLMContextStrategy do
     end
   end
 
-  def target(layers = nil, apply: nil, budget: nil)
+  def target(layers = nil, apply: nil, budget: nil, cut: nil)
     entry = Samagotchi::HostRegistry::HostEntry.new(name: "box", host: "box", port: 8080, llm_context_strategy: layers,
-                                                    llm_context_apply: apply, llm_context_budget_tokens: budget)
+                                                    llm_context_apply: apply, llm_context_budget_tokens: budget, llm_context_cut: cut)
     Samagotchi::HostRegistry::ModelTarget.new(model: "box:m", entry: entry, bare_model: "m", client: nil)
   end
 
@@ -66,7 +66,7 @@ RSpec.describe Samagotchi::LLMContextStrategy do
 
       expect(described_class.resolve(lookup(target, %w[m], {})).to_h)
         .to eq(layers: [], strategy: :none, source: :config, apply: :payoff, protect_steps: 3, stale_edits: false,
-               budget_tokens: nil)
+               budget_tokens: nil, cut: :window)
     end
 
     it "takes the model's setting, then the host's, then llm_context.strategy (a model's none wins too)" do
@@ -158,6 +158,51 @@ RSpec.describe Samagotchi::LLMContextStrategy do
       expect(described_class.parse_apply(:next_request, "x")).to eq(:next_request)
       expect { expect(described_class.parse_apply("later", "models: m")).to eq(:payoff) }
         .to output(/models: m: unknown llm_context apply later .*using payoff/).to_stderr
+    end
+  end
+
+  describe "the cut" do
+    it "is window by default, and comes from the session, the model, the host, then llm_context.cut, each place named" do
+      models = { "m" => Samagotchi::ModelSettings.new(llm_context_cut: :budget) }
+
+      explained = [[%w[m], { session_cut: :window }], [%w[m], {}], [%w[x], {}]].map do |names, own|
+        described_class.explain(lookup(target(cut: :off), names, models), **own)
+      end
+      expect(explained.map { |each| [each.resolved.cut, each.cut.where] })
+        .to eq([[:window, "session"], [:budget, "models: m"], [:off, "hosts.box"]])
+      expect(described_class.explain(lookup(target, %w[x], {})).cut.to_h).to eq(source: :config, where: "llm_context.cut")
+      expect(described_class.resolve(lookup(target, %w[x], {})).cut).to eq(:window)
+      stub_global(described_class::CUT_SETTING, "off")
+      expect(described_class.resolve(lookup(target, %w[x], models)).cut).to eq(:off)
+    end
+
+    it "is one more key of the summary the page reads" do
+      summary = described_class.explain(lookup(target(cut: :off), %w[m], {})).summary
+      expect(summary.except(:cut).keys).to eq(%i[strategy strategy_source strategy_where apply apply_source apply_where budget_tokens
+                                                 budget_source budget_where own])
+      expect(summary[:cut]).to eq("off")
+    end
+
+    it "reads window, budget and off, a bare YAML off too; blank is unset; an unknown one warns once and is window" do
+      expect(["Window", :budget, "OFF", false, "false", nil, " "].map { |raw| described_class.parse_cut(raw, "x") })
+        .to eq([:window, :budget, :off, :off, :off, nil, nil])
+      expect { expect(described_class.parse_cut("always", "models: m")).to eq(:window) }
+        .to output(/models: m: unknown llm_context cut always \(window, budget, off\); using window/).to_stderr
+      expect { described_class.parse_cut("always", "models: m") }.not_to output.to_stderr
+    end
+
+    it "is read on models: and hosts: entries and in llm_context:, a bare off included" do
+      with_config("llm_context" => { "cut" => false }, "models" => { "m" => { "llm_context_cut" => false } },
+                  "hosts" => { "box" => { "host" => "h", "llm_context_cut" => "budget" } }) do |path|
+        data = YAML.safe_load_file(path)
+        expect(Samagotchi::Config.validate_yaml_sections(data)).to eq([])
+        raw = Samagotchi::Config.resolve(described_class::CUT_SETTING, file_data: data, env: {})
+        expect(described_class.parse_cut(raw, "x")).to eq(:off)
+        expect(Samagotchi::Config.resolve(described_class::CUT_SETTING, file_data: {}, env: {})).to eq("window")
+        expect(Samagotchi::ModelSettings.all(env: {}, path: path)["m"].llm_context_cut).to eq(:off)
+        hosts = Samagotchi::HostConfig.all(env: {}, path: path)
+        expect(Samagotchi::HostRegistry.new(hosts_config: hosts, env: {}).entries["box"].llm_context_cut).to eq(:budget)
+      end
     end
   end
 

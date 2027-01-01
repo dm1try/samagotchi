@@ -295,20 +295,20 @@ module Samagotchi
       Entry.new(key: "objectives.system_one", yaml_path: %w[objectives system_one], type: :enum, default: "off", expose: %i[config], enum_values: %w[off audit], lifecycle: :next_matching_turn_display_poll_write),
 
       # What the model is sent of the conversation (LLMContextStrategy, LLMContextView): none, or a list of layers
-      # (stale, forget; "|"-separated or a YAML list); forget (the model's forget_outputs) is experimental.
-      # models.<key>.llm_context_strategy and hosts.<name>.llm_context_strategy come first.
+      # (stale, forget; "|"-separated or a YAML list); forget (the model's forget_outputs) is experimental. For strategy,
+      # apply, budget_tokens and cut, models.<key>.llm_context_<name> and hosts.<name>.llm_context_<name> come first.
       Entry.new(key: "llm_context.strategy",     yaml_path: %w[llm_context strategy],     type: :string, default: "none",           expose: %i[env config], lifecycle: :next_matching_turn_display_poll_write),
-      # When a layer's edits reach the prompt (LLMContextApply): payoff, next_request, turn_end or hard_edge;
-      # models.<key>.llm_context_apply and hosts.<name>.llm_context_apply come first.
+      # When a layer's edits reach the prompt (LLMContextApply): payoff, next_request, turn_end or hard_edge.
       Entry.new(key: "llm_context.apply",        yaml_path: %w[llm_context apply],        type: :string, default: "payoff",         expose: %i[env config], lifecycle: :next_matching_turn_display_poll_write),
       # Whether an edit or write of a file makes its earlier reads stale too (opt-in, experimental).
       Entry.new(key: "llm_context.stale_edits",  yaml_path: %w[llm_context stale_edits],  type: :bool,   default: false,            expose: %i[env config], lifecycle: :next_matching_turn_display_poll_write),
       # The steps (tool batches) back whose edited files' reads stale never stubs.
       Entry.new(key: "llm_context.protect_steps", yaml_path: %w[llm_context protect_steps], type: :integer, default: 3,             expose: %i[env config], lifecycle: :next_matching_turn_display_poll_write),
       # A soft context budget in tokens (64000, 64k; 4k to 10M): the context status bands (and the forget layer's
-      # offers) count against it instead of the window; unset, 0 or off: off. models.<key>.llm_context_budget_tokens
-      # and hosts.<name>.llm_context_budget_tokens come first. Kept as written: LLMContextStrategy.parse_budget reads it.
+      # offers) count against it instead of the window; unset, 0 or off: off. Kept as written (.parse_budget reads it).
       Entry.new(key: "llm_context.budget_tokens", yaml_path: %w[llm_context budget_tokens], type: :string, default: nil,           expose: %i[env config], lifecycle: :next_matching_turn_display_poll_write),
+      # When chi shortens old tool outputs by itself (LLMContextCut): window, budget (there too) or off (.parse_cut).
+      Entry.new(key: "llm_context.cut",          yaml_path: %w[llm_context cut],          type: :string, default: "window",         expose: %i[env config], lifecycle: :next_matching_turn_display_poll_write),
       # The policy sentence forget_outputs' description carries (the forget layer); blank: none.
       Entry.new(key: "llm_context.policy",       yaml_path: %w[llm_context policy],       type: :string, default: DEFAULT_LLM_CONTEXT_POLICY, expose: %i[env config], lifecycle: :worker_start),
 
@@ -471,9 +471,9 @@ module Samagotchi
     # (HostConfig.all, ModelSettings.all).
     MAP_ENTRY_KEYS = {
       "hosts" => %w[host port url api api_key_env auth dialect profile first_token_timeout stream_idle_timeout vision sampling thinking
-                    reasoning_history enabled remote window_tokens steer_cut_after llm_context_strategy llm_context_apply llm_context_budget_tokens control_tokens models].freeze,
+                    reasoning_history enabled remote window_tokens steer_cut_after llm_context_strategy llm_context_apply llm_context_budget_tokens llm_context_cut control_tokens models].freeze,
       "models" => %w[profile vision sampling thinking reasoning_history window_tokens steer_cut_after llm_context_strategy llm_context_apply
-                     llm_context_budget_tokens].freeze,
+                     llm_context_budget_tokens llm_context_cut].freeze,
       # A thin client's reply_for names (ReplyFor.names; values checked when an ask names one).
       "surfaces" => %w[formatting room choices detail].freeze
     }.freeze

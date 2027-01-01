@@ -211,10 +211,10 @@ profile (Gemma 4, Qwen 3.6) and parses tool calls out of the generated text. `Ke
 `keep_thought_from: ReasoningHistory.run_start(messages, reasoning_since)`), then per iteration (`#iterate`):
 
 1. Queued input (user lines, plugin steers) goes in at the boundary (`Steer.inject!`).
-2. The conversation is formatted (`Prompt.format_with_images`), the waiting trims that are due go in, and a context
-   guidance line goes on the tail past a fill threshold (`LLMContextPass#prepare`, both loops).
+2. The conversation is formatted (`Prompt.format_with_images`), the waiting trims that are due go in, chi cuts old
+   outputs when the request still reaches the limit, and a context guidance line goes on the tail past a fill threshold (`LLMContextPass#prepare`, both loops).
 3. `:before_generation`, then one streamed generation (asked once more when the host refuses it as too long and
-   trims wait: "Shared loop behaviors").
+   something can go: "Shared loop behaviors").
 4. Tool calls parsed (`ToolCallParser` for the profile):
    - Gemma 4: `<|tool_call>call:NAME{params}<tool_call|>`
    - Qwen 3.6: `<tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>`
@@ -931,11 +931,12 @@ Both loops, unless marked:
 - **A cut generation** (`after_cut`): a plugin's cut (`stop_generation`) spends the same retry budget with its own
   nudge; used up, the turn ends cancelled (`:hook`). A steer's cut asks again with the steer and spends nothing.
 - <a id="a-too-long-request"></a>**A too long request** (`LLMContextPass#after_overflow`): a `BadRequest` whose
-  `context_overflow?` is true sets the pending flag and applies every waiting trim (`why: :overflow`). When something
-  was applied, the step is asked once more: the ✂ row, `:generation_retrying` (`restarted`, `reason:
+  `context_overflow?` is true sets the pending flag, applies every waiting trim (`why: :overflow`) and has chi cut
+  old outputs (unless `llm_context.cut` is `off`: [llm-context-edits.md](llm-context-edits.md), "chi's own cut"). When something
+  was applied or cut, the step is asked once more: the ✂ row, `:generation_retrying` (`restarted`, `reason:
   "context_overflow"`), a fresh `:context_status`, the answer. Once per step; it counts as no iteration, and a later
-  step may do it again only when new trims were staged since. Nothing waiting, or a second refusal: the error is
-  raised and the turn fails as before (its work is rolled back, the trims applied to it with it). The guard, `:before_generation` and
+  step may do it again only when there is something new to trim or cut. Nothing of either, or a second refusal: the error is
+  raised and the turn fails as before (its work is rolled back, the trims and the cut with it). The guard, `:before_generation` and
   `:generation_started` don't run again, no second `[CONTEXT: …]` line is left, and the empty-answer temperature and
   the request count carry over. A Stop or a cut that came with the refusal wins: nothing is applied. It is not a
   network retry (`retry.max: 0` doesn't turn it off, `SessionMetrics` doesn't count it). chi has to know the
@@ -1011,7 +1012,8 @@ are in [architecture.md](../architecture.md)'s file table.
 | `steer.rb`, `steer_cut.rb`, `generation_phase.rb`, `waiting_steer.rb`, `steer_cut_after.rb`, `cut_policy.rb` | Steers at boundaries; the cut seam and its parts; the cut wait; the loops' cut path |
 | `kernel_loop.rb` | The native loop |
 | `tool_host.rb`, `tool_host/tool_context.rb` | What runs both loops' tools (`ToolHost`); what a tool handler gets (`ToolHost::ToolContext`) |
-| `llm_context_pass.rb` | `LLMContextPass`: measure, apply, measure again before each request of both loops; the trims after a too long one |
+| `llm_context_pass.rb` | `LLMContextPass`: measure, apply, cut, measure again before each request of both loops; the trims and the cut after a too long one |
+| `llm_context_cut.rb` | `LLMContextCut`: chi's own cut, its rules, the cut itself, and a run's `Trigger` |
 | `reprefill_meter.rb` | `ReprefillMeter`: the Engine's one re-prefill baseline, given to both loops, and the log's `prompt_changed` and `cache_miss` lines (prompt-caching.md, "Reading the numbers") |
 | `request_prefix.rb` | `RequestPrefix`: what a request sent, as hashes and sizes, and where the next one first differs from it |
 | `llm/chat_loop.rb`, `llm/chat_wire.rb`, `llm/adapters.rb`, `llm/openai_chat.rb`, `llm/adapter_common.rb`, `llm/refusal_memo.rb` | The chat loop; its wire messages (`LLM::ChatWire`); `BY_API`; the OpenAI adapter; what both adapters share; refusals remembered |

@@ -26,7 +26,7 @@ module ModelSettingLadders
   # Every env var a layer may set, cleared around each ladder.
   def self.env_names
     %w[thinking.level reasoning_history steer.cut_after context.window_tokens model.profile llm_context.strategy
-       llm_context.apply llm_context.budget_tokens].map { |key| Samagotchi::Config::BY_KEY.fetch(key).env_key }
+       llm_context.apply llm_context.budget_tokens llm_context.cut].map { |key| Samagotchi::Config::BY_KEY.fetch(key).env_key }
   end
 
   # The config every ladder starts from: one remote chat host and one native

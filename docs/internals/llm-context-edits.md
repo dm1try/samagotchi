@@ -205,7 +205,7 @@ The design is `~/.claude/plans/messages-edit.mockup.html`, sections 1 and 2.
 ## chi's own drop: after a Revise (messages-edit P6)
 
 After you Revise an answer, its old version is not sent to the model any more (`ReviseDrop`, `revise_drop.rb`).
-It is the one edit chi makes by itself, with the forget setting off too (a drop is always on), and it asks nothing.
+With chi's own cut (below) it is one of the two edits chi makes by itself, with the forget setting off too (a drop is always on), and it asks nothing.
 
 - **When.** In `Engine#end_turn`'s event step, right after `TurnStages::VerifyAnchors#stamp_opening` returns the
   turn the Revise revised (`Engine::VerifyPart#stamp_turn_opening`): only a completed Revise turn with an answer
@@ -243,3 +243,38 @@ It is the one edit chi makes by itself, with the forget setting off too (a drop 
   again, as before this change, and its native loop's save drops the edit (design 10 of the plan).
 - Specs: `spec/revise_drop_spec.rb`, `spec/engine_spec.rb` ("a Revise turn's stamp"),
   `spec/web/public/edits_walk.test.js`.
+
+## chi's own cut
+
+The second edit chi makes by itself (`LLMContextCut`, `llm_context_cut.rb`): old tool outputs are sent as short
+pointers when the next request wouldn't fit. The user's side is in
+[configuration.md](../configuration.md#llm-context-chis-own-cut).
+
+- **When.** One `LLMContextCut::Trigger` per run (`ToolHost#llm_context_cut`, nil under `llm_context.cut: off`; no
+  `llm_context` at all counts as `window`), asked by `LLMContextPass` for both loops: in `#prepare` after the
+  waiting trims went in, and in `#after_overflow` after a refusal. `.limit` is the smaller of the window less the
+  answer's room (`min(32_768, 20 %)`) and, under `budget`, the budget; the smaller one is the reason the row names. An
+  unknown window gives no limit, a refusal needs none. It never reads `LLMContextOverflow`'s pending flag, which
+  outlives a rolled back turn. A request asked again is not cut again, so a step has one retry.
+- **What** (`.plan`, pure). The base is the limit, or the request's size when that is smaller or no limit is known. The
+  newest steps whose outputs fit 15 % of it stay, at least 5. What frees less than 20 % of it is a *hold*: nothing
+  changes. After a refusal a plan that would hold keeps only the last step and has no minimum. An output with any edit
+  on it is skipped, so one cut before never counts again: the next cut needs new outputs.
+- **How** (`.make!`, `ToolHost#cut_llm_context!`). The whole texts go to `tool_output/cut/`
+  ([tool-output-limits.md](tool-output-limits.md)); an output whose file can't be written stays whole. Then one
+  `LLMContextBatch` of kind `:cut` (`LLMContextEdit::CUT`, by `chi`, applied at once, each output's own text), a system line
+  on the tail (kind `context`), the ✂ row, and one `llm_context_cut` log record (`why`, `limit`, `before`, `after`,
+  `freed`, `tail`, `outputs`, `kept_steps`, `protected`…; a hold: `outputs=0 held=true`, once when it starts).
+- **Who reads what.** The pointer is sent under every strategy (`ALWAYS_SENT`), but it hides nothing: side requests
+  (the recap, `/btw`, a fork) read the whole text (`LLMContextView.side`). `/edits` lists it as `shortened by chi`, one
+  id for the whole cut; a drop on a cut output keeps the cut under it (`was`). `/edits` and its route don't take
+  `cut` as an op. In the working set a cut read counts as forgotten.
+- **Undo and rollback.** Restore takes the whole cut back; still over the limit, the next request makes the same bytes
+  again (a pointer holds no time, id or count). The edits are on the turn's own copies of the entries, so a failed
+  turn's rollback takes them with it; the files stay, harmless.
+- **loop-guard** asks what is still sent before a deny: a call whose results were cut may run again.
+- **A participant** gets no row, as for every ✂ row; **a fork**'s pointers name the parent's folder, as its
+  `tool_output` paths do.
+- **An older chi** doesn't know the kind: it sends the outputs whole.
+- Specs: `spec/llm_context_cut_spec.rb` (the rules), `spec/llm_context_pass_spec.rb` (when),
+  `spec/llm_context_cut_turn_spec.rb` (whole turns on the chat, Messages and native loops).

@@ -190,6 +190,17 @@ module Samagotchi
       window_share(prompt_chars, window: window, image_tokens: image_tokens)
     end
 
+    # The tokens a prompt of +prompt_chars+ uses and the real window: nil
+    # when none is known (chi's own default is a guess; what the server
+    # reports with its counts isn't). Asked by chi's cut (LLMContextPass),
+    # so whatever context.status says: that hides a display.
+    # @return [Array(Integer, Integer | nil)]
+    def prompt_size(prompt_chars, window:, image_tokens: 0)
+      known = window unless window&.source == :default
+      used_tokens, full_window, = measure(prompt_chars, window: known, server_usage: @server_usage, image_tokens: image_tokens, counted: @counted)
+      [used_tokens, full_window]
+    end
+
     # The status line's value is in the top configured bucket (the apply
     # rule's payoff applies staged edits there, under its top-bucket rule:
     # a stale batch frees at least a tenth of the tail, a forget always, at/over
@@ -325,14 +336,15 @@ module Samagotchi
     private
 
     # #estimate's measure: the tokens a prompt uses, the whole window (the
-    # server's own when it reports one) and where the count came from.
-    # @return [Array(Integer, Integer, String)]
+    # server's own when it reports one; nil with no +window+) and where the
+    # count came from.
+    # @return [Array(Integer, Integer | nil, String)]
     def measure(prompt_chars, window:, server_usage:, image_tokens:, counted:)
       if server_usage && server_usage[:prompt_tokens]
         used_tokens = [server_usage[:prompt_tokens] + appended_tokens(prompt_chars, image_tokens, counted), 0].max
-        [used_tokens, server_usage[:context_window_tokens] || window.tokens, "server"]
+        [used_tokens, server_usage[:context_window_tokens] || window&.tokens, "server"]
       else
-        [uncounted_tokens(prompt_chars) + image_tokens, window.tokens, "estimate"]
+        [uncounted_tokens(prompt_chars) + image_tokens, window&.tokens, "estimate"]
       end
     end
 

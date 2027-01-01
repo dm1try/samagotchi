@@ -14,6 +14,8 @@ and commands may change between minor versions. How releases are made:
 
 - **`/continue fix the login page` goes on in a new session with that as its first message**, typed in the page or an attached terminal (`chi --remote` too): the same as the `continue →` button, and the terminal stays in its window. `/continue` alone only continues ([docs/sessions.md](docs/sessions.md#session-chains)).
 
+- **A turn that fills the context window goes on.** When the next request would not fit the model's window, or the server refuses it as too long, chi now shortens old tool outputs in what it sends: the model reads a short pointer that says where the whole text is. Before, such a turn failed and its work was lost. A ✂ line says what was shortened, and `/edits restore` takes it back. Your messages, the model's answers and the newest steps stay whole, and nothing changes while the conversation fits. It is on by default; `llm_context.cut: off` turns it off, and `budget` also cuts at your context budget ([docs/configuration.md](docs/configuration.md#llm-context-chis-own-cut)).
+
 ### Changed
 
 - **`/more` goes on after the step limit**, in place of `/continue` (`/more no` stops, `/more no, <reason>` says why). `/continue` now starts a new session (above), so while the step-limit question waits it only tells you to type `/more`, as `/continue yes` and `/continue no` always do; the buttons and `chi answer` are as before. Scripts and agents that send `/continue yes` must send `/more yes`.

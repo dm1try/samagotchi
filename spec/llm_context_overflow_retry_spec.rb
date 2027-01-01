@@ -81,13 +81,46 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
       expect(types[at..]).to eq(%i[llm_context_edited generation_retrying context_status generation_chunk generation_completed])
     end
 
-    it "raises the same error as today when nothing waits, with no row and no retry" do
+    it "raises the same error as today when nothing waits and the cut is off, with no row and no retry" do
       error = overflow
-      turn = attempt(start, [:read, error, "never"], strategy)
+      turn = attempt(start, [:read, error, "never"], strategy(cut: :off))
       expect([turn.error, turn.sent.size, rows(turn), retries(turn)]).to match([equal(error), 2, [], []])
 
-      turn = attempt(start, [:read, :read, error, "never"], nil)
+      turn = attempt(start, [:read, :read, error, "never"], strategy(layers: [], cut: :off))
       expect([turn.error, turn.sent.size, rows(turn), retries(turn)]).to match([equal(error), 3, [], []])
+    end
+
+    it "cuts when nothing waits (the default, no llm_context too): only the last step stays whole, and the turn goes on" do
+      [strategy(layers: []), nil].each do |llm_context|
+        turn = attempt(start, [:read, :read, overflow, "Done."], llm_context)
+
+        expect([turn.error, turn.result.text, rows(turn), retries(turn).size]).to eq([nil, "Done.", %w[overflow], 1])
+        expect(turn.sent.map { |text| text.scan("removed by chi to save space").size }).to eq([0, 0, 0, 1])
+        expect(turn.sent.last.scan("200: line 200 of the cart").size).to eq(1)
+        expect(turn.sent.last).to include("[CONTEXT: chi removed the text of 1 old tool outputs", "your last 1 steps are whole.]")
+      end
+    end
+
+    it "fails as today when there is nothing to cut, or the host refuses the cut request too" do
+      error = overflow
+      turn = attempt(start, [:read, error, "never"], nil)
+      expect([turn.error, turn.sent.size, rows(turn), retries(turn)]).to match([equal(error), 2, [], []])
+
+      second = overflow("main: HTTP 400: still too long")
+      turn = attempt(start, [:read, :read, overflow, second, "never"], nil)
+      expect([turn.error, turn.sent.size, retries(turn).size]).to match([equal(second), 4, 1])
+      expect(Samagotchi::LLM::FailedTurn.kept_steps(turn.error)).to be_nil
+    end
+
+    it "cuts nothing when a Stop came with the refusal" do
+      stopped = lambda { |controller, _stream|
+        controller.cancel!(:manual)
+        overflow
+      }
+      turn = attempt(start, [:read, :read, stopped, "never"], nil)
+      expect(turn.result).to be_canceled
+      expect([turn.sent.size, rows(turn)]).to eq([3, []])
+      expect(turn.result.conversation.none? { |entry| entry.key?(:edits) }).to be(true)
     end
 
     it "asks only once: a second overflow in the step ends the turn, whose work is rolled back" do
@@ -112,12 +145,12 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
       expect(waiting.map { |edit| edit["note"] }).to eq(["old by now"])
     end
 
-    it "asks again in a later step only when new trims were staged since" do
+    it "asks again in a later step when new trims were staged since; with the cut off, only then" do
       turn = attempt(start, [:read, :read, overflow, :read, overflow, "Done."], strategy)
       expect([turn.error, rows(turn), retries(turn).map { |event| event[:iteration] }]).to eq([nil, %w[overflow overflow], [3, 4]])
 
       second = overflow
-      turn = attempt(start, [:read, :read, overflow, :other, second, "never"], strategy)
+      turn = attempt(start, [:read, :read, overflow, :other, second, "never"], strategy(cut: :off))
       expect([turn.error, turn.sent.size, retries(turn).size]).to match([equal(second), 5, 1])
     end
 
@@ -410,29 +443,31 @@ RSpec.describe Samagotchi::LLMContextPass, "the overflow retry" do
       server.enqueue("/v1/messages", status: 400, json: { type: "error", error: { type: "invalid_request_error", message: message } })
     end
 
-    it "recovers a thinking signature 400 on the retry" do
-      call = lambda { |id, signature|
-        [{ role: "model", content: "", thinking: "t", tool_calls: [{ id: id, name: "read", arguments: { "path" => file } }],
-           anthropic_content: [{ "type" => "thinking", "thinking" => "t", "signature" => signature },
-                               { "type" => "tool_use", "id" => id, "name" => "read", "input" => { "path" => file } }] },
-         { role: "tool_response", content: "[read]\n#{big}", tool_call_id: id, tool_ids: ["t#{id[1..]}"] }]
-      }
-      refuse("prompt is too long: 208310 tokens > 200000 maximum")
-      server.enqueue("/v1/messages", status: 400,
-                                     json: FakeProviderServer.fixture("claude_error_400_signature_system_changed.json", api: "anthropic"))
-      server.enqueue("/v1/messages", sse: FakeProviderServer.fixture("claude_drop_block_input_transformations.sse", api: "anthropic"))
-      adapter = Samagotchi::LLM::AnthropicMessages.new(base_url: server.root_url, host_name: "claude", env: {}, sleeper: ->(_seconds) {})
-      events = []
-      result = test_chat_loop(adapter: adapter)
-                                        .complete(messages: [*start, *call.call("c1", "s1"), *call.call("c2", "s2")], reasoning_since: 1,
-                                                  model_name: "claude-haiku-5-5", max_iterations: 1, context: under(strategy),
-                                                  on_stream_event: ->(event) { events << event })
+    { "the waiting trims" => ["superseded by a later read", -> { strategy }], "chi's own cut" => ["removed by chi to save space", -> {}] }.each do |name, (words, rule)|
+      it "recovers a thinking signature 400 on the retry, after #{name}" do
+        call = lambda { |id, signature|
+          [{ role: "model", content: "", thinking: "t", tool_calls: [{ id: id, name: "read", arguments: { "path" => file } }],
+             anthropic_content: [{ "type" => "thinking", "thinking" => "t", "signature" => signature },
+                                 { "type" => "tool_use", "id" => id, "name" => "read", "input" => { "path" => file } }] },
+           { role: "tool_response", content: "[read]\n#{big}", tool_call_id: id, tool_ids: ["t#{id[1..]}"] }]
+        }
+        refuse("prompt is too long: 208310 tokens > 200000 maximum")
+        server.enqueue("/v1/messages", status: 400,
+                                       json: FakeProviderServer.fixture("claude_error_400_signature_system_changed.json", api: "anthropic"))
+        server.enqueue("/v1/messages", sse: FakeProviderServer.fixture("claude_drop_block_input_transformations.sse", api: "anthropic"))
+        adapter = Samagotchi::LLM::AnthropicMessages.new(base_url: server.root_url, host_name: "claude", env: {}, sleeper: ->(_seconds) {})
+        events = []
+        result = test_chat_loop(adapter: adapter)
+                                          .complete(messages: [*start, *call.call("c1", "s1"), *call.call("c2", "s2")], reasoning_since: 1,
+                                                    model_name: "claude-haiku-5-5", max_iterations: 1, context: under(instance_exec(&rule)),
+                                                    on_stream_event: ->(event) { events << event })
 
-      bodies = server.requests.select { |request| request.path == "/v1/messages" }.map(&:body)
-      expect(bodies.map { |body| body.include?("superseded by a later read") }).to eq([false, true, true])
-      expect(bodies.last).to include("drop_block")
-      expect(events.count { |event| event[:type] == :generation_retrying }).to eq(1)
-      expect(result).not_to be_canceled
+        bodies = server.requests.select { |request| request.path == "/v1/messages" }.map(&:body)
+        expect(bodies.map { |body| body.include?(words) }).to eq([false, true, true])
+        expect(bodies.last).to include("drop_block")
+        expect(events.count { |event| event[:type] == :generation_retrying }).to eq(1)
+        expect(result).not_to be_canceled
+      end
     end
   end
 end

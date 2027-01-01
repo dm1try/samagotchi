@@ -321,6 +321,8 @@ is prefilled once. The native and the chat loop use the same plan.
   - `by=chi` for a new worker: the server may have dropped the cache in the pause as well. chi's change alone was
     enough.
   - `kept_est` is a guess from bytes, not tokens.
+  - chi's own cut (`llm_context_cut`, [llm-context-edits.md](llm-context-edits.md)) is one break, at the first output
+    it shortened (its `entry=`). Its pointers hold no time, id or count, so later requests only append.
   - An `at=history` with no `why` and no `llm_context_*` line beside it can be the image window leaving out a tool
     result's images (they go in a message of their own, after the result that changes first).
   - The native loop's prompt is one text: dropped thinking or images are `at=history` with no `why`.

@@ -12,10 +12,10 @@ module Samagotchi
   # sampling a request-field map, thinking a level, reasoning_history a
   # ReasoningHistory level, window_tokens, steer_cut_after whole seconds
   # (0 = never, SteerCutAfter), and the
-  # LLM context strategy, apply rule and budget (LLMContextStrategy). The
-  # same per-model fields a hosts: entry carries (HostConfig).
+  # LLM context strategy, apply rule, budget and cut (LLMContextStrategy).
+  # The same per-model fields a hosts: entry carries (HostConfig).
   ModelSettings = Data.define(:profile, :vision, :sampling, :thinking, :reasoning_history, :window_tokens, :steer_cut_after,
-                              :llm_context_strategy, :llm_context_apply, :llm_context_budget_tokens) do
+                              :llm_context_strategy, :llm_context_apply, :llm_context_budget_tokens, :llm_context_cut) do
     # Every field may be left out (nil).
     def initialize(**fields)
       super(**members.to_h { |m| [m, nil] }, **fields)
@@ -76,7 +76,8 @@ module Samagotchi
           steer_cut_after: SteerCutAfter.seconds(value.call(:steer_cut_after), where),
           llm_context_strategy: LLMContextStrategy.parse(value.call(LLMContextStrategy::KEY), where),
           llm_context_apply: LLMContextStrategy.parse_apply(value.call(LLMContextStrategy::APPLY_KEY), where),
-          llm_context_budget_tokens: LLMContextStrategy.parse_budget(value.call(LLMContextStrategy::BUDGET_KEY), where))
+          llm_context_budget_tokens: LLMContextStrategy.parse_budget(value.call(LLMContextStrategy::BUDGET_KEY), where),
+          llm_context_cut: LLMContextStrategy.parse_cut(value.call(LLMContextStrategy::CUT_KEY), where))
     end
   end
 

@@ -22,7 +22,7 @@ module Samagotchi
   #
   # .limit, .pointer and .plan are the rules, and pure: they read a
   # conversation and build a value. .make! does one cut (ToolHost
-  # #cut_llm_context! calls it for both loops).
+  # #cut_llm_context! calls it for both loops), when a run's Trigger says so.
   module LLMContextCut
     # Tools whose output carries skills or tool-discovery rules, rather than
     # the model's own work.
@@ -64,6 +64,34 @@ module Samagotchi
 
       def made? = !outputs.empty?
       def held? = !made?
+    end
+
+    # When a run's requests are cut: one per run, asked before each request
+    # and after a refusal (LLMContextPass). It compares the size with
+    # .limit, and remembers a hold, so the log has it once.
+    class Trigger
+      # @param budget [Integer, nil] the budget to cut at, in tokens
+      # @yieldparam conversation, limit:, size:, window:, refused:, log_hold:… (.make!'s)
+      # @yieldreturn [Boolean] whether something was cut
+      def initialize(budget: nil, &make)
+        @budget = budget
+        @make = make
+        @held = false
+      end
+
+      # @param size [Integer] the request's estimated tokens
+      # @param window [Integer, nil] the model's real window
+      # @param refused [Boolean] the host refused the request as too long:
+      #   there is no limit to ask, something has to go
+      # @return [Boolean] whether something was cut
+      def call(conversation, size:, window:, refused: false, **)
+        limit = LLMContextCut.limit(window: window, budget: @budget)
+        return @held = false unless refused || (limit && size >= limit.tokens)
+
+        made = @make.call(conversation, limit: limit, size: size, window: window, refused: refused, log_hold: !@held, **) ? true : false
+        @held = !made
+        made
+      end
     end
 
     module_function

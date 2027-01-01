@@ -264,7 +264,7 @@ alias), the alias's target (`host:id`), the part after a host prefix, then the i
 | `sampling` | merged: `hosts.<name>.sampling`, then `models:` over it, key by key |
 | `vision` | the provider's refusal of images in this worker (until `/model` to that model; see "Images") → `models:` → `hosts.<name>.vision` → what the server or the host's model list says |
 | `window_tokens` | the server's `n_ctx` → the host's model list → `models:` → `hosts.<name>.window_tokens` → `context.window_tokens` (`--context-window-tokens`, `SAMAGOTCHI_CONTEXT_WINDOW_TOKENS` or config.yml) → 256000 |
-| `llm_context_strategy`, `llm_context_apply`, `llm_context_budget_tokens` | each on its own: the session's own (`/llm-context`, `chi --llm-context…`) → `models:` → `hosts.<name>` → `llm_context.*` (`SAMAGOTCHI_LLM_CONTEXT_…` or config.yml) → the default |
+| `llm_context_strategy`, `llm_context_apply`, `llm_context_budget_tokens`, `llm_context_cut` | each on its own: the session's own (`/llm-context`, `chi --llm-context…`) → `models:` → `hosts.<name>` → `llm_context.*` (`SAMAGOTCHI_LLM_CONTEXT_…` or config.yml) → the default |
 
 Two rules, both intended:
 
@@ -1343,10 +1343,11 @@ Transient network failures are retried automatically with exponential backoff.
   the same backoff, reported as a retry (`↻ retrying (stream dropped) …`); once those run out the turn fails with
   the error, as before. A stream that stalled past its `stream_idle_timeout` is asked again the same way. A refusal,
   a first-token timeout, a provider error and a cancel are never retried this way.
-- One provider error is asked again at once: a request refused as too long while context trims wait
-  (`llm_context.strategy`). They all go in and the same step is asked once more
-  (`↻ retrying (conversation too long, trimmed)`), so the turn keeps its work. `retry.max` doesn't count for it. With
-  nothing waiting, or when the second request is refused too, the turn fails and is rolled back.
+- One provider error is asked again at once: a request refused as too long. The context trims that wait
+  (`llm_context.strategy`) all go in, chi shortens old tool outputs ("LLM context: chi's own cut"), and the same step
+  is asked once more (`↻ retrying (conversation too long, trimmed)`), so the turn keeps its work. `retry.max` doesn't
+  count for it. With nothing to trim or shorten, or when the second request is refused too, the turn fails and is
+  rolled back.
 - Cancellation (`Ctrl-C`) is never retried.
 - A host's model list (`GET …/models`) is not retried: it is a side lookup (see "The context window").
 
@@ -2195,6 +2196,38 @@ models:
 - `/stats` counts the re-prefilled tokens each applied batch costs; `script/llm_context_bench.rb --strategy
   forget_outputs` replays the offer on stored sessions (docs/internals/llm-context-bench.md).
 
+## LLM context: chi's own cut
+
+When a long turn fills the model's context window, chi shortens old tool outputs by itself and the turn goes on.
+Without it the turn would fail and its work would be lost. On by default; no model has to do anything for it.
+
+```yaml
+llm_context:
+  cut: window       # the default; budget, or off
+```
+
+- **When.** `window`: before a request that would not leave the answer its room in the model's window (20 % of the
+  window, at most 32,768 tokens), and after a request the server refused as too long. `budget`: at
+  `llm_context.budget_tokens` too, if one is set; the window's cut stays. `off`: never; a turn that outgrows the
+  window fails and is rolled back. A budget alone only warns.
+- **Unknown window.** When neither the server nor your config says how big the window is, chi doesn't guess: it cuts
+  after the server's refusal. Set `window_tokens` to save that one refused request.
+- **What goes.** Old tool outputs of 400 characters or more. In place of each, the model reads a short pointer that says the text
+  is gone and where to read it again: a `read`'s own file, or for other tools a file in the session's
+  `tool_output/cut/` folder with the whole text. A command's output keeps its last lines. One line at the end of the
+  conversation tells the model that it can't see those texts any more; that line stays in the conversation.
+- **What stays whole.** Your messages, the model's answers and its calls; the newest steps (at least 5, more when
+  they are small); outputs of `memory_read` and `find_tools`, your answers to questions, pinned items, pictures, an
+  output that names a task still running, and reads of files edited in the last `llm_context.protect_steps` steps.
+- **Rare and large.** After a cut the server reads everything from the first shortened output again. So a cut that
+  would free less than 20 % of the limit is not made: the request goes out as it is. Only after a refusal chi also
+  takes less, and keeps only the last step whole.
+- **Why it isn't done earlier.** In chi's tests a model sometimes stated false details of a text it could no longer
+  see. While everything fits, a cut brings that risk and little gain.
+- **Taking it back.** `/edits` lists a cut as one edit; `/edits restore ID` (or Restore in the page) sends all its
+  outputs whole again. If the context is still over the limit, the next request cuts them again. Your page and the
+  session file always keep the originals.
+
 ## LLM context: what you see (✂)
 
 Every edit is shown; the session keeps the originals.
@@ -2203,8 +2236,10 @@ Every edit is shown; the session keeps the originals.
   staged until a turn's end), in the step it came in, in the web and the terminal alike:
   `✂ forgot 2 outputs, stubbed 1 stale read · frees ~4.1k tokens (paid off)`. It says why it went now (`paid off`,
   `the context is nearly full`, `at turn end`, `at the hard edge`, `after a context overflow`; nothing under
-  `next_request`) and how many stubs stay staged. In the
-  web, its hover lists each output (its id, tool and path or command), a stale stub's reason, a forget's note once
+  `next_request`) and how many stubs stay staged. chi's own cut is one row with its reason:
+  `✂ chi shortened 109 old outputs · frees ~126.0k tokens (the context window was full)`, or
+  `(the budget of 200k was reached)`, or `(after a context overflow)`. In the
+  web, the row's hover lists each output (its id, tool and path or command; a cut's only their count), a stale stub's reason, a forget's note once
   with the lines it keeps, the tokens it frees and the tail the server reads again. A batch held back, the warm-up's
   own copy and a restore show no row (the `forget_outputs` row says what a restore did). A reload puts the rows back
   where they were (`cards.json`, its own cap of 20, apart from hook notices).
@@ -2829,6 +2864,8 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `llm_context.protect_steps` | `3` | | `stale` never stubs a read of a file edited or written in the last N steps (tool batches; counted across the whole conversation, not only the turn). `0` turns the protection off. Under `forget`, `forget_outputs` refuses an output from the last N steps, and a read of a file edited or written in them unless the forget keeps some of its lines. |
 | `llm_context.budget_tokens` | none | | A soft context budget in tokens (`64000` or `64k`, 4k to 10M, as `/llm-context budget` takes it); off when unset, `0` or `off`; a value out of range warns and is ignored. When set, the context status buckets (`context.status_thresholds`) count against it instead of the window (the smaller of the two), so the `[CONTEXT: …]` lines, `payoff`'s top bucket, `hard_edge`'s budget check (over it, small trims wait until they pay for the re-read; at/over 95% of the window itself everything goes in) and, under `forget`, the `forget_outputs` offers come under it. A session's own (`--llm-context-budget`, `/llm-context budget`; `off` there wins over the model's), then `models.<key>.llm_context_budget_tokens` and `hosts.<name>.llm_context_budget_tokens` come first. |
 | `models.<key>.llm_context_budget_tokens`, `hosts.<name>.llm_context_budget_tokens` | none | | A model's or host's `llm_context.budget_tokens`. |
+| `llm_context.cut` | `window` | | When chi shortens old tool outputs by itself: `window` (the next request would not fit the model's window, or was refused as too long), `budget` (at `llm_context.budget_tokens` too) or `off`. An unknown value warns and is `window`. `models.<key>.llm_context_cut` and `hosts.<name>.llm_context_cut` come first. See "LLM context: chi's own cut". |
+| `models.<key>.llm_context_cut`, `hosts.<name>.llm_context_cut` | none | | A model's or host's `llm_context.cut`. |
 | `llm_context.policy` | the subtask-boundaries line | | The sentence `forget_outputs`' description carries (the `forget` layer): "Tidy at subtask boundaries: once a subtask is done, forget its tool outputs and note what it established; keep anything you'll still edit against." Blank: none. Read when a session starts. |
 | `context.chars_per_token` | `4.0` | yes | Estimate ratio when the server reports no usage. |
 | `memory.index_warn_tokens` | `2500` | yes | The tokens one scope's memory index (project or system; sent with every prompt) may hold before a `memory_write`, `write` or `edit` that takes it over gets a note asking the model to tighten long index descriptions; `0`: no note. Estimated as characters / `context.chars_per_token`. `memory:` is its own section, not the `memories:` preload list. See [Memory](memory.md). |

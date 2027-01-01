@@ -59,12 +59,13 @@ module Samagotchi
     # llm_context_strategy: the configured layers (LLMContextStrategy), nil when unset;
     # llm_context_apply: the configured apply rule (LLMContextStrategy), nil when unset;
     # llm_context_budget_tokens: the configured context budget (LLMContextStrategy), nil when unset;
+    # llm_context_cut: the configured cut (LLMContextStrategy), nil when unset;
     # control_tokens: the configured :escape or :keep (#control_tokens_mode), nil when unset;
     # models: the ids the host serves whatever it lists, {downcased id => HostModel} ({} when none).
     HostEntry = Struct.new(:name, :host, :port, :client, :api, :scheme, :url, :api_key_env, :auth, :dialect,
                            :profile, :first_token_timeout, :stream_idle_timeout, :vision, :sampling, :thinking, :reasoning_history, :remote,
                            :window_tokens, :steer_cut_after, :llm_context_strategy, :llm_context_apply, :llm_context_budget_tokens,
-                           :control_tokens, :models, keyword_init: true) do
+                           :llm_context_cut, :control_tokens, :models, keyword_init: true) do
       # Talks a chat API through an adapter (LLM::Adapters: the chat loop);
       # nil and raw apis use the raw-prompt loop.
       def chat? = LLM::Adapters.chat_api?(api)

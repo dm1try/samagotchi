@@ -17,6 +17,7 @@
       "budget_tokens": null,
       "budget_source": "config",
       "budget_where": "llm_context.budget_tokens",
+      "cut": "window",
       "own": null
     }
   },
@@ -39,6 +40,7 @@
       "budget_tokens": null,
       "budget_source": "config",
       "budget_where": "llm_context.budget_tokens",
+      "cut": "window",
       "own": null
     }
   },
@@ -60,6 +62,7 @@
       "budget_tokens": null,
       "budget_source": "config",
       "budget_where": "llm_context.budget_tokens",
+      "cut": "window",
       "own": null
     }
   },
@@ -80,6 +83,7 @@
       "budget_tokens": null,
       "budget_source": "config",
       "budget_where": "llm_context.budget_tokens",
+      "cut": "window",
       "own": null
     }
   },
@@ -101,6 +105,7 @@
       "budget_tokens": null,
       "budget_source": "config",
       "budget_where": "llm_context.budget_tokens",
+      "cut": "window",
       "own": null
     }
   },
@@ -123,6 +128,7 @@
       "budget_tokens": null,
       "budget_source": "config",
       "budget_where": "llm_context.budget_tokens",
+      "cut": "window",
       "own": null
     }
   },
@@ -144,6 +150,7 @@
       "budget_tokens": null,
       "budget_source": "config",
       "budget_where": "llm_context.budget_tokens",
+      "cut": "window",
       "own": null
     }
   }
