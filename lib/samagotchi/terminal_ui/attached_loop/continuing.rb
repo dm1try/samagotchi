@@ -91,7 +91,7 @@ module Samagotchi
           if @question || @continue_offer
             @set_aside ||= text
           else
-            @reader&.put_back(text)
+            @reader&.prefill(text)
           end
           nil
         end

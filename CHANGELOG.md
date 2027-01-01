@@ -29,6 +29,7 @@ and commands may change between minor versions. How releases are made:
 - A context-overflow rollback now tells the next turn which files its tool steps wrote or edited and which tasks still run.
 - loop-guard no longer denies a repeated call when its earlier results are out of the context (forgotten or dropped): the model can't see them any more, so it may ask again ([docs/bundles.md](docs/bundles.md#the-loop-guard-bundle)).
 - **With git's `core.hooksPath` set, the guardrails now watch both hooks folders**: the one it names and the repo's own. Before, only the one it names counted as the repo's hooks, so a shell write to the own one went through without a question in a repo under a tmp folder or with a git folder not called `.git`; and `write` and `edit` in the folder it names were never asked about. They now ask (`git-hooks-path-write`, only you can answer), a submodule's hooks too, and a participant's turn is denied them. A `core.hooksPath` of `/dev/null` no longer makes every `> /dev/null` ask ([docs/guardrails.md](docs/guardrails.md#the-guardrails-bundle)).
+- **A text chi puts back in the terminal's input no longer gets lost**, such as a message taken back with `/unqueue` or a failed prompt. If the input line was just starting again, the text could vanish; what you type in that moment stays too.
 
 Update with `chi update` (guardrails 0.10.3, loop-guard 0.4.5).
 

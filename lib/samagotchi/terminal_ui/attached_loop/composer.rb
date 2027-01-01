@@ -149,14 +149,31 @@ module Samagotchi
 
         # One read on the reader thread: a multiline read with Tab
         # completion at the main prompt, a plain line for a question's choice
-        # or the continue offer's answer.
-        def read_input_line(prompt, prefill)
+        # or the continue offer's answer, which shows no +prefill+ (it waits for
+        # the main prompt). The block: LineReader's, called once the line is open.
+        def read_input_line(prompt, prefill, &opened)
           return $stdin.gets&.chomp unless $stdin.tty?
           # A question's answer leaves only its summary line.
-          return RelineSeam.without_echo { Reline.readline(prompt, true) } if @question || @continue_offer
+          if @question || @continue_offer
+            return telling_opened(false, opened) { RelineSeam.without_echo { Reline.readline(prompt, true) } }
+          end
 
+          @next_input_prefill = nil
           queue_input_prefill(prefill) if prefill
-          read_prompt_line(prompt)
+          telling_opened(true, opened) { read_prompt_line(prompt) }
+        end
+
+        # Calls +opened+ from Reline's pre_input_hook: the line is reset by
+        # then, and #with_next_input_prefill's hook has put the text in.
+        def telling_opened(shown, opened)
+          previous = Reline.pre_input_hook
+          Reline.pre_input_hook = proc do
+            previous&.call
+            opened&.call(shown: shown)
+          end
+          yield
+        ensure
+          Reline.pre_input_hook = previous
         end
 
         # The attached TUI's commands, for Tab.
