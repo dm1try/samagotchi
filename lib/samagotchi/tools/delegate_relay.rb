@@ -45,7 +45,9 @@ module Samagotchi
       # What happened to one relayed approval.
       # @!attribute line [String] the outcome line for the tool result
       # @!attribute stopped [Boolean] the parent's turn was stopped
-      Outcome = Struct.new(:line, :stopped, keyword_init: true)
+      # @!attribute left_open [Boolean, nil] nobody answered here, and the
+      #   child waits for the user with no limit of its own
+      Outcome = Struct.new(:line, :stopped, :left_open, keyword_init: true)
 
       module_function
 
@@ -181,7 +183,8 @@ module Samagotchi
         when "child_gone" then Outcome.new(line: line(label, WORKER_GONE), stopped: false)
         when UnansweredLimit::REASON
           response = ended_on_child(client, relay_id, qid, closing: closing)
-          Outcome.new(line: line(label, nobody_answered(response, hops: hops, still: still)), stopped: false)
+          outcome = nobody_answered(response, hops: hops, still: still)
+          Outcome.new(line: line(label, outcome), stopped: false, left_open: outcome == STILL_OPEN)
         else
           # A Stop: the child's question stays open there.
           post(client, "closed", relay_id, qid, reason: "stopped")

@@ -10,6 +10,7 @@ require "samagotchi/bridge"
 require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/session_manager"
+require "samagotchi/child_reports"
 require "samagotchi/tools/delegate_wait"
 require "samagotchi/unanswered_limit"
 
@@ -117,24 +118,40 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "a child's card nobody answers" 
   context "in a turn nobody is there for" do
     before { turn(unattended: true) }
 
-    it "closes the card and waits on to its own timeout; the child's question stays open, and an answer there counts" do
+    it "ends the wait with the card when the child waits for the user; its reply after a late answer there is a report, once" do
       answer = ask(child_engine, approval)
       id = child_engine.pending_question.id
+      cursor = Samagotchi::Tools::DelegateCursors.get(top.id, child.id, state_dir: state_dir)
+      waiting = "session: #{child.id}\nstatus: question\n#{still_open}\n" \
+                "The child can't go on until the user answers its question there. chi brings its reply here by itself as a " \
+                "delegate report when it ends its turn (also after you end yours); don't wait for it with delegate_result."
 
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      result = wait
-      expect(result).to start_with("session: #{child.id}\nstatus: running\n#{still_open}\nno reply yet after 1 s")
-      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be >= 1
+      expect(wait(timeout: 600)).to eq(waiting)
       expect([cards.size, cards.first[:closes_after], closes]).to eq([1, 0.005, ["unanswered"]])
       expect(child_engine.pending_question).to have_attributes(id: id, status: "pending", relayed_to: nil)
-
-      # Asked for again in that turn: no second card, one line.
-      expect(wait).to start_with("session: #{child.id}\nstatus: running\n#{still_open}\nno reply yet")
+      # Asked for again in that turn: no second card, the same at once.
+      expect(wait(timeout: 600)).to eq(waiting)
       expect(cards.size).to eq(1)
+      expect(Samagotchi::Tools::DelegateCursors.get(top.id, child.id, state_dir: state_dir)).to eq(cursor)
 
       child_engine.answer_question(id: id, selected: ["Allow once"])
       wait_for("the late answer") { answer[:answer] }
       expect(answer[:answer].to_h).to include(selected: ["Allow once"])
+      finish_child("pushed")
+      reports = Samagotchi::ChildReports.new(session_id: top.id, state_dir: state_dir)
+      texts = Array.new(2) do
+        Samagotchi::SessionInbox.write_ring(Samagotchi::Session.session_dir(top.id, state_dir: state_dir), child_id: child.id, why: "done")
+        reports.take.map(&:text).tap { reports.commit }
+      end
+      expect(texts).to eq([["session: #{child.id}\nstatus: answered\n---\npushed"], []])
+    end
+
+    it "says how the reply comes when no report does (delegate.reports off), or none that wakes" do
+      ask(child_engine, approval)
+      allow(Samagotchi::ChildRing).to receive(:mode).and_return("off")
+      expect(wait(timeout: 600)).to end_with("its question there. delegate_result #{child.id} waits for its reply after that.")
+      allow(Samagotchi::ChildRing).to receive(:mode).and_return("queue")
+      expect(wait(timeout: 600)).to include("its question there. chi adds its reply to your turn at its next step")
     end
 
     it "says the call was not run when the child's own limit closed it, and gives the child's reply" do

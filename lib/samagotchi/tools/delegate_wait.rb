@@ -107,6 +107,9 @@ module Samagotchi
           outcome = DelegateRelay.call(child_id, wait.question, relay: relay, state_dir: sd, more: others&.count.to_i)
           outcomes << outcome.line
           return with_outcomes(canceled_result(child_id, reports: reports), outcomes) if outcome.stopped
+          # Nobody is there, and the child can't go on without the user. The
+          # cursor didn't move, so the reply to a late answer is a report.
+          return with_outcomes(left_open_result(child_id, reports: reports), outcomes) if outcome.left_open && peers.unattended?
 
           # Wait on from the child as it was before the relay (read when it
           # asked), the relayed question no longer reported: a turn that
@@ -350,15 +353,30 @@ module Samagotchi
                         "#{head} delegate_result #{child_id} waits again; chi --attach #{child_id} shows it.")
         end
 
-        comes = if reports == "queue"
-                  "chi adds its reply to your turn at its next step, or to your next turn, as a delegate report " \
-                    "(you are not woken while idle)"
-                else
-                  "chi brings its reply here by itself as a delegate report when it ends its turn (also after you end yours)"
-                end
         result(child_id, "running",
-               "#{head} #{comes}, so carry on or end your turn. Only if this turn can't go on without it: " \
+               "#{head} #{report_comes(reports)}, so carry on or end your turn. Only if this turn can't go on without it: " \
                "delegate_result #{child_id} waits again. chi --attach #{child_id} shows it.")
+      end
+
+      # How the reply comes as a delegate report (#reports_mode "wake" or "queue").
+      def report_comes(reports)
+        if reports == "queue"
+          return "chi adds its reply to your turn at its next step, or to your next turn, as a delegate report " \
+                 "(you are not woken while idle)"
+        end
+
+        "chi brings its reply here by itself as a delegate report when it ends its turn (also after you end yours)"
+      end
+
+      # Nobody answered the child's card here and it waits for the user
+      # (DelegateRelay::Outcome#left_open).
+      def left_open_result(child_id, reports: "off")
+        comes = if reports == "off"
+                  "delegate_result #{child_id} waits for its reply after that."
+                else
+                  "#{report_comes(reports)}; don't wait for it with delegate_result."
+                end
+        result(child_id, "question", "The child can't go on until the user answers its question there. #{comes}")
       end
 
       # The whole question, as `chi send --wait` prints it (ParentReport):

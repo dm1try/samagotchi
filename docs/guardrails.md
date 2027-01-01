@@ -114,7 +114,8 @@ shown in the parent session. Each session's own turn decides about its own card,
   its reply comes to the parent.
 - You started the child yourself and a scheduled turn waits for it: only the card in the parent closes after 30 minutes.
   The question stays open in the child until you answer it there. The card says "Nobody answered here in 30 min: still
-  open in ab12cd34", and the parent's model reads that it still waits.
+  open in ab12cd34". The parent's model reads that it still waits, and its wait for the child ends there: the scheduled
+  turn goes on, and the child's reply comes as a delegate report once you have answered.
 - A turn nobody is there for shows only the card of the child it waits for. Your answer to another child's question is
   given in that child's session. After a card that nobody answered, the turn shows no card of the next child either:
   the parent's model is told that it wasn't shown, and whether the child closes it by itself.
