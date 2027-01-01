@@ -154,6 +154,14 @@ RSpec.describe Samagotchi::ClientId do
     end
   end
 
+  describe ".button?" do
+    it "is the page's Restart and a suffixed tab id: the owner pressed it, the page wrote the words" do
+      expect(%w[web:restart web:ab12cd34:objectives].map { |id| described_class.button?(id) }).to all(be(true))
+      expect([nil, "web:ab12cd34", "web:create", "web:unnamed", "tui:42", "cli:send", "system:schedule:s1"]
+               .map { |id| described_class.button?(id) }).to all(be(false))
+    end
+  end
+
   describe ".switch (plan D: the worker's line for the agent's plugin switch)" do
     it "is no human's, never the owner's, never interactive: a sender naming itself so gets nothing a person has" do
       id = described_class.switch("probe")

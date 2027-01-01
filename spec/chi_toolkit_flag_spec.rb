@@ -40,7 +40,7 @@ RSpec.describe "chi --toolkit" do
     expect(request.tool_names).to include("delegate")
     expect(request.tool_names).not_to include("list_sessions", "web_fetch")
     expect(request.message_text).to include("Not declared in this session (toolkit lean): register_reminder, cancel_reminder, " \
-                              "list_reminders, schedule_task, list_schedules, cancel_schedule, list_sessions, list_projects, project_memory, send_note, ask_session, delegate_result, objectives, plugin_reload. Search them with find_tools; " \
+                              "list_reminders, schedule_task, list_schedules, cancel_schedule, list_sessions, list_projects, project_memory, send_note, ask_session, forward, delegate_result, objectives, plugin_reload. Search them with find_tools; " \
                               "call one with call_tool. Removed (toolkit lean): web_fetch. Only the user can load it " \
                               "(/toolkit add <name>).")
   end

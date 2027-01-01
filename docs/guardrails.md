@@ -103,7 +103,8 @@ goes on without the call. **No answer is never an approval.** Nobody is there fo
   last turn from a schedule, a parent or a person was one of the two above. This second reason ends as soon as you write
   in the session or answer or dismiss a card there (`chi answer` doesn't count); the turn that runs keeps its limit.
 
-A turn a person started waits for as long as it takes, and so does a Continue a person answered. The step-limit question,
+A turn a person started waits for as long as it takes, also when another session passed their message on
+([Forwarding](sessions.md#forwarding)), and so does a Continue a person answered. The step-limit question,
 a cap and any other question of a hook or a bundle always wait.
 
 **A child session's card.** While a turn waits for a child (`delegate`, `delegate_result`), the child's approval is also
@@ -679,7 +680,7 @@ message:
   `delegate` and any `delegate_*` tool, `register_reminder`,
   `cancel_reminder`, `schedule_task`, `cancel_schedule`
   (a durable schedule outlives the session and fires on this machine),
-  `send_note`, `ask_session`, `forget_outputs`, `task_create`,
+  `send_note`, `ask_session`, `forward`, `forget_outputs`, `task_create`,
   `task_stop`, `find_tools` (it loads tools into the session), `objectives`
   (a move on the owner's list), and
   `memory_write` (a memory reaches the owner's later sessions); the tools

@@ -1,7 +1,7 @@
 {
   "temperature": 0.6,
   "top_k": 20,
-  "prompt": "sha256:39d7872f8bc66bf1ccdf1eca19033b14af2363d56b4e5527fee3834b43acc91b",
+  "prompt": "sha256:498be49193f5f233c303771b4129e61b0d5e84dbf7182ae0026b528334188676",
   "stop": [
     "<|im_end|>"
   ],

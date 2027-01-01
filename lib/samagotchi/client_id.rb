@@ -226,6 +226,11 @@ module Samagotchi
     # tab's id (web:<tab>:objectives), so it is not, and no form to come is.
     def typed?(client_id) = TYPED_FORMS.any? { |form| form.match?(client_id.to_s) }
 
+    # Whether a page's button wrote the line: the page's Restart, or a
+    # button's suffix on its tab's id (web:<tab>:objectives). The owner
+    # pressed it, but the words are the page's.
+    def button?(client_id) = client_id == WEB_RESTART || client_id.to_s.match?(/\Aweb:[^:]+:/)
+
     # Whether +client_id+ (a turn's or a line's origin) is a human's input.
     def human?(client_id) = sender(client_id).human
 

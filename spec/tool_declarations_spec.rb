@@ -20,6 +20,14 @@ RSpec.describe Samagotchi::ToolDeclarations do
       .to match_array(Samagotchi::Tools::Builtins::CLASSES.map { |t| t::NAME })
   end
 
+  it "describes forward in two short sentences, without the word sessions are searched by" do
+    schema = described_class::TOOL_SCHEMAS.find { |tool| tool[:name] == "forward" }
+
+    expect(schema[:description]).to eq("Pass your user's own message on, word for word, to the project it is for when that isn't this one. " \
+                                       "It runs there and nothing comes back: tell your user where it went. At most 3 a turn.")
+    expect(schema[:description]).not_to match(/session/i)
+  end
+
   it "describes list_projects without the sessions search keyword" do
     schema = described_class::TOOL_SCHEMAS.find { |tool| tool[:name] == "list_projects" }
 
@@ -124,6 +132,11 @@ RSpec.describe Samagotchi::ToolDeclarations, ".chat_schemas" do
       scope = schemas.find { |schema| schema[:name] == name }[:parameters][:properties][:scope]
       expect(scope[:enum]).to eq(%w[project system])
     end
+  end
+
+  it "limits a forward's message to the three it can send" do
+    message = schemas.find { |schema| schema[:name] == "forward" }[:parameters][:properties][:message]
+    expect(message[:enum]).to eq(Samagotchi::Tools::Forward::MESSAGES)
   end
 
   it "lets memory_write go without content (the description-only form)" do

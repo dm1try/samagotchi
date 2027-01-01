@@ -660,6 +660,7 @@ stripped of surrounding whitespace, except file text, an edit's
 | `project_memory` | `name` | — | `project` |
 | `send_note` | `text` | — | `session` |
 | `ask_session` | `question` | — | `session`, `token` |
+| `forward` | — | — | `session`, `project`, `message`, `note`, `start` |
 | `context_read` | `name` | — | `offset`, `limit` |
 | `delegate` | `task` | — | `model`, `session`, `cwd`, `toolkit`, `bundles`, `wait`, `timeout` |
 | `delegate_result` | — | — | `session`, `timeout` |
