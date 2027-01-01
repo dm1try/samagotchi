@@ -1540,7 +1540,7 @@ answer with no score, or a setting chi can't read shows the card.
 
 The judgment line then has `asked_p` (the second answer's probability, null
 when there was none) and `message_approval` (`audit` or `on`). An allowed one
-has `decision: "auto"` and `via: "message"`; any other has
+has `decision: "auto"`, `via: "message"` and its `turn_id`; any other has
 `decision: "asked"`. The tool row says **auto-allowed · you asked** in chi web
 and `· auto-allowed (you asked, p=0.97)` in the terminal, with the second
 question's probability; the activity's `note` is `auto-allowed: you asked for it
@@ -1548,7 +1548,9 @@ question's probability; the activity's `note` is `auto-allowed: you asked for it
 
 **A call allowed this way counts in the rule's record like an answered card.**
 After five of them (`min_record`) the rule passes on its own, also in turns
-where you did not ask for the call. **should have asked** and `/guardrails wrong`
+where you did not ask for the call. One request counts once: a push that failed
+and ran again in the same turn is one line of the five (`SystemOne::Record`
+counts one per session and turn). **should have asked** and `/guardrails wrong`
 work on it as on any auto-allow: the line becomes a false allow, and the
 rule asks again. `/guardrails` shows how a short record stands:
 `clean 2 of 5 (1 by message): asks you, unless your message asked for it`. If

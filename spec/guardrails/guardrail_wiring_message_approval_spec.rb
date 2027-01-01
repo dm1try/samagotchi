@@ -39,8 +39,8 @@ RSpec.describe "GuardrailWiring: an approval given in the message" do
                YAML.dump({ "default" => { "model" => "spec-model" }, "guardrails" => { "system_one" => settings.merge(more) } }))
   end
 
-  def typed_turn(client_id: "web:tab1", prompt: "commit and push it", **fields)
-    Samagotchi::TurnContext.none(session: session, id: "t1", prompt: prompt,
+  def typed_turn(client_id: "web:tab1", prompt: "commit and push it", id: "t1", **fields)
+    Samagotchi::TurnContext.none(session: session, id: id, prompt: prompt,
                                  origin: Samagotchi::TurnOrigin.new(client_id: client_id), **fields)
   end
 
@@ -142,7 +142,7 @@ RSpec.describe "GuardrailWiring: an approval given in the message" do
     expect(verdict.decided_by).to eq("user")
     expect(cards.size).to eq(1)
     expect(line).to include("decision" => "asked", "asked_p" => 0.89, "message_approval" => "on", "answer" => "allow_once")
-    expect(line).not_to have_key("via")
+    expect(line.keys & %w[via turn_id]).to eq([])
     expect(run_lines("approvals.message", "acted").map { |acted| acted["what"] }).to eq(["asked"])
   end
 
@@ -327,8 +327,16 @@ RSpec.describe "GuardrailWiring: an approval given in the message" do
     end
   end
 
-  it "five of them make the rule pass with no message; one marked wrong takes it back" do
+  it "one request counts once in the record, however often its call ran" do
     5.times { ask }
+    expect(log.entries.map { |entry| entry["turn_id"] }).to eq(["t1"] * 5)
+    record = s1::Record.new(log.entries, rule: "git-push")
+    expect([record.clean(threshold: 0.8), record.by_message(threshold: 0.8)]).to eq([1, 1])
+    expect(ask(typed_turn(client_id: "cli:send")).decided_by).to eq("user")
+  end
+
+  it "five of them make the rule pass with no message; one marked wrong takes it back" do
+    5.times { |index| ask(typed_turn(id: "turn-#{index}")) }
     expect(asked_requests.size).to eq(5)
     expect(ask(typed_turn(client_id: "cli:send")).decided_by).to eq("system one")
     expect(asked_requests.size).to eq(5)

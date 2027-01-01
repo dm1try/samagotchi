@@ -24,7 +24,8 @@ module Samagotchi
     # An ask with no label, no probability, or a `none` label counts for
     # neither side: only a judgment the user actually answered teaches
     # anything. A call the user's own message asked for is answered by that
-    # message: its line (`via: "message"`) counts as a clean allow by itself.
+    # message: its line (`via: "message"`) counts as a clean allow by itself,
+    # once per turn: a push that failed and ran again was one request.
     class Record
       # The labels that mean the user let the call through.
       ALLOW_LABELS = %w[allow_once allow_wide].freeze
@@ -88,11 +89,15 @@ module Samagotchi
       # @return [Integer] the judge's asks at the threshold the user allowed,
       #   on the card or in their message (.by_message?)
       def clean(threshold:)
-        own.count { |entry| high?(entry, threshold) && (ALLOW_LABELS.include?(entry["answer"].to_s) || by_message?(entry)) }
+        own.count { |entry| high?(entry, threshold) && ALLOW_LABELS.include?(entry["answer"].to_s) } + by_message(threshold: threshold)
       end
 
-      # @return [Integer] how many of the #clean ones the user's message allowed
-      def by_message(threshold:) = own.count { |entry| high?(entry, threshold) && by_message?(entry) }
+      # @return [Integer] how many of the #clean ones the user's message
+      #   allowed: one per session and turn (a line that names no turn is one)
+      def by_message(threshold:)
+        own.select { |entry| high?(entry, threshold) && by_message?(entry) }
+           .uniq { |entry| entry["turn_id"].to_s.empty? ? entry.object_id : entry.values_at("session_id", "turn_id") }.size
+      end
 
       # Whether a false allow holds the rule back: one of the last WINDOW
       # answered asks this judge may have judged (either of a line's names is

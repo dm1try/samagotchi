@@ -497,10 +497,11 @@ module Samagotchi
 
     # An approval looked for in the user's own message: the setting then
     # ("audit" or "on"), the second question's p (nil when it got none),
-    # whether it lets the call run, its run's id and whether a Stop cut it.
-    MessageApproval = Data.define(:setting, :p, :allowed, :run_id, :stopped) do
-      # The judgment line's fields. asked_p stays when it is null: asked, no answer.
-      def to_fields = { **(allowed ? { via: "message" } : {}), asked_p: p, message_approval: setting }
+    # whether it lets the call run, its run's id, whether a Stop cut it, and its turn.
+    MessageApproval = Data.define(:setting, :p, :allowed, :run_id, :stopped, :turn_id) do
+      # The judgment line's fields. asked_p stays when it is null: asked, no
+      # answer. An allowed one names its turn: a record counts it once (Record).
+      def to_fields = { **(allowed ? { via: "message", turn_id: turn_id } : {}), asked_p: p, message_approval: setting }
 
       def to_judgment = { **(allowed ? { via: "message", asked_p: p } : {}), **(stopped ? { stopped: true } : {}) }
     end
@@ -524,7 +525,7 @@ module Samagotchi
 
       # The first run's uuid under this judgment's name: it joins the two.
       run_id = allow_run_id && "#{SystemOne::MessageApprovalQuestion::JUDGMENT}/#{allow_run_id.split("/", 2).last}"
-      asked = MessageApproval.new(setting: setting, p: nil, allowed: false, run_id: run_id, stopped: false)
+      asked = MessageApproval.new(setting: setting, p: nil, allowed: false, run_id: run_id, stopped: false, turn_id: turn.id)
       system_one_ask_message(client, approval, turn, asked)
     rescue StandardError => e
       Samagotchi::Log.warn(:guardrails, "system_one_message_failed", error: "#{e.class}: #{e.message}")

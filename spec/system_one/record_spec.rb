@@ -195,6 +195,28 @@ RSpec.describe Samagotchi::SystemOne::Record do
       expect(record(asks(3) + by_message(2)).by_message(threshold: 0.8)).to eq(2)
     end
 
+    it "count once per session and turn: one request is one decision of the user's" do
+      of = ->(count, session, turn) { by_message(count, "session_id" => session, "turn_id" => turn) }
+      list = of.call(5, "s1", "t1")
+      expect(record(list).qualifies?(**gate)).to be false
+      expect([record(list).clean(threshold: 0.8), record(list).by_message(threshold: 0.8)]).to eq([1, 1])
+      more = list + of.call(2, "s1", "t2") + of.call(1, "s2", "t1") + asks(1)
+      expect([record(more).clean(threshold: 0.8), record(more).by_message(threshold: 0.8)]).to eq([4, 3])
+    end
+
+    it "count one by one where a line names no turn" do
+      expect(record(by_message(5, "session_id" => "s1")).clean(threshold: 0.8)).to eq(5)
+      expect(record(by_message(5, "session_id" => "s1", "turn_id" => "")).clean(threshold: 0.8)).to eq(5)
+    end
+
+    it "one of a turn's marked should_have_asked is a false allow, whichever it is" do
+      turn = by_message(3, "session_id" => "s1", "turn_id" => "t1")
+      3.times do |index|
+        list = turn.each_with_index.map { |entry, i| i == index ? entry.merge("answer" => "should_have_asked") : entry }
+        expect(record(asks(5) + list).qualifies?(**gate)).to be false
+      end
+    end
+
     it "count for nothing under the threshold, or when no message approval let the call through" do
       expect(record(by_message(5, "p" => 0.7)).clean(threshold: 0.8)).to eq(0)
       expect(record(by_message(5, "decision" => "asked")).clean(threshold: 0.8)).to eq(0)
