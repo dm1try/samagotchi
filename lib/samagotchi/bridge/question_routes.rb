@@ -134,7 +134,7 @@ module Samagotchi
         return deadline_passed("dismissal") if expired?("dismiss_expired", deadline, sid: session_id, id: qid)
 
         begin
-          dismissed = @question_desk.cancel("dismissed", id: qid)
+          dismissed = @question_desk.cancel("dismissed", id: qid, parent_agent: fetched(parsed, "client_id").to_s == ClientId::CLI_ANSWER)
         rescue QuestionDesk::NotDismissable => e
           # A step-limit question: its answer is Continue or Stop.
           return [{}, 409, { error: "not_dismissable", detail: e.message }]

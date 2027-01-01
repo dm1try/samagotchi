@@ -100,7 +100,8 @@ goes on without the call. **No answer is never an approval.** Nobody is there fo
 - a parent session started it (`delegate`) in a turn nobody was there for, or
 - another sender that is no person started it (another agent, a peer, a finished task, a child's report), and one of
   these is true: an enabled schedule runs against the session (schedules chi can't read count as none), or the session's
-  last turn from a schedule, a parent or a person was one of the two above.
+  last turn from a schedule, a parent or a person was one of the two above. This second reason ends as soon as you write
+  in the session or answer or dismiss a card there (`chi answer` doesn't count); the turn that runs keeps its limit.
 
 A turn a person started waits for as long as it takes, and so does a Continue a person answered. The step-limit question,
 a cap and any other question of a hook or a bundle always wait.

@@ -199,7 +199,7 @@ module Samagotchi
     # Somebody is there (a person's message came in): the running turn's
     # next questions are shown again after one that nobody answered.
     def person_here
-      @lock.synchronize { @unanswered_turn = nil }
+      @lock.synchronize { somebody_there(person: true) }
     end
 
     # @return [PendingQuestion, nil] the question pending now (a value: it
@@ -448,7 +448,7 @@ module Samagotchi
         raise NotPending, "question #{pending.status}" unless pending.status.to_s == "pending"
 
         answer = validated_answer(pending, sel, fm, parent_agent: parent_agent, strategy: strategy)
-        @unanswered_turn = nil
+        somebody_there(person: !parent_agent)
 
         if @standing
           # No waiter: cleared here, so a second answer finds none.
@@ -506,10 +506,11 @@ module Samagotchi
     # answer yet) or already closed stays as it is: the first responder wins.
     # @param id [String, nil] cancel only this question (a UI's dismiss
     #   names the one it showed)
+    # @param parent_agent [Boolean] the dismiss is chi answer's, not a person's
     # @return [Boolean] whether it was cancelled (true with none pending and
     #   no id, as before)
     # @raise [NotDismissable] +id+ names a standing question (#post)
-    def cancel(reason = "user", id: nil)
+    def cancel(reason = "user", id: nil, parent_agent: false)
       cancelled_id = @lock.synchronize do
         pending = @pending
         next unless pending
@@ -522,7 +523,7 @@ module Samagotchi
         @pending = pending.with(status: "cancelled")
         @cancel_reason = reason.to_s
         # A UI dismissed the card it showed: somebody is there.
-        @unanswered_turn = nil if id
+        somebody_there(person: !parent_agent) if id
         @announcing << Thread.current
         @cv.broadcast
         pending.id
@@ -585,6 +586,16 @@ module Samagotchi
 
       Log.info(:turn, "question_not_opened", kind: asker.kind, reason: UnansweredLimit::REASON)
       true
+    end
+
+    # A card was answered or dismissed, or a person wrote: the running turn's
+    # next questions are shown again. A person also ends the session's mark,
+    # so its later automatic turns have no limit (UnansweredLimit.mark); the
+    # running turn keeps its own. Under the question lock: the question's
+    # next save has it.
+    def somebody_there(person:)
+      @unanswered_turn = nil
+      session.unattended = nil if person && session
     end
 
     # Its question ended unanswered. Under the question lock.

@@ -543,9 +543,11 @@ KernelLoop has its own `Turn` struct, a run's.
   session a schedule runs against (`Schedules.runs_against?`: an enabled entry's `head`, or any entry's
   `pending_session_id`; one quiet read of `schedules.json`, no session listing, false when it can't be read). The mark
   is `Session#unattended` (`UnansweredLimit.mark`): set by the first two, cleared by a person's turn and by an attended
-  parent's, kept by the rest. It covers a child's later turns (a Continue by `chi answer`, a finished task) and those
+  parent's, kept by the rest. The worker sets it with the turn's first save, so a crash right after keeps it. A person's
+  message that joins a turn and a person's answer or dismiss (also one relayed from the parent's card, not `chi
+  answer`'s) clear it for later turns (`QuestionDesk#somebody_there`). It covers a child's later turns (a Continue by `chi answer`, a finished task) and those
   after a one-time schedule fired. A person's Continue of such a turn is a person's turn, and a message that joins a
-  running turn changes nothing. The two askers whose questions may close by themselves,
+  running turn doesn't change that turn. The two askers whose questions may close by themselves,
   `GuardrailWiring#request_approval` and `Engine#request_question`, turn it into the question's `closes_after`
   (`UnansweredLimit.minutes(turn)`, minutes; nil: it waits for good, always so with no turn). A relayed approval's card
   takes the shorter of the child's and its own turn's (`Relay.card`'s `minutes:`). A hook's `ask_user`, a cap, a relayed

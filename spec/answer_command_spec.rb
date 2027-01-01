@@ -37,8 +37,8 @@ RSpec.describe Samagotchi::AnswerCommand do
         clients << client_id
         respond
       end
-      allow(client).to receive(:dismiss_question) do |id:|
-        posted << [:dismiss, id]
+      allow(client).to receive(:dismiss_question) do |id:, client_id:|
+        posted << [:dismiss, id, client_id]
         respond
       end
     end
@@ -160,7 +160,7 @@ RSpec.describe Samagotchi::AnswerCommand do
       replies_after_answer(s, "I won't read anything then.")
 
       expect(run(s.id, "--question", "q1", "--dismiss", "--format", "json")).to eq(0), err.string
-      expect(posted).to eq([[:dismiss, "q1"]])
+      expect(posted).to eq([[:dismiss, "q1", "cli:answer"]])
       expect(json_out).to eq("status" => "answered", "session_id" => s.id, "text" => "I won't read anything then.")
     end
 
@@ -294,7 +294,7 @@ RSpec.describe Samagotchi::AnswerCommand do
         s = asking(approval)
         replies_after_answer(s, "ok")
         expect(run(s.id, "--question", "a1", "--dismiss")).to eq(0), err.string
-        expect(posted).to eq([[:dismiss, "a1"]])
+        expect(posted).to eq([[:dismiss, "a1", "cli:answer"]])
       end
 
       it "refuses every Allow under standard and hard: that is the user's, so deny and tell the user", local_only: PARENT_CHECK do

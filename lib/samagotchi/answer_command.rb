@@ -190,7 +190,7 @@ module Samagotchi
     #   wait (it went in, or the question was no longer open: 409)
     def post(id, qid, selected, options)
       reply = if options[:dismiss]
-                @access.dismiss(id, question_id: qid)
+                @access.dismiss(id, question_id: qid, client_id: ClientId::CLI_ANSWER)
               else
                 @access.answer(id, question_id: qid, selected: selected, freeform: options[:text],
                                    client_id: ClientId::CLI_ANSWER)

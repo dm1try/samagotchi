@@ -485,7 +485,7 @@ The Bridge exposes:
   `parent_answers`: `ParentPolicy.for_session`) is `403 parent_answer_refused` (with its `reason`),
   the question still open. `chi answer` makes the same check first, from the session file.
 - `POST /session/:id/question/dismiss` — leave the question unanswered (an approval: denied);
-  `200`, or `409` when it is no longer pending.
+  `200`, or `409` when it is no longer pending. `client_id: cli:answer` (`chi answer --dismiss`): not a person's.
   A question that nobody answered in time closes by itself: `question_cancelled` with `reason: "unanswered"`, `kind`
   and `waited_s`; an answer after that gets the same `409` ([Two questions at once](engine.md#two-questions-at-once)).
 - `POST /session/:id/guardrails/wrong` — `{id}`: label this session's System 1 auto-allow as

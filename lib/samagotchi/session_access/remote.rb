@@ -480,8 +480,8 @@ module Samagotchi
                              body: { id: question_id, selected: selected, freeform: freeform, client_id: client_id }))
       end
 
-      def dismiss(id, question_id:)
-        bridge_reply(request(:post, "#{session_path(id)}/question/dismiss", body: { id: question_id }))
+      def dismiss(id, question_id:, client_id: nil)
+        bridge_reply(request(:post, "#{session_path(id)}/question/dismiss", body: { id: question_id, client_id: client_id }.compact))
       end
 
       # --- sessions

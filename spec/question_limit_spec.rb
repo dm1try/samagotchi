@@ -223,6 +223,45 @@ RSpec.describe Samagotchi::QuestionDesk, "a question nobody answers" do
     end
   end
 
+  describe "the session's mark, which later turns read" do
+    before { session.unattended = true }
+
+    def saved_mark = Samagotchi::Session.load(session.id, state_dir: tmpdir).unattended
+
+    it "is cleared, and saved so, by a person's answer" do
+      asker = ask_open(approval)
+      answer_open("Deny")
+      finish(asker)
+      expect([session.unattended, saved_mark]).to eq([nil, nil])
+    end
+
+    it "is cleared, and saved so, by a person's dismiss" do
+      asker = ask_open(approval)
+      desk.cancel("dismissed", id: desk.pending.id)
+      finish(asker)
+      expect([session.unattended, saved_mark]).to eq([nil, nil])
+    end
+
+    it "is cleared by a person's message that joined the turn" do
+      desk.person_here
+      expect(session.unattended).to be_nil
+    end
+
+    it "stays after a parent agent's answer or dismiss, a Stop and a question nobody answered" do
+      asker = ask_open(approval)
+      desk.answer(id: desk.pending.id, selected: ["Deny"], client_id: "cli:answer")
+      finish(asker)
+      asker = ask_open(approval)
+      desk.cancel("dismissed", id: desk.pending.id, parent_agent: true)
+      finish(asker)
+      asker = ask_open(approval)
+      desk.cancel("user")
+      finish(asker)
+      leave_unanswered
+      expect([session.unattended, saved_mark]).to eq([true, true])
+    end
+  end
+
   describe "a question in line" do
     it "ends after the same time without having been shown; the open one stays, its turn is marked" do
       first = ask_open(cap)
