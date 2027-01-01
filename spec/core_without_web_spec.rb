@@ -8,7 +8,7 @@ require "rbconfig"
 # lives next to them. A fresh Ruby, so what this suite already loaded can't
 # hide a require.
 RSpec.describe "core files without chi web" do
-  core = %w[engine worker participants objectives_check session_participants participants_watch grants redact last_forward].freeze
+  core = %w[engine worker participants objectives_check session_participants participants_watch grants redact last_forward forwarded_turn].freeze
 
   it "loads #{core.join(", ")} with no file under lib/samagotchi/web/ and no Samagotchi::Web" do
     lib = File.expand_path("../lib", __dir__)

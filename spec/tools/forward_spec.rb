@@ -4,6 +4,7 @@ require "spec_helper"
 require "tmpdir"
 require "fileutils"
 require "samagotchi/archive_store"
+require "samagotchi/forwarded_turn"
 require "samagotchi/session"
 require "samagotchi/session_manager"
 require "samagotchi/tools/peers"
@@ -71,9 +72,9 @@ RSpec.describe Samagotchi::Tools::Forward do
     end
   end
 
-  def turn(prompt = "add 1 bag of Brazil", client_id: "web:ab12cd34", id: "t9", **fields)
+  def turn(prompt = "add 1 bag of Brazil", client_id: "web:ab12cd34", id: "t9", origin: nil, **fields)
     Samagotchi::TurnContext.none(session: hub, id: id, prompt: prompt, wall: Time.new(2027, 1, 1, 10, 33, 0),
-                                 origin: Samagotchi::TurnOrigin.new(client_id: client_id), **fields)
+                                 origin: origin || Samagotchi::TurnOrigin.new(client_id: client_id), **fields)
   end
 
   def forward(to: coffee.id, turn: self.turn, **args)
@@ -364,6 +365,38 @@ RSpec.describe Samagotchi::Tools::Forward do
     allow(manager).to receive(:spawn_session).and_return(started)
     forward(project: "coffee_assistant")
     expect(last.call).to eq(from: hub.id, to: started.id)
+  end
+
+  describe "the record of the turn that forwarded (ForwardedTurn)" do
+    let(:asked) { turn(origin: Samagotchi::TurnOrigin.new(client_id: "web:unnamed", enqueued_id: "ask1")) }
+    let(:sent_on) { -> { Samagotchi::ForwardedTurn.entries(dir_of(hub), "ask1").map { |entry| [entry.session, entry.turn] } } }
+
+    it "names the session and the turn the delivery's own answer gave, and the first turn of a session started" do
+      accept(result(ack: { "delivery" => "next_step", "enqueued_id" => "shop1" }))
+      forward(turn: asked)
+      expect(sent_on.call).to eq([[coffee.id, "shop1"]])
+      started = make("other")
+      started.first_turn_id = "first1"
+      allow(manager).to receive(:spawn_session).and_return(started)
+      forward(project: "coffee_assistant", turn: asked)
+      expect(sent_on.call).to eq([[coffee.id, "shop1"], [started.id, "first1"]])
+    end
+
+    it "has one that may have arrived without its turn, and none that was refused" do
+      accept(result(status: :refused, ack: Samagotchi::Delivery::FORWARD_UNAVAILABLE))
+      forward(turn: asked)
+      expect(sent_on.call).to eq([])
+      accept(result(status: :timeout, ack: { "enqueued_id" => "shop1", **manager::Arrival.unknown_ack }))
+      forward(turn: asked)
+      expect(sent_on.call).to eq([[coffee.id, nil]])
+    end
+
+    it "is written before the model hears where the message went, and a failed write changes nothing it hears" do
+      allow(Samagotchi::AtomicFile).to receive(:write).and_call_original
+      allow(Samagotchi::AtomicFile).to receive(:write).with(a_string_including("/input/forwarded/"), any_args).and_raise(Errno::ENOSPC)
+      expect(forward(turn: asked)).to start_with("Forwarded your user's message")
+      expect(sent_on.call).to eq([])
+    end
   end
 
   it "sends at most 3 in one turn, counting only what was not refused; the next turn starts anew" do

@@ -50,6 +50,18 @@ RSpec.describe Samagotchi::Worker do
     end
   end
 
+  describe "#prune_tombstones" do
+    it "drops a week-old record of a message a turn forwarded, with the other per-input records" do
+      Dir.mktmpdir("worker-prune") do |dir|
+        Samagotchi::ForwardedTurn.record(dir, "t1", to: SecureRandom.uuid, to_turn: "s1")
+        old = Time.now - Samagotchi::SessionInbox::TOMBSTONE_MAX_AGE - 60
+        File.utime(old, old, File.join(dir, "input", "forwarded", "t1"))
+        described_class.new(session_id: "session", state_dir: dir, session_dir: dir).send(:prune_tombstones)
+        expect(Samagotchi::ForwardedTurn.entries(dir, "t1")).to eq([])
+      end
+    end
+  end
+
   describe "#teardown thread diagnostics" do
     # log_left lists every marked thread of the process; another example's
     # leftover (a bridge-accept loop still ending) is not this teardown's.

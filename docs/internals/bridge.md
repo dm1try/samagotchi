@@ -542,7 +542,8 @@ The Bridge exposes:
   `{kind, digest, restored}`, `KnownInput.mark_taken`: a turn's once its first save has the message, a command's just before it runs)
   and the drain's merge records
   (`input/merged/<enqueued_id>` = `{into, at}`, written by `Worker#pending_input_drain` before it deletes a file it
-  merges; their own directory, which a 0.156 waiter never reads) older than a week
+  merges; their own directory, which a 0.156 waiter never reads) and the records of where a turn forwarded its message
+  (`input/forwarded/<enqueued_id>`, `ForwardedTurn`) older than a week
   (`SessionInbox::TOMBSTONE_MAX_AGE`, log `tombstones_pruned`); otherwise they go with the session dir.
 - `POST /session/:id/relay` — the approval relay, on a delegated child's worker
   (`{action, relay_id, question_id}`): `opened` / `closed` (with a `reason`) set or clear the

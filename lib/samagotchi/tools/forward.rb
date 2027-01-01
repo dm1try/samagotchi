@@ -85,6 +85,7 @@ module Samagotchi
       def self.load_backend
         require_relative "../archive_store"
         require_relative "../client_id"
+        require_relative "../forwarded_turn"
         require_relative "../image_store"
         require_relative "../last_forward"
         require_relative "../message_time"
@@ -210,7 +211,8 @@ module Samagotchi
         started = start_stopped(id, start)
         result = SessionManager.deliver_turn(id, prompt: words.text, client_id: client_id, delivery: Delivery::QUEUE,
                                                  follow: true, state_dir: @state_dir)
-        sent!(id) if result.accepted? || result.arrival_unknown?
+        sent!(id, result.enqueued_id) if result.accepted?
+        sent!(id, nil) if result.arrival_unknown?
         raise Refused, undelivered(id, result, started) unless result.accepted?
 
         "Forwarded your user's message (#{words.quote}) to session #{id[0, 8]} (#{folder_name(id)}): #{when_it_runs(id, result)}."
@@ -280,7 +282,7 @@ module Samagotchi
 
         session = SessionManager.spawn_session(prompt: words.text, client_id: client_id, working_directory: row[:root],
                                                preview: words.first_line, without_cli_model: true, state_dir: @state_dir)
-        sent!(session.id)
+        sent!(session.id, session.first_turn_id)
         "Started session #{session.id[0, 8]} in #{Projects.one_line(Paths.tilde(row[:root]))} with your user's message (#{words.quote}).#{also_there(entries, row)}"
       rescue SystemCallError => e
         raise Refused, "the session could not be started: #{e.message}"
@@ -311,10 +313,12 @@ module Samagotchi
 
       def client_id = ClientId.forward(@peers.session_id)
 
-      # +id+ got the message: it counts toward MAX, and a thin client's
-      # `last` goes on there.
-      def sent!(id)
+      # +id+ got the message, as its turn +turn+ (nil: it isn't known that it
+      # arrived): it counts toward MAX, a wait for this turn can go on there
+      # (ForwardedTurn), and a thin client's `last` does.
+      def sent!(id, turn)
         @peers.forward_count.add(@turn.id)
+        ForwardedTurn.record(Session.session_dir(@peers.session_id, state_dir: @state_dir), @turn.origin.enqueued_id, to: id, to_turn: turn)
         LastForward.record(from: @peers.session_id, to: id, state_dir: @state_dir)
       end
 
