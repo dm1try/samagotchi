@@ -76,6 +76,7 @@ module Samagotchi
       def refusal_text
         refused = error == Delivery::QUEUE_UNAVAILABLE["error"] ||
                   error == Delivery::ASK_UNAVAILABLE["error"] ||
+                  error == Delivery::FORWARD_UNAVAILABLE["error"] ||
                   error == Delivery::PAIR_UNAVAILABLE["error"] ||
                   continued? || busy? || wake_refused? || deleting? || DeliverResult::REMOTE_REFUSALS.include?(error)
         "#{refused ? "refused" : "failed"}: #{detail || "could not queue it"}"
@@ -393,7 +394,7 @@ module Samagotchi
         reply = nil
         # Another session's question gets a new id once its turn has ended
         # (Tools::AskSession#request_id), so it isn't told that it is safe.
-        same_id = !digest.nil? && !ClientId.session?(client_id)
+        same_id = !digest.nil? && !from_session?(client_id)
         if (client = bridge.call)
           never_reached = false
           if (missing = anchors.present.find { |anchor| !worker_has?(client, anchor.class::FEATURE) })
@@ -407,6 +408,8 @@ module Samagotchi
           return pair_unavailable if Speaker.participant_author?(author) && !worker_has?(client, Delivery::PAIR_FEATURE)
           # Another session's question only to a worker that runs it as a visitor's.
           return ask_unavailable if ClientId.session?(client_id) && !worker_has?(client, Delivery::ASK_FEATURE)
+          # The owner's words from another session only to one that shows who passed them on.
+          return forward_unavailable if ClientId.forward?(client_id) && !worker_has?(client, Delivery::FORWARD_FEATURE)
           # A participant's Revise only to a worker that checks it at the
           # stamp (ParticipantRevise): an older one would stamp it unchecked.
           if Speaker.participant_author?(author) && anchors.revises && !worker_has?(client, ReviseAnchor::PARTICIPANT_FEATURE)
@@ -454,9 +457,9 @@ module Samagotchi
         # reached the Bridge is not retried or written as a file while a worker
         # still holds the lock; once nobody does, the file is written as before.
         # (A one-turn chi run holding it is refused as for anyone, below.)
-        # So is another session's question (ask_session: an older worker runs
-        # it with no header).
-        if (Speaker.participant_author?(author) || ClientId.session?(client_id)) &&
+        # So is another session's question or forward (an older worker runs it
+        # with no header).
+        if (Speaker.participant_author?(author) || from_session?(client_id)) &&
            (holder = delivery_presence(manager, session_id, state_dir)).owned? && !holder.tui_owned?
           return :held if never_reached
 
@@ -663,6 +666,12 @@ module Samagotchi
       end
 
       private def ask_unavailable = DeliverResult.new(status: :refused, code: 409, ack: Delivery::ASK_UNAVAILABLE)
+
+      private def forward_unavailable = DeliverResult.new(status: :refused, code: 409, ack: Delivery::FORWARD_UNAVAILABLE)
+
+      # Whether another chi session's tool sent it (ask_session, forward): only
+      # to a worker that knows its sender.
+      private def from_session?(client_id) = ClientId.session?(client_id) || ClientId.forward?(client_id)
 
       private def pair_unavailable
         DeliverResult.new(status: :refused, code: 409, ack: Delivery::PAIR_UNAVAILABLE)

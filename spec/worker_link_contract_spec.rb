@@ -33,7 +33,7 @@ module WorkerLinkContract
       ],
       features: %w[restart task_stop reparent delivery turn_ids verify revise unqueue review_turns pair_turns
                    turn_drawings activity objectives_track participant_steer cancel_turn_id participant_revise
-                   participant_client_id working_set_item block_fix agent_sender ask_session reply_for peer_mail
+                   participant_client_id working_set_item block_fix agent_sender ask_session forward reply_for peer_mail
                    plugins llm_context_edits running_now]
     }
   }.freeze

@@ -809,6 +809,7 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 | `agent_sender` | The worker reads an agent's id (`agent:<name>`: a driver's or a visitor's turn, `Visitor`). chi web lists it in `/api/info` too. |
 | `plugins` | `GET /session/:id/plugins` answers what runs in the worker's plugins (`WorkerLink::PLUGINS_FEATURE`); `chi self plugins` without it prints the plugins on disk and "ask the user to restart the session (or to type /reload there for the list)". |
 | `ask_session` | The worker runs another session's question (`session:<id8>`) as a visitor's turn. Without it the question is refused (409 `ask_unavailable`), and its file is not written while a worker may hold the session. |
+| `forward` | The worker runs the owner's words another session passed on (`forward:<id8>`) as a turn of their own, under `Steer::FORWARD_HEADER`. Without it the message is refused (409 `forward_unavailable`), and its file is not written while a worker may hold the session. |
 
 `chi web`'s `GET /api/sessions/:id/stream` proxies this bridge
 (503 `not_live` for no worker, a leaving or stuck worker, or an unreachable Bridge; 502 `worker_newer` for skew and
