@@ -199,6 +199,20 @@ RSpec.describe "chi bundle diff" do
     expect(out).not_to include("Changelog: 1 place")
   end
 
+  it "says when the diff could not be minimized" do
+    info = conflict_info
+    old = "keep\n#{(1..10).map { |i| "line #{i}\n" }.join}end\n"
+    changed = old.lines.each_with_index.map { |line, i| i.odd? && i < 11 ? "changed #{i}\n" : line }.join
+    File.write(info[:base], old)
+    File.write(info[:current], changed)
+    File.write(info[:incoming], old)
+    stub_const("Samagotchi::TextDiff::MAX_EDIT_DISTANCE", 3)
+
+    out, = chi("diff", "demo", "notes.md")
+
+    expect(out).to include("The diff couldn't be minimized, so the middle is shown as removed and added.")
+  end
+
   it "does not cut the command's diffs" do
     info = conflict_info
     File.write(info[:base], (1..300).map { |i| "old #{i}\n" }.join)

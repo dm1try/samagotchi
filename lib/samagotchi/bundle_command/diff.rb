@@ -175,7 +175,8 @@ module Samagotchi
                   end
         return { error: errors, current: current } unless errors.empty?
 
-        Samagotchi::TextDiff.unified(before, after, headings: headings, max_lines: max_lines, max_bytes: Float::INFINITY)
+        Samagotchi::TextDiff.unified(before, after, headings: headings, max_lines: max_lines,
+                                     max_bytes: Float::INFINITY, fallback_note: true)
       end
 
       def read(path)
