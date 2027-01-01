@@ -173,8 +173,8 @@ module Samagotchi
       "panels.view" => "0.206.0",
       "command" => "0.225.0",
       "message_actions" => "0.225.0",
-      "guard" => "0.228.0"
-      # Unreleased: "start_commands".
+      "guard" => "0.228.0",
+      "start_commands" => "0.229.0"
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →

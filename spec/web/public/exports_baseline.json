@@ -548,6 +548,9 @@
   "draft_follow.js": [
     "continuedDrafts"
   ],
+  "draft_id_key.js": [
+    "DRAFT_ID"
+  ],
   "draft_keys.js": [
     "COMPOSER_DRAFT",
     "START_DRAFT"
@@ -600,6 +603,12 @@
   ],
   "exact_json.js": [
     "exactJson"
+  ],
+  "failed_send.js": [
+    "NOT_KEPT",
+    "failedText",
+    "mayHaveIt",
+    "notTaken"
   ],
   "families_view.js": [
     "createFamilyPop",
@@ -739,6 +748,9 @@
     "commandAnchor",
     "isShellCommandLine",
     "keepsCommandBubble"
+  ],
+  "known_send.js": [
+    "knownSend"
   ],
   "latest.js": [
     "createLatest",
@@ -980,6 +992,9 @@
     "blocksTemplate",
     "drawWalks"
   ],
+  "page_leaving.js": [
+    "watchLeaving"
+  ],
   "page_links.js": [
     "installPageLinks",
     "pageLinkTarget"
@@ -1216,6 +1231,9 @@
     "CLICK_WAIT_MS",
     "createPressGuard"
   ],
+  "private_line.js": [
+    "privateLine"
+  ],
   "project_picker.js": [
     "createProjectPicker",
     "pickerTemplate"
@@ -1262,6 +1280,10 @@
   ],
   "question_cards.js": [
     "createQuestionCards"
+  ],
+  "question_limit.js": [
+    "closesText",
+    "unansweredText"
   ],
   "quiet_notes.js": [
     "HIDDEN_CLASS",
@@ -1356,6 +1378,9 @@
     "actionKey",
     "replyTemplate",
     "shareData"
+  ],
+  "resend.js": [
+    "createResend"
   ],
   "restore.js": [
     "composerAfterAck",
@@ -1700,6 +1725,11 @@
     "STALE_PARAMS",
     "withoutStaleParams"
   ],
+  "start_commands.js": [
+    "exampleOf",
+    "offeredDraft",
+    "startCommands"
+  ],
   "start_page.js": [
     "START_PICK_TITLE",
     "createStartPage"
@@ -1945,6 +1975,14 @@
   "typed_answer.js": [
     "followEnd",
     "showTyped"
+  ],
+  "unanswered.js": [
+    "forgetUnanswered",
+    "fresh",
+    "isUnanswered",
+    "keepUnanswered",
+    "newSendId",
+    "unanswered"
   ],
   "unqueue.js": [
     "createUnqueue",

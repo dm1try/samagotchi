@@ -17,6 +17,7 @@
       "chain_delete",
       "stop_tasks",
       "delete_plan_all",
+      "on_demand_bundles",
       "ask",
       "ask_last",
       "ask_create",
@@ -32,7 +33,7 @@
     "restart": "idle",
     "start_dir": "/compat-fixture",
     "update_blocked": null,
-    "version": "0.226.0"
+    "version": "0.229.0"
   },
   "request": null,
   "status": 200

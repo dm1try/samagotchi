@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.229.0] - 2027-01-01
+
 ### Added
 
 - The command of a bundle that is out of the session (`/btw …` with btw in `bundle.on_demand`) now offers to load it: a **Load** button in chi web, `/bundle NAME` ready in the terminal's input. What you typed after the command is not sent, and the answer says so ([docs/configuration.md](docs/configuration.md#bundles-on-demand)).
@@ -21,7 +23,7 @@ and commands may change between minor versions. How releases are made:
 
 - The agent's `forget_outputs` no longer asks before a big forget, and a delegate's session or a one-turn run is no longer refused one. You see it in the conversation and can undo it with `/edits restore`. A bundle's edits still ask, and only bundles' edits count for that. A participant's turn still can't use the tool at all. The tool's text got shorter, so a session with the `forget` layer reads its prompt again once after the update ([docs/guardrails.md](docs/guardrails.md#the-agents-forget-never-asks)).
 - The agent's `forget_outputs` keeps your answers to its questions in its context, like your messages.
-- An approval or a question of the model now closes by itself after 30 minutes when nobody is there: in a turn that a schedule started, or that an agent or a finished task started in a session with a schedule. The call is not run, the model is told that nobody answered (not that you said no), and it goes on with the rest; later approvals of that turn aren't shown until you answer a card or write. No answer is never an approval. In turns you start yourself nothing changes: a card waits as long as it takes. Set `session.unanswered_minutes` to change it: a number is the limit in every turn, `0` means never. The card of a child session, shown on its parent, has no limit yet: a scheduled turn that waits for it still waits for you ([docs/guardrails.md](docs/guardrails.md#when-nobody-answers)).
+- An approval or a question of the model now closes by itself after 30 minutes when nobody is there: in a turn that a schedule started, or that an agent or a finished task started in a session with a schedule. The call is not run, the model is told that nobody answered (not that you said no), and it goes on with the rest; later approvals of that turn aren't shown until you answer a card or write. No answer is never an approval. In turns you start yourself nothing changes: a card waits as long as it takes. Set `session.unanswered_minutes` to change it: a number is the limit in every turn, `0` or `off` means never. The card of a child session, shown on its parent, has no limit yet: a scheduled turn that waits for it still waits for you ([docs/guardrails.md](docs/guardrails.md#when-nobody-answers)).
 - In a `--non-interactive` run, a call that needs an approval is still refused, but the model is no longer told to ask you, as nobody is there: it goes on with the work that doesn't need the call and ends its reply with what was not done.
 - known-names 0.2.6 is marked as a guard: chi always loads it, also when `bundle.on_demand` lists it.
 
@@ -52,6 +54,8 @@ and commands may change between minor versions. How releases are made:
 - In chi web, the notice that a `!cmd` could not be sent no longer disappears when the conversation is read again.
 - chi web's start page no longer calls real commands unknown. A command alone there (`/help`) is answered with where it runs, and one of a bundle's with "No session is open, so chi can't tell".
 - A new session whose first line was a `/` command (`/cap 5`) is named by your first message after it, no longer by the command. After `!echo hi` it keeps that name, as before.
+
+Update with `chi update` (coordinator 0.15.0, cost-cap 0.4.0, dev 0.7.24, known-names 0.2.6, work-cap 0.2.0).
 
 ## [0.228.0] - 2026-12-30
 
@@ -8364,7 +8368,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.228.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.229.0...HEAD
+[0.229.0]: https://github.com/dm1try/samagotchi/compare/v0.228.0...v0.229.0
 [0.228.0]: https://github.com/dm1try/samagotchi/compare/v0.227.0...v0.228.0
 [0.227.0]: https://github.com/dm1try/samagotchi/compare/v0.226.0...v0.227.0
 [0.226.0]: https://github.com/dm1try/samagotchi/compare/v0.225.0...v0.226.0
