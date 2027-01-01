@@ -1515,9 +1515,11 @@ shows as before, and no second request is made:
   known, there is no false allow among the last 20 labelled asks, and a rule
   that goes by repository is in one;
 - you typed the turn in a terminal or a web tab (`TurnOrigin#typed?`). A turn
-  from `chi send`, a script that names no client, an agent, a delegate, a
-  schedule, a participant or a restart does not count. A continue, a wake, a
-  Verify and a Revise turn have no typed text (`TurnContext#prompt` is nil);
+  from `chi send`, a script, a button of the page (**Not yet** on the
+  objectives card), an agent, a delegate, a schedule, a participant or a
+  restart does not count: only the ids in `ClientId::TYPED_FORMS` do. A
+  continue, a wake, a Verify and a Revise turn have no typed text
+  (`TurnContext#prompt` is nil);
 - your prompt is at most 600 characters
   (`SystemOne::MessageApprovalQuestion::MESSAGE_CHARS`). The judge must read it
   whole: a "wait with the push" in the middle of a longer one counts;

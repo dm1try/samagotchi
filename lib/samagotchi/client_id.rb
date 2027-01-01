@@ -201,6 +201,16 @@ module Samagotchi
     # delegate, a plugin, chi itself and nil are not.
     def interactive?(client_id) = sender(client_id).interactive
 
+    # The ids of a screen whose input box sent the line, whole: a web tab's
+    # own (turn_events.js newClientId), the start page's, a terminal's (with
+    # its host from another machine, RemoteConnector.client_id).
+    TYPED_FORMS = [/\Aweb:[a-z0-9]{8}\z/, /\A#{WEB_CREATE}\z/, /\Atui:\d+(@[^:\s]*)?\z/].freeze
+
+    # Whether +client_id+ says the line was typed in a tab or a terminal: one
+    # of TYPED_FORMS and nothing else. A button's line adds a suffix to its
+    # tab's id (web:<tab>:objectives), so it is not, and no form to come is.
+    def typed?(client_id) = TYPED_FORMS.any? { |form| form.match?(client_id.to_s) }
+
     # Whether +client_id+ (a turn's or a line's origin) is a human's input.
     def human?(client_id) = sender(client_id).human
 

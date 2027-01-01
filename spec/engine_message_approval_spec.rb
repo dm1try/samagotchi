@@ -16,7 +16,7 @@ RSpec.describe Samagotchi::Engine, "an approval given in the message" do
 
   let(:base) { File.realpath(Dir.mktmpdir("engine-message-approval")) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: base) }
-  let(:tab) { Samagotchi::TurnOrigin.new(client_id: "web:tab1") }
+  let(:tab) { Samagotchi::TurnOrigin.new(client_id: "web:ab12cd34") }
   let(:message_approval) { "on" }
   let(:judged) { [] }
   let(:cards) { [] }

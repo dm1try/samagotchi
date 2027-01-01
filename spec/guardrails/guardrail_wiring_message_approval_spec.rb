@@ -39,7 +39,7 @@ RSpec.describe "GuardrailWiring: an approval given in the message" do
                YAML.dump({ "default" => { "model" => "spec-model" }, "guardrails" => { "system_one" => settings.merge(more) } }))
   end
 
-  def typed_turn(client_id: "web:tab1", prompt: "commit and push it", id: "t1", **fields)
+  def typed_turn(client_id: "web:ab12cd34", prompt: "commit and push it", id: "t1", **fields)
     Samagotchi::TurnContext.none(session: session, id: id, prompt: prompt,
                                  origin: Samagotchi::TurnOrigin.new(client_id: client_id), **fields)
   end
@@ -167,7 +167,7 @@ RSpec.describe "GuardrailWiring: an approval given in the message" do
     end
   end
 
-  %w[cli:send agent:claude delegate:abcd1234 system:schedule:s1 system:reminder participant:p1 web:unnamed web:restart
+  %w[cli:send agent:claude delegate:abcd1234 system:schedule:s1 system:reminder participant:p1 web:ab12cd34:objectives web:unnamed web:restart
      cli:restart cli:answer spawn:first card:answer peer:x task:t1 context:c plugin session:abcd1234 child:abcd1234].each do |id|
     it "asks nothing more in a turn sent by #{id}" do
       expect_untouched(ask(typed_turn(client_id: id)))
