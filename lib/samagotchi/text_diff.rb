@@ -18,16 +18,18 @@ module Samagotchi
     MAX_BYTES = 8 * 1024
     MAX_EDIT_DISTANCE = 1000 # D² work: ~0.35 s for a dense 5 000-line edit
     NO_NEWLINE = "\\ No newline at end of file"
+    HEADING = /\A {0,3}(\#{1,6})(?:[ \t]|\z)/
+    FENCE = /\A {0,3}(`{3,}|~{3,})/
 
     module_function
 
-    def unified(before, after, context: CONTEXT, max_lines: MAX_LINES, max_bytes: MAX_BYTES)
+    def unified(before, after, context: CONTEXT, max_lines: MAX_LINES, max_bytes: MAX_BYTES, headings: false)
       a = clean(before).lines
       b = clean(after).lines
       ops = edit_script(a, b)
       added = ops.count { |op| op[0] == :add }
       removed = ops.count { |op| op[0] == :del }
-      text, truncated = render(hunks(ops, context), a, b, max_lines, max_bytes)
+      text, truncated = render(hunks(ops, context), a, b, max_lines, max_bytes, headings: headings)
       { text: text, added: added, removed: removed, truncated: truncated }
     end
 
@@ -136,9 +138,11 @@ module Samagotchi
       groups.map { |first, last| ops[[first - context, 0].max..[last + context, ops.size - 1].min] }
     end
 
-    def render(hunks, a, b, max_lines, max_bytes)
+    def render(hunks, a, b, max_lines, max_bytes, headings: false)
       lines = []
       hunks.each do |hunk|
+        heading = hunk_heading(hunk, a, b) if headings
+        lines << heading if heading
         lines << header(hunk)
         hunk.each do |t, i, j|
           line = t == :add ? b[j] : a[i]
@@ -149,6 +153,38 @@ module Samagotchi
         end
       end
       cut(lines, max_lines, max_bytes)
+    end
+
+    # The nearest ATX heading at or above the first changed line. A fence's
+    # contents are not Markdown headings, even when they start with #.
+    def hunk_heading(hunk, a, b)
+      change = hunk.find { |type, _, _| type != :eq }
+      return nil unless change
+
+      type, i, j = change
+      lines = type == :add ? b : a
+      markdown_heading(lines, type == :add ? j : i)
+    end
+
+    def markdown_heading(lines, index)
+      heading = nil
+      fence = nil
+      lines.each_with_index do |line, i|
+        break if i > index
+
+        bare = line.chomp
+        if fence
+          closing = bare[FENCE, 1]
+          fence = nil if closing && closing[0] == fence[0] && closing.size >= fence.size && bare.strip == closing
+          next
+        end
+        if (opening = bare[FENCE, 1])
+          fence = opening
+          next
+        end
+        heading = bare if bare.match?(HEADING)
+      end
+      heading
     end
 
     # @@ -start,len +start,len @@ with diff -u's conventions: ",1" is left
