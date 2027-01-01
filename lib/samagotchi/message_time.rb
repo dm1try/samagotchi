@@ -69,6 +69,9 @@ module Samagotchi
     # @return [String, nil] "Sat 24 Oct 09:10", local time
     def day_clock(iso) = local(iso)&.strftime("%a %-d %b %H:%M")
 
+    # @return [String, nil] "2026-10-24 09:10", local time
+    def date_clock(iso) = local(iso)&.strftime("%Y-%m-%d %H:%M")
+
     # The divider between activity that ended at +prev_iso+ and activity
     # starting at +cur_iso+: nil below GAP_SECONDS (or when either time is
     # unknown), else "── 14:32 · 47 min later ──", the date added when the

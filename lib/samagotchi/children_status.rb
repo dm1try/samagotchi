@@ -60,6 +60,18 @@ module Samagotchi
       end
     end
 
+    # The children +ids+ of +parent_id+, in that order, each read by its id
+    # (no scan): what a continue says of the delegates it moves.
+    # @return [Array<Child>]
+    def named(parent_id, ids, state_dir:)
+      cursors = Tools::DelegateCursors.read(parent_id, state_dir: state_dir)
+      budgets = SessionRow.budgets
+      ids.filter_map do |id|
+        session = load(id, state_dir: state_dir)
+        session && read_child(session, cursors, budgets, state_dir: state_dir)
+      end
+    end
+
     # The cheap path for the glance views: only the children in the
     # parent's delegates.json (one Session.load and a SessionRow each, no
     # scan). Its keys can also name a fork the model passed to delegate
@@ -74,14 +86,20 @@ module Samagotchi
         next unless session&.delegate? && session.parent_id == parent_id
         next if ArchiveStore.archived?(Session.session_dir(id, state_dir: state_dir))
 
-        dir = Session.session_dir(id, state_dir: state_dir)
-        child(session, SessionRow.build(session, session_dir: dir, owner: OwnerLock.owner(dir), budgets: budgets), cursors,
-              state_dir: state_dir)
+        read_child(session, cursors, budgets, state_dir: state_dir)
       end
       Counts.new(running: children.count { |c| c.state == "running" },
                  waiting: children.count { |c| c.state == "waiting" },
                  unreported: children.count { |c| c.last_reply && !c.reported })
     end
+
+    # #child with its row built here, from its folder.
+    def read_child(session, cursors, budgets, state_dir:)
+      dir = Session.session_dir(session.id, state_dir: state_dir)
+      row = SessionRow.build(session, session_dir: dir, owner: OwnerLock.owner(dir), budgets: budgets)
+      child(session, row, cursors, state_dir: state_dir)
+    end
+    private_class_method :read_child
 
     # @param row [SessionRow] the child's row
     # @param cursors [Hash] the parent's delegates.json

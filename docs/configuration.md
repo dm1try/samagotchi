@@ -2775,7 +2775,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `broadcast.threshold` | `0.5` | | The P(yes) a recipient needs, when the triage host gives logprobs; a plain yes or no is 1 or 0. |
 | `session.idle_exit_minutes` | `30` | yes | An unused worker exits after this; `0` = never. |
 | `session.project_env` | `mise` | | The commands a session's worker runs follow its project: `mise` runs them in the session folder's `mise env`, read once at worker start (`chi sessions restart` picks up a mise.toml edit); `off` doesn't ask mise: the tools keep the env of whoever started the worker (with a chi home, the home's `chi` still goes first on their PATH). See [Project env](sessions.md#project-env). |
-| `session.carry_last_answer` | `true` | | A continue's carry note holds the previous session's last answer after its recap; `false`: the recap only. See [Session chains](sessions.md#session-chains). |
+| `session.carry_last_answer` | `true` | | A continue's carry notes hold the previous session's last answer after its recap; `false`: everything but the answer. See [Session chains](sessions.md#session-chains). |
 | `session.keep_empty` | `false` | | Keep sessions nothing happened in. |
 | `session.split_messages` | `true` | | Save a session's messages in their own file beside `<id>.json` (appended per save); a session read that way stays so. chi 0.201.0 and older show such a session as empty. Set `false` to save new sessions inline. `chi sessions migrate` converts saved sessions; see [sessions.md](sessions.md#messages-file). |
 | `session.max_children` | `4` | | Running delegated sessions one session may have. |

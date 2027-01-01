@@ -12,7 +12,7 @@ require "samagotchi/llm/chat_loop"
 require "samagotchi/llm_context_batch"
 require "samagotchi/objectives_record"
 require "samagotchi/context_candidates"
-require "samagotchi/session_chain"
+require "samagotchi/session_chain/carry_facts"
 require "samagotchi/plugin/context"
 require "samagotchi/broadcast/scope_card"
 require "samagotchi/broadcast/recipients"
@@ -206,7 +206,7 @@ RSpec.describe "Hidden and masked text and the side requests" do
 
   it "6. the continue note's last answer" do
     first_turn = chat.first(chat.index { |entry| entry[:content].to_s.include?(answer_mark) } + 1)
-    last = Samagotchi::SessionChain.last_answer(first_turn)
+    last = Samagotchi::SessionChain::CarryFacts.last_answer(first_turn)
 
     expect(last).to eq("(dropped by the user: old answer)")
   end

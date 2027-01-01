@@ -7,7 +7,7 @@ require_relative "tool_call_parser"
 
 module Samagotchi
   # What the user saw of a model entry's text: the one rule for the continue
-  # note's last answer (SessionChain.last_answer), a check's record of the
+  # note's last answer (SessionChain::CarryFacts.last_answer), a check's record of the
   # agent's own words (ObjectivesCheck) and a bundle's ctx.last_answer. A chat
   # entry's content is that already (its reasoning is the separate :thinking,
   # its calls :tool_calls); a native entry's is the raw response, with its

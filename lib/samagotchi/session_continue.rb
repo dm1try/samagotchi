@@ -10,8 +10,11 @@ require_relative "session_setup"
 require_relative "session_inbox"
 require_relative "session_chain"
 require_relative "session_chain/successor"
+require_relative "session_chain/carry_facts"
+require_relative "session_chain/carry_text"
 require_relative "objectives"
 require_relative "child_move"
+require_relative "children_status"
 require_relative "starting_marker"
 require_relative "context_move"
 require_relative "note_move"
@@ -231,9 +234,9 @@ module Samagotchi
     # Start the next link of a chain: a new session that continues
     # +id_or_ref+ (Session#continues) in its folder, on its model (the name
     # it was typed as, so an alias holds) and with its own setup (SessionSetup),
-    # starting with a context note from chi: the link and the previous
-    # link's recap and last answer (SessionChain.note_text), read after the
-    # recap wait, so a turn that finished in it counts. +model+, when given, is the
+    # starting with context notes from chi: where the previous link's work is
+    # and what was said in it (SessionChain::CarryFacts, CarryText), read after
+    # the recap wait, so a turn that finished in it counts. +model+, when given, is the
     # new link's model instead; an inherited one whose host can't run it any
     # more (gone, disabled, an alias naming another host) falls back to the
     # default with a warning (#model_for). The previous link is archived
@@ -704,7 +707,6 @@ module Samagotchi
         warnings: [choice.warning].compact,
         lines: SessionManager.canonical_notice_lines(retarget: choice.notice, effects: effects, clearing: choice.clearing_notice)
       )
-      recap = RecapStore.read(Session.session_dir(previous.id, state_dir: state_dir))
       start = prompt.to_s.strip.empty? ? nil : prompt
       preview = previous.first_preview if preview.to_s.strip.empty? && start.nil?
       before_spawn = lambda do |link, &save_notices|
@@ -722,7 +724,7 @@ module Samagotchi
         prompt: start, preview: preview, title: previous.title, working_directory: previous.working_directory,
         model_name: choice.model, model_typed: choice.typed || choice.model, resolved_model_name: choice.resolved_model,
         setup: setup, review: previous.review, continues: previous.id,
-        note: SessionChain.note_text(previous, recap: recap, state_dir: state_dir),
+        note: link_notes(previous, move: move, state_dir: state_dir),
         note_source: SessionChain::NOTE_SOURCE, state_dir: state_dir, before_spawn: before_spawn, client_id: client_id,
         notices: notices,
         # The chain's driver, nil too: an agent continuing a session it
@@ -734,6 +736,29 @@ module Samagotchi
       link.moved_context = carried[:context]
       link.opener = SessionChain.opener_for(previous)
       link
+    end
+
+    # The notes the new link starts with, as spawn_session writes them. Read
+    # after the archive: the previous link's worker has left, so its file is
+    # its last word, and its own notes/ still holds a carry note it never
+    # took in. Logged with counts only. Never raises: a failure leaves the
+    # one line that says what it continues.
+    # @return [Array<Hash>] SessionInbox.write_note's text: and carried:
+    private_class_method def self.link_notes(previous, move:, state_dir:)
+      started = monotonic
+      facts = SessionChain::CarryFacts.new(
+        previous, state_dir: state_dir,
+                  delegates: -> { ChildrenStatus.named(previous.id, move, state_dir: state_dir) },
+                  task_lives: ->(id, root) { !SessionManager::RunningTasks.read_task(id, root: root).nil? }
+      )
+      notes = SessionChain::CarryText.notes(facts)
+      Log.info(:worker, "continue_notes", sid: previous.id, bytes: notes.map { |note| note.text.bytesize }.join(","),
+                                          files: facts.files.size, tasks: facts.tasks.size, messages: facts.owner_messages.size,
+                                          ms: ((monotonic - started) * 1000).round)
+      notes.map(&:to_h)
+    rescue StandardError => e
+      Log.warn(:worker, "continue_notes_failed", sid: previous.id, error: e.class.name, msg: e.message)
+      [{ text: SessionChain::CarryText.head(previous) }]
     end
 
     # The model and typed name a continued link uses for an image check.

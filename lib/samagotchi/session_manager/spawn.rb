@@ -56,7 +56,8 @@ module Samagotchi
       #   toolkit.child (Toolkit.configured)
       # @param continues [String, nil] the session this one continues (a
       #   session field; SessionContinue)
-      # @param note [String, nil] a context note the session starts with,
+      # @param note [String, Array<Hash>, nil] a context note the session starts with
+      #   (several, as SessionInbox.write_note's text: and carried:),
       #   from +note_source+: queued before its worker spawns, so its first
       #   turn sees it
       # @param review [SessionReview, nil] an older chi's review session's
@@ -189,7 +190,8 @@ module Samagotchi
             session.seed_images_dropped = dropped
           end
           setup_session_directory(session_dir, session, state_dir: sd)
-          SessionInbox.write_note(session.id, text: note, source: note_source, state_dir: sd) if note
+          notes = note.is_a?(String) ? [{ text: note }] : Array(note)
+          notes.each { |fields| SessionInbox.write_note(session.id, **fields, source: note_source, state_dir: sd) }
           before_spawn&.call(session, &save_notices)
           save_notices.call
           if create_notice_result

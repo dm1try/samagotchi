@@ -13,10 +13,11 @@ module Samagotchi
     HIDDEN = :hidden
 
     # What a side copy loses besides its text: what still holds the
-    # original (images, saved API blocks, thinking, calls, display text) and
+    # original (images, saved API blocks, thinking, calls, display text, a
+    # continue's note's data, a failed turn's facts) and
     # the view's own marks.
     SIDE_DROPPED = %i[images image_counts anthropic_content thinking tool_calls display display_refs
-                      preserve_literals].freeze
+                      preserve_literals carried failed lost].freeze
 
     # The conversation as a side request may read it (messages-edit P2b,
     # design 13): what you or a plugin hid or masked (a drop or a replace

@@ -121,6 +121,7 @@ module Samagotchi
     # @param from_session [String, nil] the sending session, for a peer's note
     # @param objectives [Hash, nil] an objectives note's payload
     #   (Objectives::List#to_payload)
+    # @param carried [Hash, nil] a continue's note's data (ContextNote::KEYS)
     # @param now [Time] the time the file is named and stamped by (a spec's clock)
     # @return [String] the note file's path
     # @raise [NoteRejected] for an empty note or one over 16 KiB (never cut)
@@ -128,7 +129,7 @@ module Samagotchi
     #   folder (deleted since the writer resolved it), which a note would
     #   otherwise bring back as a stray folder (as Session#save skips one)
     def self.write_note(session_id, text:, source: "cli", from_session: nil, from_cwd: nil, state_dir: nil,
-                        objectives: nil, now: Time.now)
+                        objectives: nil, carried: nil, now: Time.now)
       body = checked_text(text)
       sd = state_dir || Session.default_state_dir
       session_dir = Session.session_dir(session_id, state_dir: sd)
@@ -142,7 +143,7 @@ module Samagotchi
       name = "#{now.strftime("%Y%m%d%H%M%S%9N")}-#{SecureRandom.hex(3)}.json"
       path = File.join(notes_dir, name)
       record = { "text" => body, "source" => source.to_s, "from_session" => from_session,
-                 "from_cwd" => from_cwd, "created_at" => now.iso8601, "objectives" => objectives }.compact
+                 "from_cwd" => from_cwd, "created_at" => now.iso8601, "objectives" => objectives, "carried" => carried }.compact
       AtomicFile.write(path, JSON.generate(record))
       path
     end
@@ -178,7 +179,7 @@ module Samagotchi
     end
 
     # @return [Hash, nil] {note_id:, text:, source:, from_session:, from_cwd:,
-    #   created_at:}, with an objectives note's objectives: and its header:
+    #   created_at:}, with a continue's carried:, with an objectives note's objectives: and its header:
     #   (ContextNote.message takes them), or nil for a file that holds no
     #   usable note
     def self.read_note(note_file)
@@ -189,6 +190,7 @@ module Samagotchi
       note = { note_id: File.basename(note_file).sub(/\.json(\.processing)?\z/, ""), text: text,
                source: data["source"].to_s.empty? ? "cli" : data["source"].to_s,
                from_session: data["from_session"], from_cwd: data["from_cwd"], created_at: data["created_at"] }
+      note[:carried] = data["carried"] if data["carried"].is_a?(Hash)
       return note unless data["objectives"].is_a?(Hash)
 
       note.merge(objectives: data["objectives"], header: ContextNote::OBJECTIVES_HEADER)

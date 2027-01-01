@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require "json"
+require "samagotchi/context_note"
+require "samagotchi/participant_turns"
 require "samagotchi/web/participant_view"
 require "samagotchi/bridge/audience_text_guard"
 
@@ -450,6 +452,24 @@ RSpec.describe Samagotchi::Web::ParticipantView do
       shown = described_class.messages(list, viewer)
       expect(shown.map { |message| message["verify"] }).to eq([true, true, nil, nil])
       expect(JSON.generate(shown)).not_to include("the secret claim")
+    end
+  end
+
+  # A continue's notes hold the owner's messages, folders and tasks
+  # (SessionChain::CarryText), and the same as data: from the saved messages
+  # on, none of it reaches a participant.
+  describe ".messages, the notes of a continued session" do
+    it "shows neither their text nor their data" do
+      data = { "messages" => [{ "text" => "OWNER-DATA", "at" => nil, "from" => "3fa2c1d0" }], "files" => [{ "path" => "/OWNER-FILE" }] }
+      saved = ["work: /OWNER-FOLDER", "said: OWNER-WORDS"].each_with_index.map do |text, index|
+        Samagotchi::ContextNote.message(note_id: "n#{index}", text: text, source: "session chain", carried: data)
+      end
+      saved += [{ role: "user", content: "hello", turn_id: "t1" }, { role: "model", content: "Hi." }]
+
+      shown = described_class.messages(Samagotchi::ParticipantTurns.display(saved, cwd: "/home/o/proj"), viewer)
+
+      expect(shown.map { |message| message["content"] }).to eq(["hello", "Hi."])
+      expect(JSON.generate(shown)).not_to match(/OWNER|carried/)
     end
   end
 
