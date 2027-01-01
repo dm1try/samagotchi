@@ -1431,6 +1431,27 @@ RSpec.describe Samagotchi::SessionCommands do
         expect(out).to include("    git-rebase: no asks by this judge (other judges: 1)")
       end
 
+      it "with message approvals on, says a short record's rule passes when your message asked for it" do
+        judged("git-push", 1, model: "q8")
+        system_one_log.judgment(session_id: session.id, rule: "git-push", p: 0.93, model: "q8", decision: "auto", via: "message", asked_p: 0.97)
+        judged("git-tag", 1, model: "q8")
+        judged("git-reset", 1, model: "q8")
+        judged("chi-broadcast", 1, model: "q8")
+        allow(Samagotchi::Config).to receive(:get).with("guardrails.system_one.rules").and_return("git-push|git-tag|chi-broadcast")
+        expect(commands.run("/guardrails").output).to match(/^    git-push: asks=2, .*, clean 2 of 5: asks you$/)
+
+        %w[audit on].each do |setting|
+          allow(Samagotchi::Config).to receive(:get).with("guardrails.system_one.message_approval").and_return(setting)
+          out = commands.run("/guardrails").output
+          push, tag = setting == "on" ? ["clean 2 of 5 (1 by message): asks you, unless your message asked for it", "clean 1 of 5: asks you, unless your message asked for it"] : ["clean 2 of 5: asks you", "clean 1 of 5: asks you"]
+          expect(out).to match(/^    git-push: asks=2, .*, #{Regexp.escape(push)}$/)
+          expect(out).to match(/^    git-tag: asks=1, .*, #{Regexp.escape(tag)}$/)
+          # Never by message: not listed, and a rule System 1 never answers.
+          expect(out).to match(/^    git-reset: asks=1, .*, clean 1 of 5: asks you$/)
+          expect(out).to match(/^    chi-broadcast: asks=1, .*, clean 1 of 5: asks you$/)
+        end
+      end
+
       it "shows the whole record while the judge isn't known, with no request" do
         settings["system_one.model"] = "served"
         allow(Samagotchi::Config).to receive(:get).with("system_one.model").and_return("served")
