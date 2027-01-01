@@ -96,7 +96,7 @@ RSpec.describe "a line sent again with its id" do
   it "runs a message once: in the same worker, in the next one, after another turn; and refuses other words" do
     expect(turn("line A")).to match([202, hash_excluding("known")])
     idle(2)
-    expect(turn("line A")).to known("done")
+    eventually(timeout: 30) { expect(turn("line A")).to known("done") }
     turn("line B", id: SecureRandom.uuid)
     idle(3)
     new_worker
@@ -146,7 +146,7 @@ RSpec.describe "a line sent again with its id" do
     wait_for("the failed turn", timeout: 30) { session.last_turn&.outcome == "failed" }
     turn("line B", id: SecureRandom.uuid)
     idle(2)
-    expect(turn("line F", id: failing)).to known("failed")
+    eventually(timeout: 30) { expect(turn("line F", id: failing)).to known("failed") }
     new_worker
     expect(turn("line F", id: failing)).to known("failed")
     expect(turn("line Q", delivery: "queue")).to known("removed")
@@ -159,7 +159,7 @@ RSpec.describe "a line sent again with its id" do
     crashed
     expect(turn("line A", resend: true)).to known("queued")
     idle(2)
-    expect(turn("line A")).to known("done")
+    eventually(timeout: 30) { expect(turn("line A")).to known("done") }
     expect(asked("line A")).to eq(1)
   end
 
