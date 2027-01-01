@@ -2,6 +2,7 @@
 
 require_relative "../paths"
 require_relative "../project_scope"
+require_relative "../projects"
 require_relative "push/attention"
 
 module Samagotchi
@@ -14,28 +15,27 @@ module Samagotchi
       def build(summaries, start_dir:, current_root:)
         start_dir = File.expand_path(start_dir.to_s)
         default_root = ProjectScope.root_for(start_dir)
-        groups = {}
-        summaries.each do |summary|
+        entries = summaries.filter_map do |summary|
           next unless summary.is_a?(Hash) && !summary[:archived]
 
           root = summary[:project_root]
-          next unless valid_root?(root)
+          next unless Projects.valid_root?(root)
 
-          (groups[root] ||= []) << summary
+          { root: root, updated_at: summary[:updated_at], waiting: Push::Attention.waits?(summary) }
         end
-        groups[default_root] ||= [] if valid_root?(default_root)
-        groups[current_root] ||= [] if valid_root?(current_root)
+        groups = Projects.group(entries, extra_roots: [default_root, current_root])
 
-        rows = groups.map do |root, sessions|
+        rows = groups.map do |group|
+          root = group[:root]
           default = root == default_root
           {
-            name: File.basename(root),
+            name: group[:name],
             root: root,
             root_label: Paths.tilde(root),
             dir: default ? start_dir : root,
-            sessions: sessions.size,
-            waiting: sessions.count { |summary| Push::Attention.waits?(summary) },
-            updated_at: sessions.map { |summary| summary[:updated_at] }.compact.max_by(&:to_s),
+            sessions: group[:sessions],
+            waiting: group[:waiting],
+            updated_at: group[:updated_at],
             default: default,
             current: root == current_root
           }
@@ -43,11 +43,6 @@ module Samagotchi
         defaults, others = rows.partition { |row| row[:default] }
         defaults + others.sort_by { |row| [row[:updated_at].to_s, row[:root]] }.reverse
       end
-
-      def valid_root?(root)
-        root && File.directory?(root) && ProjectScope.root_for(root) == root
-      end
-      private_class_method :valid_root?
     end
   end
 end
