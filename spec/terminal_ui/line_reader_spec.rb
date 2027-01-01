@@ -55,6 +55,26 @@ RSpec.describe Samagotchi::TerminalUI::LineReader do
     expect(items(reader([error, 9.0]))).to eq([])
   end
 
+  it "puts a line back right after its Enter, while Reline still shows it; never over another text" do
+    reads = Queue.new
+    typed = Queue.new
+    reader = described_class.new(sink, prompt: -> { "> " }, read: ->(_prompt, prefill) { reads << prefill; typed.pop })
+    shown = "/continue yes"
+    allow(reader).to receive(:typed_text) { shown }
+    reader.start
+    reads.pop(timeout: 2)
+    typed << "/continue yes"
+    sink.pop(timeout: 2)
+
+    expect(reader.prefill("/continue yes")).to be(false)
+    expect(reader.put_back("/continue yes")).to be(true)
+    wait_for("the line back in the read", timeout: 2) { reads.pop(timeout: 0.05) == "/continue yes" }
+    shown = "typed since"
+    expect(reader.put_back("/continue yes")).to be(false)
+  ensure
+    reader.stop
+  end
+
   it "takes a reprompt and a stop inside a read as before, with no failure told" do
     entered = Queue.new
     held = Queue.new

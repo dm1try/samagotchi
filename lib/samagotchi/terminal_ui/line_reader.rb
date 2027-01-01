@@ -89,6 +89,17 @@ module Samagotchi
         true
       end
 
+      # #prefill for a line refused right after its Enter: until the next
+      # read opens, Reline still shows that very line, which isn't typed text.
+      # @return [Boolean] whether the text went in
+      def put_back(text)
+        return prefill(text) unless typed_text.to_s.strip == text.strip
+
+        @prefill = text
+        reprompt
+        true
+      end
+
       def stop
         return unless @thread&.alive?
 
@@ -104,6 +115,7 @@ module Samagotchi
         # just restarts it). The mask is also inherited from #start.
         Thread.handle_interrupt(Reprompt => :never, Stop => :never) do
           loop do
+            drop_pending_reprompt
             @current = @prompt.call
             prefill = @prefill
             @prefill = nil
@@ -125,6 +137,14 @@ module Samagotchi
           end
         end
       rescue Stop
+        nil
+      end
+
+      # One that came between two reads: the read about to start is the new
+      # one already, and restarting it would lose the prefill it took.
+      def drop_pending_reprompt
+        Thread.handle_interrupt(Reprompt => :immediate) { Thread.pass }
+      rescue Reprompt
         nil
       end
 
