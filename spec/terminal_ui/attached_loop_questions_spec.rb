@@ -76,7 +76,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "questions" do
 
     wait_for("the note Step limit") { screen.slots[:notes]&.any? { |line| line.include?("Step limit") } }
     expect(screen.slots[:notes].join("\n")).to include("Enter or yes = Continue")
-    expect(prompts.last).to eq("? ")
+    wait_for("the question prompt") { prompts.last == "? " }
     typed << ""
     wait_for("the line → Continue") { screen.lines.any? { |line| line.include?("→ Continue") } }
     # The worker's events for that answer: the old offer's slot doesn't come back, nor its own line.
