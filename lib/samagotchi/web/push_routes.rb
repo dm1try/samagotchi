@@ -17,7 +17,7 @@ module Samagotchi
       PUSH_BODY_LIMIT = 8192
       # A presence report's +slow_open+ (slow_open.js): its numbers, and the
       # most one may say.
-      SLOW_OPEN_COUNTS = %w[ms wait_ms read_ms draw_ms events bytes tries].freeze
+      SLOW_OPEN_COUNTS = %w[ms wait_ms read_ms draw_ms events sent_bytes tries].freeze
       SLOW_OPEN_MOST = 1_000_000_000
 
       private

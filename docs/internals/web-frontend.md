@@ -1695,6 +1695,27 @@ uses `latest.js`.
 - A participant's page uses `data.js api` too: a 401 (their link ended) goes to `participant_main.js linkEnded`
   (`onAuthLost` set again by app.js), never the owner's signed-out banner.
 
+## Compressed answers
+
+`App#call` passes every answer through `Web::Compression`: a GET or HEAD answer of 4 KB or more in JSON, JS, CSS or HTML
+goes out gzipped when the request's `Accept-Encoding` takes it (`Vary`, the new `Content-Length`, a weak `ETag`: a file is the
+same whichever way it was sent). No route does it itself. Streams, images and anything already encoded stay as they are.
+A client that doesn't ask (curl) gets the plain bytes. `chi --remote` does ask, as Ruby's `Net::HTTP` sends
+`Accept-Encoding` by itself, and unpacks it by itself too.
+
+- **Loopback isn't left out**: Tailscale Serve and an auth proxy reach chi web from 127.0.0.1. So the level is the
+  cheapest one, about 10 ms for 1.6 MB and 0.3 ms for 50 KB (M5); a whole first load of the page's files costs about 25 ms.
+- **What a length can tell (BREACH)**: a compressed length leaks a secret to someone who can do three things at once: put
+  text into the same answer as the secret, make the browser read it again and again with new text, and see the encrypted
+  sizes. chi web's tokens are in cookies and headers, never in the body of a GET; the answers that hand out a new token or link are
+  POSTs, which aren't compressed. Another website can't make the browser read `/api/*` (`App#cross_site?`), and the page itself echoes
+  only folders that exist. One person could come close to all three: a participant, whose messages lie beside the
+  owner's tool outputs. So the answers under `/api/sessions/:id` of a session with an invite that still works aren't
+  compressed (`App#compressed`), for the owner and for them.
+- **What stays**: a feed or a web page the agent reads also brings text from outside into a session, beside tool outputs. Its
+  author would need to see the owner's traffic too, and has no say in when the page reads; accepted.
+- A new GET whose body holds a credential beside text from outside belongs in that exception.
+
 ## Streams
 
 | Stream | Opened by | Lifecycle |

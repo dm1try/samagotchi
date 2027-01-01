@@ -26,7 +26,7 @@ test("a slow open is told once, in its parts, with no text of the session", asyn
   page.slow.drawn("s1", await read(page, "s1", { wait: 400, read: 900 }));
   assert.deepEqual(page.told, [], "not before it is painted");
   page.paint(250);
-  assert.deepEqual(page.told, [{ id: "s1", ms: 1550, wait_ms: 400, read_ms: 900, draw_ms: 250, events: 3, bytes: 1200000, tries: 1 }]);
+  assert.deepEqual(page.told, [{ id: "s1", ms: 1550, wait_ms: 400, read_ms: 900, draw_ms: 250, events: 3, sent_bytes: 1200000, tries: 1 }]);
 
   // The same session read again later (a dropped stream): no open.
   assert.equal(page.slow.asked("s1"), null);
