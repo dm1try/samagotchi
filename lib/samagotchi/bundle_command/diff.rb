@@ -11,6 +11,8 @@ module Samagotchi
     # texts and renders them without changing any files.
     class Diff
       PROMPT_LINES = 200
+      LEGACY_WARNING = "chi can't tell which edits are yours because an older chi saved the old text."
+      LEGACY_INSTRUCTION = "keep what is only in the user's file unless the user says otherwise"
 
       def initialize(stdout:)
         @stdout = stdout
@@ -20,6 +22,11 @@ module Samagotchi
         state = MemoryBundle::FileState.of(key, record: prov.record, provenance: prov, target_dir: target_dir, source_dir: nil)
         @stdout.puts "=== #{key} ==="
         return full_memory(prov, state, key) if full
+
+        if state.marked? && legacy_mark?(prov.record, key)
+          print_legacy(state.paths[:current], prov.incoming_path(key), prov.record.version)
+          return
+        end
 
         print_comparison("Your changes", state.paths[:base], state.paths[:current])
         return unless state.marked?
@@ -47,7 +54,8 @@ module Samagotchi
       # is capped at 200 lines. The paths stay in the prompt so a cut diff never
       # hides the complete text from the agent.
       def conflict_prompt(bundle_name, conflicts, expanded_source)
-        version = MemoryBundle::Provenance.new(name: bundle_name).record&.version
+        record = MemoryBundle::Provenance.new(name: bundle_name).record
+        version = record&.version
         lines = [
           "Memory bundle upgrade has conflicts that need interactive resolution.",
           "Bundle: #{bundle_name}",
@@ -55,11 +63,23 @@ module Samagotchi
           "Conflicts (#{conflicts.size} file(s)):"
         ]
         cut = false
+        legacy = false
         conflicts.each do |file_key, info|
           lines << "  - #{file_key}"
           lines << "    old text: #{info[:base]}"
           lines << "    your file: #{info[:current]}"
           lines << "    incoming: #{info[:incoming]} (new bundle version)"
+          if legacy_mark?(record, file_key)
+            legacy = true
+            lines << "    #{LEGACY_WARNING}"
+            result = comparison(info[:current], info[:incoming], max_lines: PROMPT_LINES,
+                                before_role: :current, after_role: :incoming)
+            lines << "    Your file vs the new version (#{version}):"
+            lines.concat(prompt_lines(result, "your file and the new version are the same"))
+            cut ||= result[:truncated]
+            next
+          end
+
           your = comparison(info[:base], info[:current], max_lines: PROMPT_LINES)
           incoming = comparison(info[:base], info[:incoming], max_lines: PROMPT_LINES, after_role: :incoming)
           lines << "    Your changes:"
@@ -73,6 +93,7 @@ module Samagotchi
           lines << "    Both changed:"
           lines.concat(clashes.map { |line| "    #{line}" })
         end
+        lines << "    #{LEGACY_INSTRUCTION}" if legacy
         if cut
           lines << "    One or more diffs were cut at 200 lines; the full files are at the three paths above."
         end
@@ -93,10 +114,23 @@ module Samagotchi
         print_side("New version (#{prov.record.version})", prov.incoming_path(key), :incoming)
       end
 
-      def print_comparison(label, before_path, after_path, after_role: :current, max_lines: Float::INFINITY, headings: true)
-        result = comparison(before_path, after_path, max_lines: max_lines, after_role: after_role, headings: headings)
+      def legacy_mark?(record, key)
+        InstalledBundles::Record.legacy_mark?(record&.files&.fetch(key, nil))
+      end
+
+      def print_legacy(current, incoming, version)
+        @stdout.puts LEGACY_WARNING
+        print_comparison("Your file vs the new version (#{version})", current, incoming,
+                         before_role: :current, after_role: :incoming,
+                         no_changes: "your file and the new version are the same")
+      end
+
+      def print_comparison(label, before_path, after_path, before_role: :old, after_role: :current,
+                           max_lines: Float::INFINITY, headings: true, no_changes: nil)
+        result = comparison(before_path, after_path, max_lines: max_lines, before_role: before_role,
+                            after_role: after_role, headings: headings)
         if !result[:error] && result[:text].empty?
-          @stdout.puts(label == "Your changes" ? "no changes of yours" : "no changes in the new version")
+          @stdout.puts(no_changes || (label == "Your changes" ? "no changes of yours" : "no changes in the new version"))
           return
         end
 
@@ -105,7 +139,7 @@ module Samagotchi
           Array(result[:error]).each { |error| @stdout.puts error }
           if result[:current]
             @stdout.puts "--- Your file (on-disk) ---"
-            @stdout.puts TextDiff.clean(result[:current])
+            @stdout.puts Samagotchi::TextDiff.clean(result[:current])
           end
         else
           @stdout.puts paint(result[:text])
@@ -115,7 +149,7 @@ module Samagotchi
       def print_side(label, path, role)
         @stdout.puts "--- #{label} ---"
         status, text = read(path)
-        @stdout.puts(status == :ok ? TextDiff.clean(text) : read_error(role, status))
+        @stdout.puts(status == :ok ? Samagotchi::TextDiff.clean(text) : read_error(role, status))
       end
 
       def print_clashes(base, current, incoming)
@@ -128,16 +162,20 @@ module Samagotchi
 
       # A comparison is either TextDiff's result or plain sentences. Missing
       # and unreadable files are data here, never exceptions from the command.
-      def comparison(before_path, after_path, max_lines:, after_role: :current, headings: true)
+      def comparison(before_path, after_path, max_lines:, before_role: :old, after_role: :current, headings: true)
         before_status, before = read(before_path)
         after_status, after = read(after_path)
         errors = []
-        errors << read_error(:old, before_status) unless before_status == :ok
+        errors << read_error(before_role, before_status) unless before_status == :ok
         errors << read_error(after_role, after_status) unless after_status == :ok
-        current = after_role == :current && after_status == :ok ? after : nil
+        current = if before_role == :current && before_status == :ok
+                    before
+                  elsif after_role == :current && after_status == :ok
+                    after
+                  end
         return { error: errors, current: current } unless errors.empty?
 
-        TextDiff.unified(before, after, headings: headings, max_lines: max_lines, max_bytes: Float::INFINITY)
+        Samagotchi::TextDiff.unified(before, after, headings: headings, max_lines: max_lines, max_bytes: Float::INFINITY)
       end
 
       def read(path)

@@ -3,10 +3,12 @@
 require "spec_helper"
 require "digest"
 require "fileutils"
+require "json"
 require "stringio"
 require "tmpdir"
 require "yaml"
 require "samagotchi/bundle_command"
+require "samagotchi/text_diff"
 
 # The user-facing bundle diff, using an invented Markdown file: three
 # separate clashes under Steps, one under Gotchas, and two additions in
@@ -102,7 +104,8 @@ RSpec.describe "chi bundle diff" do
 
     expect([err, code]).to eq(["", 0])
     expect(out).to include("Your changes", "What the new version changes (2.0.0)", "Both changed")
-    expect(out).to include("## Steps", "## Gotchas", "Steps: 3 places", "Gotchas: 1 place")
+    expect(out).to include("Your changes:\n## Steps\n@@", "What the new version changes (2.0.0):\n## Steps\n@@")
+    expect(out).to include("## Gotchas", "Steps: 3 places", "Gotchas: 1 place")
     expect(out).to include("+user addition", "+bundle addition")
     expect(out).not_to include("--- base")
   end
@@ -121,6 +124,7 @@ RSpec.describe "chi bundle diff" do
     expect(prompt).to include("Your changes:", "What the new version changes (2.0.0):")
     expect(prompt).to include("-- base one", "+- mine one", "+- bundle one")
     expect(prompt).to include("+user addition", "+bundle addition")
+    expect(prompt).to include("Both changed:", "Steps: 3 places", "Gotchas: 1 place")
     expect(prompt).to include("old text: #{info[:base]}", "your file: #{info[:current]}", "incoming: #{info[:incoming]}")
     expect(prompt).not_to include("current vs incoming preview")
   end
@@ -172,6 +176,27 @@ RSpec.describe "chi bundle diff" do
     out, = chi("diff", "demo", "notes.md")
 
     expect(out).to include("Both changed:\nno clashes")
+  end
+
+  it "says when clashes cannot be determined without git" do
+    allow(Samagotchi::MemoryBundle::TextMerge).to receive(:find_git).and_return(nil)
+
+    out, = chi("diff", "demo", "notes.md")
+
+    expect(out).to include("couldn't determine clashes (git not found).")
+  end
+
+  it "does not count Changelog entries that merge by themselves as clashes" do
+    info = conflict_info
+    old = "## Changelog\n- one\n"
+    File.write(info[:base], old)
+    File.write(info[:current], "#{old}- mine\n")
+    File.write(info[:incoming], "#{old}- theirs\n")
+
+    out, = chi("diff", "demo", "notes.md")
+
+    expect(out).to include("Both changed:\nno clashes")
+    expect(out).not_to include("Changelog: 1 place")
   end
 
   it "does not cut the command's diffs" do
@@ -232,6 +257,44 @@ RSpec.describe "chi bundle diff" do
 
       expect(diff.send(:paint, "+LASTLIN")).to eq("\e[32m+LASTLIN\e[0m")
     end
+  end
+
+  it "warns about an older chi's uncertain base and compares only the user's file with the new version" do
+    use_legacy_texts
+
+    out, err, code = chi("diff", "demo", "notes.md")
+
+    expect([err, code]).to eq(["", 0])
+    expect(out).to include("chi can't tell which edits are yours because an older chi saved the old text.")
+    expect(out).to include("Your file vs the new version (2.0.0)")
+    expect(out).not_to include("Your changes:", "What the new version changes", "Both changed")
+  end
+
+  it "gives the agent the same legacy-base warning and preservation instruction" do
+    use_legacy_texts
+
+    prompt = conflict_prompt(conflict_info)
+
+    expect(prompt).to include("chi can't tell which edits are yours because an older chi saved the old text.")
+    expect(prompt).to include("Your file vs the new version (2.0.0)")
+    expect(prompt).to include("keep what is only in the user's file unless the user says otherwise")
+    expect(prompt).not_to include("Your changes:", "What the new version changes", "Both changed")
+  end
+
+  def use_legacy_texts
+    info = conflict_info
+    user_text = "shared\nuser only\n"
+    File.write(info[:base], user_text)
+    File.write(info[:current], "#{user_text}user edit\n")
+    File.write(info[:incoming], "shared\nbundle new\n")
+    path = File.join(Samagotchi::MemoryPaths.system_dir, ".bundles", "demo", "manifest.json")
+    raw = JSON.parse(File.read(path))
+    raw.delete("manifest_sha")
+    raw.delete("installed_by")
+    entry = raw.fetch("files").fetch("notes.md")
+    entry.keep_if { |field, _| %w[checksum conflict description].include?(field) }
+    entry["conflict"] = true
+    File.write(path, JSON.pretty_generate(raw))
   end
 
   def conflict_info
