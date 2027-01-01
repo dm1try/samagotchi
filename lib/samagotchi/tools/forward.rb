@@ -35,6 +35,8 @@ module Samagotchi
                 "message: \"previous\""
       NOTE_LABEL = "Note from that session's model:"
       LOOK_FIRST = "Don't forward it again before you looked in that session"
+      # A session of a project's used since then is named beside a new one.
+      RECENT_DAYS = 7
       # How much of what was sent the result quotes.
       QUOTE_MAX = 80
       NO_REPLY = "Nothing comes back here: tell your user where it went."
@@ -272,15 +274,33 @@ module Samagotchi
       end
 
       def to_project(given, words)
-        row = ListProjects.find_project(ListProjects.project_rows(@peers), given)
+        entries, = ListProjects.session_entries(@peers)
+        row = ListProjects.find_project(ListProjects.project_rows(@peers, entries: entries), given)
         raise Refused, row.delete_prefix("Error: ") if row.is_a?(String)
 
         session = SessionManager.spawn_session(prompt: words.text, client_id: client_id, working_directory: row[:root],
                                                preview: words.first_line, without_cli_model: true, state_dir: @state_dir)
         sent!(session.id)
-        "Started session #{session.id[0, 8]} in #{Projects.one_line(Paths.tilde(row[:root]))} with your user's message (#{words.quote})."
+        "Started session #{session.id[0, 8]} in #{Projects.one_line(Paths.tilde(row[:root]))} with your user's message (#{words.quote}).#{also_there(entries, row)}"
       rescue SystemCallError => e
         raise Refused, "the session could not be started: #{e.message}"
+      end
+
+      # The newest session the project has already, when the owner may have
+      # meant it: of the last days, or one they stopped.
+      def also_there(entries, row)
+        since = Time.now - (RECENT_DAYS * 86_400)
+        entries.each do |entry|
+          next if entry[:root] != row[:root] || entry[:id] == @peers.session_id
+
+          stopped = Session.stopped_marker?(entry[:id], state_dir: @state_dir)
+          next unless stopped || Time.iso8601(entry[:updated_at].to_s) >= since
+
+          return " That project also has session #{entry[:id][0, 8]} (#{stopped ? "stopped by your user" : "used in the last #{RECENT_DAYS} days"})."
+        end
+        nil
+      rescue ArgumentError # degrade-ok: an odd time in a session file only loses this hint
+        nil
       end
 
       # How +text+ starts, on one line.

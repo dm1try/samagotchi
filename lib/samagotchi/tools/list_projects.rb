@@ -88,6 +88,8 @@ module Samagotchi
         "Error: project '#{Projects.one_line(requested)}' is ambiguous: #{folders}; use a folder from list_projects"
       end
 
+      # The sessions behind the rows, newest first, and how many have no project.
+      # @return [Array(Array<Hash>, Integer)]
       def self.session_entries(peers)
         state_dir = peers.state_dir || Session.default_state_dir
         cache = {}
@@ -101,11 +103,10 @@ module Samagotchi
             outside += 1
             next
           end
-          entries << { root: root, updated_at: session.updated_at, waiting: waiting?(session) }
+          entries << { id: session.id, root: root, updated_at: session.updated_at, waiting: waiting?(session) }
         end
         [entries, outside]
       end
-      private_class_method :session_entries
 
       def self.waiting?(session)
         question = PendingQuestion.from_file(session.pending_question)

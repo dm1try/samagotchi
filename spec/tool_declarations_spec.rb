@@ -2,6 +2,7 @@
 
 require "samagotchi/tool_declarations"
 require "samagotchi/toolkit"
+require "samagotchi/tools/builtins"
 
 # The rendered texts are pinned byte-for-byte by prompt_snapshot_spec; this
 # checks the schema table itself: the built-ins' (plugin tools' schemas are
@@ -20,10 +21,11 @@ RSpec.describe Samagotchi::ToolDeclarations do
       .to match_array(Samagotchi::Tools::Builtins::CLASSES.map { |t| t::NAME })
   end
 
-  it "describes forward in two short sentences, without the word sessions are searched by" do
+  it "describes forward in a few short sentences, without the word sessions are searched by" do
     schema = described_class::TOOL_SCHEMAS.find { |tool| tool[:name] == "forward" }
 
-    expect(schema[:description]).to eq("Pass your user's own message on, word for word, to the project it is for when that isn't this one. " \
+    expect(schema[:description]).to eq("Your user's message is for another project? Pass it on with this, word for word, also after they " \
+                                       "told you which project: don't work in that project's folder from here, unless they ask you to. " \
                                        "It runs there and nothing comes back: tell your user where it went. At most 3 a turn.")
     expect(schema[:description]).not_to match(/session/i)
   end

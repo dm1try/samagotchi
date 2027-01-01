@@ -313,12 +313,30 @@ RSpec.describe Samagotchi::Tools::Forward do
     it "starts a session there on config's model, with no parent, its list name the user's words" do
       said("add 1 bag\nof Brazil")
       expect(forward(project: "coffee_assistant", message: "both", note: "which bag?"))
-        .to eq("Started session #{coffee.id[0, 8]} in #{Samagotchi::Paths.tilde(coffee.working_directory)} with your user's message (\"add 1 bag of Brazil\", \"add 1 bag of Brazil\"). #{go}")
+        .to eq("Started session #{coffee.id[0, 8]} in #{Samagotchi::Paths.tilde(coffee.working_directory)} with your user's message (\"add 1 bag of Brazil\", \"add 1 bag of Brazil\"). " \
+                "That project also has session #{coffee.id[0, 8]} (used in the last 7 days). #{go}")
       expect(spawns.size).to eq(1)
       expect(spawns.first).to include(client_id: "forward:#{hub.id[0, 8]}", working_directory: coffee.working_directory,
                                       preview: "add 1 bag", without_cli_model: true, state_dir: state_dir)
       expect(spawns.first.keys & %i[parent_id delegate driver model_name setup]).to eq([])
       expect(deliveries).to be_empty
+    end
+
+    it "names the newest session that project has already, when it is of the last 7 days or stopped by the user" do
+      also = -> { forward(project: "coffee_assistant", turn: turn(id: SecureRandom.uuid))[/That project.*?\)\./] }
+      aged = lambda do |session, days|
+        path = Samagotchi::Session.session_file(session.id, state_dir: state_dir)
+        File.write(path, JSON.generate(JSON.parse(File.read(path)).merge("updated_at" => (Time.now - (days * 86_400)).iso8601(3))))
+      end
+      expect(also.call).to eq("That project also has session #{coffee.id[0, 8]} (used in the last 7 days).")
+      aged.call(coffee, 8)
+      expect(also.call).to be_nil
+      stop(coffee)
+      expect(also.call).to eq("That project also has session #{coffee.id[0, 8]} (stopped by your user).")
+      newer = make("coffee_assistant")
+      expect(also.call).to eq("That project also has session #{newer.id[0, 8]} (used in the last 7 days).")
+      expect(forward(project: "hub", turn: turn(id: "own"))).not_to include("That project")
+      expect(forward(to: newer.id, turn: turn(id: "s"))).not_to include("That project")
     end
 
     it "refuses a project list_projects doesn't show, in its words" do

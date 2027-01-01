@@ -609,7 +609,7 @@ headers: {"accept":"*/*","content-type":"application/json","session-id":"0000000
       "type": "function",
       "function": {
         "name": "forward",
-        "description": "Pass your user's own message on, word for word, to the project it is for when that isn't this one. It runs there and nothing comes back: tell your user where it went. At most 3 a turn.",
+        "description": "Your user's message is for another project? Pass it on with this, word for word, also after they told you which project: don't work in that project's folder from here, unless they ask you to. It runs there and nothing comes back: tell your user where it went. At most 3 a turn.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -623,7 +623,7 @@ headers: {"accept":"*/*","content-type":"application/json","session-id":"0000000
             },
             "message": {
               "type": "string",
-              "description": "this (default): the message you are answering, without lines added while you work. previous: the one before, when this one only answers you (\"yes\"). both: the two",
+              "description": "One word, never the text itself. this (default): the message you are answering. previous: the one before, when this one only answers you (\"yes\"). both: the two",
               "enum": [
                 "this",
                 "previous",

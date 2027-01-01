@@ -339,13 +339,17 @@ open on the phone. The model passes your message on with `forward`. To tell a se
 `send_note`, to ask one something `ask_session` ([Context notes](#context-notes)); `forward` is for your own words.
 
 - **The words are yours.** `forward` takes them from your turn, never from the model. `message: "this"` (the default) is
-  the message of this turn, `"previous"` the one before it (you answered "yes" or "the coffee one"), `"both"` the two with
-  their times. Lines you add while the turn runs are not in it, and images stay here (the result says how many). The
+  the message of this turn, `"previous"` the one that opened the turn just before (you answered "yes" or "the coffee
+  one"), `"both"` the two with their times. A message that was forwarded here counts as such a one, so a wrong place is
+  put right with "send it to coffee". If anything else came just before (an agent's turn, a line you added to the running
+  turn), it isn't sure what you mean, and the model asks you to write the message again. The result quotes how the sent
+  message starts. Lines you add while the turn runs are not in it, and images stay here (the result says how many). The
   model may add one line of up to 300 characters, sent as "Note from that session's model: …". Together at most 16 KiB.
 - **Only your own turn can forward**: one you started in chi web, a terminal or with `chi send`. An agent's turn, a
   schedule's, a delegate's, a wake and a one-turn run have no message of yours. At most 3 a turn.
 - **Where it goes.** `session:` names a session (a continued one's message goes to its newest link); `project:`, a name or
-  folder from `list_projects`, starts a new session there, on the default model, toolkit and bundles of your config.
+  folder from `list_projects`, starts a new session there, on the default model, toolkit and bundles of your config. The
+  result names the newest session that project has already, if it was used in the last 7 days or you stopped it.
 - **How it runs.** As a turn of its own, after a running one. Its bubble and terminal line say `forwarded <id8>` with the
   session it came from, and the model there reads, above your words, that they are yours, that another session's model chose
   the place and may be wrong, and that it should stop if they are not for this project. It never counts toward
