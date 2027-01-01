@@ -272,7 +272,8 @@ module Samagotchi
     # Whether chi web draws an opening from +client_id+ closed (one row, as
     # a delegate report's): any sender but the owner typing in a chi screen
     # (a web tab, a chi TUI, a participant), their words another session
-    # passed on (forward:), a worker's own first prompt and none (an older chi's, a one-shot's). An id chi doesn't know is closed.
+    # passed on (forward:), a worker's own first prompt and none (an older
+    # chi's, a one-shot's). An id chi doesn't know is closed.
     def closed?(client_id) = sender(client_id).closed
 
     # The client id another session's question carries: session:<id8>.

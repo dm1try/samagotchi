@@ -340,8 +340,8 @@ open on the phone. The model passes your message on with `forward`. To tell a se
 
 - **The words are yours.** `forward` takes them from your turn, never from the model. `message: "this"` (the default) is
   the message of this turn, `"previous"` the one before it (you answered "yes" or "the coffee one"), `"both"` the two with
-  their times. Lines you add while the turn runs are not in it, and images stay here (the result says how many). The model may add one line
-  of up to 300 characters, sent as "Note from that session's model: …". Together at most 16 KiB.
+  their times. Lines you add while the turn runs are not in it, and images stay here (the result says how many). The
+  model may add one line of up to 300 characters, sent as "Note from that session's model: …". Together at most 16 KiB.
 - **Only your own turn can forward**: one you started in chi web, a terminal or with `chi send`. An agent's turn, a
   schedule's, a delegate's, a wake and a one-turn run have no message of yours. At most 3 a turn.
 - **Where it goes.** `session:` names a session (a continued one's message goes to its newest link); `project:`, a name or
