@@ -38,7 +38,8 @@ module Samagotchi
 
         dir = MemoryPaths.project_dir(cwd: row[:root])
         name = content.to_s.strip
-        body, source = if name.empty?
+        named_index = !muted.nil? && !muted.empty? && MutedMemories.index_name?(name) && !MutedMemories.muted?(name, muted)
+        body, source = if name.empty? || named_index
                          [index_text(dir, muted), File.join(dir, "index.md")]
                        else
                          read_named(name, dir, model_key, fallback_model_key, muted)

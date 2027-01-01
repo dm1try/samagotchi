@@ -295,7 +295,9 @@ and injects them into the system prompt as `Project memories` and
 `System memories`. A memory muted for the session (`chi --mute NAME`) has its
 index line dropped there and from a blank-name `memory_read`; reading it by
 name answers `Error: memory 'NAME' is muted for this session` (the other
-names of a comma list are read). Its file and index line are untouched.
+names of a comma list are read). Its file and index line are untouched. A mute of `notes` also hides `notes.<model-key>`,
+including a dotted entry of its own with that name; a full dotted mute hides only itself. The `index` alias applies only when
+`index` is the whole name, not inside a comma list.
 
 These startup index reads are harness-injected context assembly and are not
 rendered as `tool>` activity lines.

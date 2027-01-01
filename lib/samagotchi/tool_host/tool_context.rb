@@ -35,8 +35,8 @@ module Samagotchi
       # Plugin::AgentSwitch (Services#plugin_switch), nil without plugins.
       def plugin_switch = @host.services.plugin_switch
 
-      # memory_read with the session's mutes applied: a blank name (the index)
-      # loses the muted memories' lines; a muted name in a comma list is
+      # memory_read with the session's mutes applied: a blank name or a lone
+      # index loses the muted memories' lines; a muted name in a comma list is
       # refused with its own error line and the rest is read as usual.
       def muted_memory_read(call)
         muted = @host.services.muted_memory_names || []
@@ -45,7 +45,9 @@ module Samagotchi
           Tools::MemoryRead.call(names, scope: call[:scope], model_key: model_key, fallback_model_key: @context.fallback_model_key)
         end
         return read.call(content) if muted.empty?
-        return MutedMemories.filter_index(read.call(content), muted) if content.strip.empty?
+
+        named_index = MutedMemories.index_name?(content) && !MutedMemories.muted?(content, muted)
+        return MutedMemories.filter_index(read.call(content), muted) if content.strip.empty? || named_index
 
         names = Tools::MemoryRead.parse_names(content)
         refused, allowed = names.partition { |name| MutedMemories.muted?(name, muted) }

@@ -188,7 +188,7 @@ module Samagotchi
 
     # The out bundle that installed memory +name+, nil for any other.
     # @return [String, nil]
-    def memory_owner(name) = @memories[MutedMemories.normalize(name)]
+    def memory_owner(name) = @memory_owners[MutedMemories.normalize(name)&.downcase]
 
     # The command words (/btw) that stand for the out bundles: each one's
     # name and what its buttons run (message_actions:).
@@ -215,6 +215,7 @@ module Samagotchi
           memory_keys(standing.record).each { |key| found.delete(key) }
         end
       end
+      @memory_owners = found.transform_keys(&:downcase).freeze
       @memories = found.freeze
     end
 

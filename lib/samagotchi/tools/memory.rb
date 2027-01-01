@@ -203,7 +203,7 @@ module Samagotchi
       # A memory is a flat file in its scope dir: a name with a path in it
       # ("../../x") would read or write outside the memories.
       def self.invalid_name?(name)
-        name.include?("/") || name.include?("\\") || name.include?("..")
+        name.include?("\0") || name.include?("/") || name.include?("\\") || name.include?("..")
       end
 
       def self.invalid_name_error(name)
