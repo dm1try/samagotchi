@@ -2707,7 +2707,7 @@ RSpec.describe Samagotchi::Worker do
         wait_for("the turn to be saved") { saved_messages == ["long task", "calling ls", "a b"] }
       end
 
-      it "holds a parent agent's /continue yes (cli:answer) to guardrails.parent_answers: hard refuses it, a person's goes" do
+      it "holds a parent agent's /more yes (cli:answer) to guardrails.parent_answers: hard refuses it, a person's goes" do
         allow(Samagotchi::Config).to receive(:get).and_call_original
         allow(Samagotchi::Config).to receive(:get).with("guardrails.parent_answers").and_return("hard")
         start_worker(poll_interval: 5)
@@ -2717,10 +2717,10 @@ RSpec.describe Samagotchi::Worker do
         port = JSON.parse(File.read(sidecar))["port"]
         post = lambda do |client_id|
           Net::HTTP.post(URI("http://127.0.0.1:#{port}/session/#{session.id}/command"),
-                         JSON.generate(line: "/continue yes", client_id: client_id), "Content-Type" => "application/json", **bridge_auth(sidecar))
+                         JSON.generate(line: "/more yes", client_id: client_id), "Content-Type" => "application/json", **bridge_auth(sidecar))
         end
         post.call("cli:answer")
-        wait_for("the /continue command to run") { seen.any? { |e| e[:type] == :command_ran } if saw?(:command_ran) }
+        wait_for("the /more command to run") { seen.any? { |e| e[:type] == :command_ran } if saw?(:command_ran) }
         ran = seen.find { |e| e[:type] == :command_ran }
         expect(ran).to include(status: "error")
         expect(ran[:output]).to include("a parent agent may only stop this turn here (guardrails.parent_answers: hard)")
@@ -2840,8 +2840,8 @@ RSpec.describe Samagotchi::Worker do
 
       def port = JSON.parse(File.read(sidecar))["port"]
 
-      def post_command(line, client_id: "tui:9", session_id: session.id, card: nil)
-        body = { line: line, client_id: client_id }
+      def post_command(line, client_id: "tui:9", session_id: session.id, card: nil, enqueued_id: nil)
+        body = { line: line, client_id: client_id, enqueued_id: enqueued_id }.compact
         body[:card] = card unless card.nil?
         Net::HTTP.post(URI("http://127.0.0.1:#{port}/session/#{session_id}/command"),
                        JSON.generate(body), "Content-Type" => "application/json", **bridge_auth(sidecar))
@@ -3784,13 +3784,13 @@ RSpec.describe Samagotchi::Worker do
         wait_for("the canceled turn taken out of the session") { saved_messages.empty? }
       end
 
-      it "refuses !rollback and /continue while a turn runs: at the turn's next iteration boundary" do
+      it "refuses !rollback and /more while a turn runs: at the turn's next iteration boundary" do
         start_worker(poll_interval: 5)
         post_turn("slow")
         expect(next_turn&.first).to eq("slow")
 
         rollback = JSON.parse(post_command("!rollback").body)["command_id"]
-        continue = JSON.parse(post_command("/continue").body)["command_id"]
+        continue = JSON.parse(post_command("/more").body)["command_id"]
         release << true
 
         expect(ran(rollback)).to include(status: "busy", output: "busy: Ctrl-C the turn first, then !rollback")
@@ -4453,7 +4453,7 @@ RSpec.describe Samagotchi::Worker do
         expect(types.index(:command_ran)).to be < types.index(:turn_started)
       end
 
-      describe "/continue" do
+      describe "/more" do
         before do
           allow(engine).to receive(:recap_awaiting_continue=) { |seam| @recap_offer_seam = seam }
           start_worker(poll_interval: 5)
@@ -4462,7 +4462,7 @@ RSpec.describe Samagotchi::Worker do
         end
 
         it "runs the continue turn on yes, for whoever answered" do
-          done = ran(JSON.parse(post_command("/continue yes", client_id: "web:2").body)["command_id"])
+          done = ran(JSON.parse(post_command("/more yes", client_id: "web:2").body)["command_id"])
 
           expect(done).to include(status: "ok")
           wait_for("the second turn to complete") { turns.size >= 2 && events_seen.count { |e| e[:type] == :turn_completed } == 2 }
@@ -4476,9 +4476,22 @@ RSpec.describe Samagotchi::Worker do
           wait_for("the continued turn to be saved") { saved_messages == ["long task", "r1", "OK"] }
         end
 
+        # A page or a terminal of 0.230.0 answers with /continue, and no
+        # enqueued_id; a line typed in the page's composer carries one.
+        it "takes an older page's /continue yes as the answer, and tells one typed in its composer what to type" do
+          typed = ran(JSON.parse(post_command("/continue yes", client_id: "web:2", enqueued_id: Samagotchi::SessionInbox.new_enqueued_id).body)["command_id"])
+          expect(typed).to include(status: "error", output: Samagotchi::TurnFlow::RENAMED_WORDS)
+          sent = ran(JSON.parse(post_command("/continue yes", client_id: "cli:send").body)["command_id"])
+          expect(sent).to include(status: "error", output: Samagotchi::TurnFlow::RENAMED_WORDS)
+          expect(seen.map { |e| e[:type] }).not_to include(:continue_resolved)
+
+          expect(ran(JSON.parse(post_command("/continue yes", client_id: "web:2").body)["command_id"])).to include(status: "ok")
+          wait_for("the second turn to complete") { turns.size >= 2 && events_seen.count { |e| e[:type] == :turn_completed } == 2 }
+        end
+
         it "brings an archived session back when a user answers it" do
           Samagotchi::ArchiveStore.archive(session.id, state_dir: tmpdir)
-          ran(JSON.parse(post_command("/continue no", client_id: "web:2").body)["command_id"])
+          ran(JSON.parse(post_command("/more no", client_id: "web:2").body)["command_id"])
 
           # Un-archived after command_ran and the session's save: wait for it.
           eventually { expect(Samagotchi::ArchiveStore.archived?(session_dir)).to be(false) }
@@ -4487,7 +4500,7 @@ RSpec.describe Samagotchi::Worker do
         it "tells the recap an offer is open, and records activity when no ends it, so a new recap follows" do
           expect(@recap_offer_seam.call).to be(true)
           seq = engine.activity_seq
-          ran(JSON.parse(post_command("/continue no").body)["command_id"])
+          ran(JSON.parse(post_command("/more no").body)["command_id"])
 
           expect(@recap_offer_seam.call).to be(false)
           # Recorded after command_ran and the session's save: wait for it.
@@ -4495,7 +4508,7 @@ RSpec.describe Samagotchi::Worker do
         end
 
         it "keeps the interrupted turn on no, with a note (D3)" do
-          done = ran(JSON.parse(post_command("/continue no").body)["command_id"])
+          done = ran(JSON.parse(post_command("/more no").body)["command_id"])
 
           expect(done).to include(output: "turn not continued; its work so far stays (!rollback erases it)", changed: ["messages"])
           expect(seen.find { |e| e[:type] == :continue_resolved }).to include(decision: "abort", client_id: "tui:9")
@@ -4503,19 +4516,19 @@ RSpec.describe Samagotchi::Worker do
         end
 
         it "asks again on anything else, with the offer still open" do
-          done = ran(JSON.parse(post_command("/continue maybe").body)["command_id"])
+          done = ran(JSON.parse(post_command("/more maybe").body)["command_id"])
 
           expect(done).to include(status: "error", output: "answer yes, no, or no, <reason>")
           expect(seen.map { |e| e[:type] }).not_to include(:continue_resolved)
         end
 
-        # POST /answer's /continue reaches Bridge#queue_command, which has no
+        # POST /answer's /more reaches Bridge#queue_command, which has no
         # intake check (WorkerInbound queues through it on the loop thread as
         # the worker leaves): it must start no thread the Engine's shutdown
         # could miss. Every form of it runs on the loop, idle or mid-turn.
-        it "runs an answer's /continue on the loop, never on an anytime or private thread" do
+        it "runs an answer's /more on the loop, never on an anytime or private thread" do
           registry = engine.command_registry
-          ["/continue yes", "/continue no", "/continue no, too slow"].each do |line|
+          ["/more yes", "/more no", "/more no, too slow"].each do |line|
             expect([registry.anytime?(line), registry.mid_turn(line), registry.private_command?(line)])
               .to match([false, satisfy { |policy| policy != :anytime }, false])
           end
@@ -4529,17 +4542,17 @@ RSpec.describe Samagotchi::Worker do
 
           expect(answer.code).to eq("200")
           wait_for("the continue to resolve") { events_seen.any? { |e| e[:type] == :continue_resolved } }
-          queued = seen.find { |e| e[:type] == :command_queued && e[:line].to_s.start_with?("/continue") }
+          queued = seen.find { |e| e[:type] == :command_queued && e[:line].to_s.start_with?("/more") }
           expect(queued).not_to include(:anytime)
           expect(engine).not_to have_received(:spawn_anytime)
           expect(engine).not_to have_received(:spawn_private)
         end
       end
 
-      # The worker's pass found no command, then the answer's /continue yes
+      # The worker's pass found no command, then the answer's /more yes
       # and a prompt both came in before it listed the input files (a slow
       # pass under parallel load): the command queued first still runs first.
-      it "runs an answer's /continue queued before a prompt first, though both came in after the pass looked for commands" do
+      it "runs an answer's /more queued before a prompt first, though both came in after the pass looked for commands" do
         start_worker(poll_interval: 5)
         inbound = @worker.instance_variable_get(:@inbound)
         armed = false
@@ -4622,10 +4635,10 @@ RSpec.describe Samagotchi::Worker do
           expect(Samagotchi::ReplyWait.newest_reply(session.id, state_dir: tmpdir)).to be_nil
         end
 
-        it "runs the continue turn on Continue, as a card's /continue yes for whoever answered" do
+        it "runs the continue turn on Continue, as a card's /more yes for whoever answered" do
           expect(post_answer(["Continue"]).code).to eq("200")
 
-          done = continue_ran("/continue yes")
+          done = continue_ran("/more yes")
           expect(done).to include(status: "ok", client_id: "web:2", card: true)
           wait_for("the second turn to complete") { events_seen.count { |e| e[:type] == :turn_completed } == 2 }
           expect(seen.find { |e| e[:type] == :continue_resolved }).to include(decision: "resume", client_id: "web:2")
@@ -4673,7 +4686,7 @@ RSpec.describe Samagotchi::Worker do
           end
           expect(post_answer(["Stop"], freeform: "enough for now", client_id: "cli:answer").code).to eq("200")
 
-          expect(continue_ran("/continue no, enough for now")).to include(status: "ok")
+          expect(continue_ran("/more no, enough for now")).to include(status: "ok")
           result = waited.value
           expect(result.to_h).to include(status: :no_reply, outcome: "not_continued")
           expect(Samagotchi::ParentReport.status(result)).to eq("not_continued")
@@ -4705,8 +4718,8 @@ RSpec.describe Samagotchi::Worker do
           expect(post_answer(["Continue"]).code).to eq("409")
         end
 
-        it "is withdrawn when a typed /continue answers the offer" do
-          ran(JSON.parse(post_command("/continue no").body)["command_id"])
+        it "is withdrawn when a typed /more answers the offer" do
+          ran(JSON.parse(post_command("/more no").body)["command_id"])
 
           wait_for("the question to be cancelled") { events_seen.any? { |e| e[:type] == :question_cancelled } }
           expect(seen.find { |e| e[:type] == :question_cancelled }).to include(id: question[:id], reason: "answered")
@@ -4721,7 +4734,7 @@ RSpec.describe Samagotchi::Worker do
           started = seen.select { |e| e[:type] == :turn_started }
           expect(started[1]).to include(continue: true)
           expect(started[2]).to include(prompt: "something else")
-          expect(continue_ran("/continue yes")).to include(status: "ok")
+          expect(continue_ran("/more yes")).to include(status: "ok")
         end
 
         it "is withdrawn when a reminder turn drops the offer" do
@@ -4745,7 +4758,7 @@ RSpec.describe Samagotchi::Worker do
           wait_for("the continue question again") { engine.pending_question&.kind == "continue" }
           expect(saved_session.pending_question).to have_attributes(kind: "continue")
           expect(post_answer(["Continue"], id: engine.pending_question.id).code).to eq("200")
-          expect(continue_ran("/continue yes")).to include(status: "ok")
+          expect(continue_ran("/more yes")).to include(status: "ok")
         end
 
         it "is asked again after a continue turn that failed, once" do

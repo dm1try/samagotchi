@@ -228,7 +228,7 @@ module Samagotchi
     end
 
     # POST /session/:id/command: a session command (/model, /models,
-    # !rollback, !cmd, /continue) for the worker to run. 202 = queued (body
+    # !rollback, !cmd, /more) for the worker to run. 202 = queued (body
     # carries the command_id its :command_ran will name), 400 = not a
     # command, 404 = a worker older than the route, 408 = too late.
     # @param card [Boolean] the line is a card's action: its command_queued

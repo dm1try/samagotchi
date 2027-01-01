@@ -597,7 +597,7 @@ test("prompt_restored: a switch during its resync draws nothing in the session o
 test("command_queued: an anytime command's bubble, once; a card's action waits", () => {
   const { page, handlers } = fakePage();
   handlers.command_queued({ anytime: true, line: "/help", command_id: "c1" });
-  handlers.command_queued({ anytime: true, card: true, line: "/continue", command_id: "c2" });
+  handlers.command_queued({ anytime: true, card: true, line: "/more", command_id: "c2" });
   assert.deepEqual(page.names().filter((n) => n === "addCommandBubble").length, 1);
 });
 

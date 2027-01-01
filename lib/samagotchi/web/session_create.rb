@@ -230,7 +230,7 @@ module Samagotchi
       # A create refused before anything spawns, as chi send --new refuses
       # it (SendCommand::ParentGate, the vision check): its first line
       # (+line+, the prompt or an idle one's preview) when it is a parent
-      # agent's /continue yes or a /parent-answers that loosens +values+
+      # agent's /more yes or a /parent-answers that loosens +values+
       # (#parent_gate), and with check_vision: true (its first message
       # brings images) a model known not to take them (422 no_vision).
       # @param previous [Session, nil] a continue's previous link: its model
@@ -250,9 +250,9 @@ module Samagotchi
       end
 
       # A line from chi send (client_id cli:send, or cli:answer for a parent
-      # agent's /continue yes) refused here as chi send refuses it on its own
+      # agent's /more yes) refused here as chi send refuses it on its own
       # machine (SendCommand::ParentGate), held to this server's config.yml:
-      # a parent's /continue yes that guardrails.parent_answers (tightened by
+      # a parent's /more yes that guardrails.parent_answers (tightened by
       # +values+, the targets' own parent_answers) refuses, 403
       # parent_continue_refused; a /parent-answers line that loosens one of
       # +values+, 403 parent_answers_refused (loosening is the user's at a

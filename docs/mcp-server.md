@@ -47,7 +47,7 @@ host isn't left waiting on that call.
 | `chi_wait` | `token` | keeps waiting for a turn that was still running |
 | `chi_answer` | `session`, `question_id`, `option?` / `options?` / `text?` | answers the question a session waits on, then waits |
 
-`chi_ask` with `/continue yes` follows the continued turn: its answer, or a `chi_wait` token while it runs.
+`chi_ask` with `/more yes` follows the continued turn: its answer, or a `chi_wait` token while it runs.
 
 A call waits at most 25 seconds (a `chi_ask` or `chi_answer` 35 in all, under Claude Code HTTP's 60 s). Under `chi
 --remote NAME` (stdio, where no host has a 60 s limit) a session whose worker is slow can take about a minute: the
@@ -70,7 +70,7 @@ with `isError: true` and chi's own words; only an unknown tool is a protocol err
 ## Who the caller is
 
 The host is an agent driving a session, as `chi send --wait` and `chi answer` are (see [chi as a
-sub-agent](sub-agent.md)): its messages go in as an agent's, its answers and a `/continue yes` as `chi answer`'s.
+sub-agent](sub-agent.md)): its messages go in as an agent's, its answers and a `/more yes` as `chi answer`'s.
 So `guardrails.parent_answers` holds it (see [Guardrails](guardrails.md#answers-from-a-parent-agent)): what it may
 pick on an approval or a step-limit question, and whether it may continue a turn that ran out of iterations. The
 page shows its turns as an agent's: on stdio (`chi mcp serve`) named by the host's marker in its environment
@@ -80,7 +80,7 @@ stdio servers it starts is up to Claude Code: without it the host is "agent mcp"
 takes its messages as a visitor's (one header line, counted toward `session.max_wakes`).
 
 `chi_ask` takes a message for the model, not a command: a line starting with `!` (a shell line) or with `/` (a
-session command; `/continue …` is the one exception) is refused. That is narrower than `chi send` on purpose: a
+session command; `/more …` is the one exception) is refused. That is narrower than `chi send` on purpose: a
 host approves an MCP tool once, not each line.
 
 ## Not yet

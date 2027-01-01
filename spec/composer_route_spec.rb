@@ -22,6 +22,7 @@ RSpec.describe Samagotchi::ComposerRoute do
   # fails "covers every core command" until it is listed here.
   CORE_ROUTES = {
     "!rollback" => %w[command command],
+    "/more" => %w[command command],
     "/continue" => %w[command command],
     "/models" => %w[command command],
     "/guardrails" => %w[command command],

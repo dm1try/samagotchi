@@ -45,7 +45,7 @@ module Samagotchi
       end
 
       # The line ran as a session command (/model x): no reply comes. A
-      # /continue yes with an offer standing (an idle session's continue
+      # /more yes with an offer standing (an idle session's continue
       # question, its worker running) is a Reply instead: it waits on the
       # continued turn (#continue_follows?).
       Ran = Data.define(:session_id)
@@ -170,7 +170,7 @@ module Samagotchi
 
       # What a parent agent's line (an MCP host's, chi send's over HTTP) is
       # held to, with no read of this process (an ENV marker, a tty): a
-      # /continue yes always goes in as chi answer's (the worker holds it
+      # /more yes always goes in as chi answer's (the worker holds it
       # to guardrails.parent_answers only then), anything else as chi
       # send's; refused first when the parent policy refuses that continue,
       # or when it is a /parent-answers line loosening a target's own value
@@ -270,7 +270,7 @@ module Samagotchi
 
       def answer_refused(kind, id, message) = Refused.new(kind: kind, session_id: id, message: message)
 
-      # A /continue yes the worker ran as a command, on a session idle with
+      # A /more yes the worker ran as a command, on a session idle with
       # its continue offer standing (start's own_turn, ReplyWait.own_turn)
       # and a worker running it: the offer lives only in that worker's
       # memory, so with none (a new one says nothing to continue) a wait

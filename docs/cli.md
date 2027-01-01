@@ -784,7 +784,7 @@ In an attached terminal:
   once the worker has agreed to exit (without writing a recap), deletes the session for good. When the
   worker stays up, nothing is deleted and the line says why.
 - The prompt stays open while a turn runs; see [Typing during a turn](#typing-during-a-turn).
-- `/model`, `/models`, `/guardrails`, `/continue`, `!rollback` and `!commands` run in the
+- `/model`, `/models`, `/guardrails`, `/more`, `!rollback` and `!commands` run in the
   worker, and every UI sees their output; `/stats` and `/recap` work too. The
   Web UI's composer takes the same commands, and so do `-p "/model x"` and
   `chi send -m "/model x"`. A `/word` the session doesn't know (a path, a
@@ -1543,7 +1543,7 @@ The prompt stays open while a turn runs in an attached terminal:
     `!rollback` the turn left; the others still run. A command still waiting
     when the session's worker stops is answered `dropped` too.
   - Refused: `!rollback` (`busy: Ctrl-C the turn first, then !rollback`),
-    `/continue` and a plugin's command that isn't anytime
+    `/more` and a plugin's command that isn't anytime
     (`busy: wait for the turn to end`). The line goes back into the prompt, so
     Enter runs it once the turn ends.
 
@@ -2117,7 +2117,7 @@ CHI_REMOTE=studio chi peer say claude ab12 --wake --summary "validate x: VERDICT
 - A participant token can send `--image` too: each file uploads to that grant's
   participant image route before the turn is sent.
 - That machine's config.yml decides what it checks for `send` and `answer`:
-  a parent agent's `/continue yes` and options (`guardrails.parent_answers`),
+  a parent agent's `/more yes` and options (`guardrails.parent_answers`),
   a loosening `/parent-answers`, images to a model that can't see them. Each
   target refuses its own (`ab12  refused: …`), where this machine refuses
   before sending to any.
@@ -2518,7 +2518,7 @@ Behavior details:
   prompt and aren't saved. With `chi web --web-host lan` the list is served to
   token holders (`GET /api/history`), as the sessions are.
 - Only real user prompts are persisted.
-- Continue-flow inputs (`yes`, `no`, `no, <reason>`, `/continue`) are not persisted as prompts.
+- Continue-flow inputs (`yes`, `no`, `no, <reason>`, `/more`) are not persisted as prompts.
 - In assist mode, pressing `Tab` on an `@`-prefixed token (for example `@lib/sama`) completes project file and directory paths while preserving the `@` prefix.
 - Press `Tab` twice to cycle/show multiple matching candidates, similar to IRB completion behavior.
 - History read/write errors are ignored so the session continues uninterrupted.
@@ -2637,18 +2637,19 @@ Behavior notes:
   `waiting` in the lists, the web shows a card with Continue and Stop and a reason box (a reason goes with Stop), the
   session card's badge reads `out of steps` and the bell rings ("hit its step limit"). `chi send --wait` exits 3 with
   it and `chi answer --option Continue|Stop` answers it (see [chi as a sub-agent](sub-agent.md)). It can't be
-  dismissed. A new message instead (or a due reminder) drops it and the partial turn stays; a typed `/continue …`
-  answers it too. If the worker exits (a stop, a crash), the offer goes with it.
+  dismissed. A new message instead (or a due reminder) drops it and the partial turn stays; a typed `/more …`
+  (`/more`, `/more no`, `/more no, <reason>`) answers it too. The word was `/continue` until 0.230; typed now, that one
+  says to type `/more`. If the worker exits (a stop, a crash), the offer goes with it.
 - In the attached terminal (`chi --attach`) the question's prompt reads the continue words: Enter alone, `yes`, `y`
-  or `/continue` continue; `no` stops; `no, <reason>` stops and tells the model why; `1` and `2` pick the options.
+  or `/more` continue; `no` stops; `no, <reason>` stops and tells the model why; `1` and `2` pick the options.
 - Continue goes on with the same turn: the model keeps the reasoning (thinking) of the run it continues, on chat and
   native hosts, so a local server's prompt cache stays warm. Continue's text is a steer: on a chat host the reasoning
   starts again from it. See "Reasoning history" in [configuration.md](configuration.md).
 - Stop keeps the interrupted turn's work in the conversation, as a Ctrl-C or a new prompt does, with a note for the
   model that it wasn't continued (or your reason); `!rollback` still erases it.
 - `--non-interactive` (`chi -p`) has nobody to ask: the turn ends there. A `chi send --wait` on a session nobody can
-  answer (an older worker) reports `limit` (exit 1) with how to continue it: `chi send ID -m '/continue yes'`
-  (not under `guardrails.parent_answers: hard`, config.yml's or the session's own: a parent agent's `/continue yes`, sent with `chi send` or typed into a
+  answer (an older worker) reports `limit` (exit 1) with how to continue it: `chi send ID -m '/more yes'`
+  (not under `guardrails.parent_answers: hard`, config.yml's or the session's own: a parent agent's `/more yes`, sent with `chi send` or typed into a
   piped `chi --attach`, is held to it as `chi answer --option Continue` is, and refused there).
 - After `chi bundle install check-in` (it is in no profile), the check-in bundle is off unless its
   `bundles: check-in:` section turns it on ([docs/bundles.md](bundles.md#the-check-in-bundle)). When enabled, its card closes as the turn ends, before the

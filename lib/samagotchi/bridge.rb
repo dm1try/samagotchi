@@ -61,6 +61,7 @@ require_relative "running_now/services"
 require_relative "running_now/shell"
 require_relative "running_now/threads"
 require_relative "running_now/turn"
+require_relative "turn_flow"
 
 module Samagotchi
   # Bridge is an optional HTTP transport that lets an external web / desktop
@@ -799,7 +800,7 @@ module Samagotchi
                 WorkingSet::ITEM_FEATURE, BlockFix::FEATURE, Delivery::AGENT_FEATURE,
                 Delivery::ASK_FEATURE, Delivery::FORWARD_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE, ModelSwitchMark::FEATURE,
                 Delivery::PARTICIPANT_ROLE_FEATURE, WorkerLink::PLUGINS_FEATURE, EditsRoute::FEATURE,
-                RunningRoute::FEATURE, MessageActions::FEATURE].freeze
+                RunningRoute::FEATURE, MessageActions::FEATURE, TurnFlow::MORE_FEATURE].freeze
 
     # The routes, by method and what follows /session/:id/: a handler takes
     # the session id and the request body and returns [headers, status, body].

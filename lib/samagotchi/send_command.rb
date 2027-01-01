@@ -140,12 +140,12 @@ module Samagotchi
         return refuse_local_command(local, options)
       end
 
-      # A parent agent's /continue yes held to guardrails.parent_answers,
+      # A parent agent's /more yes held to guardrails.parent_answers,
       # and a /parent-answers that loosens: refused before anything is sent.
       # Machine-local (the targets' session files, this machine's
       # config.yml): remotely the server's (its /turn and create routes
       # check the line chi send's client_id marks; the worker checks a
-      # CLI_ANSWER /continue again).
+      # CLI_ANSWER /more again).
       unless @access.remote?
         gate = ParentGate.new(options, state_dir: @state_dir, ids: (resolved_ids(options) unless options[:new]))
         if prompt && (refusal = gate.continue_refusal(prompt))
@@ -573,7 +573,7 @@ module Samagotchi
     SENT_COMMAND = "sent as a session command"
 
     # chi send's client id (an agent's, agent:<name>, when one sends:
-    # #agent_name), or chi answer's for a parent agent's /continue yes (the
+    # #agent_name), or chi answer's for a parent agent's /more yes (the
     # worker holds that to its guardrails.parent_answers): an agent's
     # always is one, a marker-less process's when ParentGate says so.
     def client_id_for(prompt)

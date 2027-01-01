@@ -6,7 +6,7 @@ module Samagotchi
   # Where a saved recap sits among the turns a page draws: after the last
   # turn opening it covers (Speaker.turn_opening?, the rule its turns_since
   # count goes by). Its stamp is that opening's id, as a card's is
-  # (Speaker.opening_stamp: a prompt's turn_id, a wake note's, a /continue no
+  # (Speaker.opening_stamp: a prompt's turn_id, a wake note's, a /more no
   # reason line's opening_id), so the page finds the bubble by
   # id, not by counting back (a rollback or a check-in could make the count
   # land a turn off). Read at read time from recap.json's `covered`: the file

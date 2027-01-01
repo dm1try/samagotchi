@@ -401,7 +401,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "answering the continue off
   let(:typed) { Queue.new }
   let(:prompts) { [] }
 
-  it "sends a bare answer as /continue <answer>, an empty one as /continue, and commands as they are" do
+  it "sends a bare answer as /more <answer>, an empty one as /more, and commands as they are" do
     allow(client).to receive(:post_command).and_return(Samagotchi::BridgeClient::Response.new(status: 202, body: '{"command_id":"c1"}'))
     offer = { "type" => "snapshot", "snapshot" => { "messages" => [], "current_turn" => nil, "queued" => [],
                                                     "continue_offer" => { "context" => {}, "no_interrupt" => false } } }
@@ -410,16 +410,19 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "answering the continue off
     thread = Thread.new { attached.run(input: ->(prompt, _prefill) { prompts << prompt; typed.pop }) }
     wait_for("the question prompt") { prompts.last == "? " }
 
-    ["no, too slow", "", "/model", nil].each { |line| typed << line }
+    ["/continue yes", "no, too slow", "", "/model", nil].each { |line| typed << line }
     join!(thread, "the attached loop")
 
     # A command at the offer ran without echo: its line shows as typed.
     expect(screen.lines).to include("? /model")
     expect(screen.lines).not_to include("? no, too slow", "? ")
 
-    expect(client).to have_received(:post_command).with(line: "/continue no, too slow", client_id: "tui:1")
-    expect(client).to have_received(:post_command).with(line: "/continue", client_id: "tui:1")
+    expect(client).to have_received(:post_command).with(line: "/more no, too slow", client_id: "tui:1")
+    expect(client).to have_received(:post_command).with(line: "/more", client_id: "tui:1")
     expect(client).to have_received(:post_command).with(line: "/model", client_id: "tui:1")
+    # The old word is answered here: nothing is sent.
+    expect(client).to have_received(:post_command).exactly(3).times
+    expect(screen.lines).to include(Samagotchi::TurnFlow::RENAMED_WORDS)
   end
 
   it "sends a parent agent's yes at the offer as chi answer's (cli:answer), its no as its own" do
@@ -434,8 +437,8 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "answering the continue off
     ["", "no", nil].each { |line| typed << line }
     join!(thread, "the attached loop")
 
-    expect(client).to have_received(:post_command).with(line: "/continue", client_id: "cli:answer")
-    expect(client).to have_received(:post_command).with(line: "/continue no", client_id: "tui:1")
+    expect(client).to have_received(:post_command).with(line: "/more", client_id: "cli:answer")
+    expect(client).to have_received(:post_command).with(line: "/more no", client_id: "tui:1")
   end
 
   # P3 (H1): a parent attach's /parent-answers goes as chi answer's

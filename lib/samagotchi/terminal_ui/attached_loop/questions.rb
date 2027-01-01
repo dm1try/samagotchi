@@ -42,7 +42,7 @@ module Samagotchi
                                "refused" => "not continued: the participant may no longer run turns" }.freeze
 
         # The offer's choices go; one line says what became of it. Another
-        # UI's answer shows as its command line (web> /continue yes) instead.
+        # UI's answer shows as its command line (web> /more yes) instead.
         def continue_resolved(event)
           @continue_offer = nil
           # Asked as the step-limit question: its line says what became of it.

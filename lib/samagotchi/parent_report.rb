@@ -428,9 +428,9 @@ module Samagotchi
         ran_out = "the turn ran out of iterations#{" (#{result.limit} steps)" if result.limit} before it answered"
         strategy = policy(strategy)
         if strategy.allow?(Guardrails::ParentPolicy::SPEND)
-          "#{ran_out}; #{via.command("send #{session_id} -m '/continue yes'")} continues it, a message drops it"
+          "#{ran_out}; #{via.command("send #{session_id} -m '/more yes'")} continues it, a message drops it"
         else
-          # No /continue yes hint: a parent may not continue it here.
+          # No /more yes hint: a parent may not continue it here.
           "#{ran_out}; continuing it is up to your user (#{strategy.label}), a message drops it"
         end
       else "the turn ended without a reply (canceled, failed or empty)"

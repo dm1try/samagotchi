@@ -185,7 +185,7 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   with `ctx.sessions.read` (the saved file, or a live worker's snapshot), each message read by `ctx.speaker`: the
   owner's (`:owner`) with no kind or `input`, the model's (`:model`) with no kind; never `tool_response`, a steer, a
   system note or `thinking`, a sender's or a plugin's line, nor the user lines chi writes (`:chi`: a kind-less `!cmd`
-  line or `/continue no`'s reason line). **A participant's turn goes whole** (H1, audit r24): from an opening (a
+  line or `/more no`'s reason line). **A participant's turn goes whole** (H1, audit r24): from an opening (a
   message with a `turn_id`, or `turn_start`) that `ctx.speaker` reads as `:participant` to the next opening, their
   prompt, the model's answers and any line merged into it (a live snapshot's merged input has no kind and no
   `turn_id`, so it never ends one: the rule drops more, never less); a participant's line merged into the owner's

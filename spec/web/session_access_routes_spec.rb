@@ -497,12 +497,12 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
       expect(Process).not_to have_received(:spawn)
     end
 
-    it "refuses chi send's loosening /parent-answers and a parent's /continue yes under hard, before anything spawns" do
+    it "refuses chi send's loosening /parent-answers and a parent's /more yes under hard, before anything spawns" do
       parent_answers_config("hard")
 
       expect(create(idle: true, preview: "/parent-answers soft", parent_answers: "standard", client_id: "cli:send"))
         .to match([403, include("error" => "parent_answers_refused", "detail" => Samagotchi::ParentAnswersCommand::REFUSED)])
-      expect(create(idle: true, preview: "/continue yes", client_id: "cli:answer"))
+      expect(create(idle: true, preview: "/more yes", client_id: "cli:answer"))
         .to match([403, include("error" => "parent_continue_refused",
                                 "detail" => include("a parent agent may only stop this turn here"))])
       previous = make(parent_answers: "hard")
@@ -529,13 +529,13 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
   describe "POST /api/sessions/:id/turn: chi send's refusals" do
     def turn(session, body) = call("/api/sessions/#{session.id}/turn", method: "POST", body: body)
 
-    it "refuses chi send's loosening /parent-answers and a parent's /continue yes the session's own level refuses" do
+    it "refuses chi send's loosening /parent-answers and a parent's /more yes the session's own level refuses" do
       parent_answers_config("soft")
       session = make(parent_answers: "hard")
 
       expect(turn(session, { prompt: "/parent-answers soft", client_id: "cli:send" }))
         .to match([403, include("error" => "parent_answers_refused")])
-      expect(turn(session, { prompt: "/continue yes", client_id: "cli:answer" }))
+      expect(turn(session, { prompt: "/more yes", client_id: "cli:answer" }))
         .to match([403, include("error" => "parent_continue_refused", "detail" => include("parent_answers: hard (this session)"))])
       expect(Dir[File.join(dir_of(session), "input", "*")]).to be_empty
     end

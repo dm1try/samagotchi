@@ -64,6 +64,7 @@ RSpec.describe Samagotchi::TerminalUI::RemoteLink do
       expect(link.live_worker).to eq([client, nil])
       expect(client.worker_key).to eq("e2")
       expect(link.queues?).to be(false)
+      expect(link.line_for("/more")).to eq("/continue")
     end
 
     it "gives each reason: stopped, auth refused and too old stop at once; unreachable and worker gone retry" do

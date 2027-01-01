@@ -56,7 +56,7 @@ RSpec.describe Samagotchi::AgentCaller do
       expect(described_class.send_id(name: "claude")).to eq("agent:claude")
     end
 
-    it "sends a parent line's /continue yes as chi answer's, any other id as given" do
+    it "sends a parent line's /more yes as chi answer's, any other id as given" do
       expect(%w[cli:send cli:answer agent:claude].map { |id| described_class.continue_id(id) }).to all(eq("cli:answer"))
       expect(%w[web:ab tui:1 web:unnamed].map { |id| described_class.continue_id(id) }).to eq(%w[web:ab tui:1 web:unnamed])
     end

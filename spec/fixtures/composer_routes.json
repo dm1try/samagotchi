@@ -9,7 +9,7 @@
     "note says why a row differs, or what a UI does past the route. Ruby runs each row with every core command",
     "(SessionCommandCatalog.builtin_registry) as well; a listed name core lacks is a plugin's, matched by its name."
   ],
-  "commands": ["/model", "/continue", "/help"],
+  "commands": ["/model", "/more", "/help"],
   "rows": [
     { "text": "hello", "running": false, "expect": { "kind": "prompt", "text": "hello" } },
     { "text": "hello", "running": true, "expect": { "kind": "prompt", "text": "hello" } },
@@ -51,7 +51,7 @@
 
     { "text": "/model x", "running": false, "expect": { "kind": "command", "text": "/model x" } },
     { "text": "/model", "running": true, "expect": { "kind": "command", "text": "/model" } },
-    { "text": "/continue no, enough", "running": true, "expect": { "kind": "command", "text": "/continue no, enough" } },
+    { "text": "/more no, enough", "running": true, "expect": { "kind": "command", "text": "/more no, enough" } },
     { "text": "/model x", "running": false, "images": 1, "expect": { "kind": "prompt", "text": "/model x" } },
     { "text": "!ls -la", "running": false, "expect": { "kind": "command", "text": "!ls -la" } },
     { "text": "! git status", "running": true, "expect": { "kind": "command", "text": "! git status" } },

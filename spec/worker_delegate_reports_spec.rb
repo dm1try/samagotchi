@@ -482,7 +482,7 @@ RSpec.describe Samagotchi::Worker, "delegate reports" do
         port = JSON.parse(File.read(File.join(parent_dir, Samagotchi::WorkerSidecar::FILE)))["port"]
         continue = lambda do
           Net::HTTP.post(URI("http://127.0.0.1:#{port}/session/#{parent.id}/command"),
-                         JSON.generate(line: "/continue", client_id: "web:tab1"), "Content-Type" => "application/json",
+                         JSON.generate(line: "/more", client_id: "web:tab1"), "Content-Type" => "application/json",
                          **bridge_auth(parent_dir))
         end
 
@@ -495,7 +495,7 @@ RSpec.describe Samagotchi::Worker, "delegate reports" do
         # report with it, so its ring stays for the next turn.
         continue.call
         expect(next_turn.last.map(&:source)).to eq(["delegate_report"])
-        wait_for("the /continue command to run") { drain.any? { |e| e[:type] == :command_ran } }
+        wait_for("the /more command to run") { drain.any? { |e| e[:type] == :command_ran } }
         loop_rounds
         expect(rings.size).to eq(1)
 

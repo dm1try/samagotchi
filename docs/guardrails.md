@@ -366,7 +366,7 @@ which chi's own `execute` and `task_create` export (the session's id) into the
 commands they run. The markers survive a PTY wrapper (`script`, `expect`). A
 person at a terminal with no marker keeps every scope. The same list names an
 agent's `chi send` (`agent:claude`: [driver and
-visitor](sub-agent.md#an-agents-messages-driver-and-visitor)), whose `/continue yes`
+visitor](sub-agent.md#an-agents-messages-driver-and-visitor)), whose `/more yes`
 goes in as `chi answer`'s.
 
 This guards an honest but eager parent, not a hostile one: it is not a
@@ -396,7 +396,7 @@ answer anything, and an answer without the field is the owner's.
 
 A message that is a session command (`/model x`, `!cmd`, `!rollback`) runs as the command only when a person sends
 it: a web tab, an attached chi TUI, `chi send` (yours, or one a model runs from `execute`: the trust model above), a
-session's own first prompt, and `chi answer`'s lines (`cli:answer`: a parent agent's `/continue yes` and
+session's own first prompt, and `chi answer`'s lines (`cli:answer`: a parent agent's `/more yes` and
 `/parent-answers`), which may send any session command, with the same trust as `chi send`.
 `!cmd` runs its shell line with no rule or ask (it is yours), so from anyone else it is refused: a delegating parent's
 task or follow-up, a schedule's firing (both modes), a plugin's message, a context or task wake. Chi web's Bridge answers

@@ -61,7 +61,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "input" do
 
     expect(attached.send(:assist_path_completion_candidates, "/q")).to eq(%w[/queue /quit])
     expect(attached.send(:assist_path_completion_candidates, "/u")).to eq(["/unqueue"])
-    expect(attached.send(:assist_path_completion_candidates, "/mo")).to eq(%w[/model /models])
+    expect(attached.send(:assist_path_completion_candidates, "/mo")).to eq(%w[/model /models /more])
   end
 
   describe "@path on Tab" do

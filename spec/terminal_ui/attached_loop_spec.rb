@@ -772,9 +772,9 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
   it "sends session commands to the worker, which runs them" do
     allow(client).to receive(:post_command).and_return(Samagotchi::BridgeClient::Response.new(status: 202, body: '{"command_id":"c1"}'))
 
-    run_with(["/model x", "/models", "/continue", "!rollback", "!ls"])
+    run_with(["/model x", "/models", "/more", "!rollback", "!ls"])
 
-    ["/model x", "/models", "/continue", "!rollback", "!ls"].each do |line|
+    ["/model x", "/models", "/more", "!rollback", "!ls"].each do |line|
       expect(client).to have_received(:post_command).with(line: line.delete("\\"), client_id: "tui:1")
     end
     expect(screen.lines.grep(/not available/)).to be_empty

@@ -77,7 +77,7 @@ module Samagotchi
   # write_turn_input fallback) and runs the stop-on-disk and idle-exit checks.
   #
   # Session commands (SessionCommands: /model, /models, !rollback, !cmd,
-  # /continue) run on the loop between turns, before any queued prompt. One
+  # /more) run on the loop between turns, before any queued prompt. One
   # taken while a turn runs (at an iteration boundary, or right after the
   # turn) is refused as busy.
   #
@@ -366,7 +366,7 @@ module Samagotchi
           switch_waiting?
       }
       @turn_flow = TurnFlow.new(engine: @engine)
-      # Its question's answer is queued as the matching /continue (the
+      # Its question's answer is queued as the matching /more (the
       # Bridge exists by the time anyone answers).
       @continue_offer = ContinueOffer.new(engine: @engine, event_log: @event_log, turn_state: @turn_state,
                                           question_desk: @question_desk, turn_flow: @turn_flow, run_turn: method(:run_continue_engine_turn),
@@ -610,7 +610,7 @@ module Samagotchi
       # instead of being saved back by its next turn.
       return :stopped if Session.load(@session_id, state_dir: @state_dir).status == Session::STATUS_STOPPED
 
-      # Commands queued before a prompt run first (a /continue sent
+      # Commands queued before a prompt run first (a /more sent
       # before a new prompt still answers the offer).
       return if run_queued_commands
 
@@ -633,7 +633,7 @@ module Samagotchi
       input_files = SessionInbox.find_new_input_files(@session_dir).reject { |file| held_for_offer?(file) }
       return idle_pass if input_files.empty?
       # A command queued since the look above, before these prompts were
-      # written (an answer's /continue yes, then a prompt), still runs
+      # written (an answer's /more yes, then a prompt), still runs
       # first; the next pass takes the prompts.
       return if run_queued_commands
 

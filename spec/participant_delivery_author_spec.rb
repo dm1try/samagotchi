@@ -528,7 +528,7 @@ RSpec.describe "a participant's author on delivery" do
 
       it "holds a participant's turn until the owner answers the offer, then runs it (the offer isn't dropped)" do
         run_out_of_iterations(during: [{ prompt: "is step 3 safe?", author: grant.author, enqueued_id: "p1" },
-                                       { prompt: "/continue no" }])
+                                       { prompt: "/more no" }])
         start_worker
         write_queued(prompt: "long task", now: t0)
 
@@ -575,7 +575,7 @@ RSpec.describe "a participant's author on delivery" do
 
         grants = Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: tmpdir))
         Samagotchi::Participants.revoke(grants, session_id: session.id, id: grant.id, state_dir: tmpdir)
-        write_queued(prompt: "/continue no")
+        write_queued(prompt: "/more no")
 
         expect(pop!(resolved, "the offer's answer")).to include(decision: "abort")
         expect(pop!(dequeued, "the refused turn")).to include(enqueued_id: "p1")
@@ -599,7 +599,7 @@ RSpec.describe "a participant's author on delivery" do
 
         grants = Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: tmpdir))
         Samagotchi::Participants.revoke(grants, session_id: session.id, id: grant.id, state_dir: tmpdir)
-        write_queued(prompt: "/continue yes")
+        write_queued(prompt: "/more yes")
 
         expect(pop!(resolved, "the refused Continue")).to include(decision: "refused", reason: "revoked", client_id: "web:o")
         expect(pop!(notices, "the owner's notice")[:text]).to include(grant.id)

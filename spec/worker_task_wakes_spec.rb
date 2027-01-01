@@ -503,7 +503,7 @@ RSpec.describe Samagotchi::Worker, "task finish wakes" do
     expect(turns).to be_empty
   end
 
-  it "writes a plain note while a continue offer waits, and the offer's /continue still resumes" do
+  it "writes a plain note while a continue offer waits, and the offer's /more still resumes" do
     resumable = instance_double(Samagotchi::LLM::ModelResult, output: "", canceled?: false, resumable?: true, run_start: 3,
                                                               conversation: nil, tool_activity: [])
     allow_any_instance_of(Samagotchi::TurnFlow).to receive(:interrupted_turn_context).and_return({})
@@ -519,8 +519,8 @@ RSpec.describe Samagotchi::Worker, "task finish wakes" do
     loop_rounds
     expect(turns).to be_empty
 
-    send_turn("/continue")
-    prompt, kwargs, = pop!(turns, "the /continue turn", timeout: 15)
+    send_turn("/more")
+    prompt, kwargs, = pop!(turns, "the /more turn", timeout: 15)
     expect(prompt).to be_nil
     expect(kwargs).to include(continue: true)
     expect(kwargs[:origin]&.client_id).not_to start_with("task:")

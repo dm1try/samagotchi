@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- **`/more` goes on after the step limit**, in place of `/continue` (`/more no` stops, `/more no, <reason>` says why). Typed now, `/continue` only tells you to type `/more`; the buttons and `chi answer` are as before. Scripts and agents that send `/continue yes` must send `/more yes`.
+
 ### Fixed
 
 - A context-overflow rollback now tells the next turn which files its tool steps wrote or edited and which tasks still run.

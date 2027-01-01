@@ -67,7 +67,7 @@ module Samagotchi
     # Who wrote +message+ (the module comment's symbols); nil for a non-Hash.
     # A user message is a participant's by its author (any kind), or by a
     # participant source; else by its kind and source. A shell line and
-    # /continue no's reason line are chi's only when they have no kind.
+    # /more no's reason line are chi's only when they have no kind.
     # @return [Symbol, nil]
     def of(message)
       return nil unless message.is_a?(Hash)
@@ -110,7 +110,7 @@ module Samagotchi
       :plugin
     end
 
-    # A kind-less user line chi wrote: a `!cmd` line, or /continue no's
+    # A kind-less user line chi wrote: a `!cmd` line, or /more no's
     # reason line (an opening_id, no turn_id: TurnFlow#abort_continue!).
     def chi_line?(message)
       shell_line?(message) || (message[:opening_id].is_a?(String) && message[:turn_id].nil?)
@@ -211,7 +211,7 @@ module Samagotchi
     end
 
     # An opening's stamp: its turn_id (a prompt's, a wake note's), else its
-    # own opening_id (/continue no's reason line); nil for neither (a line
+    # own opening_id (/more no's reason line); nil for neither (a line
     # an older chi wrote). Where a card (Bridge::CardPlaces) and the recap
     # (RecapPlace) sit.
     # @return [String, nil]

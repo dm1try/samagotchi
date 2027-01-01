@@ -91,7 +91,7 @@ module Samagotchi
     end
 
     # A remote's chi web refused a request for a reason this machine checks
-    # itself before sending (a parent's /continue yes, a loosening
+    # itself before sending (a parent's /more yes, a loosening
     # /parent-answers, images to a model that can't see them): +message+
     # is the server's text, the words chi send uses on its own machine.
     # +code+ is chi web's error code.
@@ -146,7 +146,7 @@ module Samagotchi
     # +setup+ is a SessionSetup for Local, a SetupWords for Remote (the
     # flags as typed: the server checks them against its own config and
     # bundles). +client_id+ (chi send's, or chi answer's for a parent's
-    # /continue yes) and +images+ (images follow) are for a Remote's server,
+    # /more yes) and +images+ (images follow) are for a Remote's server,
     # which checks the first line and the model as chi send checks them
     # here (Local checks before it creates).
     # +driver+: the agent (agent:<name>) chi send --new --driver names its

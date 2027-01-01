@@ -65,7 +65,7 @@ module SessionSetupEntrypoints
 
   # (b) derived from another session (SessionSetup.of), (c) fixed or special.
   OTHER = {
-    continue: { # SessionContinue (chi send --continues, /continue, the web's continue, schedules)
+    continue: { # SessionContinue (chi send --continues, the web's continue, schedules)
       llm_context: :inherited, thinking: :inherited, reasoning_history: :inherited,
       appended_prompt_files: :inherited, preloaded_memory_names: :inherited, muted_memory_names: :inherited,
       toolkit: [:inherited, "Toolkit.of: one from before toolkits is full, not today's default"],
