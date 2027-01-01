@@ -97,16 +97,27 @@ An approval or the model's own question in a turn nobody is there for closes by 
 goes on without the call. **No answer is never an approval.** Nobody is there for a turn when
 
 - a schedule started it, or
-- a sender that is no person started it (another agent, a peer, a finished task, a child's report) in a session an
-  enabled schedule runs against. Schedules chi can't read count as none.
+- a parent session started it (`delegate`) in a turn nobody was there for, or
+- another sender that is no person started it (another agent, a peer, a finished task, a child's report), and one of
+  these is true: an enabled schedule runs against the session (schedules chi can't read count as none), or the session's
+  last turn from a schedule, a parent or a person was one of the two above.
 
 A turn a person started waits for as long as it takes, and so does a Continue a person answered. The step-limit question,
 a cap and any other question of a hook or a bundle always wait.
 
-**A child session's card has no limit yet.** While a turn waits for a child (`delegate`), the child's approval is shown
-in the parent session. That card waits for you as long as it takes, also when a schedule started the parent's turn. The
-parent's turn goes on only when the child's question is closed: by you, or by a limit you set in config.yml
-(`session.unanswered_minutes`), which holds in the child's turns too.
+**A child session's card.** While a turn waits for a child (`delegate`, `delegate_result`), the child's approval is also
+shown in the parent session. Each session's own turn decides about its own card, and only the child decides its question:
+
+- The child's question closes after 30 minutes when nobody was there for the parent's turn that gave it the work. The
+  parent's card closes with it and says "Nobody answered in 30 min: not run". The child goes on without the call, and
+  its reply comes to the parent.
+- You started the child yourself and a scheduled turn waits for it: only the card in the parent closes after 30 minutes.
+  The question stays open in the child until you answer it there. The parent's model reads that it still waits.
+- A turn nobody is there for shows only the card of the child it waits for. Your answer to another child's question is
+  given in that child's session.
+- In a turn you started, the card closes only when the child's question closes (or after the minutes you set for every
+  turn, below).
+- A child's cost cap or another hook's question has no limit, also not as a card in the parent.
 
 [`session.unanswered_minutes`](configuration.md#per-session-settings) changes it: `N` is the limit in every turn, yours
 too; `0` means never, and so does anything that is no whole number (`off`; chi warns about it). It is read at each question, so an edit of config.yml counts from the next one, in a running

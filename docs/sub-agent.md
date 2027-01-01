@@ -258,7 +258,8 @@ answers from any local process.
 ## Things to know
 
 - A question waits for as long as it takes, unless the owner set `session.unanswered_minutes` or an agent's message
-  (`chi send --as NAME`) runs in a session a schedule runs against: there an approval and the model's question close
+  (`chi send --as NAME`) runs in a session a schedule runs against, or in one that a schedule's turn left (no
+  person has written since): there an approval and the model's question close
   after a while and the turn goes on without the call
   ([When nobody answers](guardrails.md#when-nobody-answers)). The worker doesn't idle-exit
   while one is open. `chi sessions list` shows such sessions as `waiting` (`--format json`: `waiting_id` is the question's id);

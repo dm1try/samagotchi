@@ -537,12 +537,19 @@ KernelLoop has its own `Turn` struct, a run's.
   the model. `turn.prepared_settings` (before the hooks) give sampling and thinking, so a hook's switch gets the old
   model's for those; the vision follows the switch (`turn.vision_key`, the model a refusal of images is kept under).
 - **`unattended`**: whether nobody is there for the turn (`UnansweredLimit.unattended?`, asked once in
-  `new_turn_context`): a schedule started it, or a sender that is no person (`ClientId.human?`) did in a session a
-  schedule runs against (`Schedules.runs_against?`: an enabled entry's `head`, or any entry's `pending_session_id`; one
-  quiet read of `schedules.json`, no session listing, false when it can't be read). A person's Continue of such a turn
-  is a person's turn. The two askers whose questions may close by themselves, `GuardrailWiring#request_approval` and
-  `Engine#request_question`, turn it into the question's `closes_after` (`UnansweredLimit.minutes(turn)`, minutes; nil:
-  it waits for good, always so with no turn). A hook's `ask_user`, a cap, a relayed card and the step limit give none.
+  `new_turn_context`): a schedule started it, or a parent whose own turn was unattended did
+  (`ClientId.unattended_delegate?`: `delegate:<parent8>:unattended`, from `PeerView#unattended?`; an older worker reads
+  it as any delegate's), or a sender that is no person (`ClientId.human?`) did while the session's mark is on or in a
+  session a schedule runs against (`Schedules.runs_against?`: an enabled entry's `head`, or any entry's
+  `pending_session_id`; one quiet read of `schedules.json`, no session listing, false when it can't be read). The mark
+  is `Session#unattended` (`UnansweredLimit.mark`): set by the first two, cleared by a person's turn and by an attended
+  parent's, kept by the rest. It covers a child's later turns (a Continue by `chi answer`, a finished task) and those
+  after a one-time schedule fired. A person's Continue of such a turn is a person's turn, and a message that joins a
+  running turn changes nothing. The two askers whose questions may close by themselves,
+  `GuardrailWiring#request_approval` and `Engine#request_question`, turn it into the question's `closes_after`
+  (`UnansweredLimit.minutes(turn)`, minutes; nil: it waits for good, always so with no turn). A relayed approval's card
+  takes the shorter of the child's and its own turn's (`Relay.card`'s `minutes:`). A hook's `ask_user`, a cap, a relayed
+  hook question and the step limit give none.
 - The live bits are objects it holds, not copies: `session` (working-set pins read at call time), `controller`,
   `git` (`Guardrails::GitInfo`, the per-turn git cache).
 - **Down the tool path it is an argument**: `ModelBackend#complete(context:)` → `KernelLoop#run` / `ChatLoop::Run` →
@@ -874,6 +881,12 @@ answer, a dismiss or a watch's close is only ever the open one's.
   (`#nobody_answers?`, asked before the line and again with the floor; the log says `question_not_opened`). An answer, a
   UI's dismiss or a person's message (`Engine#person_here`, from `Worker::SendersPart#user_input`) forgets it, and
   `Engine#input_waiting?(person: true)` exempts; an agent's or a delegating parent's message does neither. Caps, hooks' questions and `#post` have no limit and always show.
+- **A relayed card's end is read from the child, never guessed** (`DelegateRelay.closed`): the parent posts `closed` and
+  the child's desk says how its question stands. 200: still open there. 409 with `unanswered: true`
+  (`QuestionDesk#unanswered?`): nobody answered it in time, not run. Any other 409: closed on the child. No reply: its
+  worker is gone. A card that closed at the child's own limit asks again for up to 2 s, as the two clocks may differ by a
+  look. A card whose limit is only the child's (`counts: false`, in a person's turn) doesn't keep that turn's later cards
+  from being shown.
 - **The open question may be older than the running turn** (a command asked while the session was idle): a UI that joins
   draws the snapshot's top-level `pending_question` when `current_turn` has none.
 - **A close is announced before the next question opens**, also one made on another thread (a dismiss, a standing
