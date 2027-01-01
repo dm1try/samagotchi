@@ -1436,7 +1436,10 @@ ask](#approvals) on the call, is judged and logged but always goes to the user):
    binary file, one over 1 MB), or when the call is a plugin tool's that names
    only arguments, which the judge is not shown, the user is asked. This holds
    with a clean record too: the part that was cut may be the one that pushes;
-6. the judgment's `p` is at least `guardrails.system_one.threshold` (0.8);
+6. the judgment's `p` is at least `guardrails.system_one.threshold` (0.8).
+   That is a number over 0 and up to 1: with any other value (`-1`, `90`, an
+   empty one) nothing passes, and chi warns
+   (`Config::Probability`; `message_approval_threshold` is read the same way);
 7. the rule's record is clean (`SystemOne::Record`, read from the log once per
    ask): at least `guardrails.system_one.min_record` (5) of its asks judged at
    or above the threshold that the user allowed, and none of its **last 20

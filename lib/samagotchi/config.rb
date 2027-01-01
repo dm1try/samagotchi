@@ -17,9 +17,8 @@ module Samagotchi
   autoload :ModelPrice, File.expand_path("model_price", __dir__)
   # Parses the thinking: levels of host and model entries (it needs Config).
   autoload :Thinking, File.expand_path("thinking", __dir__)
-  # One hosts: entry; it needs ConfigFile's readers.
+  # One hosts: entry; one models: entry, and one field found in them. They need ConfigFile's readers.
   autoload :HostConfig, File.expand_path("host_config", __dir__)
-  # One models: entry, and one field found in them; they need ConfigFile's readers.
   autoload :ModelSettings, File.expand_path("model_settings", __dir__)
   autoload :ModelSetting, File.expand_path("model_settings", __dir__)
   # The per-model/host seconds a cut waits (like Thinking for the level).
@@ -43,17 +42,18 @@ module Samagotchi
   # handled by ConfigFile (same file, below), which reads the *same* parsed YAML
   # through ConfigFile.read_yaml so the file is parsed once per change.
   module Config
-    # The checks of system_one.judgments' entries; they need the constants below.
+    # Checks that need the constants below: system_one.judgments' entries, and a threshold's value.
     autoload :Judgments, File.expand_path("config/judgments", __dir__)
+    autoload :Probability, File.expand_path("config/probability", __dir__)
 
-    # invalid: what an enum's or an integer's invalid value falls to, when not
-    # the default (guardrails.parent_answers: the strictest).
+    # invalid: an enum's or integer's fallback for an invalid value, when not the default (guardrails.parent_answers: the strictest).
     # session: true for a key a session may set for itself (chi --set KEY=VALUE,
     # SessionConfig; its value is read through Config.get(key, session:)),
+    # probability: true for a float read by Probability (a bad value lets nothing pass),
     # check: a lambda that takes a typed value and returns nil, or the
     # "takes ..." phrase a refused --set names (recap.sentences' N or N-M).
     Entry = Struct.new(:key, :yaml_path, :type, :default, :expose, :enum_values, :yaml_aliases, :lifecycle, :invalid,
-                       :session, :check, keyword_init: true) do
+                       :session, :check, :probability, keyword_init: true) do
       def env_key
         "SAMAGOTCHI_" + yaml_path.map { |p| p.upcase }.join("_")
       end
@@ -220,13 +220,12 @@ module Samagotchi
       # another. Parsed like rules; [] for none. Others stay whole-rule, so a deny in repo A also holds back repo B.
       Entry.new(key: "guardrails.system_one.repo_rules", yaml_path: %w[guardrails system_one repo_rules], type: :string,  default: "git-merge", expose: %i[config], lifecycle: :next_tool_or_approval),
       # The probability an auto-allow needs, and how many clean records a rule needs before it is trusted.
-      Entry.new(key: "guardrails.system_one.threshold",  yaml_path: %w[guardrails system_one threshold],  type: :float,   default: 0.8,   expose: %i[config], lifecycle: :next_tool_or_approval),
+      Entry.new(key: "guardrails.system_one.threshold",  yaml_path: %w[guardrails system_one threshold],  type: :float,   default: 0.8,   expose: %i[config], probability: true, lifecycle: :next_tool_or_approval),
       Entry.new(key: "guardrails.system_one.min_record", yaml_path: %w[guardrails system_one min_record], type: :integer, default: 5,     expose: %i[config], lifecycle: :next_tool_or_approval),
       # A rule whose record is only too short: whether the message the owner typed for this turn asked for the call, a second
       # question to the judge. off (the default: nothing is asked) | audit (ask and log it, show the card) | on (allow once).
       Entry.new(key: "guardrails.system_one.message_approval", yaml_path: %w[guardrails system_one message_approval], type: :enum, default: "off", expose: %i[config], enum_values: %w[off audit on], lifecycle: :next_tool_or_approval),
-      # The probability that second question needs.
-      Entry.new(key: "guardrails.system_one.message_approval_threshold", yaml_path: %w[guardrails system_one message_approval_threshold], type: :float, default: 0.9, expose: %i[config], lifecycle: :next_tool_or_approval),
+      Entry.new(key: "guardrails.system_one.message_approval_threshold", yaml_path: %w[guardrails system_one message_approval_threshold], type: :float, default: 0.9, expose: %i[config], probability: true, lifecycle: :next_tool_or_approval),
 
       # What every use of System 1 shares: approvals, toolkit suggestions, context candidates and bundles' judgments.
       # The hosts: entry serving /v1/systemone (Splash, or the hosted Jev API); unset: no judgment, so nothing auto-allows.
@@ -591,6 +590,8 @@ module Samagotchi
       # shape warns and falls back (the default; false for a bool; an
       # enum's or an integer's +invalid+ when it has one).
       def coerce(entry, raw)
+        return Probability.read(entry, raw) if entry.probability
+
         coerce!(entry, raw)
       rescue SessionConfig::Error
         case entry.type
@@ -604,8 +605,7 @@ module Samagotchi
           Log.warn(:config, "invalid_value", echo: "Warning: invalid bool for #{entry.key}: #{raw.inspect} — treating as false", key: entry.key)
           false
         else
-          using = entry.invalid ? "using #{entry.invalid}" : "using default"
-          Log.warn(:config, "invalid_value", echo: "Warning: invalid value for #{entry.key}: #{raw.inspect} (allowed: #{entry.enum_values.join(", ")}) — #{using}", key: entry.key)
+          Log.warn(:config, "invalid_value", echo: "Warning: invalid value for #{entry.key}: #{raw.inspect} (allowed: #{entry.enum_values.join(", ")}) — using #{entry.invalid || "default"}", key: entry.key)
           entry.invalid || entry.default
         end
       end

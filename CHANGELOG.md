@@ -27,6 +27,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- With `guardrails.system_one.threshold` at 0, below 0 or empty, System 1 let calls run that it had judged unsafe. The threshold must be over 0 and up to 1 now: with any other value System 1 allows nothing, and chi warns.
 - **System 1 no longer answers for a call it can't see whole.** It reads the first 2,000 characters of a command, a path or a change. A `git push` that stood after a very long commit message was cut off, so the call could run with no card once the rule had a clean record. Now such a call always shows its card. So does an edit whose diff was shortened, and a plugin tool's call that shows only its arguments ([docs/guardrails.md](docs/guardrails.md#answering-for-the-user-on-mode)).
 - A schedule no longer turns itself off, or counts a failure, while its session waits for your answer (an approval, a cost cap, the step limit). It goes on after you answer ([docs/scheduling.md](docs/scheduling.md#the-busy-check)).
 - **An answer to a command's question can no longer approve a tool call.** When a bundle's command asked something while an approval was open, its question took the approval's place, and answering it could allow the waiting call, unseen. Now an answer counts only for the question it was given to, and the second question waits and opens when the first one is closed; a line says so when an approval waits ([docs/guardrails.md](docs/guardrails.md#ask)).

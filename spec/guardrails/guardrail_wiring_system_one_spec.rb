@@ -503,6 +503,16 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
       expect(w.approvals.entries).to be_empty
     end
 
+    it "never allows with a threshold that is no probability, and still writes the line" do
+      allow(Samagotchi::Log).to receive(:warn)
+      [-1, 0, ""].each do |threshold|
+        _, verdict, asked, line = run_on({ "rules" => "git-push", "threshold" => threshold, "min_record" => 5 }, p: 0.02)
+        expect(asked.size).to eq(1)
+        expect(verdict.decided_by).to eq("user")
+        expect(line).to include("decision" => "asked", "p" => 0.02)
+      end
+    end
+
     describe "a call the judge can't see whole" do
       let(:trusted) { { "rules" => "git-push", "threshold" => 0.8, "min_record" => 5 } }
 

@@ -146,6 +146,16 @@ RSpec.describe "GuardrailWiring: an approval given in the message" do
     expect(run_lines("approvals.message", "acted").map { |acted| acted["what"] }).to eq(["asked"])
   end
 
+  it "never allows with a threshold that is no probability: a no would pass" do
+    allow(Samagotchi::Log).to receive(:warn)
+    scores["asked"] = 0.02
+    settings["message_approval_threshold"] = -1
+    expect(ask.decided_by).to eq("user")
+    scores["asked"] = 1.0
+    settings["message_approval_threshold"] = 90
+    expect(ask.decided_by).to eq("user")
+  end
+
   it "in audit asks, writes the score and still shows the card" do
     settings["message_approval"] = "audit"
     expect(ask.decided_by).to eq("user")

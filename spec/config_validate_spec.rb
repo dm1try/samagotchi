@@ -121,6 +121,22 @@ RSpec.describe "Samagotchi::Config.validate_yaml_sections" do
     expect(resolve.call("message_approval", { "message_approval" => "sometimes" })).to eq("off")
   end
 
+  %w[threshold message_approval_threshold].each do |name|
+    it "takes a #{name} over 0 and up to 1; any other lets nothing pass, with a warning" do
+      key = "guardrails.system_one.#{name}"
+      resolve = ->(value) { Samagotchi::Config.resolve(key, file_data: { "guardrails" => { "system_one" => { name => value } } }, env: {}) }
+      echoes = []
+      allow(Samagotchi::Log).to receive(:warn) { |*, echo:, **| echoes << echo }
+      expect([1, 1.0, 0.01, "0.95"].map(&resolve)).to eq([1.0, 1.0, 0.01, 0.95])
+      expect(echoes).to be_empty
+
+      bad = [-1, 0, 0.0, 1.01, 90, "high", "", " ", Float::NAN, Float::INFINITY, [], true]
+      expect(bad.map(&resolve)).to all(be > 1)
+      expect(echoes.size).to eq(bad.size)
+      expect(echoes).to all(include(key, "over 0 and up to 1", "no call passes by it"))
+    end
+  end
+
   it "warns once per old System 1 key, naming the new one and that nothing is judged until it moves" do
     found = problems("guardrails: {system_one: {mode: on, host: splash, model: m, timeout_ms: 1200}}")
     expect(found).to contain_exactly(
