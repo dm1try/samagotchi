@@ -274,5 +274,11 @@
     "delegate": "absent",
     "respawn": "same",
     "continue": "absent"
+  },
+  "unattended": {
+    "fork": "absent",
+    "delegate": "absent",
+    "respawn": "same",
+    "continue": "absent"
   }
 }

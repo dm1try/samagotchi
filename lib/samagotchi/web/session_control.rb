@@ -146,7 +146,9 @@ module Samagotchi
         qid = body["id"].to_s
         return error_response(400, "missing_fields", "id is required") if qid.strip.empty?
 
-        request = once_more_on_late { |client| client.dismiss_question(id: qid) }
+        # As an answer's: only chi answer's own id is passed on.
+        client_id = body["client_id"] == ClientId::CLI_ANSWER ? ClientId::CLI_ANSWER : nil
+        request = once_more_on_late { |client| client.dismiss_question(id: qid, client_id: client_id) }
         relay(id, bridge_client(id), request, what: "the question was not dismissed", cant: "dismiss questions") do |reply|
           case reply.status
           when 200 then json_response(200, { status: "dismissed", session_id: id, id: qid })

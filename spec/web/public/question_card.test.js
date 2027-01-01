@@ -221,6 +221,9 @@ test("a card nobody answered in time says so with its own minutes, never a deny"
   assert.equal(resultText(q, closed), "Nobody answered in 45 min");
   assert.equal(resultText({ ...approval, closes_after: 1 }, closed), "Nobody answered in 1 min: not run");
   assert.equal(resultText({ ...relayed, closes_after: 30 }, closed), "Nobody answered in 30 min: not run");
+  // Only the card closed: the question stays open in the child.
+  const outlived = { ...relayed, closes_after: 30, relay: { ...relayed.relay, outlives_card: true } };
+  assert.equal(resultText(outlived, closed), "Nobody answered here in 30 min: still open in ab12cd34");
   assert.equal(resultText({ ...q, closes_after: undefined }, closed), "Nobody answered in time");
   assert.equal(summaryText({ ...approval, closes_after: 30 }, closed), "execute: git push → Nobody answered in 30 min: not run");
 });

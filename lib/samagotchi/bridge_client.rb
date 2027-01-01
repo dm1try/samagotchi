@@ -165,9 +165,10 @@ module Samagotchi
     # POST /session/:id/question/dismiss: leave the question unanswered.
     # 200 = dismissed, 409 = no longer pending (answered, cancelled, or
     # another question), 404 = a worker older than the route, 408 = too late.
+    # @param client_id [String, nil] as #answer's
     # @return [Response]
-    def dismiss_question(id:)
-      post("question/dismiss", { id: id, deadline: deadline }, read_body: true)
+    def dismiss_question(id:, client_id: nil)
+      post("question/dismiss", { id: id, deadline: deadline, client_id: client_id }.compact, read_body: true)
     end
 
     # POST /session/:id/guardrails/wrong: mark this session's System 1

@@ -485,7 +485,7 @@ The Bridge exposes:
   `parent_answers`: `ParentPolicy.for_session`) is `403 parent_answer_refused` (with its `reason`),
   the question still open. `chi answer` makes the same check first, from the session file.
 - `POST /session/:id/question/dismiss` — leave the question unanswered (an approval: denied);
-  `200`, or `409` when it is no longer pending.
+  `200`, or `409` when it is no longer pending. `client_id: cli:answer` (`chi answer --dismiss`): not a person's.
   A question that nobody answered in time closes by itself: `question_cancelled` with `reason: "unanswered"`, `kind`
   and `waited_s`; an answer after that gets the same `409` ([Two questions at once](engine.md#two-questions-at-once)).
 - `POST /session/:id/guardrails/wrong` — `{id}`: label this session's System 1 auto-allow as
@@ -545,7 +545,8 @@ The Bridge exposes:
   (`{action, relay_id, question_id}`): `opened` / `closed` (with a `reason`) set or clear the
   pending question's `relayed_to` mark (`QuestionDesk#annotate`, `:question_relay`); `answered`
   makes the child ask its parent's Bridge for the answer (`RelayVerifier`) and take it only for
-  this child and the question pending now. `200`, `409` no longer pending, `403` a parent agent's
+  this child and the question pending now. `200` (to `closed`: the question is open here), `409` no longer pending (to
+  `closed` and `answered` with `unanswered: true` when nobody answered it in time), `403` a parent agent's
   pick beyond the child's own `guardrails.parent_answers` and session `parent_answers` (`parent_answer_refused`; the
   relay card in the parent was held to the parent's), `422 relay_unverified` (the question
   stays open).

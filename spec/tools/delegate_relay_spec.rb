@@ -37,6 +37,9 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "approval relay" do
     # foreign: the answer keeps its own id (another question's).
     attr_accessor :answer, :foreign
 
+    # The limit of the parent's turn (RelayPeer#unanswered_minutes).
+    def unanswered_minutes = nil
+
     def initialize
       @cards = []
       @relay_desk = Samagotchi::RelayDesk.new
@@ -204,7 +207,36 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "approval relay" do
     end
     expect(wait).to eq("session: #{child.id}\nstatus: answered\n" \
                        "approval relayed to your user: execute: git push → closed on the child\n---\nanswered there")
-    expect(client.posts.map { |p| p[:action] }).to eq(%w[opened])
+    # The watch asks the child how its question ended.
+    expect(client.posts.map { |p| p.slice(:action, :reason) }).to eq([{ action: "opened" }, { action: "closed", reason: "answered_on_child" }])
+  end
+
+  # What a child says of its question once the card closed unanswered: one on
+  # an older chi says only that it isn't pending (409).
+  it "reads how a card nobody answered ended from the child's answer alone, never guessing that the call wasn't run" do
+    response = ->(status, **body) { Samagotchi::BridgeClient::Response.new(status: status, body: JSON.generate(body)) }
+    ended = lambda do |answer, **opts|
+      allow(client).to receive(:relay).and_return(answer)
+      Samagotchi::Tools::DelegateRelay.closed("unanswered", "it", client: client, relay_id: "r", qid: "q1", **opts).line
+    end
+    leave_it = ". Do not run it yourself or delegate it again in this turn: go on with the work that does not need it, and end your reply " \
+               "with what waits for the user"
+    expect(ended.call(response.call(200))).to eq("it → nobody answered here; it still waits for the user on the child#{leave_it}")
+    expect(ended.call(response.call(409, unanswered: true))).to eq("it → nobody answered in time; the call was not run#{leave_it}")
+    expect(ended.call(response.call(409))).to eq("it → closed on the child")
+    expect(ended.call(response.call(500, error: "bridge_error")))
+      .to eq("it → nobody answered here; the child could not be asked (bridge_error)#{leave_it}")
+    allow(client).to receive(:relay).and_raise(Errno::ECONNREFUSED)
+    expect(Samagotchi::Tools::DelegateRelay.closed("unanswered", "it", client: client, relay_id: "r", qid: "q1").line)
+      .to eq("it → not delivered (the child's worker is gone)")
+  end
+
+  it "tells the model once per result not to run what nobody answered itself" do
+    relay_module = Samagotchi::Tools::DelegateRelay
+    lines = [relay_module::NOT_RUN, relay_module::NOT_SHOWN, relay_module::CLOSED_ON_CHILD].map { |outcome| relay_module.line("it", outcome) }
+    text = described_class.with_outcomes("session: s\nstatus: answered\n---\nok", lines)
+    expect(text).to eq("session: s\nstatus: answered\nit → nobody answered in time; the call was not run\n#{lines[1]}\n#{lines[2]}\n---\nok")
+    expect(text.scan("Do not run it yourself").size).to eq(1)
   end
 
   it "says closed on the child when the child took another answer before the parent's (409)" do

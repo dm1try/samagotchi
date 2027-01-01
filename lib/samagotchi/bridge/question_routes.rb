@@ -134,7 +134,7 @@ module Samagotchi
         return deadline_passed("dismissal") if expired?("dismiss_expired", deadline, sid: session_id, id: qid)
 
         begin
-          dismissed = @question_desk.cancel("dismissed", id: qid)
+          dismissed = @question_desk.cancel("dismissed", id: qid, parent_agent: fetched(parsed, "client_id").to_s == ClientId::CLI_ANSWER)
         rescue QuestionDesk::NotDismissable => e
           # A step-limit question: its answer is Continue or Stop.
           return [{}, 409, { error: "not_dismissable", detail: e.message }]
@@ -179,18 +179,26 @@ module Samagotchi
       end
 
       # The parent's relay card closed unanswered: the mark goes, if it is
-      # still that relay's.
+      # still that relay's. 200: the question is open here (also when the mark
+      # was gone already, or never came). 409: it isn't (or another relay has
+      # it), with unanswered: true when nobody answered it in time.
       def relay_closed(qid, relay_id, reason)
         pending = @question_desk.pending
-        relay = pending&.relayed_to
+        return relay_question_over(qid) unless pending && pending.id.to_s == qid
+
+        relay = pending.relayed_to
         # both-keys: a nested hash, symbols when made and strings after a reload
-        unless pending && pending.id.to_s == qid && relay && (relay[:relay_id] || relay["relay_id"]).to_s == relay_id
+        unless relay.nil? || (relay[:relay_id] || relay["relay_id"]).to_s == relay_id
           return [{}, 409, { error: "question_not_pending", detail: "no question #{qid} relayed by #{relay_id}" }]
         end
-        return [{}, 409, { error: "question_not_pending", detail: "no pending question #{qid}" }] unless @question_desk.annotate(qid, relayed_to: nil, reason: reason)
+        return relay_question_over(qid) unless @question_desk.annotate(qid, relayed_to: nil, reason: reason)
 
         Log.info(:bridge, "relay_closed", sid: @session_id, id: qid, reason: reason)
         [{}, 200, { status: "closed", question_id: qid }]
+      end
+
+      def relay_question_over(qid)
+        [{}, 409, @question_desk.not_pending_body(qid)]
       end
     end
   end

@@ -3345,6 +3345,19 @@ RSpec.describe Samagotchi::Bridge do
         expect(seen).to include(hash_including(type: :question_cancelled, id: id, reason: "dismissed"))
       end
 
+      it "ends the mark that nobody is there, but not when a parent agent dismisses (chi answer)" do
+        start_bridge
+        marks = [{ client_id: "cli:answer" }, {}].map do |from|
+          tool_result = ask_in_turn
+          @session.unattended = true
+          expect(post_dismiss(JSON.generate(id: @engine.pending_question.id, **from)).first).to eq(200)
+          pop!(tool_result, "the tool's result")
+          join!(@turn, "the asking turn")
+          @session.unattended
+        end
+        expect(marks).to eq([true, nil])
+      end
+
       it "answers 409 and leaves the question open for a stale id" do
         start_bridge
         tool_result = ask_in_turn

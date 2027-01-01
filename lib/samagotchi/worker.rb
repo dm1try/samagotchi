@@ -12,6 +12,7 @@ require_relative "events"
 require_relative "session"
 require_relative "session_inbox"
 require_relative "turn_origin"
+require_relative "unanswered_limit"
 require_relative "worker_idle_exit"
 require_relative "background_thread"
 require_relative "degrade"
@@ -864,6 +865,8 @@ module Samagotchi
         # the new parent beside it (Session::PARENT_FILE): this turn's
         # status, its rings and every save from here on say so.
         @session.parent_id = Session.parent_override(@session_id, state_dir: @state_dir) || @session.parent_id
+        # The Engine sets it as the turn starts; a crash before the next save would lose it.
+        @session.unattended = UnansweredLimit.mark(origin, @session.unattended)
         save_session
         KnownInput.mark_taken(@session_dir, origin.enqueued_id, kind: KnownInput::TURN, digest: taken) if taken
         result = @engine.run_turn(@session, prompt, pending_input: pending_input_drain, input_waiting: method(:input_waiting?),

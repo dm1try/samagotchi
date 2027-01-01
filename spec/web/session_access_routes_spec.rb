@@ -596,6 +596,15 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
       expect(bridge).to have_received(:answer).with(id: "q1", selected: ["A"], freeform: nil, client_id: nil).twice
     end
 
+    it "passes on chi answer's client_id of a dismissal only" do
+      allow(bridge).to receive(:dismiss_question).and_return(ok)
+      %w[cli:answer web:abc].each do |client_id|
+        call("/api/sessions/#{session.id}/question/dismiss", method: "POST", body: { id: "q1", client_id: client_id })
+      end
+      expect(bridge).to have_received(:dismiss_question).with(id: "q1", client_id: "cli:answer").once
+      expect(bridge).to have_received(:dismiss_question).with(id: "q1", client_id: nil).once
+    end
+
     it "passes the worker's 403 parent_answer_refused through, and sends once more after a 408 (504 after two)" do
       refused = Samagotchi::BridgeClient::Response.new(
         status: 403, body: '{"error":"parent_answer_refused","reason":"permit","detail":"only Deny can be given here"}'

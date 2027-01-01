@@ -168,8 +168,8 @@ module Samagotchi
 
       # POST …/question/dismiss.
       # @return [BridgeClient::Response]
-      def dismiss_question(id:)
-        post(:dismiss, "question/dismiss", { id: id }, read_timeout: ANSWER_READ_TIMEOUT)
+      def dismiss_question(id:, client_id: nil)
+        post(:dismiss, "question/dismiss", { id: id, client_id: client_id }.compact, read_timeout: ANSWER_READ_TIMEOUT)
       end
 
       # POST …/turn/:enqueued_id/dequeue.

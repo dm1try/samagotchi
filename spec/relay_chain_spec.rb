@@ -156,4 +156,30 @@ RSpec.describe "approval relay, two hops" do
     expect(middle_outcome[:value].line).to end_with("→ closed on the child")
     expect(top_outcome[:value].line).to end_with("→ closed on the child")
   end
+
+  it "closes both cards at the middle's own limit, the leaf's question open: the top is not told that it wasn't run" do
+    stub_const("Samagotchi::UnansweredLimit::UNATTENDED_MINUTES", 0.005)
+    top_engine = worker(top)
+    middle_engine = worker(middle)
+    leaf_engine = worker(leaf)
+    context = Samagotchi::TurnContext.none(id: "t1", session: middle_engine.session, unattended: true)
+    middle_engine.turn_state.begin!(context: context, controller: Samagotchi::CancellationController.new, sink: nil)
+    leaf_answer = in_thread { leaf_engine.open_question(approval) }
+    wait_for("the leaf's question", timeout: 2) { pending_of(leaf) }
+    middle_outcome = in_thread do
+      Samagotchi::Tools::DelegateRelay.call(leaf.id, pending_of(leaf), relay: middle_engine.relay_peer, state_dir: state_dir)
+    end
+    wait_for("the middle's relayed card", timeout: 2) { pending_of(middle)&.relay }
+    top_outcome = in_thread do
+      Samagotchi::Tools::DelegateRelay.call(middle.id, pending_of(middle), relay: top_engine.relay_peer, state_dir: state_dir)
+    end
+
+    wait_for("both relays to end", timeout: 5) { middle_outcome.key?(:value) && top_outcome.key?(:value) }
+    expect(middle_outcome[:value].line).to include("→ nobody answered here; it still waits for the user on the child. Do not run it yourself")
+    expect(top_outcome[:value].line)
+      .to include("→ nobody answered in time there; its own delegate's question may still wait for the user. Do not run it yourself")
+    leaf_engine.answer_question(id: leaf_engine.pending_question.id, selected: ["Allow once"])
+    wait_for("the leaf's answer", timeout: 5) { leaf_answer.key?(:value) }
+    expect(leaf_answer[:value].to_h).to include(selected: ["Allow once"])
+  end
 end

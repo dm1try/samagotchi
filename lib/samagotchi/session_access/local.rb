@@ -315,8 +315,8 @@ module Samagotchi
       end
 
       # The question dismissed on the session's worker; as #answer (worker-side, no hold).
-      def dismiss(id, question_id:)
-        on_worker(id) { |client| client.dismiss_question(id: question_id) }
+      def dismiss(id, question_id:, client_id: nil)
+        on_worker(id) { |client| client.dismiss_question(id: question_id, client_id: client_id) }
       end
 
       # --- sessions

@@ -168,6 +168,18 @@ module Samagotchi
       # The turn in which a question ended unanswered: its later ones with a
       # limit aren't opened (#nobody_answers?), until somebody is there.
       @unanswered_turn = nil
+      # The id of the last question shown that ended so (#unanswered?).
+      @unanswered_id = nil
+    end
+
+    # Whether question +id+ closed because nobody answered it (the last one
+    # that did: a parent's relay asks within a second).
+    def unanswered?(id) = @lock.synchronize { !@unanswered_id.nil? && @unanswered_id == id.to_s }
+
+    # What a parent's relay gets for +id+ when it is no longer pending (409).
+    # @return [Hash]
+    def not_pending_body(id)
+      { error: "question_not_pending", detail: "no pending question #{id}", unanswered: unanswered?(id) || nil }.compact
     end
 
     # @return [Integer] how many questions wait for the open one to close
@@ -187,7 +199,7 @@ module Samagotchi
     # Somebody is there (a person's message came in): the running turn's
     # next questions are shown again after one that nobody answered.
     def person_here
-      @lock.synchronize { @unanswered_turn = nil }
+      @lock.synchronize { somebody_there(person: true) }
     end
 
     # @return [PendingQuestion, nil] the question pending now (a value: it
@@ -238,19 +250,22 @@ module Samagotchi
     #   that reason, announced and returned as a cancel; nil keeps waiting.
     #   An answer or a Stop that came first wins. Asked in line too; not on the
     #   sync-handler path once the question is open.
+    # @param counts [Boolean] false: closes_after: isn't its turn's limit (a
+    #   relayed card's, from its child), so it always shows, and its end
+    #   leaves the turn's later questions alone
     # @return [QuestionAnswer, Hash, String] the answer, or {error:, …}; a
     #   String when a sync handler returned text itself
-    def open_question(fields, watch: nil)
+    def open_question(fields, watch: nil, counts: true)
       turn_id = @turn_id_lookup.call
-      result = open_and_wait(fields, watch)
+      result = open_and_wait(fields, watch, counts)
     ensure
       @closed.call(fields, result, turn_id)
     end
 
-    private def open_and_wait(fields, watch)
+    private def open_and_wait(fields, watch, counts)
       # The turn it is asked in: that one's Stop ends it, also when the turn
       # is gone before this thread looks again.
-      asker = Asker.new(fields: fields, watch: watch, controller: cancel_controller, turn: (@turn_id_lookup.call if fields[:closes_after]))
+      asker = Asker.new(fields: fields, watch: watch, controller: cancel_controller, turn: (@turn_id_lookup.call if counts && fields[:closes_after]))
       ended = nobody_answers?(asker) ? UnansweredLimit::REASON : take_floor(asker)
       return { error: "cancelled", reason: ended } if ended
       # Again with the floor: the question it waited for may have ended so.
@@ -433,7 +448,7 @@ module Samagotchi
         raise NotPending, "question #{pending.status}" unless pending.status.to_s == "pending"
 
         answer = validated_answer(pending, sel, fm, parent_agent: parent_agent, strategy: strategy)
-        @unanswered_turn = nil
+        somebody_there(person: !parent_agent)
 
         if @standing
           # No waiter: cleared here, so a second answer finds none.
@@ -491,10 +506,11 @@ module Samagotchi
     # answer yet) or already closed stays as it is: the first responder wins.
     # @param id [String, nil] cancel only this question (a UI's dismiss
     #   names the one it showed)
+    # @param parent_agent [Boolean] the dismiss is chi answer's, not a person's
     # @return [Boolean] whether it was cancelled (true with none pending and
     #   no id, as before)
     # @raise [NotDismissable] +id+ names a standing question (#post)
-    def cancel(reason = "user", id: nil)
+    def cancel(reason = "user", id: nil, parent_agent: false)
       cancelled_id = @lock.synchronize do
         pending = @pending
         next unless pending
@@ -507,7 +523,7 @@ module Samagotchi
         @pending = pending.with(status: "cancelled")
         @cancel_reason = reason.to_s
         # A UI dismissed the card it showed: somebody is there.
-        @unanswered_turn = nil if id
+        somebody_there(person: !parent_agent) if id
         @announcing << Thread.current
         @cv.broadcast
         pending.id
@@ -570,6 +586,16 @@ module Samagotchi
 
       Log.info(:turn, "question_not_opened", kind: asker.kind, reason: UnansweredLimit::REASON)
       true
+    end
+
+    # A card was answered or dismissed, or a person wrote: the running turn's
+    # next questions are shown again. A person also ends the session's mark,
+    # so its later automatic turns have no limit (UnansweredLimit.mark); the
+    # running turn keeps its own. Under the question lock: the question's
+    # next save has it.
+    def somebody_there(person:)
+      @unanswered_turn = nil
+      session.unattended = nil if person && session
     end
 
     # Its question ended unanswered. Under the question lock.
@@ -803,7 +829,10 @@ module Samagotchi
         closed = @lock.synchronize do
           next false if over?(asker)
 
-          mark_unanswered(asker) if reason == UnansweredLimit::REASON
+          if reason == UnansweredLimit::REASON
+            mark_unanswered(asker)
+            @unanswered_id = @pending.id.to_s
+          end
           @pending = @pending.with(status: "cancelled")
           true
         end

@@ -43,7 +43,7 @@ module Samagotchi
       parent_agent = relay["by"] != "user"
       client_id = "#{ClientId::RELAY_PREFIX}#{parent_id[0, 8]}"
       if answer["dismissed"]
-        return not_pending(question_id) unless @question_desk.cancel("dismissed", id: question_id)
+        return not_pending(question_id) unless @question_desk.cancel("dismissed", id: question_id, parent_agent: parent_agent)
 
         log("relay_answered", relay_id, id: question_id, dismissed: true, by: relay["by"])
         return [{}, 200, { status: "dismissed", question_id: question_id }]
@@ -95,7 +95,7 @@ module Samagotchi
     end
 
     def not_pending(question_id)
-      [{}, 409, { error: "question_not_pending", detail: "no pending question #{question_id}" }]
+      [{}, 409, @question_desk.not_pending_body(question_id)]
     end
 
     def unverified(why, relay_id)

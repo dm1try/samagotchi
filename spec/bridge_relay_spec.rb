@@ -103,6 +103,24 @@ RSpec.describe Samagotchi::Bridge, "approval relay" do
       expect(events.last).to include(type: :question_relay, id: qid, relayed_to: nil, reason: "closed")
     end
 
+    it "answers closed with how the question stands: open (also with no mark to clear), ended, or unanswered in time" do
+      box, qid = ask_child
+      expect(relay("closed", "r-1", qid).status).to eq(200)
+      relay("opened", "r-1", qid)
+      2.times { expect(relay("closed", "r-1", qid).status).to eq(200) }
+      child_engine.answer_question(id: qid, selected: ["Allow once"])
+      join!(@threads.last, "the answered question")
+      expect(box[:answer].to_h).to include(selected: ["Allow once"])
+      expect([relay("closed", "r-1", qid).status, relay("closed", "r-1", qid).json["unanswered"]]).to eq([409, nil])
+
+      box, qid = ask_child(approval.merge(closes_after: 0.001))
+      relay("opened", "r-1", qid)
+      join!(@threads.last, "the question's limit")
+      expect(box[:answer]).to include(reason: "unanswered")
+      expect(relay("closed", "r-1", qid).json).to eq("error" => "question_not_pending", "detail" => "no pending question #{qid}",
+                                                     "unanswered" => true)
+    end
+
     it "keeps the marker on the cards' open question (a joining UI's)" do
       cards = @bridges.first.instance_variable_get(:@cards)
       # A question is a row of a running turn.

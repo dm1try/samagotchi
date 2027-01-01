@@ -34,8 +34,12 @@ module Samagotchi
     SESSION_PREFIX = "session:"
     # chi restart.
     CLI_RESTART = "cli:restart"
-    # A delegating parent's task or follow-up: delegate:<parent8>.
+    # A delegating parent's task or follow-up: delegate:<parent8>, with
+    # DELEGATE_UNATTENDED after it when nobody is there for the parent's turn
+    # (.unattended_delegate?); an older chi reads both alike.
     DELEGATE_PREFIX = "delegate:"
+    DELEGATE_UNATTENDED = ":unattended"
+    private_constant :DELEGATE_UNATTENDED
     # A delegate child's report (ChildReports): child:<child8>.
     CHILD_PREFIX = "child:"
     # A turn chi ran because an attached context source changed:
@@ -288,8 +292,17 @@ module Samagotchi
     def participant?(client_id) = sender(client_id).wake == :participant
 
     # The client id a delegating parent's task and follow-ups carry:
-    # delegate:<parent8>.
-    def delegate(parent_id) = "#{DELEGATE_PREFIX}#{parent_id.to_s[0, 8]}"
+    # delegate:<parent8>, or delegate:<parent8>:unattended.
+    # @param unattended [Boolean] nobody is there for the parent's turn (TurnContext#unattended)
+    def delegate(parent_id, unattended: false)
+      "#{DELEGATE_PREFIX}#{parent_id.to_s[0, 8]}#{DELEGATE_UNATTENDED if unattended}"
+    end
+
+    # Whether +client_id+ is a delegating parent's.
+    def delegate?(client_id) = sender(client_id).match == DELEGATE_PREFIX
+
+    # Whether +client_id+ is a parent's whose turn nobody was there for.
+    def unattended_delegate?(client_id) = delegate?(client_id) && client_id.to_s.end_with?(DELEGATE_UNATTENDED)
 
     # The client id of a worker's line and wake turn for the agent's plugin
     # switch: switch:<bundle>.

@@ -28,6 +28,8 @@ RSpec.describe "ClientId: what each sender gets" do
     ids::CLI_ANSWER => automatic.call,
     ids::CLI_RESTART => automatic.call,
     "delegate:1234abcd" => [false, false, false, :delegate, "delegate", "parent_agent"],
+    # A delegate's in every table: an older worker reads it so too.
+    "delegate:1234abcd:unattended" => [false, false, false, :delegate, "delegate", "parent_agent"],
     "child:1234abcd" => [false, false, false, :automatic, "delegate_report", "delegate_report"],
     "context:pr-123" => automatic.call("context"),
     "task:3f9a2c1d" => automatic.call("task"),

@@ -30,6 +30,10 @@ module Samagotchi
       # (Engine::PeerView asks the running turn).
       def input_waiting? = false
 
+      # Whether nobody is there for the turn: never here (Engine::PeerView
+      # asks the running turn).
+      def unattended? = false
+
       # The session's objectives: none here (Engine::PeerView reads them).
       def objectives = nil
     end

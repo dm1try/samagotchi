@@ -50,6 +50,20 @@ RSpec.describe Samagotchi::Relay do
     expect(card).to include(multi_select: false, allow_freeform: true)
   end
 
+  it "closes an approval's card after the child's limit or the parent's turn's, the shorter; a hook's never" do
+    closes = ->(own, minutes, **fields) { described_class.card(child, as_saved(pending.merge(closes_after: own, **fields)), relay_id: "r-1", minutes: minutes)[:closes_after] }
+    expect([closes.call(nil, 30), closes.call(5, 30), closes.call(30, 5), closes.call(5, nil), closes.call(nil, nil)]).to eq([30, 5, 5, 5, nil])
+    expect(closes.call(nil, 30, kind: "hook", approval: nil)).to be_nil
+    expect(described_class.card(child, as_saved(pending), relay_id: "r-1")).not_to have_key(:closes_after)
+  end
+
+  it "says when the question stays open on the child after the card's own limit, also down a chain" do
+    relay = ->(own, minutes, inner = nil) { described_class.card(child, as_saved(pending.merge(closes_after: own, relay: inner).compact), relay_id: "r-1", minutes: minutes)[:relay] }
+    expect([relay.call(nil, 30), relay.call(45, 30), relay.call(30, 30, { chain: ["cd34"], outlives_card: true })]).to all(include(outlives_card: true))
+    [relay.call(30, 30), relay.call(5, 30), relay.call(30, nil), relay.call(nil, nil), relay.call(30, 30, { chain: ["cd34"] })]
+      .each { |one| expect(one).not_to have_key(:outlives_card) }
+  end
+
   it "keeps what a file ask's session option covers, and says whose session" do
     file_ask = pending.merge(options: ["Allow once", "Allow edits to a.rb for the session", "Allow this call in this repo", "Deny"])
     card = described_class.card(child, as_saved(file_ask), relay_id: "r-1")

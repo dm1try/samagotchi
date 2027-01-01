@@ -130,6 +130,8 @@ RSpec.describe Samagotchi::TerminalUI::QuestionPrompt, "approval" do
       expect(described_class.new(question.except("closes_after")).closed_text("unanswered")).to eq("(nobody answered in time)")
       relayed = question.merge("relay" => { "child_id" => "ab12cd34-0000", "chain" => ["ab12cd34"] })
       expect(described_class.new(relayed).closed_text("unanswered")).to eq("(nobody answered in 45 min)")
+      outlived = approval.merge(relay: { child_id: "ab12cd34-0000", chain: ["ab12cd34"], outlives_card: true })
+      expect(described_class.new(outlived).closed_text("unanswered")).to eq("(nobody answered here in 1 min: still open in ab12cd34)")
     end
   end
 

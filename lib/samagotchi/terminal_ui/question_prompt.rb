@@ -52,6 +52,7 @@ module Samagotchi
           chain = [get.call(:child_id).to_s[0, 8]] if chain.empty?
           @delegate = chain.reverse.join(" → ")
           @delegate_task = get.call(:task).to_s
+          @outlives_card = get.call(:outlives_card)
           @question = get.call(:asked).to_s unless get.call(:asked).to_s.strip.empty?
         end
         self.relayed_to = field.call(:relayed_to)
@@ -210,7 +211,10 @@ module Samagotchi
       def mark = approval? ? "! " : "? "
 
       def unanswered_text
-        "(nobody answered in #{@closes_after ? "#{@closes_after} min" : "time"}#{": not run" if approval?})"
+        time = @closes_after ? "#{@closes_after} min" : "time"
+        return "(nobody answered here in #{time}: still open in #{@delegate})" if @outlives_card
+
+        "(nobody answered in #{time}#{": not run" if approval?})"
       end
 
       def slot_hint

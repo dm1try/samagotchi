@@ -28,7 +28,7 @@ RSpec.describe Samagotchi::UnansweredLimit do
 
   describe ".unattended?" do
     def unattended?(client_id)
-      described_class.unattended?(Samagotchi::TurnOrigin.new(client_id: client_id), session_id: session.id, state_dir: state_dir)
+      described_class.unattended?(Samagotchi::TurnOrigin.new(client_id: client_id), session: session, state_dir: state_dir)
     end
 
     people = [nil, "web:t", "tui:1", "cli:send", "spawn:first", "card:answer", "participant:p_1"]
@@ -51,11 +51,33 @@ RSpec.describe Samagotchi::UnansweredLimit do
       expect(people.select { |id| unattended?(id) }).to eq([])
     end
 
+    it "is the turn an unattended parent gave its delegate, no other delegate's" do
+      expect(unattended?("delegate:ab12cd34:unattended")).to be(true)
+      expect(unattended?("delegate:ab12cd34")).to be(false)
+    end
+
+    it "is an automatic turn in a session the mark is on, but never a person's, nor one an attended parent gave" do
+      session.unattended = true
+      expect(others.reject { |id| unattended?(id) }).to eq(["delegate:ab12cd34"])
+      expect(people.select { |id| unattended?(id) }).to eq([])
+    end
+
     it "is not an agent's turn while the schedules can't be read" do
       schedule_on(session.id)
       File.write(schedules.path, "{ not json")
       expect(unattended?("agent:claude")).to be(false)
       expect(unattended?("system:schedule:s1")).to be(true)
+    end
+  end
+
+  describe ".mark" do
+    def mark(client_id, saved) = described_class.mark(Samagotchi::TurnOrigin.new(client_id: client_id), saved)
+
+    it "is set by a schedule or an unattended parent, cleared by a person or an attended parent, kept by any other" do
+      expect(["system:schedule:s1", "delegate:ab12cd34:unattended"].map { |id| mark(id, nil) }).to eq([true, true])
+      expect([nil, "web:t", "cli:send", "participant:p_1", "delegate:ab12cd34"].map { |id| mark(id, true) }.compact).to eq([])
+      kept = %w[cli:answer task:t1 context:c1 child:ab12 system:reminder agent:claude]
+      expect(kept.map { |id| [mark(id, true), mark(id, nil)] }.uniq).to eq([[true, nil]])
     end
   end
 
@@ -165,7 +187,7 @@ RSpec.describe Samagotchi::UnansweredLimit do
       seen = []
       allow(backend).to receive(:complete) do |context:, **|
         FileUtils.rm_f(schedules.path)
-        seen << context.unattended << engine.send(:turn_context).unattended
+        seen << context.unattended << Samagotchi::Engine::PeerView.new(engine).unattended?
         Samagotchi::LLM::ModelResult.new(text: "done", conversation: [{ role: "model", content: "done" }], exhausted: false,
                                          pending_tool_calls: false, tool_activity: [], canceled: false)
       end
@@ -175,6 +197,30 @@ RSpec.describe Samagotchi::UnansweredLimit do
       engine.run_turn(session, "hi", origin: { client_id: "web:t" })
 
       expect(seen).to eq([true, true, false, false])
+    end
+
+    # A delegate's later turns have other senders, and a one-time schedule is
+    # off once it fired: the session's file keeps what the last of them said.
+    it "saves the mark, and the later automatic turns follow it until a person's turn" do
+      seen = []
+      allow(backend).to receive(:complete) do |context:, **|
+        seen << context.unattended
+        Samagotchi::LLM::ModelResult.new(text: "done", conversation: [{ role: "model", content: "done" }], exhausted: false,
+                                         pending_tool_calls: false, tool_activity: [], canceled: false)
+      end
+      saved = lambda do |client_id|
+        loaded = Samagotchi::Session.load(session.id, state_dir: state_dir)
+        engine.run_turn(loaded, "hi", origin: { client_id: client_id })
+        loaded.save(state_dir: state_dir)
+        JSON.parse(File.read(Samagotchi::Session.session_file(session.id, state_dir: state_dir)))["unattended"]
+      end
+
+      marks = %w[task:t1 delegate:ab12cd34:unattended cli:answer task:t1 context:c1 web:t task:t1 system:schedule:s1 child:ab12
+                 delegate:ab12cd34 task:t1].map(&saved)
+
+      expect(seen).to eq([false, true, true, true, true, false, false, true, true, false, false])
+      expect(marks).to eq([nil, true, true, true, true, nil, nil, true, true, nil, nil])
+      expect(File.read(Samagotchi::Session.session_file(session.id, state_dir: state_dir))).not_to include("unattended")
     end
   end
 
