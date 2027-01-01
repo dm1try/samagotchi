@@ -176,7 +176,7 @@ module Samagotchi
       # report and a plugin's are not one.
       def persons_line?(message)
         (Speaker.input?(message) || Speaker.steer?(message)) && message[:source].to_s != Speaker::DELEGATE_REPORT &&
-          %i[owner sender participant].include?(Speaker.of(message))
+          !%i[plugin chi].include?(Speaker.of(message))
       end
 
       # A turn's opening in the owner's words: typed (an older chi saved it
