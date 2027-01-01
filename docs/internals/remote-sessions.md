@@ -96,7 +96,7 @@ and `POST /api/mcp` (one deadline per POST, `Tools::CAP`), gives the BridgeClien
 is a `DEADLINE_SHARE` of that read and at least `POST_MARGIN` (2.5 s) short of it (BridgeClient's `deadline_margin`,
 so a worker that took the turn just in time still answers its 202 before the client gives up), so a worker that reads the turn late drops it (408 `deadline_passed`, the route's
 504 `worker_timeout`) rather than run it after the call gave up: about 44 s at worst; chi web stopping cuts the continue waits at the next look, `Refused :canceled`,
-503 `server_stopping`; a client that goes away is not seen (WEBrick), so its handler runs on to that deadline),
+503 `server_stopping`; a client that goes away is not seen (WEBrick), so its handler runs on to that deadline; only `Web::ClientSocket` looks, as the answer goes out, below),
 answering `Reply` (with an `Exchange::Token` on timeout), `Ran` or `Refused` (a `/more yes` the worker ran as a
 command, on an idle session with its offer standing and a live worker, is bound with `ReplyWait::Target.answer(start)`
 instead, the offer's turn id from `ReplyWait.own_turn`, as chi answer follows it; the worker's ack is not read): chi web's `POST …/ask`
@@ -121,6 +121,20 @@ sentence with a token for the target's turn: `Target.wait_only(start, requested:
 token's `w: true` marks such a wait: its texts carry the target's folder name (`Web::SpokenAnswer`, the name read each
 time) and it is never followed again. It only reads, so a retry sends nothing; a target that can't be read leaves the
 answer as it was. `LastAsk` keeps the session that was asked. A participant's wait (`participant_wait`) never gets here.
+**The next ask of `last` answers a question** (`Web::AskAnswer#answer_heard`, feature `ask_last_answers`). Every answer
+with capabilities passes `AskRoutes#spoken` as it goes out (`/ask`, the create, `/wait` on a token, `/answer`'s reply):
+it writes the question it asks into `last_ask.json`'s `heard` (`LastAsk.hear`: session, question id, time), or clears it
+when it asks nothing; a `timeout` leaves it, a new ask clears it (`LastAsk.record`). Not for a full-screen question, an
+agent's ask or turn, nor when `Web::ClientSocket.open?` says the client is gone: `Server` puts the request's socket in
+the Rack env, and a peek at it finds the end of a closed one (doubt counts as gone; behind a proxy it is the proxy's
+connection). An ask of `last` first looks its `request_id` up in the file's `keys` (`LastAsk.sent`, the last
+`KEYS_KEPT`): an ordinary ask goes back to its session and is never an answer, an answer waits on its saved token, and an
+answer whose end isn't known is posted again (one a worker refuses then may be the first try's, so its token's wait is
+the reply). For a new key, `heard` within `HEARD_SECONDS` whose question still waits is posted with
+`SessionAccess::Ask#post_answer` (the worker's `QuestionDesk` takes the first answer, by the question's id); one that no
+longer waits is 409 `question_not_pending`. The key is written before the words go out, and one request per key runs at
+a time (`AskCreate.locked`). Any other waiting question is the ordinary ask's 409 `waiting`, its `detail` the question
+(`#unheard_response`). `LastAsk`'s writes hold one process-local lock (one chi web per state folder, as the create's).
 An ask's `request_id` becomes its turn's enqueued id (`SessionInbox.enqueued_id_for("ask:" + it)`, a UUID v5 shape a
 Bridge keeps): `Ask#call` first reads `prepare_wait(turn: E)`, and a `known_turn` (running, a queued input file, the
 last to end, a reply file, settled, merged) is waited on again with `Target.wait_only(start, requested: E).with(queued:)`, nothing
