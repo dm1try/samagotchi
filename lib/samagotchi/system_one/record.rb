@@ -23,7 +23,8 @@ module Samagotchi
     #
     # An ask with no label, no probability, or a `none` label counts for
     # neither side: only a judgment the user actually answered teaches
-    # anything.
+    # anything. A call the user's own message asked for is answered by that
+    # message: its line (`via: "message"`) counts as a clean allow by itself.
     class Record
       # The labels that mean the user let the call through.
       ALLOW_LABELS = %w[allow_once allow_wide].freeze
@@ -75,10 +76,23 @@ module Samagotchi
         !false_allow?(threshold: threshold)
       end
 
-      # @return [Integer] the judge's asks at the threshold the user allowed
-      def clean(threshold:)
-        own.count { |entry| high?(entry, threshold) && ALLOW_LABELS.include?(entry["answer"].to_s) }
+      # Whether the record only lacks clean allows: a known judge and no false
+      # allow, but fewer than +min_record+. Only then may the user's own
+      # message stand in for it (GuardrailWiring#system_one_message_approval).
+      def short?(threshold:, min_record:)
+        return false if @judge && @judge.first.nil?
+
+        clean(threshold: threshold) < min_record.to_i && !false_allow?(threshold: threshold)
       end
+
+      # @return [Integer] the judge's asks at the threshold the user allowed,
+      #   on the card or in their message (.by_message?)
+      def clean(threshold:)
+        own.count { |entry| high?(entry, threshold) && (ALLOW_LABELS.include?(entry["answer"].to_s) || by_message?(entry)) }
+      end
+
+      # @return [Integer] how many of the #clean ones the user's message allowed
+      def by_message(threshold:) = own.count { |entry| high?(entry, threshold) && by_message?(entry) }
 
       # Whether a false allow holds the rule back: one of the last WINDOW
       # answered asks this judge may have judged (either of a line's names is
@@ -152,6 +166,10 @@ module Samagotchi
         end
         nil
       end
+
+      # A call the user's own message approved, with no label since (a
+      # should_have_asked makes it a false allow; none, a stopped turn's).
+      def by_message?(entry) = entry["decision"] == "auto" && entry["via"] == "message" && entry["answer"].nil?
 
       # Judged at or above +threshold+.
       def high?(entry, threshold) = !entry["p"].nil? && entry["p"].to_f >= threshold.to_f

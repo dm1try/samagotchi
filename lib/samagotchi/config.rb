@@ -222,6 +222,11 @@ module Samagotchi
       # The probability an auto-allow needs, and how many clean records a rule needs before it is trusted.
       Entry.new(key: "guardrails.system_one.threshold",  yaml_path: %w[guardrails system_one threshold],  type: :float,   default: 0.8,   expose: %i[config], lifecycle: :next_tool_or_approval),
       Entry.new(key: "guardrails.system_one.min_record", yaml_path: %w[guardrails system_one min_record], type: :integer, default: 5,     expose: %i[config], lifecycle: :next_tool_or_approval),
+      # A rule whose record is only too short: whether the message the owner typed for this turn asked for the call, a second
+      # question to the judge. off (the default: nothing is asked) | audit (ask and log it, show the card) | on (allow once).
+      Entry.new(key: "guardrails.system_one.message_approval", yaml_path: %w[guardrails system_one message_approval], type: :enum, default: "off", expose: %i[config], enum_values: %w[off audit on], lifecycle: :next_tool_or_approval),
+      # The probability that second question needs.
+      Entry.new(key: "guardrails.system_one.message_approval_threshold", yaml_path: %w[guardrails system_one message_approval_threshold], type: :float, default: 0.9, expose: %i[config], lifecycle: :next_tool_or_approval),
 
       # What every use of System 1 shares: approvals, toolkit suggestions, context candidates and bundles' judgments.
       # The hosts: entry serving /v1/systemone (Splash, or the hosted Jev API); unset: no judgment, so nothing auto-allows.

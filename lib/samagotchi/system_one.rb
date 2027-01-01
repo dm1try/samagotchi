@@ -15,6 +15,7 @@ require_relative "system_one/record"
 require_relative "system_one/similar"
 require_relative "system_one/self_protect"
 require_relative "system_one/approval_question"
+require_relative "system_one/message_approval_question"
 require_relative "system_one/approval_label"
 
 module Samagotchi

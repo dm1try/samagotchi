@@ -181,4 +181,57 @@ RSpec.describe Samagotchi::SystemOne::Record do
     expect(record(list).summary).to eq({ rule: "git-push", asks: 7, labelled: 6, allow_once: 3, allow_wide: 1,
                                          deny: 1, should_have_asked: 0, none: 1, no_label: 1, no_p: 1 })
   end
+
+  describe "message approvals" do
+    let(:gate) { { threshold: 0.8, min_record: 5 } }
+
+    def by_message(count, **fields)
+      asks(count, answer: nil).map { |entry| entry.merge("decision" => "auto", "via" => "message", "asked_p" => 0.97, **fields) }
+    end
+
+    it "count toward a clean record like an answered card" do
+      expect(record(by_message(5)).qualifies?(**gate)).to be true
+      expect(record(asks(3) + by_message(2)).clean(threshold: 0.8)).to eq(5)
+      expect(record(asks(3) + by_message(2)).by_message(threshold: 0.8)).to eq(2)
+    end
+
+    it "count for nothing under the threshold, or when no message approval let the call through" do
+      expect(record(by_message(5, "p" => 0.7)).clean(threshold: 0.8)).to eq(0)
+      expect(record(by_message(5, "decision" => "asked")).clean(threshold: 0.8)).to eq(0)
+      plain = by_message(5).map { |entry| entry.except("via") }
+      expect(record(plain).clean(threshold: 0.8)).to eq(0)
+    end
+
+    it "one marked should_have_asked is a false allow, and one labelled none counts for nothing" do
+      wrong = record(by_message(5) + by_message(1, "answer" => "should_have_asked"))
+      expect(wrong.qualifies?(**gate)).to be false
+      expect(wrong.short?(**gate)).to be false
+      expect(record(by_message(5, "answer" => "none")).clean(threshold: 0.8)).to eq(0)
+    end
+
+    it "count for the judge that scored them only" do
+      mine = by_message(5, "model" => "a")
+      expect(described_class.new(mine, rule: "git-push", judge: Samagotchi::AnsweredModel.of(asked: "a")).qualifies?(**gate)).to be true
+      expect(described_class.new(mine, rule: "git-push", judge: Samagotchi::AnsweredModel.of(asked: "b")).qualifies?(**gate)).to be false
+    end
+  end
+
+  describe "#short?" do
+    let(:gate) { { threshold: 0.8, min_record: 5 } }
+
+    it "is a record that only lacks clean allows" do
+      expect(record([]).short?(**gate)).to be true
+      expect(record(asks(4)).short?(**gate)).to be true
+      expect(record(asks(5)).short?(**gate)).to be false
+    end
+
+    it "is not one with a false allow in its window" do
+      expect(record(asks(2) + [ask(p: 0.95, answer: "deny")]).short?(**gate)).to be false
+    end
+
+    it "is not one whose judge is unknown" do
+      unknown = described_class.new([], rule: "git-push", judge: Samagotchi::AnsweredModel.of(configured: "served"))
+      expect(unknown.short?(**gate)).to be false
+    end
+  end
 end
