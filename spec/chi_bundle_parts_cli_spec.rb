@@ -59,8 +59,8 @@ RSpec.describe "chi bundle with plugin parts" do
     File.write(File.join(plugin_dir, "shout.rb"), "# mine\n")
     %w[shout.rb plugin/shout.rb].each do |arg|
       out = chi("diff", "plugin-parts", arg).first
-      expect(out).to start_with("=== plugin/shout.rb ===\n--- base (provenance) ---\n#{File.read(File.join(fixture, "shout.rb"))}")
-      expect(out).to include("# mine\n")
+      expect(out).to start_with("=== plugin/shout.rb ===\nYour changes:\n")
+      expect(out).to include("+# mine\n")
       expect(out).to include("--- metadata: sha256=#{Samagotchi::InstalledBundles::FileDigest.sha256(File.join(fixture, "shout.rb"))}")
     end
     headings = chi("diff", "plugin-parts").first.lines.grep(/\A=== /).map(&:chomp)

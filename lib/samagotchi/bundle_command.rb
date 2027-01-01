@@ -14,6 +14,7 @@ module Samagotchi
   # subcommands have their own flags).
   class BundleCommand
     autoload :Run, "samagotchi/bundle_command/run"
+    autoload :Diff, "samagotchi/bundle_command/diff"
     include RecordLines
 
     USAGE = <<~TEXT
@@ -42,8 +43,8 @@ module Samagotchi
           needs you: a file that stays behind, is missing or can't be read, or a rule that won't load;
           not a memory or script you edited.
 
-        diff <bundle> [file]
-          Show diffs between base/current/incoming for a bundle.
+        diff <bundle> [file] [--full]
+          Show your changes and, for a file behind, the new version's changes and clashes; --full shows whole texts.
 
         list
           List installed bundles and the ones shipped with chi that aren't installed.
@@ -116,7 +117,10 @@ module Samagotchi
     TEXT
     TRASH_HELP = "Usage: chi bundle trash [--empty] [--dry-run] [--older-than DAYS]"
     STATUS_HELP = "Usage: chi bundle status [<bundle>]"
-    DIFF_HELP = "Usage: chi bundle diff <bundle> [file]"
+    DIFF_HELP = <<~TEXT
+      Usage: chi bundle diff <bundle> [file] [--full]
+        --full prints the whole old, your, and new texts; the default shows the changes.
+    TEXT
     LIST_HELP = "Usage: chi bundle list"
     # What `chi bundle status NAME` says after a plugin's state
     # (MemoryBundle::Status.plugin_status) that keeps it from loading.
@@ -152,7 +156,10 @@ module Samagotchi
       f.switch "--dry-run"
       f.value "--older-than"
     end
-    # status, diff and list take no flag: -h or --help, else an unknown one.
+    DIFF_FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A--/) do |f|
+      f.switch "--full"
+    end
+    # status and list take no flag: -h or --help, else an unknown one.
     NO_FLAGS = CLI::Flags.new(help: %w[-h --help], flag_pattern: /\A--/)
 
     # @param argv [Array<String>] the arguments after "bundle"
@@ -468,7 +475,7 @@ module Samagotchi
                  agent
                end
       unless launch
-        @stdout.puts "The rest is upgraded. #{standing.diff_hint(bundle_name, "FILE")} shows the base; #{standing::FORCE_TAKES}."
+        @stdout.puts "The rest is upgraded. #{standing.diff_hint(bundle_name, "FILE")} shows your changes and the new version's changes; #{standing::FORCE_TAKES}."
         return CONFLICTS_KEPT
       end
 
@@ -689,14 +696,14 @@ module Samagotchi
     end
 
     def diff(rest)
-      parsed = parse_flags(NO_FLAGS, rest, "diff", help: DIFF_HELP, max_positionals: 2)
+      parsed = parse_flags(DIFF_FLAGS, rest, "diff", help: DIFF_HELP, max_positionals: 2)
       return parsed if parsed.is_a?(Integer)
 
       args = parsed.args
       bname = args[0]
       file_arg = args[1]
       if bname.nil? || bname.empty?
-        @stderr.puts "Usage: chi bundle diff <bundle> [file]"; return CLI::Exit::USAGE
+        @stderr.puts "Usage: chi bundle diff <bundle> [file] [--full]"; return CLI::Exit::USAGE
       end
       return 1 if manifest_unreadable?(bname)
 
@@ -711,15 +718,17 @@ module Samagotchi
       rescue ArgumentError => e
         @stderr.puts "Bundle '#{bname}': #{e.message}"; return 1
       end
+      renderer = Diff.new(stdout: @stdout)
+      full = parsed.options[:full]
       plugin_path = prov.plugin_path(record)
       # The plugin's files, its parts first (the load order).
       plugin_files = plugin_path ? [*record.plugin.parts.keys, File.basename(plugin_path)] : []
       if file_arg
         # A memory first, then the plugin (an older chi's hook is no file of the bundle's)
         if record.owns?(file_arg)
-          diff_memory(prov, target_dir, file_arg)
+          renderer.memory(prov, target_dir, file_arg, full: full)
         elsif (plugin_file = plugin_files.find { |file| [file, "plugin/#{file}"].include?(file_arg) })
-          diff_plugin(prov, record, plugin_file)
+          renderer.plugin(prov, record, plugin_file, full: full)
         elsif (asset = asset_states(prov, record).find { |a| a.label == file_arg })
           diff_asset(asset)
         else
@@ -729,11 +738,11 @@ module Samagotchi
         @stdout.puts ""
       else
         record.files.each_key do |key|
-          diff_memory(prov, target_dir, key)
+          renderer.memory(prov, target_dir, key, full: full)
           @stdout.puts ""
         end
         plugin_files.each do |file|
-          diff_plugin(prov, record, file)
+          renderer.plugin(prov, record, file, full: full)
           @stdout.puts ""
         end
         asset_states(prov, record).select(&:edited?).each do |a|
@@ -759,48 +768,6 @@ module Samagotchi
       current = File.file?(asset.path) ? Samagotchi::InstalledBundles::Sha.of_file(asset.path) : "(missing)"
       edited = asset.edited? ? " (edited after install: the next install replaces it, a copy kept in the trash)" : ""
       @stdout.puts "--- recorded sha256=#{Samagotchi::InstalledBundles::Sha.recorded(asset.recorded)} current sha256=#{current}#{edited}"
-    end
-
-    # The base and the file; a marked one also the bundle's text it stays
-    # behind (its source-less FileState says which).
-    def diff_memory(prov, target_dir, key)
-      state = Samagotchi::MemoryBundle::FileState.of(key, record: prov.record, provenance: prov, target_dir: target_dir, source_dir: nil)
-      print_base_and_current(key, state.paths[:base], state.paths[:current])
-      print_incoming(prov, key) if state.marked?
-    end
-
-    # The bundle's text a file stays behind (Provenance#incoming_path), so the
-    # sections the "stays behind" line names can be read. No saved copy: nothing.
-    def print_incoming(prov, key)
-      path = prov.incoming_path(key)
-      return unless File.exist?(path)
-
-      text = begin
-        File.read(path)
-      rescue SystemCallError
-        nil
-      end
-      if text
-        @stdout.puts "--- incoming (the bundle's #{prov.record.version}, which this file stays behind) ---"
-        @stdout.puts text
-      else
-        @stdout.puts "--- incoming: the bundle's saved copy can't be read ---"
-      end
-    end
-
-    # One file of the plugin (+file+: the plugin file or a part, by name).
-    def diff_plugin(prov, record, file)
-      print_base_and_current("plugin/#{file}", prov.plugin_base_path(file), File.join(prov.plugin_dir, file))
-      requires_chi = record.manifest.requires_chi
-      @stdout.puts "--- metadata: sha256=#{record.plugin_shas[file]}#{" requires_chi=#{requires_chi}" if requires_chi}"
-    end
-
-    def print_base_and_current(heading, base, current)
-      @stdout.puts "=== #{heading} ==="
-      @stdout.puts "--- base (provenance) ---"
-      @stdout.puts File.exist?(base) ? File.read(base) : "(no base)"
-      @stdout.puts "--- current (on-disk) ---"
-      @stdout.puts File.exist?(current) ? File.read(current) : "(missing)"
     end
 
     def list(rest)
@@ -1141,49 +1108,7 @@ module Samagotchi
     end
 
     def build_conflict_prompt(bundle_name, conflicts, expanded_source)
-      lines = []
-      lines << "Memory bundle upgrade has conflicts that need interactive resolution."
-      lines << "Bundle: #{bundle_name}"
-      lines << "Source: #{expanded_source}"
-      lines << "Conflicts (#{conflicts.size} file(s)):"
-      conflicts.each do |file_key, info|
-        lines << "  - #{file_key}"
-        lines << "    base:     #{info[:base]} (provenance snapshot)"
-        lines << "    current:  #{info[:current]} (on-disk, has local edits)"
-        lines << "    incoming: #{info[:incoming]} (new bundle version)"
-        begin
-          if File.exist?(info[:current]) && File.exist?(info[:incoming])
-            _base_content = File.exist?(info[:base]) ? File.read(info[:base]) : ""
-            cur = File.read(info[:current])
-            inc = File.read(info[:incoming])
-            lines << "    --- current vs incoming preview ---"
-            # simple line diff preview (first 40 lines)
-            cur_lines = cur.lines
-            inc_lines = inc.lines
-            max = [cur_lines.size, inc_lines.size].max
-            preview = []
-            max.times do |i|
-              break if preview.size >= 30
-
-              c = cur_lines[i]
-              n = inc_lines[i]
-              if c != n
-                preview << "- #{c.chomp}" if c
-                preview << "+ #{n.chomp}" if n
-              end
-            end
-            lines.concat(preview)
-            lines << "    --- end preview ---"
-          end
-        rescue StandardError
-          # No preview for a file that can't be read: the diff lines stand alone.
-        end
-      end
-      lines << ""
-      lines << "Your task: resolve each conflict by editing the file in place using the memory_write tool."
-      lines << "Use memory_read to inspect current content if needed. The correct scope for memory_write is the bundle's scope."
-      lines << "When all conflicts are resolved, type /exit to finish. If you stop early, the files stay as they are (the rest of the upgrade is already applied)."
-      lines.join("\n")
+      Diff.new(stdout: @stdout).conflict_prompt(bundle_name, conflicts, expanded_source)
     end
   end
 end
