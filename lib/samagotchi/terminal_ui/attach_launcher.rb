@@ -45,10 +45,34 @@ module Samagotchi
 
       module_function
 
-      # Attach until the user detaches or the worker goes away.
+      # Attach until the user detaches or the worker goes away; a /continue
+      # goes on in the same window with the new link (AttachedLoop#onward),
+      # its TASK sent there as -p would be.
+      # @param options #attach_once's
+      # @return [Symbol] #attach_once's, the last session's
+      def run(connector: nil, **options)
+        ended, onward = attach_once(connector: connector, **options)
+        kept = options.slice(:no_interrupt, :verbose, :state_dir)
+        while onward
+          connector &&= connector.for_session(onward.session_id)
+          ended, onward = go_onward(onward, connector: connector, **kept)
+        end
+        ended
+      end
+
+      # @raise [Error] naming the new link, and the TASK that wasn't sent
+      def go_onward(onward, **)
+        attach_once(attach: onward.session_id, prompt: onward.prompt, draft: onward.draft, **)
+      rescue Error => e
+        text = onward.prompt || onward.draft
+        raise Error, [e.message, "the session goes on as #{onward.session_id}", ("not sent: #{text}" if text)].compact.join("\n")
+      end
+
+      # One session's attach.
       # @param prompt [String, nil] sent as the first prompt once attached (`-p`)
       # @param model [String, nil] --model: a new session starts on it; a
       #   resumed or attached one's worker gets a /model before the prompt
+      # @param draft [String, nil] in the first read, unsent (/continue)
       # @param no_interrupt [Boolean] --no-interrupt: every turn this TUI
       #   posts runs with the raised iteration limit
       # @param default_input [Boolean] a new session with no -p gets
@@ -93,14 +117,16 @@ module Samagotchi
       #   (nil: this machine's, through .connect; a connector never falls
       #   back to it), and its #client_id, when it has one, names this
       #   TUI's streams and requests there (#client_id)
-      # @return [Symbol] :detached, :closed when the worker went away,
-      #   :failed when the --model switch didn't go through or the prompt
+      # @return [Array(Symbol, AttachedLoop::Continuing::Onward|nil)] where a
+      #   /continue goes on (nil: nowhere), and how it ended: :continued,
+      #   :detached, :closed when the worker went away, :failed when the
+      #   --model switch didn't go through or the prompt
       #   can't be read any more, or (input from a pipe) :turn_failed /
       #   :turn_canceled / :empty_answer / :removed / :unanswered (AttachedLoop#run)
-      def run(attach: nil, resume: nil, prompt: nil, model: nil, no_interrupt: false, default_input: true,
-              memories: [], muted_memories: [], llm_context: {}, thinking: nil, appended_prompt_files: [], toolkit: nil,
-              toolkit_flags: [], settings: nil, parent_answers: nil, bundles: [], scratch: false, verbose: false, state_dir: nil,
-              connector: nil)
+      def attach_once(attach: nil, resume: nil, prompt: nil, draft: nil, model: nil, no_interrupt: false, default_input: true,
+                      memories: [], muted_memories: [], llm_context: {}, thinking: nil, appended_prompt_files: [], toolkit: nil,
+                      toolkit_flags: [], settings: nil, parent_answers: nil, bundles: [], scratch: false, verbose: false, state_dir: nil,
+                      connector: nil)
         state_dir ||= Session.default_state_dir
         running_before = verbose && !connector && worker_running?(attach || resume, state_dir)
         link = connector && (connector.connect || raise(Error, NOTHING_CONNECTED))
@@ -126,7 +152,7 @@ module Samagotchi
         surface = open_surface
         tail = (start_log_tail(surface, client.session_id) if verbose && Log.path)
         options = { screen: surface, client_id: client_id(connector), first_prompt: prompt,
-                    first_command: first_command, no_interrupt: no_interrupt,
+                    first_command: first_command, no_interrupt: no_interrupt, **{ draft: draft }.compact,
                     default_input: default_input && !prompt && !attach && !resume,
                     wait_at_eof: !$stdin.tty?, scratch: scratch,
                     as_parent: Guardrails::ParentApprovals.parent_process? }
@@ -148,7 +174,7 @@ module Samagotchi
           report_unanswered(attached.unanswered, session_id: client.session_id, state_dir: state_dir, **where)
         end
         report_ended(ended)
-        ended
+        [ended, (attached.onward if ended == :continued)]
       ensure
         unmark_window if marked
         link&.close

@@ -80,11 +80,12 @@ module Samagotchi
     # /participants, any case), else nil. The fallback's words unless the
     # participants bundle is installed here. chi web's turn route, chi
     # send and the ask route (Exchange#attempt) ask it.
-    # The renamed /continue too, before it reaches a worker of any release.
+    # A /continue too, before it reaches a worker of any release: only its
+    # owner's page or terminal continues a session (ContinueLine).
     # @return [String, nil]
     def message_refusal(prompt)
-      require_relative "turn_flow"
-      return TurnFlow::RENAMED_WORDS if TurnFlow.renamed?(prompt)
+      require_relative "continue_line"
+      return ContinueLine::NOT_HERE if ContinueLine.task(prompt)
 
       require_relative "session_command_catalog"
       require_relative "share_terms"

@@ -216,7 +216,6 @@ RSpec.describe Samagotchi::TerminalUI::QuestionPrompt, "the step-limit question 
     "no" => { selected: ["Stop"] },
     "2" => { selected: ["Stop"] },
     "no, it loops" => { selected: ["Stop"], freeform: "it loops" },
-    "/continue" => { error: Samagotchi::TurnFlow::RENAMED_WORDS },
     "maybe" => { error: "Answer yes (Enter alone too), no, or no, <reason>." }
   }.each do |raw, expected|
     it "reads #{raw.inspect} as the continue prompt does" do

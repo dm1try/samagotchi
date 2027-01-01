@@ -288,8 +288,9 @@ module Samagotchi
       # input with no client never do (ParentAnswersCommand).
       def user_ui?(command) = ClientId.interactive?(command.client_id) && !as_parent?(command)
 
-      # Whether a /continue line can only be an older chi's (this one's page
-      # and terminal never send it, and its agents' lines are /more):
+      # Whether a /continue line can only be an older chi's answer to the
+      # step limit (this one's page and terminal run /continue themselves:
+      # ContinueLine, and its agents' lines are /more):
       # chi answer's marker, or a page's button or a terminal's answer, which
       # carry no enqueued_id as a line typed in the page's composer does.
       # Drop it with the previous release's clients.

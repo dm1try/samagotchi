@@ -23,7 +23,7 @@ RSpec.describe Samagotchi::ComposerRoute do
   CORE_ROUTES = {
     "!rollback" => %w[command command],
     "/more" => %w[command command],
-    "/continue" => %w[command command],
+    "/continue" => %w[local local],
     "/models" => %w[command command],
     "/guardrails" => %w[command command],
     "/context" => %w[command command],

@@ -339,12 +339,14 @@ RSpec.describe Samagotchi::SendCommand do
         expect(queued.map(&:line)).to eq(["/continue yes"])
       end
 
-      it "says /more for a /continue, and sends nothing" do
+      it "refuses a /continue, with a task too, and sends nothing" do
         a = make(owner: "worker")
         queued = []
         serve(a, on_command: ->(command) { queued << command })
-        expect(run("-m", "/continue yes", short(a))).to eq(1)
-        expect(out.string + err.string).to include(Samagotchi::TurnFlow::RENAMED_WORDS)
+        ["/continue", "/continue yes", "/continue fix the login"].each do |line|
+          expect(run("-m", line, short(a))).to eq(1)
+          expect((out.string + err.string).lines.last).to include(Samagotchi::ContinueLine::NOT_HERE)
+        end
         expect(queued).to be_empty
       end
 

@@ -14,7 +14,7 @@ module Samagotchi
       # @gaps, @link, @prefilled, @question, @queue, @queued_ids, @reader,
       # @running, @running_turn_id, @scratch, @screen, @shell_running; writes @prefilled, @last_idle_interrupt_at.
       # Calls the loop helpers #answer_continue, #answer_exit_ask, #answer_question,
-      # #archive_after_turn, #command_registry, #detach, #echo_answer, #exit_and_archive,
+      # #archive_after_turn, #command_registry, #continue_session, #detach, #echo_answer, #exit_and_archive,
       # #end_scratch, #exit_and_delete, #exit_worker, #refuse_scratch_archive, #gap_divider,
       # #persist_recent_history,
       # #queue_input_prefill, #read_prompt_line, #send_command, #send_prompt,
@@ -53,8 +53,11 @@ module Samagotchi
           text = line.strip
           if @question
             # /detach leaves the question open, as Ctrl-D does; any other
-            # line (/exit too) is read as the answer.
-            return submit(nil) if command_registry.lookup_local(text)&.id == :detach
+            # line (/exit too) is read as the answer, but /continue: it is
+            # refused while the turn waits, as the page's button is.
+            local = command_registry.lookup_local(text)&.id
+            return submit(nil) if local == :detach
+            return continue_session(text) if local == :continue_session
 
             return answer_question(text)
           end
@@ -115,6 +118,7 @@ module Samagotchi
           return SessionCommandCatalog.delete_on_exit?(text) ? exit_and_delete : exit_worker if local == :exit
           return archive_after_turn if local == :archive && (@running || @shell_running || !@queued_ids.empty?)
           return exit_and_archive if local == :archive
+          return continue_session(text) if local == :continue_session
 
           if @continue_offer
             return answer_continue(text) unless local || route.kind == :command

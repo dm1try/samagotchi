@@ -44,6 +44,34 @@ RSpec.describe Samagotchi::TerminalUI::AttachLauncher, ".run with a connector" d
     expect(Samagotchi::TerminalUI::AttachedLoop).to have_received(:new).with(hash_including(client_id: "tui:42@mac"))
   end
 
+  describe "after a /continue" do
+    let(:onward) { Samagotchi::TerminalUI::AttachedLoop::Continuing::Onward.new(session_id: "s-2", prompt: "fix it", draft: "typed on") }
+    let(:next_client) { instance_double(Samagotchi::BridgeClient, session_id: "s-2") }
+    let(:next_link) { instance_double(Samagotchi::TerminalUI::LocalLink, client: next_client, parent_strategy: strategy, via: via, close: nil) }
+    let(:next_connector) { double("the new link's connector", connect: next_link) }
+
+    before do
+      first = instance_double(Samagotchi::TerminalUI::AttachedLoop, run: :continued, onward: onward)
+      second = instance_double(Samagotchi::TerminalUI::AttachedLoop, run: :detached)
+      allow(Samagotchi::TerminalUI::AttachedLoop).to receive(:new).and_return(first, second)
+      allow(connector).to receive(:for_session).with("s-2").and_return(next_connector)
+    end
+
+    it "attaches the same window to the new link, its task the first prompt; --model isn't sent again" do
+      expect(described_class.run(attach: "s-1", model: "m", no_interrupt: true, connector: connector)).to eq(:detached)
+
+      expect(Samagotchi::TerminalUI::AttachedLoop).to have_received(:new)
+        .with(hash_including(link: next_link, first_prompt: "fix it", draft: "typed on", first_command: nil, no_interrupt: true))
+      expect(link).to have_received(:close)
+    end
+
+    it "names the new link and the task when it can't attach there" do
+      allow(next_connector).to receive(:connect).and_raise(described_class::Error, "no worker")
+      expect { described_class.run(attach: "s-1", connector: connector) }
+        .to raise_error(described_class::Error, "no worker\nthe session goes on as s-2\nnot sent: fix it")
+    end
+  end
+
   it "is an error when the connector answers no session, never an attach on this machine" do
     allow(Samagotchi::TerminalUI::AttachedLoop).to receive(:new)
     nothing = double("connector", connect: nil)

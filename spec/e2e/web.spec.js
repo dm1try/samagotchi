@@ -1657,6 +1657,40 @@ test("continue → starts the next link with the opener in the composer, unsent,
   }
 });
 
+test("/continue TASK in the composer goes on in a new session: TASK runs there in one request, after the notes; the old one is archived", async ({ page, script, chi }) => {
+  script("plain");
+  await send(page, "Login day one");
+  await turnEnded(page, 1);
+  const first = page.url().match(/#\/s\/([0-9a-f-]+)$/)[1];
+  const chats = () => fs.readFileSync(path.join(chi.dirs.fake, "requests.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l))
+    .filter((r) => r.p.endsWith("/chat/completions")).map((r) => r.body).filter((body) => body.includes("fix the login page"));
+
+  // The step limit's old answer stays in the box, with the line that says /more.
+  await page.locator("#prompt").fill("/continue yes");
+  await page.locator("#prompt").press("Enter");
+  await expect(page.locator(`${H} .bubble`).filter({ hasText: "the step limit is answered with /more" })).toHaveCount(1);
+  await expect(page.locator("#prompt")).toHaveValue("/continue yes");
+  await expect(page).toHaveURL(new RegExp(`#/s/${first}$`));
+
+  await page.locator("#prompt").fill("/continue fix the login page");
+  await page.locator("#prompt").press("Enter");
+  await expect(page).not.toHaveURL(new RegExp(`#/s/${first}$`));
+  const second = page.url().match(/#\/s\/([0-9a-f-]+)$/)[1];
+  await turnEnded(page, 1);
+  await expect(page.locator(`${H} .bubble.user`)).toHaveCount(1);
+  await expect(page.locator(`${H} .bubble.user`)).toContainText("fix the login page");
+  await expect(page.locator(`${H} .bubble.user`)).not.toContainText("/continue");
+  await expect(page.locator("#prompt")).toHaveValue("");
+  await expect(page.locator("#toast")).toContainText(`Continued ${first.slice(0, 8)} in ${second.slice(0, 8)}`);
+  expect(chats()).toHaveLength(1);
+  expect(chats()[0]).toContain(`This session continues ${first.slice(0, 8)}`);
+
+  await expect(page.locator(`#topStrip .card[data-id="${first}"]`)).toHaveCount(0);
+  await page.locator("#infoBar a.chain-link").click();
+  await expect(page).toHaveURL(new RegExp(`#/s/${first}$`));
+  await expect(page.locator("#infoArchiveBtn")).toHaveText("unarchive");
+});
+
 // The opener the second link is sent with, and the third one is filled with.
 const CHAIN_OPENER = "Chain opener: check the queue";
 

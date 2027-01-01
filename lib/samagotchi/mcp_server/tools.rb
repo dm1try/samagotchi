@@ -194,12 +194,12 @@ module Samagotchi
       end
 
       # A shell line (!…) or a session command other than /more (the
-      # ask itself answers the old /continue: CommandIntake.message_refusal).
+      # ask itself refuses a /continue: CommandIntake.message_refusal).
       def command_line?(prompt)
         line = prompt.lstrip
         return true if line.start_with?("!")
 
-        line.start_with?("/") && !line.match?(%r{\A/more(\s|\z)}) && !TurnFlow.renamed?(line)
+        line.start_with?("/") && !line.match?(%r{\A/more(\s|\z)}) && ContinueLine.task(line).nil?
       end
 
       # option / options as given (labels or 1-based numbers).

@@ -783,6 +783,10 @@ In an attached terminal:
 - `/exit --delete` (also `/quit --delete`, `exit --delete`) does the same and,
   once the worker has agreed to exit (without writing a recap), deletes the session for good. When the
   worker stays up, nothing is deleted and the line says why.
+- `/continue [TASK]` goes on in a new session, in the same window: this one is archived, and with a TASK that is the
+  new session's first message, which runs (`/continue fix the login page`). It is what the page's `continue →` does,
+  refused when that is (a turn running, a question open, a message queued; the line goes back into the prompt); the page's composer takes it
+  too. See [Session chains](sessions.md#session-chains).
 - The prompt stays open while a turn runs; see [Typing during a turn](#typing-during-a-turn).
 - `/model`, `/models`, `/guardrails`, `/more`, `!rollback` and `!commands` run in the
   worker, and every UI sees their output; `/stats` and `/recap` work too. The
@@ -1543,7 +1547,7 @@ The prompt stays open while a turn runs in an attached terminal:
     `!rollback` the turn left; the others still run. A command still waiting
     when the session's worker stops is answered `dropped` too.
   - Refused: `!rollback` (`busy: Ctrl-C the turn first, then !rollback`),
-    `/more` and a plugin's command that isn't anytime
+    `/continue`, `/more` and a plugin's command that isn't anytime
     (`busy: wait for the turn to end`). The line goes back into the prompt, so
     Enter runs it once the turn ends.
 
@@ -1551,7 +1555,7 @@ The prompt stays open while a turn runs in an attached terminal:
   the hint prints and the line is dropped.
 - A question (`ask_user_question`, a guardrails approval) turns the prompt into
   a yellow `? ` and lists its choices under it, fitted to the terminal; only a
-  line submitted there answers it (a number, `1,3`, a label, `y`/`n` for an
+  line submitted there (but `/continue`, refused then) answers it (a number, `1,3`, a label, `y`/`n` for an
   approval, `; text` for a reason; Enter alone dismisses it), and what you had
   typed comes back once it closes. The choices then go, and one line stays:
   `? Pick a fruit → Banana`.
@@ -2162,7 +2166,7 @@ chi --remote studio --dir /Users/me/app -p "hi"        # a new session there (--
   input from a pipe, 1 otherwise), every printed command with `--remote
   studio`. Prompts, session commands, `/model`, `!cmd` (a shell command **on
   that machine**, under its guardrails), `/queue`, `/cut`, `/unqueue`,
-  `/detach`, `/exit`, `/exit --delete`, `/archive`, `/stats` and `/recap` work
+  `/detach`, `/exit`, `/exit --delete`, `/archive`, `/continue`, `/stats` and `/recap` work
   as here, on that machine's session (`/exit --delete` deletes it there).
   The status row's children segment counts its delegates there, and a join
   shows the steps' durations and a failed or canceled turn's line from its saved records
@@ -2638,8 +2642,8 @@ Behavior notes:
   session card's badge reads `out of steps` and the bell rings ("hit its step limit"). `chi send --wait` exits 3 with
   it and `chi answer --option Continue|Stop` answers it (see [chi as a sub-agent](sub-agent.md)). It can't be
   dismissed. A new message instead (or a due reminder) drops it and the partial turn stays; a typed `/more …`
-  (`/more`, `/more no`, `/more no, <reason>`) answers it too. The word was `/continue` until 0.230; typed now, that one
-  says to type `/more`. If the worker exits (a stop, a crash), the offer goes with it.
+  (`/more`, `/more no`, `/more no, <reason>`) answers it too. The word was `/continue` until 0.230, which now goes on in
+  a new session; while the question waits, and for a bare `/continue yes` or `no` at any time, it only says to type `/more`. If the worker exits (a stop, a crash), the offer goes with it.
 - In the attached terminal (`chi --attach`) the question's prompt reads the continue words: Enter alone, `yes`, `y`
   or `/more` continue; `no` stops; `no, <reason>` stops and tells the model why; `1` and `2` pick the options.
 - Continue goes on with the same turn: the model keeps the reasoning (thinking) of the run it continues, on chat and

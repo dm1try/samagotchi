@@ -4478,11 +4478,11 @@ RSpec.describe Samagotchi::Worker do
 
         # A page or a terminal of 0.230.0 answers with /continue, and no
         # enqueued_id; a line typed in the page's composer carries one.
-        it "takes an older page's /continue yes as the answer, and tells one typed in its composer what to type" do
+        it "takes an older page's /continue yes as the answer, and never one typed in its composer" do
           typed = ran(JSON.parse(post_command("/continue yes", client_id: "web:2", enqueued_id: Samagotchi::SessionInbox.new_enqueued_id).body)["command_id"])
-          expect(typed).to include(status: "error", output: Samagotchi::TurnFlow::RENAMED_WORDS)
+          expect(typed).to include(status: "error", output: Samagotchi::ContinueLine::NOT_HERE)
           sent = ran(JSON.parse(post_command("/continue yes", client_id: "cli:send").body)["command_id"])
-          expect(sent).to include(status: "error", output: Samagotchi::TurnFlow::RENAMED_WORDS)
+          expect(sent).to include(status: "error", output: Samagotchi::ContinueLine::NOT_HERE)
           expect(seen.map { |e| e[:type] }).not_to include(:continue_resolved)
 
           expect(ran(JSON.parse(post_command("/continue yes", client_id: "web:2").body)["command_id"])).to include(status: "ok")

@@ -284,7 +284,6 @@ test("composerAfterAck clears a sent message the composer held with surrounding 
 });
 
 
-import { routeSessionLine } from "../../../lib/samagotchi/web/public/composer.js";
 import { commandView, continueLine, historyHasCommandBubble, sessionCommandLine, startPageReply, startPageReplyOrHint, unknownCommandHint, webLocalReply } from "../../../lib/samagotchi/web/public/commands.js";
 
 test("sessionCommandLine: the session's commands go to the command route, an unknown /word to the model", () => {
@@ -382,16 +381,6 @@ test("webLocalReply: /stats, /recap and /detach, terminal commands the worker do
   assert.match(webLocalReply("/recap"), /^\/recap: not in the web yet; .*chi --attach/);
   assert.match(webLocalReply("/detach"), /^\/detach: a terminal's command; close the tab to leave/);
   assert.equal(webLocalReply("/statsx"), null);
-});
-
-test("webLocalReply: the old /continue says /more, here and on the start page; an older worker that lists it runs it", () => {
-  const words = "/continue no longer answers the step limit: type /more to go on, /more no to stop";
-  for (const line of ["/continue", "/continue yes", "/continue fix the login"]) {
-    assert.equal(webLocalReply(line), words);
-    assert.deepEqual(routeSessionLine(line, { commands: [{ name: "/more" }] }), { reply: words, line });
-    assert.deepEqual(routeSessionLine(line, { commands: [{ name: "/continue" }] }), { command: line });
-  }
-  assert.equal(webLocalReply("/continued"), null);
 });
 
 test("continueLine: the card's answers as /more commands", () => {

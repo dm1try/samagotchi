@@ -246,7 +246,6 @@ module Samagotchi
           idx = text.to_i - 1
           return Answer.new(selected: [options[idx]]) if idx.between?(0, options.size - 1)
         end
-        return Answer.new(error: TurnFlow::RENAMED_WORDS) if TurnFlow.renamed?(text)
 
         decision, reason = TurnFlow.continue_decision(text)
         case decision

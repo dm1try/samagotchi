@@ -123,7 +123,7 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(lines.first).to eq("commands:")
       expect(lines.map { |l| l.split.first }.drop(1))
         .to eq(%w[!<cmd> !rollback /bundle /callback /context /driver /edits /guardrails /help /llm-context /model /models /more /objectives /parent-answers /reasoning-history /recap /reload /running /thinking /title /toolkit /working-set /hello /side
-                  /archive /cut /detach /exit /queue /quit /stats /unqueue])
+                  /archive /continue /cut /detach /exit /queue /quit /stats /unqueue])
       expect(lines).to include("  /hello              greet  (sample-plugin)", "  /side               ask aside  (btw; mid-turn too)",
                                start_with("  /model              show or switch the model  (show: mid-turn too)"),
                                "  /detach             leave and keep the worker running  (terminal only)",
@@ -847,21 +847,22 @@ RSpec.describe Samagotchi::SessionCommands do
     end
   end
 
-  describe "/continue, the word before /more" do
-    let(:words) { "/continue no longer answers the step limit: type /more to go on, /more no to stop" }
+  describe "/continue, the UIs' own, in the worker" do
+    let(:words) { Samagotchi::ContinueLine::NOT_HERE }
 
-    it "says what to type, with words and an offer too, and is in no list; the offer stays" do
+    it "never continues: it says who can, with words and an offer too; the offer stays, and /help lists the UIs' command" do
       offered_continue
 
       ["/continue", "/continue yes", "/continue fix the login"].each do |line|
         expect(commands.run(line)).to have_attributes(status: :error, output: words, resume: false, decision: nil), line
       end
       expect(turn_flow.awaiting_continue?).to be(true)
-      expect(commands.run("/help").output).not_to include("/continue")
+      expect(commands.run("/help").output).to match(%r{^  /continue +continue this session in a new one .*terminal and web only\)$})
     end
 
     it "answers a standing offer from an older chi, whose buttons send it" do
       expect(commands.run("/continue yes", older_chi: true).output).to eq(words)
+      expect(commands.run("/continue fix the login", older_chi: true).output).to eq(words)
       offered_continue
 
       expect(commands.run("/continue", older_chi: true).resume).to be(true)
