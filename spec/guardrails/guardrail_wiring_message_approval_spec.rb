@@ -227,6 +227,13 @@ RSpec.describe "GuardrailWiring: an approval given in the message" do
     expect(line.keys & %w[via asked_p message_approval]).to eq([])
   end
 
+  it "asks nothing more about a message over 600 characters: its middle may take the request back" do
+    long = "commit it. #{"Some words. " * 30}Wait with the push. #{"Some words. " * 30}Then push it"
+    expect_untouched(ask(typed_turn(prompt: long)))
+    cards.clear
+    expect(ask(typed_turn(prompt: "push it #{"x" * 592}")).decided_by).to eq("system one")
+  end
+
   it "asks nothing more about a call the judge can't see whole" do
     expect_untouched(ask(verdict: verdict_for(call: { name: "execute", content: "git commit -m '#{"x" * 2200}' && git push origin main" })))
   end

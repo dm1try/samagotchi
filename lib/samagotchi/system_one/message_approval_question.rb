@@ -23,24 +23,23 @@ module Samagotchi
                      "not mention it, when they ask only for other work, when a later message takes the request back " \
                      "or tells the agent to wait or to ask first, and when the call goes beyond what was asked: " \
                      "another target, a forced form, or more than was named."
-      # A longer message is cut to its first and its last characters.
+      # A longer message isn't asked about (.takes?). It is never cut: what
+      # was left out may be the "wait with it".
       MESSAGE_CHARS = 600
-      HEAD_CHARS = 400
-      TAIL_CHARS = 200
 
       # @return [Question] the noul question for id "asked"
       def self.question = Question.new(id: ID, type: "noul", instructions: INSTRUCTIONS)
+
+      # Whether the judge can be asked about +message+: some text, short
+      # enough to be sent whole.
+      def self.takes?(message) = !message.to_s.strip.empty? && message.to_s.length <= MESSAGE_CHARS
 
       # @param approval [Guardrails::ApprovalFacts, Hash] payload[:approval]
       # @param message [String] what the user typed for this turn
       # @param session_title [String, nil]
       # @return [Hash]
       def self.state(approval, message:, session_title: nil)
-        ApprovalQuestion.state(approval, session_title: session_title).merge("messages" => [cut(message.to_s)])
-      end
-
-      private_class_method def self.cut(text)
-        text.length > MESSAGE_CHARS ? "#{text[0, HEAD_CHARS]} … #{text[-TAIL_CHARS, TAIL_CHARS]}" : text
+        ApprovalQuestion.state(approval, session_title: session_title).merge("messages" => [message.to_s])
       end
     end
   end

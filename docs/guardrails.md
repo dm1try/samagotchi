@@ -1518,6 +1518,9 @@ shows as before, and no second request is made:
   from `chi send`, a script that names no client, an agent, a delegate, a
   schedule, a participant or a restart does not count. A continue, a wake, a
   Verify and a Revise turn have no typed text (`TurnContext#prompt` is nil);
+- your prompt is at most 600 characters
+  (`SystemOne::MessageApprovalQuestion::MESSAGE_CHARS`). The judge must read it
+  whole: a "wait with the push" in the middle of a longer one counts;
 - no other line came for this turn after your prompt
   (`Engine#more_lines?`): one that was merged into it, whoever sent it, or one
   of yours that still waits to be merged. "Wait, don't push yet" sent while the
@@ -1532,8 +1535,7 @@ shows as before, and no second request is made:
 
 The judge sees the facts of the call as for the first question, without the
 earlier asks, and the text of your prompt
-(`SystemOne::MessageApprovalQuestion`). A prompt over 600 characters is cut to
-its first 400 and its last 200. A request that fails or takes too long, an
+(`SystemOne::MessageApprovalQuestion`). A request that fails or takes too long, an
 answer with no score, or a setting chi can't read shows the card.
 
 The judgment line then has `asked_p` (the second answer's probability, null

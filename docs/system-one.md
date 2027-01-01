@@ -106,8 +106,8 @@ chain takes a session listing (`SessionChain`), too slow on an approval's path. 
 follows the links.
 
 `approvals.message` is an approval's second question, whether your own message asked for the call
-([guardrails.md](guardrails.md#asked-for-in-your-message)). Its state holds **the text you typed for the turn** (up to 600
-characters), which goes to the System 1 host. It is asked only with `guardrails.system_one.message_approval` set. Its
+([guardrails.md](guardrails.md#asked-for-in-your-message)). Its state holds **the text you typed for the turn** (a longer
+one than 600 characters is not asked about), which goes to the System 1 host. It is asked only with `guardrails.system_one.message_approval` set. Its
 run has the uuid of the `approvals.allow` run before it, and that uuid joins the two. What you say later
 (**should have asked**) is a label on the first run.
 

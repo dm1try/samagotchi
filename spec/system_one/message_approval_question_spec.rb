@@ -27,10 +27,12 @@ RSpec.describe Samagotchi::SystemOne::MessageApprovalQuestion do
                         "messages" => ["commit and push it"])
   end
 
-  it "keeps a message of 600 characters whole, and the head and tail of a longer one" do
+  it "takes a message of up to 600 characters, whole; a longer one is not asked about" do
     whole = "a" * 600
+    expect(described_class.takes?(whole)).to be(true)
     expect(described_class.state(approval, message: whole)["messages"]).to eq([whole])
-    long = "#{"h" * 400}#{"m" * 300}#{"t" * 200}"
-    expect(described_class.state(approval, message: long)["messages"]).to eq(["#{"h" * 400} … #{"t" * 200}"])
+    expect(described_class.takes?("#{whole}a")).to be(false)
+    expect(described_class.takes?(" \n")).to be(false)
+    expect(described_class.takes?(nil)).to be(false)
   end
 end

@@ -509,14 +509,15 @@ module Samagotchi
     # Whether the message the owner typed for this turn asked for this very
     # call: the second question, asked only when nothing but the rule's
     # short record keeps System 1 from answering. Only of a turn the owner
-    # typed on a screen (TurnOrigin#typed?), with no line after it: a later
+    # typed on a screen (TurnOrigin#typed?), short enough to be read whole
+    # (MessageApprovalQuestion.takes?), with no line after it: a later
     # one may take the request back, also one that comes during the ask.
     # Anything that fails is a no: the user is asked.
     # @return [MessageApproval, nil] nil when it wasn't asked
     def system_one_message_approval(approval, turn, allow_run_id)
       setting = Config.get("guardrails.system_one.message_approval").to_s
       return nil unless %w[audit on].include?(setting)
-      return nil unless turn&.origin&.typed? && !turn.prompt.to_s.strip.empty? && !@more_lines.call(turn)
+      return nil unless turn&.origin&.typed? && SystemOne::MessageApprovalQuestion.takes?(turn.prompt) && !@more_lines.call(turn)
 
       client = @system_one_message.call
       return nil if client.nil?
