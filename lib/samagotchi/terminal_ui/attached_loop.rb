@@ -20,6 +20,7 @@ require_relative "attached_loop/exit_commands"
 require_relative "attached_loop/questions"
 require_relative "attached_loop/queueing"
 require_relative "attached_loop/composer"
+require_relative "attached_loop/continuing"
 require_relative "attached_loop/sending"
 require_relative "attached_loop/shell_commands"
 require_relative "reline_seam"
@@ -62,6 +63,7 @@ module Samagotchi
       include Queueing
       include ShellCommands
       include Composer
+      include Continuing
       include Sending
 
       PROMPT = "> "
@@ -90,6 +92,10 @@ module Samagotchi
       #   waiting when it ended :unanswered
       attr_reader :unanswered
 
+      # @return [Continuing::Onward, nil] where the window goes when #run
+      #   ended :continued
+      attr_reader :onward
+
       # @param client [BridgeClient] the session's on this machine (a
       #   LocalLink is made of it and the keywords below), or nil with +link+
       # @param screen [Surface] with #synchronize and #columns (a Screen, or a
@@ -104,6 +110,8 @@ module Samagotchi
       # @param no_interrupt [Boolean] post every turn with no_interrupt
       # @param default_input [Boolean] type SAMAGOTCHI_DEFAULT_INPUT into
       #   the first read (a new session with no -p)
+      # @param draft [String, nil] typed into the first read instead: what a
+      #   /continue left unsent
       # @param clock [#call] monotonic seconds (the Ctrl-C detach window)
       # @param now [#call] the wall clock, a Time (the gap dividers)
       # @param delete_session [#call] session id -> deletes it (/exit --delete)
@@ -122,7 +130,7 @@ module Samagotchi
       #   /exit and a second Ctrl-C all end it (its AttachLauncher deletes
       #   it), /archive is refused, and typed lines stay out of the history
       def initialize(screen:, client_id:, client: nil, first_prompt: nil, first_command: nil, no_interrupt: false,
-                     default_input: false, wait_at_eof: false, as_parent: false, scratch: false,
+                     default_input: false, draft: nil, wait_at_eof: false, as_parent: false, scratch: false,
                      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, now: -> { MessageTime.now },
                      delete_session: LocalLink::DELETE,
                      archive_session: LocalLink::ARCHIVE,
@@ -168,6 +176,8 @@ module Samagotchi
         @first_command_id = nil
         @no_interrupt = no_interrupt
         @no_default_input = !default_input
+        @draft = draft
+        @onward = nil
         @clock = clock
         # The session's last activity, for the gap dividers (GapClock).
         @gaps = GapClock.new(now: now)
@@ -204,7 +214,8 @@ module Samagotchi
       #   :turn_canceled when one's turn was stopped (a hook, a Stop),
       #   :empty_answer when one ended with no answer, and :unanswered when
       #   a question came after the input ended; :removed when this run took
-      #   back its only queued prompt before it ran
+      #   back its only queued prompt before it ran; :continued after a
+      #   /continue (#onward)
       # @param input [#call, nil] prompt -> line (nil = Ctrl-D, raising
       #   Interrupt = Ctrl-C); defaults to Reline
       def run(input: nil)
@@ -230,7 +241,7 @@ module Samagotchi
             RelineSeam.echo_above(method(:gap_above_echo)) { read.call(prompt, prefill) }
           end
         end
-        @reader = LineReader.new(queue, prompt: method(:prompt_text), read: echoed_read, prefill: default_input_text,
+        @reader = LineReader.new(queue, prompt: method(:prompt_text), read: echoed_read, prefill: @draft || default_input_text,
                                         clock: @clock).start
         loop do
           kind, payload = next_item(queue)
@@ -279,7 +290,9 @@ module Samagotchi
           @own_turns.end_input
           return nil
         end
-        end_of_input if submit(line) == :detach
+        return unless submit(line) == :detach
+
+        @onward ? :continued : end_of_input
       end
 
       # The lines read before the snapshot came, once it has.

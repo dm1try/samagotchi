@@ -40,6 +40,9 @@ module Samagotchi
         raise AttachLauncher::Error, e.message
       end
 
+      # The connector for another session there (/continue's new link).
+      def for_session(session_id) = self.class.new(@remote, session_id: session_id, hostname: @hostname, err: @err)
+
       # Seconds past the transport's read timeout a wake may take beyond its
       # leave and Bridge waits there.
       WAKE_READ_SLACK = 15.0

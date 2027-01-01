@@ -25,7 +25,7 @@ function failure(code, message = "boom", body = null) {
 function harness({ open = "s1", text = "hello", chips = [], state = {}, running = false, pendingPick = null,
                    verify = null, revise = null, messageActions = null, toolkitPicked = false, sendTurn = async () => ({ enqueued_id: "e1" }),
                    createIdleSession = async () => ({ id: "new1" }), commands = true, opened = async () => {}, uploading = async () => {},
-                   readStats = async () => ({ text: "turns:            2" }), leaveHistory = () => null } = {}) {
+                   readStats = async () => ({ text: "turns:            2" }), leaveHistory = () => null, continueSession = null } = {}) {
   // world.state reads the page's session store; setting it is a session
   // switch (forgetSession's replaceCurrent).
   const store = createSessionStore({ initial: { owner: "worker", commands: [], firstPreview: "first", ...state } });
@@ -144,6 +144,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
     // +commands+ false: a viewer without session commands (viewer.js), as app.js passes it.
     sent: (id) => taken.push(`${id}, ${realDrafts.has(id) ? "with a draft" : "no draft"}`),
     runCommand: commands ? (command, id, line) => { commandsTo.push(id); typedLines.push(line); log.push(["command", command]); } : null,
+    continueSession: continueSession && ((options) => continueSession(options, { world, realDrafts })),
     toast: (text, action, options) => { actions.push(action); toasts.push({ text, options }); },
     alert: (text) => log.push(["alert", text]),
   });
@@ -183,6 +184,75 @@ test("a line in a session: the echo, POST /turn with the tab's id, the composer 
   assert.equal(h.promptEl.value, "");
   assert.deepEqual(h.log, ["refreshHistory", "follow", "focus"]);
   assert.equal(h.button.disabled, false);
+});
+
+// The session bar's continue → as the page does it: the draft to the new link, which opens.
+const continuesInto = (next, { stays = false, meanwhile = () => {} } = {}) => {
+  const asked = [];
+  const continueSession = async ({ id, task }, { world, realDrafts }) => {
+    asked.push([id, task]);
+    meanwhile(world);
+    realDrafts.handOver(id, next, task ? null : "Continue where we left off.");
+    if (!stays) { world.selected = next; world.state = { owner: "worker", commands: [{ name: "/title" }], firstPreview: "—" }; }
+    return next;
+  };
+  return { asked, continueSession };
+};
+
+test("/continue TASK: the session goes on in a new one, and TASK with its images is that one's first message", async () => {
+  const { asked, continueSession } = continuesInto("s2");
+  const h = harness({ text: "/continue fix the login page\nand its test", chips: [{ name: "shot", file: {} }], continueSession });
+  await h.send();
+  assert.deepEqual(asked, [["s1", "fix the login page\nand its test"]]);
+  assert.deepEqual(h.calls.map((c) => c.slice(0, 3)), [["upload", "s2", "shot"], ["turn", "s2", "fix the login page\nand its test"]]);
+  assert.deepEqual([h.promptEl.value, h.world.chips, h.realDrafts.has("s1")], ["", [], false]);
+});
+
+test("/continue alone only continues; a refused one leaves the line in the box; a second Enter meanwhile is none", async () => {
+  const bare = continuesInto("s2");
+  const h = harness({ text: "/continue", continueSession: bare.continueSession });
+  await h.send();
+  assert.deepEqual([bare.asked, h.calls, h.promptEl.value], [[["s1", ""]], [], "Continue where we left off."]);
+
+  let asked = 0;
+  let refuse;
+  const refused = harness({ text: "/continue fix it", continueSession: () => { asked += 1; return new Promise((resolve) => { refuse = () => resolve(null); }); } });
+  const first = refused.send();
+  await refused.send();
+  refuse();
+  await first;
+  assert.deepEqual([asked, refused.calls, refused.promptEl.value], [1, [], "/continue fix it"]);
+});
+
+test("/continue TASK whose send fails: TASK is in the new session's box; typed on meanwhile, both are kept", async () => {
+  const failing = harness({ text: "/continue fix it", sendTurn: async () => { throw failure("boom"); }, continueSession: continuesInto("s2").continueSession });
+  await failing.send();
+  assert.deepEqual([failing.world.selected, failing.promptEl.value], ["s2", "fix it"]);
+
+  const more = harness({ text: "/continue fix it", continueSession: async (options, page) => {
+    more.promptEl.value = "/continue fix it and the test";
+    return continuesInto("s2").continueSession(options, page);
+  } });
+  await more.send();
+  assert.deepEqual([more.calls[0][2], more.promptEl.value], ["fix it", "fix it and the test"]);
+});
+
+test("/continue TASK with another session on view by then: TASK still runs in the new one; a command TASK runs as one", async () => {
+  const away = harness({ text: "/continue fix it", continueSession: continuesInto("s2", { stays: true, meanwhile: (world) => { world.selected = "s9"; } }).continueSession });
+  await away.send();
+  assert.deepEqual([away.calls[0].slice(0, 3), away.world.selected, away.realDrafts.has("s2")], [["turn", "s2", "fix it"], "s9", false]);
+
+  const command = harness({ text: "/continue /title Login", continueSession: continuesInto("s2").continueSession });
+  await command.send();
+  assert.deepEqual([command.commandsTo, command.typedLines, command.calls], [["s2"], ["/title Login"], []]);
+});
+
+test("/continue yes and a participant's /continue are answered by the page, the line kept, nothing sent", async () => {
+  for (const [text, commands] of [["/continue yes", true], ["/continue fix it", false]]) {
+    const h = harness({ text, commands });
+    await h.send();
+    assert.deepEqual([h.calls, h.promptEl.value, h.log[0][0]], [[], text, "commandBubble"]);
+  }
 });
 
 test("a Verify selection's anchor travels with edited text; an ordinary send has no anchor", async () => {

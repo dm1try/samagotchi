@@ -8,6 +8,7 @@ require_relative "../../session_manager"
 require_relative "../../private_run"
 require_relative "../../prompt_history"
 require_relative "../../turn_flow"
+require_relative "../../continue_line"
 require_relative "../../turn_origin"
 require_relative "../exit_lines"
 require_relative "../image_input"
@@ -35,8 +36,6 @@ module Samagotchi
         # true) is held: its answer is the reply's, printed here only.
         def send_command(line)
           return send_held_command(line) if command_registry.private_command?(line)
-          # Said here: the worker takes this word from a terminal as an older chi's answer.
-          return @screen.commit(TurnFlow::RENAMED_WORDS) if TurnFlow.renamed?(line)
 
           reply = @client.post_command(line: @link.line_for(line), client_id: client_id_for(line))
           if reply.status == 202
@@ -192,6 +191,9 @@ module Samagotchi
             refusal = CommandIntake.private_refusal(command_registry.command_name(text), command_registry.fallback_words(text))
             return @screen.commit("refused: #{refusal}")
           end
+
+          # Nor is a /continue (/cut or /queue of it): only the line itself is.
+          return @screen.commit("refused: #{ContinueLine::NAME} goes alone, at the prompt") if ContinueLine.task(text)
 
           # A /cut or /queue of a command that hides its arguments (/callback's
           # one-time code): the worker runs it as that command, and the
@@ -361,8 +363,10 @@ module Samagotchi
 
           @screen.commit("#{paint(PROMPT, 92)}#{text}")
           # As if typed: a session command runs as the command; a typo of one
-          # gets the hint, not a turn.
-          if command_registry.command?(text)
+          # gets the hint, not a turn. A /continue waits in the input for Enter.
+          if ContinueLine.task(text)
+            @screen.commit("(not run from here: #{@reader&.prefill(text) ? "Enter in the input runs it" : "type it at the prompt"})")
+          elsif command_registry.command?(text)
             send_command(text)
           elsif (hint = command_registry.unknown_command_hint(text))
             @screen.commit(hint)

@@ -2,6 +2,7 @@
 
 require_relative "cache_confirm"
 require_relative "turn_flow"
+require_relative "continue_line"
 require_relative "commands/registry"
 require_relative "llm_context_command"
 require_relative "thinking_command"
@@ -75,8 +76,12 @@ module Samagotchi
                         id: :shell, mid_turn: :queue, match: ->(text) { text.match?(/\A!\s*\S/) }) { |text| shell(text) }
       # #run passes who sent it (as_parent:) per call.
       registry.register(CONTINUE_COMMAND, "go on after the step limit (yes, no or no, <reason>)", id: :continue) { |text| continue_command(text) }
-      # The old word, in no list. #run passes whether an older chi sent it.
-      registry.register(TurnFlow::RENAMED_COMMAND, TurnFlow::RENAMED_WORDS, id: :renamed_continue, fallback: TurnFlow::RENAMED_WORDS) do |text|
+      # The UIs' own (the continue stops the worker), and, in no list, what
+      # the worker answers a /continue that reached it. #run passes whether
+      # an older chi sent it.
+      registry.register(ContinueLine::NAME, "continue this session in a new one (/continue TASK: TASK is its first message)",
+                        id: :continue_session, local: true, uis: %i[attached web])
+      registry.register(ContinueLine::NAME, ContinueLine::NOT_HERE, id: :renamed_continue, fallback: ContinueLine::NOT_HERE) do |text|
         renamed_continue(text)
       end
       # It reads the hosts only (the registry is mutex-guarded): mid-turn too.

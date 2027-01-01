@@ -374,8 +374,9 @@ module Samagotchi
       # back a command that had taken its place); one whose name no command
       # holds comes back, last (a bundle's command that had taken its place
       # left: a later version without it, an out, a start version via --back).
+      # A UI's own entry (local) takes no fallback's place (/continue has both).
       def with_fallbacks(list)
-        held = list.reject(&:fallback).map(&:name)
+        held = list.reject { |entry| entry.fallback || entry.local }.map(&:name)
         list = list.reject { |entry| entry.fallback && held.include?(entry.name) }
         names = list.map(&:name)
         (list + @fallbacks.values.reject { |entry| names.include?(entry.name) }).freeze

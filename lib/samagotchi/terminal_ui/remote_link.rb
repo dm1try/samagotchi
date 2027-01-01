@@ -28,9 +28,9 @@ module Samagotchi
 
       # The registry ids (SessionCommands' local: true, :attached) the
       # attached loop runs remotely as it does here: its own leaving, the
-      # deliveries, the dequeue route, and the exit, archive, stats and
-      # recap through chi web's routes.
-      HANDLED_COMMANDS = %i[detach cut queue unqueue exit archive stats recap].freeze
+      # deliveries, the dequeue route, and the exit, archive, stats,
+      # recap and /continue through chi web's routes.
+      HANDLED_COMMANDS = %i[detach cut queue unqueue exit archive stats recap continue_session].freeze
 
       # About a minute of reconnects (P4-D5); a Bridge here keeps
       # EventStream::REDISCOVER_DELAYS.

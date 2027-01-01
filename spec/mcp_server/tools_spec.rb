@@ -194,10 +194,10 @@ RSpec.describe Samagotchi::McpServer::Tools do
       expect(deliveries).to be_empty
     end
 
-    it "says /more for a /continue yes (an older hint's); nothing is sent" do
+    it "refuses a /continue, naming /more (an older hint's /continue yes); nothing is sent" do
       worker
       result = call("chi_ask", session: make.id, prompt: "/continue yes")
-      expect([result["isError"], text(result)]).to eq([true, Samagotchi::TurnFlow::RENAMED_WORDS])
+      expect([result["isError"], text(result)]).to eq([true, Samagotchi::ContinueLine::NOT_HERE])
       expect(deliveries).to be_empty
     end
 

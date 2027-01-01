@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createComposerCommands, routeComposerLine, routeSessionLine } from "../../../lib/samagotchi/web/public/composer.js";
+import { START_PAGE_WORDS, STEP_LIMIT_WORDS } from "../../../lib/samagotchi/web/public/continue_line.js";
 import { STEER_CHOICE_USAGE, webLocalReply } from "../../../lib/samagotchi/web/public/commands.js";
 
 const COMMANDS = [{ name: "/model" }, { name: "/more" }, { name: "/help" }];
@@ -78,6 +79,16 @@ test("with images a line is a message: no command, reply or hint", () => {
   }
 });
 
+test("/continue TASK continues the session with TASK, as typed inside; only a bare yes or no is the step limit's line, kept in the box", () => {
+  assert.deepEqual(routeComposerLine("/continue", inSession()), { continues: true, send: "" });
+  assert.deepEqual(routeComposerLine("/continue fix  it\n\n  - a", inSession({ running: true })), { continues: true, send: "fix  it\n\n  - a" });
+  assert.deepEqual(routeComposerLine("/continue yes, and the login", inSession()), { continues: true, send: "yes, and the login" });
+  for (const line of ["/continue yes", "/continue No", "/continue y"]) {
+    assert.deepEqual(routeComposerLine(line, inSession()), { reply: STEP_LIMIT_WORDS, line, keep: line });
+  }
+  assert.deepEqual(routeComposerLine("/continue fix it", onStart()), { reply: START_PAGE_WORDS, line: "/continue fix it", keep: "/continue fix it" });
+});
+
 // ── The golden table, shared with ComposerRoute (rspec) ─────────────────
 
 // spec/fixtures/composer_routes.json: each row through routeComposerLine in
@@ -87,6 +98,9 @@ test("with images a line is a message: no command, reply or hint", () => {
 const GOLDEN = JSON.parse(readFileSync(new URL("../../fixtures/composer_routes.json", import.meta.url), "utf8"));
 
 function routeKind(route) {
+  // text: as Ruby's route has it, the whole line.
+  if (route.continues) return { kind: "local", text: `/continue ${route.send}`.trim(), delivery: null };
+  if (route.reply === STEP_LIMIT_WORDS) return { kind: "local", text: route.line, delivery: null };
   if (route.reply !== undefined) {
     if (route.reply === STEER_CHOICE_USAGE) return { kind: "usage", delivery: null };
     const kind = webLocalReply(route.line) ? "local" : "typo";

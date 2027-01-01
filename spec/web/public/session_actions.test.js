@@ -5,6 +5,7 @@ import { markupOf } from "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSessionActions } from "../../../lib/samagotchi/web/public/session_actions.js";
+import { STEP_LIMIT_WORDS } from "../../../lib/samagotchi/web/public/continue_line.js";
 import { createSessionStore } from "../../../lib/samagotchi/web/public/session_store.js";
 
 function failure(status, code = null, message = "boom", body = null) {
@@ -558,6 +559,24 @@ test("continueSelected: continued already opens that next link; other refusals a
   assert.match(other.toasts[0].text, /^Can't continue s1aaaaaa: /);
   assert.equal(other.toasts[0].options.sticky, true);
   assert.equal(other.actions.continuing.size, 0);
+});
+
+test("continueSelected with a task: the draft goes without the opener, the new link's id is the answer; refused, null and the words", async () => {
+  const h = harness();
+  assert.equal(await h.actions.continueSelected({ id: "s1aaaaaaaa", task: "fix it" }), "s2bbbbbbbb");
+  assert.deepEqual(h.drafts, [["handOver", "s1aaaaaaaa", "s2bbbbbbbb", null]]);
+  const bare = harness();
+  await bare.actions.continueSelected({ id: "s1aaaaaaaa", task: "" });
+  assert.deepEqual(bare.drafts, [["handOver", "s1aaaaaaaa", "s2bbbbbbbb", "s2bbbbbbbb"]], "alone: the button's opener");
+
+  const offer = { continueSession: async () => { throw failure(409, "busy", "answer Continue or Stop first", { reason: "offer" }); } };
+  const limited = harness({ api: offer });
+  assert.equal(await limited.actions.continueSelected({ id: "s1aaaaaaaa", task: "" }), null);
+  assert.equal(limited.toasts[0].text, `Can't continue s1aaaaaa: ${STEP_LIMIT_WORDS}`);
+  const button = harness({ api: offer });
+  await button.actions.continueSelected();
+  assert.equal(button.toasts[0].text, "Can't continue s1aaaaaa: answer Continue or Stop first");
+  assert.deepEqual(button.drafts, []);
 });
 
 test("setArchived: the ids flip at once, a toast offers Undo, and Undo's own toast offers none", async () => {

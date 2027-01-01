@@ -12,9 +12,11 @@ and commands may change between minor versions. How releases are made:
 
 - **A session that opens slowly in the browser now says why in chi's log.** When opening takes a second or more, one `open_slow` line has the time spent waiting, receiving and drawing; `show_slow` says when chi web or the session's worker was the slow part. Numbers only, no text of yours ([docs/configuration.md](docs/configuration.md#debug-log-file)).
 
+- **`/continue fix the login page` goes on in a new session with that as its first message**, typed in the page or an attached terminal (`chi --remote` too): the same as the `continue →` button, and the terminal stays in its window. `/continue` alone only continues ([docs/sessions.md](docs/sessions.md#session-chains)).
+
 ### Changed
 
-- **`/more` goes on after the step limit**, in place of `/continue` (`/more no` stops, `/more no, <reason>` says why). Typed now, `/continue` only tells you to type `/more`; the buttons and `chi answer` are as before. Scripts and agents that send `/continue yes` must send `/more yes`.
+- **`/more` goes on after the step limit**, in place of `/continue` (`/more no` stops, `/more no, <reason>` says why). `/continue` now starts a new session (above), so while the step-limit question waits it only tells you to type `/more`, as `/continue yes` and `/continue no` always do; the buttons and `chi answer` are as before. Scripts and agents that send `/continue yes` must send `/more yes`.
 - A continued session now starts with facts chi collects itself: your messages word for word (also from earlier links), the message that got no answer, uncommitted files, background tasks and delegates, with the recap and last answer after them.
 
 ### Fixed

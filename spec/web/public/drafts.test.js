@@ -456,6 +456,27 @@ test("handOver: a draft with text moves to the next link (the previous one's sav
   assert.equal(localStorage.getItem(KEY("A2")), "plan X");
 });
 
+test("handOver and follow: a /continue line in the draft moves as its task alone, or not at all when it has none", () => {
+  const { drafts, type, attach } = setup({ shown: "A" });
+  type("/continue fix it\n  and the test");
+  attach("a.png");
+  drafts.handOver("A", "A2", null);
+  assert.equal(drafts.text("A2"), "fix it\n  and the test");
+  assert.deepEqual(drafts.chips("A2").map((c) => c.name), ["a.png"]);
+
+  const bare = setup({ shown: "C" });
+  bare.type("/continue");
+  bare.drafts.handOver("C", "C2", "Continue where we left off.");
+  assert.deepEqual([bare.drafts.text("C"), bare.drafts.text("C2")], ["", "Continue where we left off."]);
+
+  // Another tab, whose own copy is the line this one sent.
+  const one = setup({ shown: "D" });
+  one.type("/continue fix it");
+  const two = setup({ shown: "B", keep: true });
+  two.drafts.follow("D", "D2");
+  assert.equal(two.drafts.text("D2"), "fix it");
+});
+
 test("handOver: an empty draft leaves the next link the opener; a chips-only draft moves, no opener", () => {
   const { drafts, switchTo, attach } = setup({ shown: "A" });
   drafts.handOver("A", "A2", "Continue where we left off.");

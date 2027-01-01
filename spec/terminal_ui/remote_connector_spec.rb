@@ -37,6 +37,15 @@ RSpec.describe Samagotchi::TerminalUI::RemoteConnector do
     expect(err.string).to eq("")
   end
 
+  it "connects to another session there (a /continue's new link)" do
+    allow(remote).to receive(:attach_worker).with("cd34").and_return(worker_reply)
+    allow(remote).to receive(:attach_wake).and_return(woke)
+
+    connector.for_session("cd34").connect
+
+    expect(remote).to have_received(:attach_wake).with("cd34", any_args)
+  end
+
   it "says a worker there is still leaving (its recap) and lets the wake's read wait for it" do
     allow(remote).to receive(:attach_worker).with("ab12").and_return(worker_reply(leaving: true, leave_seconds: 80.0))
     allow(remote).to receive(:attach_wake).and_return(woke)

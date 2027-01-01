@@ -169,10 +169,12 @@ module Samagotchi
       continue_answer(answer.empty? ? CONTINUE_COMMAND : answer, as_parent: as_parent)
     end
 
-    # /continue, the word before /more: it says what to type. From an older
-    # chi, whose buttons and prompts send it, it answers a standing offer.
+    # A /continue that reached the worker never continues the session (its
+    # UIs do: ContinueLine): it says who can. From an older chi, whose
+    # buttons and prompts answered the step limit with it, it answers a
+    # standing offer.
     def renamed_continue(text, as_parent: false, older_chi: false)
-      return reply(TurnFlow::RENAMED_WORDS, status: :error) unless older_chi && @turn_flow.awaiting_continue?
+      return reply(ContinueLine::NOT_HERE, status: :error) unless older_chi && @turn_flow.awaiting_continue?
 
       continue_command(text.sub(TurnFlow::RENAMED_COMMAND, CONTINUE_COMMAND), as_parent: as_parent)
     end

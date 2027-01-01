@@ -293,6 +293,18 @@
       "source": "core"
     },
     {
+      "name": "/continue",
+      "description": "continue this session in a new one (/continue TASK: TASK is its first message)",
+      "anytime": false,
+      "mid_turn": "refuse",
+      "local": true,
+      "uis": [
+        "attached",
+        "web"
+      ],
+      "source": "core"
+    },
+    {
       "name": "/models",
       "description": "list the hosts' models (/models <text> filters)",
       "anytime": true,

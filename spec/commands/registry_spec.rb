@@ -174,7 +174,7 @@ RSpec.describe Samagotchi::Commands::Registry do
 
     it "offers the attached TUI's Tab list, its own commands among them" do
       expect(builtins.completions(:attached))
-        .to eq(%w[/archive /bundle /callback /context /cut /detach /driver /edits /exit /guardrails /help /llm-context /model /models /more /objectives /parent-answers /queue /quit /reasoning-history /recap /reload /running /stats /thinking /title /toolkit /unqueue
+        .to eq(%w[/archive /bundle /callback /context /continue /cut /detach /driver /edits /exit /guardrails /help /llm-context /model /models /more /objectives /parent-answers /queue /quit /reasoning-history /recap /reload /running /stats /thinking /title /toolkit /unqueue
                   /working-set])
     end
 

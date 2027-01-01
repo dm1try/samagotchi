@@ -489,7 +489,8 @@ the closing line reads `stopped` as `unreachable`, the words it always had.
   - The terminal's own commands through chi web: `/exit` is `WebBridgeClient#request_exit` (`POST …/exit`, this
     TUI's `tui:` id); `/exit --delete` adds `Remote#delete(id, force: true)` and `/archive` `Remote#archive` once the
     worker answered (their refusals the classes `SessionManager` raises here, a transport failure `Unreachable`);
-    `/stats` is `GET …/stats` and `/recap` `POST …/recap`. A failure the loop shows in its own words through a
+    `/stats` is `GET …/stats`, `/recap` `POST …/recap`, and `/continue` `Remote#create` (`continues`, `idle`), then
+    `RemoteConnector#for_session` for the new link. A failure the loop shows in its own words through a
     remote: "(no metrics: …)", "(no recap: …)", the exit lines' "could not ask the worker to stop: …". A chi web
     with `remote_attach` but without one of these routes (`serve_static`'s 404) reads as `RemoteTooOld`, so the line
     carries `Remote.too_old_message`'s words.

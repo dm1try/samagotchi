@@ -420,9 +420,9 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "answering the continue off
     expect(client).to have_received(:post_command).with(line: "/more no, too slow", client_id: "tui:1")
     expect(client).to have_received(:post_command).with(line: "/more", client_id: "tui:1")
     expect(client).to have_received(:post_command).with(line: "/model", client_id: "tui:1")
-    # The old word is answered here: nothing is sent.
+    # Until 0.230 the offer's answer: a line here, nothing is sent or continued.
     expect(client).to have_received(:post_command).exactly(3).times
-    expect(screen.lines).to include(Samagotchi::TurnFlow::RENAMED_WORDS)
+    expect(screen.lines).to include("? /continue yes", "not continued: #{Samagotchi::ContinueLine::STEP_LIMIT}")
   end
 
   it "sends a parent agent's yes at the offer as chi answer's (cli:answer), its no as its own" do

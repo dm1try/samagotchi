@@ -3,6 +3,7 @@
 require "securerandom"
 require_relative "output_formatter"
 require_relative "turn_note"
+require_relative "continue_line"
 require_relative "context_note"
 require_relative "llm/errors"
 require_relative "failure_line"
@@ -18,13 +19,10 @@ module Samagotchi
   # session and telling the user are the host's.
   class TurnFlow
     CONTINUE_COMMAND = "/more"
-    # The word until 0.230 (kept free: to continue means a new session, as
-    # on the page's button): it only answers what to type now
-    # (RENAMED_WORDS). An older chi still sends it (.line_for, and
-    # SessionCommands#renamed_continue).
-    RENAMED_COMMAND = "/continue"
-    RENAMED_WORDS = "#{RENAMED_COMMAND} no longer answers the step limit: type #{CONTINUE_COMMAND} to go on, " \
-                    "#{CONTINUE_COMMAND} no to stop".freeze
+    # The word until 0.230, now the UIs' own (ContinueLine: a new session).
+    # An older chi still sends it as the answer (SessionCommands#renamed_continue),
+    # and an older worker takes only it (.line_for).
+    RENAMED_COMMAND = ContinueLine::NAME
     # The worker sidecar feature (Bridge::FEATURES) of a worker that knows
     # CONTINUE_COMMAND.
     MORE_FEATURE = "more_command"
@@ -44,9 +42,6 @@ module Samagotchi
 
       line.to_s.strip.sub(CONTINUE_COMMAND, RENAMED_COMMAND)
     end
-
-    # Whether +line+ is RENAMED_COMMAND, alone or with words.
-    def self.renamed?(line) = word?(line, RENAMED_COMMAND)
 
     def self.word?(line, word) = line.to_s.strip.match?(/\A#{Regexp.escape(word)}(\s|\z)/)
     private_class_method :word?

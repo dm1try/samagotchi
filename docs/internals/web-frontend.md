@@ -1482,6 +1482,10 @@ with text or chips moves whole to the new link (A's saved copy gone), an empty o
 another session at the answer: the toast's Open, that session's draft untouched; still on A (or back on it): `await
 select(next)`, then `revealDraft()` (the composer opens, the box takes the focus, the caret at the end). There is no
 Restore draft or guess of where a draft came from (the old source and opener-fill rule, gone).
+`/continue [TASK]` in the composer (`continue_line.js`) is the same road: `routeSessionLine` answers `{continues, send}`
+before any command, and `send_turn.js` calls `continueSelected({id, task})`, then sends TASK in the new link as a line
+typed there. `handOver` moves a `/continue TASK` draft as TASK alone (a bare one as none), so no tab can continue the
+new link with it, and a failed send leaves TASK in the new link's box. Refused, nothing moves.
 A 409 `continued` hands the draft to the link that continues it only into an empty draft of its own, no opener.
 A continue made elsewhere (a chain schedule, `chi send --new --continues`, another tab; a send
 has no `continued` path) hands the draft over the same way, without an opener: app.js `followContinuedDrafts` at the
